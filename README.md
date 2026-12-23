@@ -2,17 +2,24 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min GitHub Action Quickstart**](docs/quickstart.md) · [**Offline Local Guide**](docs/integration-guide.md) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**Troubleshooting & FAQ**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/troubleshooting.md) · [**Tester Program**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/tester-program.md) · [**Case Studies**](https://github.com/shoubhitroy-create/coverwhy/tree/main/docs/case-studies) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
 
 Compare two coverage profiles by file and package — or inspect a single profile — with zero runtime dependencies and no external services.
 
 Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
-- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
+- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, including `coverage.py < 7.13.1` `executed_lines` overlap/non-statement compatibility and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
 
 Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
 The included Go example jumps from **40% to 80%** with zero extra statements covered (10 uncovered statements disappeared). The included real `coverage.py` Python example jumps from **35.71% to 83.33%** with zero extra lines executed (8 uncovered lines in `app/db.py` disappeared).
+
+## Case studies (local read-only reproductions)
+- [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
+- [**`go-opentype/opentype`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/go-opentype.md) — `go test` printed **`100.0%`** while `8,468 / 8,470` (`99.976%`) statements were covered; CoverWhy `--min-coverage 100` exits `1`.
+- [**`coverage.py < 7.13.1` compatibility (`cj81499/advent-of-code`)**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/python-coverage-compatibility.md) — real-world root-cause fix matching `coveragepy/coveragepy#2105` across CLI, `pydiff`, and browser.
+
+*(See [`docs/adoption-tracker.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/adoption-tracker.md) for the transparent distinction between local validations and genuine external adoption.)*
 
 ## Why CoverWhy exists
 
@@ -22,7 +29,7 @@ Aggregate coverage deltas hide real causes:
 - **Excluded lines (`# pragma: no cover`)** — Python JSON comparisons track `excluded_lines` counts per file/package so reviewers see when uncovered lines were excluded rather than tested.
 - **Generated files skew totals** ([`golang/go#77306`](https://github.com/golang/go/issues/77306)) — filter them consistently with `--exclude`.
 - **Multi-module repositories silently drop profiles** ([`golang/go#59480`](https://github.com/golang/go/issues/59480)) — compare directories directly with `coverwhy base_dir/ head_dir/` to flag missing reports and show totals for newly added modules.
-- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys, non-standard `NaN`/`Infinity` constants, and duplicate/overlapping line lists.
+- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys, non-standard `NaN`/`Infinity` constants, and impossible line overlaps (`executed & missing`, `missing & excluded`, and `executed & excluded` on `coverage.py >= 7.13.1` or unversioned reports).
 
 ## Browser (offline, zero upload)
 
@@ -41,7 +48,7 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.0.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
 coverwhy --version
 ```
 
@@ -141,18 +148,18 @@ Thresholds use exact fractions. If rounding would hide a failure, the error disp
 coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 ```
 
-Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](docs/recipes/base-vs-pr.md).
+Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/recipes/base-vs-pr.md).
 
 Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Skipped files do not affect scope. Invalid JSON, malformed coverage reports and explicitly supplied non-coverage files still fail. A scan with no reports in either directory also fails.
 
-## GitHub Action
+## GitHub Action (`CoverWhy Coverage Diff`)
 
-- **Go PR recipe:** [`examples/pull-request.yml`](examples/pull-request.yml)
-- **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](examples/python-pull-request.yml)
-- **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](docs/cached-baseline.md)
+- **Go PR recipe:** [`examples/pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/pull-request.yml)
+- **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/python-pull-request.yml)
+- **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.5.0
+- uses: shoubhitroy-create/coverwhy@v0.5.1
   id: coverage
   with:
     base: base.json
@@ -166,7 +173,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(For immutable builds, resolve `@v0.5.0` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(For immutable builds, resolve `@v0.5.1` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.1^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
@@ -205,4 +212,4 @@ python3 -m unittest -v
 PYTHONPATH=. python3 tests/browser.py
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+See [CONTRIBUTING.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md) for guidelines.
