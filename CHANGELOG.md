@@ -2,6 +2,24 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.5.1] - 2026-12-23
+
+### Added
+- Reproducible `spf13/cast` technical case study ([`docs/case-studies/spf13-cast.md`](docs/case-studies/spf13-cast.md)) and 5-minute tester onboarding guide ([`docs/onboarding.md`](docs/onboarding.md)).
+- SHA-pinned TestPyPI and PyPI Trusted Publishing (OIDC) workflow (`.github/workflows/publish-pypi.yml`, `pypa/gh-action-pypi-publish@v1.14.3`).
+- Structured GitHub bug report template (`.github/ISSUE_TEMPLATE/bug_report.yml`, PR #10).
+- Python `3.13` and `3.14` package classifiers in `pyproject.toml`.
+
+### Changed & Fixed
+- Compact per-file packed-key Go parser and streaming `read_profile()` (`coverwhy.py`, PR #10): reduced 1,000,000-block Go CLI peak RSS from `531.62 MB` to **`92.18 MB` (-82.7%)** and wall time from `15.53 s` to **`10.66 s` (1.46x faster)** with exact output parity.
+- Renamed GitHub Action metadata `name:` from `CoverWhy` to **`CoverWhy Coverage Diff`** (`action.yml`) to avoid colliding with the existing GitHub user account `coverwhy` on GitHub Marketplace.
+- Rejected underscore numeric literals (e.g., `80_0`) in `parse_threshold()` and fixed negative sign formatting in `_fixed_decimal()` (PR #10).
+- Added `_LyingZipInfo` spoofed-header cumulative zip-bomb regression test in `test_baseline.py` (**9/9 = 100%** mutations killed, PR #10).
+- Converted relative `README.md` links to absolute GitHub URLs for clean PyPI rendering.
+
+### Known Limitation Discovered (v0.5.1)
+- Real-world testing against `cj81499/advent-of-code` (`coverage.py 7.12.0`, Python `3.15.2`, `branch_coverage: true`) revealed that `coverage.py` can emit module docstrings and executed `def ...: # pragma: no cover` headers inside `executed_lines` while excluding them from `summary.covered_lines`. CoverWhy rejects these cleanly with exit `2` rather than miscounting; support is queued for a follow-up PR.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

@@ -2,7 +2,7 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min GitHub Action Quickstart**](docs/quickstart.md) · [**Offline Local Guide**](docs/integration-guide.md) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**`spf13/cast` Case Study**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
 
 Compare two coverage profiles by file and package — or inspect a single profile — with zero runtime dependencies and no external services.
 
@@ -41,7 +41,7 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.0.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
 coverwhy --version
 ```
 
@@ -141,18 +141,18 @@ Thresholds use exact fractions. If rounding would hide a failure, the error disp
 coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 ```
 
-Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](docs/recipes/base-vs-pr.md).
+Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/recipes/base-vs-pr.md).
 
 Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Skipped files do not affect scope. Invalid JSON, malformed coverage reports and explicitly supplied non-coverage files still fail. A scan with no reports in either directory also fails.
 
-## GitHub Action
+## GitHub Action (`CoverWhy Coverage Diff`)
 
-- **Go PR recipe:** [`examples/pull-request.yml`](examples/pull-request.yml)
-- **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](examples/python-pull-request.yml)
-- **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](docs/cached-baseline.md)
+- **Go PR recipe:** [`examples/pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/pull-request.yml)
+- **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/python-pull-request.yml)
+- **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.5.0
+- uses: shoubhitroy-create/coverwhy@v0.5.1
   id: coverage
   with:
     base: base.json
@@ -166,7 +166,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(For immutable builds, resolve `@v0.5.0` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(For immutable builds, resolve `@v0.5.1` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.1^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
@@ -205,4 +205,4 @@ python3 -m unittest -v
 PYTHONPATH=. python3 tests/browser.py
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+See [CONTRIBUTING.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md) for guidelines.
