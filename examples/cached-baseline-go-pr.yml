@@ -1,0 +1,140 @@
+# Copy to .github/workflows/coverwhy-go-pr.yml in a Go repository.
+# Restores and verifies the exact cached baseline for github.event.pull_request.base.sha
+# (never "latest", never restore-keys prefix matching). If the baseline is missing, stale,
+# corrupt, or mismatched, it explicitly falls back to measuring base.sha cleanly.
+#
+# Security: uses `on: pull_request` (never pull_request_target) with read-only
+# `contents: read`. All GitHub context values are passed via env: (never raw shell
+# interpolation). Works on fork PRs without write permissions or secrets.
+#
+# Note: setup-go uses baseline/go.mod so trusted base verification runs with the
+# baseline toolchain. If a PR bumps the `go` directive in candidate/go.mod, update
+# or run candidate tests under candidate's toolchain as needed.
+#
+# Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
+name: Explain Go coverage (cached baseline)
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TEST_COMMAND: go test -coverprofile=base.out ./...
+      MAX_BASELINE_AGE_DAYS: '14'
+    steps:
+      # Check out trusted base.sha FIRST to compute the exact toolchain/config hash
+      # without reading untrusted PR files.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: baseline/go.mod
+          cache: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
+        with:
+          python-version: '3.12'
+      - name: Install CoverWhy baseline verifier
+        run: |
+          python3 -m pip install --quiet \
+            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
+      - name: Compute exact baseline config hash and immutable cache key
+        id: key
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          GO_VER="$(go env GOVERSION)"
+          TREE_SHA="$(git -C baseline rev-parse "${BASE_SHA}^{tree}")"
+          echo "tree_sha=${TREE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "go_ver=${GO_VER}" >> "$GITHUB_OUTPUT"
+          EXTRA_CONFIG=()
+          if [ -f baseline/go.sum ]; then
+            EXTRA_CONFIG+=(--config-file baseline/go.sum)
+          fi
+          coverwhy-baseline config-hash \
+            --format go \
+            --toolchain "$GO_VER" \
+            --test-command "$TEST_COMMAND" \
+            --config-file baseline/go.mod \
+            "${EXTRA_CONFIG[@]}" \
+            --config-root baseline \
+            --commit-sha "$BASE_SHA"
+      - name: Ensure clean baseline directory before cache restore
+        run: rm -rf .coverwhy-baseline
+      - name: Restore exact baseline cache (no restore-keys fallback)
+        id: restore
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .coverwhy-baseline
+          key: ${{ steps.key.outputs.cache_key }}
+      - name: Verify baseline manifest, SHA-256, provenance, and freshness
+        id: verify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TREE_SHA: ${{ steps.key.outputs.tree_sha }}
+          REPOSITORY: ${{ github.repository }}
+          CONFIG_HASH: ${{ steps.key.outputs.config_hash }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          # To require a cached baseline and fail loudly on miss/stale/mismatch,
+          # remove --emit-fallback-output and delete the fallback step below.
+          coverwhy-baseline verify \
+            --manifest .coverwhy-baseline/manifest.json \
+            --expected-commit "$BASE_SHA" \
+            --expected-tree "$TREE_SHA" \
+            --expected-repo "$REPOSITORY" \
+            --expected-format go \
+            --expected-metric statement-coverage \
+            --expected-config-hash "$CONFIG_HASH" \
+            --expected-branch "$BASE_REF" \
+            --max-age-days "$MAX_BASELINE_AGE_DAYS" \
+            --emit-fallback-output
+      - name: Fallback — measure exact base.sha when cached baseline is unavailable or rejected
+        if: steps.verify.outputs.verified != 'true'
+        working-directory: baseline
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
+        run: |
+          set -euo pipefail
+          echo "::notice title=CoverWhy fallback::Cached baseline status=${VERIFY_STATUS}; running native Go tests on exact base SHA."
+          go test -coverprofile=../base.out ./...
+      - name: Select verified baseline path
+        id: base_path
+        env:
+          VERIFIED: ${{ steps.verify.outputs.verified }}
+          REPORT_PATH: ${{ steps.verify.outputs.report_path }}
+        run: |
+          set -euo pipefail
+          if [ "$VERIFIED" = "true" ]; then
+            echo "path=${REPORT_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=base.out" >> "$GITHUB_OUTPUT"
+          fi
+      # Check out PR head only AFTER baseline selection/verification completes.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Measure PR head coverage
+        working-directory: candidate
+        run: go test -coverprofile=../head.out ./...
+      - name: Explain Go coverage change
+        uses: shoubhitroy-create/coverwhy@<COVERWHY_COMMIT_SHA>
+        with:
+          base: ${{ steps.base_path.outputs.path }}
+          head: head.out
+          format: go
+          by-package: 'true'
+          # exclude: |
+          #   *.pb.go
+          #   *_gen.go
+          # min-coverage: '80'
+          # max-drop-pp: '1.0'
