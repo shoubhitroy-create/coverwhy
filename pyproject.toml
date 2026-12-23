@@ -35,4 +35,4 @@ coverwhy = "coverwhy:main"
 coverwhy-baseline = "baseline:main"
 
 [tool.setuptools]
-py-modules = ["coverwhy", "baseline"]
+py-modules = ["coverwhy", "pydiff", "baseline"]

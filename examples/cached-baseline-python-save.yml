@@ -2,6 +2,10 @@
 # Generates and caches an immutable, verified Python coverage.py JSON baseline bundle
 # once per commit on main so PRs do not need to rerun the full baseline test suite.
 #
+# Customize COVERAGE_VERSION, PYTEST_VERSION, and --config-file flags (e.g. setup.cfg,
+# .coveragerc, requirements.txt, uv.lock) to match your repository.
+# All GitHub context expressions are passed via env: to prevent shell injection.
+#
 # Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
 name: Save Python coverage baseline
 on:
@@ -15,6 +19,8 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHON_VERSION: '3.12'
+      COVERAGE_VERSION: '7.18.0'
+      PYTEST_VERSION: '8.3.4'
       TEST_COMMAND: coverage run --rcfile=.coverwhy.coveragerc -m pytest && coverage json --rcfile=.coverwhy.coveragerc -o base.json
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -36,33 +42,46 @@ jobs:
         run: |
           set -euo pipefail
           python -m venv .venv
-          .venv/bin/pip install --quiet coverage pytest
+          .venv/bin/pip install --quiet "coverage==${COVERAGE_VERSION}" "pytest==${PYTEST_VERSION}"
           .venv/bin/pip install --quiet .
           .venv/bin/coverage run --rcfile=.coverwhy.coveragerc -m pytest
           .venv/bin/coverage json --rcfile=.coverwhy.coveragerc -o base.json
       - name: Create immutable verified baseline manifest
         id: manifest
         if: success()
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           PY_VER="$(.venv/bin/python -c 'import platform; print(platform.python_version())')"
           COV_VER="$(.venv/bin/python -c 'import coverage; print(coverage.__version__)')"
           TOOLCHAIN="python${PY_VER}+coverage${COV_VER}"
+          EXTRA_CONFIG=()
+          for f in pyproject.toml uv.lock poetry.lock requirements.txt; do
+            if [ -f "$f" ]; then
+              EXTRA_CONFIG+=(--config-file "$f")
+            fi
+          done
           coverwhy-baseline create \
             --report base.json \
             --bundle-dir .coverwhy-baseline \
-            --commit-sha "${{ github.sha }}" \
+            --commit-sha "$COMMIT_SHA" \
             --git-dir . \
-            --repository "${{ github.repository }}" \
-            --branch "${{ github.ref_name }}" \
-            --workflow "${{ github.workflow }}" \
-            --run-id "${{ github.run_id }}" \
-            --run-attempt "${{ github.run_attempt }}" \
+            --repository "$REPOSITORY" \
+            --branch "$BRANCH" \
+            --workflow "$WORKFLOW" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
             --format coverage-py \
-            --toolchain "${TOOLCHAIN}" \
-            --test-command "${TEST_COMMAND}" \
-            --config-file pyproject.toml \
+            --toolchain "$TOOLCHAIN" \
+            --test-command "$TEST_COMMAND" \
             --config-file .coverwhy.coveragerc \
+            "${EXTRA_CONFIG[@]}" \
             --config-root . \
             --test-status passed
       - name: Save baseline bundle to exact immutable cache key

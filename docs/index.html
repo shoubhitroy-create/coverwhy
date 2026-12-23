@@ -203,12 +203,15 @@ function explainDelta(r){
   const eb=r.excluded_before||0,ea=r.excluded_after||0;
   const dx=y-x,dn=m-n;
   const exclNote=eb!==ea?` Excluded lines changed ${eb} -> ${ea} (${ea-eb>0?"+":""}${ea-eb}).`:"";
-  if(dx===0&&dn===0)return `No change in covered (${y}) or total measured (${m}) ${unit}.${exclNote}`;
-  if(dx===0&&dn<0)return `No new ${unit} covered (${x} -> ${y}); total measured ${unit} dropped by ${-dn} (${n} -> ${m}).${exclNote}`;
-  if(dx===0&&dn>0)return `No new ${unit} covered (${x} -> ${y}); total measured ${unit} grew by ${dn} (${n} -> ${m}).${exclNote}`;
-  if(dx>0&&dn===0)return `Real coverage gain: ${dx} more ${unit} covered (${x} -> ${y}) with unchanged total (${m}).${exclNote}`;
-  if(dx<0&&dn===0)return `Coverage regression: ${-dx} fewer ${unit} covered (${x} -> ${y}) with unchanged total (${m}).${exclNote}`;
-  return `Covered ${unit}: ${x} -> ${y} (${dx>0?"+":""}${dx}); total measured ${unit}: ${n} -> ${m} (${dn>0?"+":""}${dn}).${exclNote}`;
+  const idNote=r.format==="coverage-py"
+    ?"Line identity is unknown without source/diff data."
+    :"Statement identity is unknown without source/diff data.";
+  if(dx===0&&dn===0)return `No net change in covered (${y}) or total measured (${m}) ${unit}.${exclNote} ${idNote}`;
+  if(dx===0&&dn<0)return `Net covered ${unit} unchanged (${x} -> ${y}); total measured ${unit} dropped by ${-dn} (${n} -> ${m}).${exclNote} ${idNote}`;
+  if(dx===0&&dn>0)return `Net covered ${unit} unchanged (${x} -> ${y}); total measured ${unit} grew by ${dn} (${n} -> ${m}).${exclNote} ${idNote}`;
+  if(dx>0&&dn===0)return `Net gain in covered ${unit}: +${dx} (${x} -> ${y}) with unchanged total (${m}).${exclNote} ${idNote}`;
+  if(dx<0&&dn===0)return `Net drop in covered ${unit}: ${dx} (${x} -> ${y}) with unchanged total (${m}).${exclNote} ${idNote}`;
+  return `Net covered ${unit}: ${x} -> ${y} (${dx>0?"+":""}${dx}); total measured ${unit}: ${n} -> ${m} (${dn>0?"+":""}${dn}).${exclNote} ${idNote}`;
 }
 
 function checkNoDuplicateJsonKeys(text){

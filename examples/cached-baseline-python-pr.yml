@@ -4,7 +4,11 @@
 # Falls back cleanly to measuring base.sha if missing, stale, corrupt, or mismatched.
 #
 # Security: uses `on: pull_request` (never pull_request_target) with read-only
-# `contents: read`. Works on fork PRs without secrets or write permissions.
+# `contents: read`. All GitHub context values are passed via env: (never raw shell
+# interpolation). Works on fork PRs without secrets or write permissions.
+#
+# Keep COVERAGE_VERSION and PYTEST_VERSION aligned with coverwhy-python-baseline.yml
+# so base, fallback, and PR candidate are measured with identical tool versions.
 #
 # Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
 name: Explain Python coverage (cached baseline)
@@ -17,6 +21,8 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHON_VERSION: '3.12'
+      COVERAGE_VERSION: '7.18.0'
+      PYTEST_VERSION: '8.3.4'
       TEST_COMMAND: coverage run --rcfile=.coverwhy.coveragerc -m pytest && coverage json --rcfile=.coverwhy.coveragerc -o base.json
       MAX_BASELINE_AGE_DAYS: '14'
     steps:
@@ -38,24 +44,34 @@ jobs:
           set -euo pipefail
           printf '[run]\nrelative_files = true\n' > baseline/.coverwhy.coveragerc
           python -m venv "$RUNNER_TEMP/base-venv"
-          "$RUNNER_TEMP/base-venv/bin/pip" install --quiet coverage pytest
+          "$RUNNER_TEMP/base-venv/bin/pip" install --quiet "coverage==${COVERAGE_VERSION}" "pytest==${PYTEST_VERSION}"
       - name: Compute exact baseline config hash and immutable cache key
         id: key
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           PY_VER="$("$RUNNER_TEMP/base-venv/bin/python" -c 'import platform; print(platform.python_version())')"
           COV_VER="$("$RUNNER_TEMP/base-venv/bin/python" -c 'import coverage; print(coverage.__version__)')"
           TOOLCHAIN="python${PY_VER}+coverage${COV_VER}"
-          TREE_SHA="$(git -C baseline rev-parse '${{ github.event.pull_request.base.sha }}^{tree}')"
+          TREE_SHA="$(git -C baseline rev-parse "${BASE_SHA}^{tree}")"
           echo "tree_sha=${TREE_SHA}" >> "$GITHUB_OUTPUT"
+          EXTRA_CONFIG=()
+          for f in pyproject.toml uv.lock poetry.lock requirements.txt; do
+            if [ -f "baseline/$f" ]; then
+              EXTRA_CONFIG+=(--config-file "baseline/$f")
+            fi
+          done
           coverwhy-baseline config-hash \
             --format coverage-py \
-            --toolchain "${TOOLCHAIN}" \
-            --test-command "${TEST_COMMAND}" \
-            --config-file baseline/pyproject.toml \
+            --toolchain "$TOOLCHAIN" \
+            --test-command "$TEST_COMMAND" \
             --config-file baseline/.coverwhy.coveragerc \
+            "${EXTRA_CONFIG[@]}" \
             --config-root baseline \
-            --commit-sha "${{ github.event.pull_request.base.sha }}"
+            --commit-sha "$BASE_SHA"
+      - name: Ensure clean baseline directory before cache restore
+        run: rm -rf .coverwhy-baseline
       - name: Restore exact baseline cache (no restore-keys fallback)
         id: restore
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -64,36 +80,47 @@ jobs:
           key: ${{ steps.key.outputs.cache_key }}
       - name: Verify baseline manifest, SHA-256, provenance, and freshness
         id: verify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TREE_SHA: ${{ steps.key.outputs.tree_sha }}
+          REPOSITORY: ${{ github.repository }}
+          CONFIG_HASH: ${{ steps.key.outputs.config_hash }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           # To require a cached baseline and fail loudly on miss/stale/mismatch,
           # remove --emit-fallback-output and delete the fallback step below.
           coverwhy-baseline verify \
             --manifest .coverwhy-baseline/manifest.json \
-            --expected-commit "${{ github.event.pull_request.base.sha }}" \
-            --expected-tree "${{ steps.key.outputs.tree_sha }}" \
-            --expected-repo "${{ github.repository }}" \
+            --expected-commit "$BASE_SHA" \
+            --expected-tree "$TREE_SHA" \
+            --expected-repo "$REPOSITORY" \
             --expected-format coverage-py \
             --expected-metric executable-line-coverage \
-            --expected-config-hash "${{ steps.key.outputs.config_hash }}" \
-            --expected-branch "${{ github.event.pull_request.base.ref }}" \
-            --max-age-days "${MAX_BASELINE_AGE_DAYS}" \
+            --expected-config-hash "$CONFIG_HASH" \
+            --expected-branch "$BASE_REF" \
+            --max-age-days "$MAX_BASELINE_AGE_DAYS" \
             --emit-fallback-output
       - name: Fallback — measure exact base.sha when cached baseline is unavailable or rejected
         if: steps.verify.outputs.verified != 'true'
         working-directory: baseline
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
         run: |
           set -euo pipefail
-          echo "::notice title=CoverWhy fallback::Cached baseline status=${{ steps.verify.outputs.status }}; running coverage.py on exact base SHA."
+          echo "::notice title=CoverWhy fallback::Cached baseline status=${VERIFY_STATUS}; running coverage.py on exact base SHA."
           "$RUNNER_TEMP/base-venv/bin/pip" install --quiet .
           "$RUNNER_TEMP/base-venv/bin/coverage" run --rcfile=.coverwhy.coveragerc -m pytest
           "$RUNNER_TEMP/base-venv/bin/coverage" json --rcfile=.coverwhy.coveragerc -o ../base.json
       - name: Select verified baseline path
         id: base_path
+        env:
+          VERIFIED: ${{ steps.verify.outputs.verified }}
+          REPORT_PATH: ${{ steps.verify.outputs.report_path }}
         run: |
           set -euo pipefail
-          if [ "${{ steps.verify.outputs.verified }}" = "true" ]; then
-            echo "path=${{ steps.verify.outputs.report_path }}" >> "$GITHUB_OUTPUT"
+          if [ "$VERIFIED" = "true" ]; then
+            echo "path=${REPORT_PATH}" >> "$GITHUB_OUTPUT"
           else
             echo "path=base.json" >> "$GITHUB_OUTPUT"
           fi
@@ -110,7 +137,7 @@ jobs:
           set -euo pipefail
           printf '[run]\nrelative_files = true\n' > .coverwhy.coveragerc
           python -m venv .venv
-          .venv/bin/pip install --quiet coverage pytest
+          .venv/bin/pip install --quiet "coverage==${COVERAGE_VERSION}" "pytest==${PYTEST_VERSION}"
           .venv/bin/pip install --quiet .
           .venv/bin/coverage run --rcfile=.coverwhy.coveragerc -m pytest
           .venv/bin/coverage json --rcfile=.coverwhy.coveragerc -o ../head.json

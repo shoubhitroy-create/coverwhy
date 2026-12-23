@@ -2,6 +2,7 @@
 # Generates and caches an immutable, verified Go baseline coverage bundle once per
 # commit on main so PRs do not need to rerun the full baseline test suite.
 #
+# All GitHub context expressions are passed through env: to prevent shell injection.
 # Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
 name: Save Go coverage baseline
 on:
@@ -34,27 +35,40 @@ jobs:
         id: tests
         run: |
           set -euo pipefail
-          $TEST_COMMAND
+          go test -coverprofile=base.out ./...
       - name: Create immutable verified baseline manifest
         id: manifest
         if: success()
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           GO_VER="$(go env GOVERSION)"
+          # Include go.sum when present so dependency updates invalidate the baseline key.
+          EXTRA_CONFIG=()
+          if [ -f go.sum ]; then
+            EXTRA_CONFIG+=(--config-file go.sum)
+          fi
           coverwhy-baseline create \
             --report base.out \
             --bundle-dir .coverwhy-baseline \
-            --commit-sha "${{ github.sha }}" \
+            --commit-sha "$COMMIT_SHA" \
             --git-dir . \
-            --repository "${{ github.repository }}" \
-            --branch "${{ github.ref_name }}" \
-            --workflow "${{ github.workflow }}" \
-            --run-id "${{ github.run_id }}" \
-            --run-attempt "${{ github.run_attempt }}" \
+            --repository "$REPOSITORY" \
+            --branch "$BRANCH" \
+            --workflow "$WORKFLOW" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
             --format go \
-            --toolchain "${GO_VER}" \
-            --test-command "${TEST_COMMAND}" \
+            --toolchain "$GO_VER" \
+            --test-command "$TEST_COMMAND" \
             --config-file go.mod \
+            "${EXTRA_CONFIG[@]}" \
             --config-root . \
             --test-status passed
       - name: Save baseline bundle to exact immutable cache key

@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,6 +30,7 @@ MAX_REPORT_BYTES = 50 * 1024 * 1024
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 8
+MAX_ARTIFACT_PAGES = 10
 DEFAULT_MAX_AGE_DAYS = 14
 MAX_FUTURE_SKEW_SECONDS = 300
 
@@ -315,10 +317,10 @@ def create_baseline_manifest(
         bundle_dir.mkdir(parents=True, exist_ok=True)
         report_filename = f"report{FORMAT_TO_EXT[parsed.format]}"
         dest = bundle_dir / report_filename
+        if dest.is_symlink():
+            raise ValueError(f"refusing to overwrite symlink destination: {dest}")
         if dest.resolve() != report_path.resolve():
-            shutil.copyfile(report_path, dest)
-        if manifest_path is None:
-            manifest_path = bundle_dir / "manifest.json"
+            _atomic_copy_file(report_path, dest)
     else:
         report_filename = _validate_safe_filename(report_path.name)
 
@@ -363,8 +365,47 @@ def create_baseline_manifest(
     }
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _atomic_write_bytes(manifest_path, (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return manifest
+
+
+def _reject_symlink_dest(target: Path) -> None:
+    try:
+        st = os.lstat(target)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"refusing to overwrite symlink destination: {target}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"destination must be a regular file: {target}")
+
+
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
+    _reject_symlink_dest(target)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+        _reject_symlink_dest(target)
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_copy_file(src: Path, dest: Path) -> None:
+    _reject_symlink_dest(dest)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", dir=str(dest.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with src.open("rb") as inp, os.fdopen(fd, "wb") as out:
+            shutil.copyfileobj(inp, out)
+        _reject_symlink_dest(dest)
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _require_str(manifest: Dict[str, Any], key: str) -> str:
@@ -418,6 +459,8 @@ def _validate_manifest_schema(manifest: Dict[str, Any]) -> None:
     _validate_safe_filename(manifest["report_file"])
     if "cache_key" in manifest and not isinstance(manifest["cache_key"], str):
         raise BaselineError("corrupt", "manifest.cache_key must be a string")
+    if "artifact_name" in manifest and not isinstance(manifest["artifact_name"], str):
+        raise BaselineError("corrupt", "manifest.artifact_name must be a string")
     if "branch" in manifest and not isinstance(manifest["branch"], str):
         raise BaselineError("corrupt", "manifest.branch must be a string")
     if "workflow" in manifest and not isinstance(manifest["workflow"], str):
@@ -591,12 +634,19 @@ def verify_baseline(
             manifest,
         )
 
-    # Confirm cache_key if present matches canonical key
+    # Confirm cache_key and artifact_name match canonical identities derived from manifest fields
     expected_key = build_cache_key(manifest["format"], manifest["config_hash"], manifest["commit_sha"])
-    if manifest.get("cache_key") and manifest["cache_key"] != expected_key:
+    if manifest.get("cache_key") is not None and manifest["cache_key"] != expected_key:
         return fail(
             "corrupt",
             f"manifest.cache_key mismatch: manifest={manifest['cache_key']!r}, computed={expected_key!r}",
+            manifest,
+        )
+    expected_artifact = build_artifact_name(manifest["format"], manifest["config_hash"], manifest["commit_sha"])
+    if manifest.get("artifact_name") is not None and manifest["artifact_name"] != expected_artifact:
+        return fail(
+            "corrupt",
+            f"manifest.artifact_name mismatch: manifest={manifest['artifact_name']!r}, computed={expected_artifact!r}",
             manifest,
         )
 
@@ -632,9 +682,13 @@ class _SafeCrossOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
+    if dest_dir.exists() and any(dest_dir.iterdir()):
+        raise BaselineError("corrupt", f"extraction destination directory must be empty: {dest_dir}")
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_resolved = dest_dir.resolve()
     total_uncompressed = 0
+    total_copied = 0
+    seen_names = set()
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             infos = zf.infolist()
@@ -655,6 +709,9 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
                 rel_parts = Path(name).parts
                 if len(rel_parts) != 1 or not SAFE_FILENAME_RE.fullmatch(rel_parts[0]):
                     raise BaselineError("corrupt", f"artifact archive contains unexpected nested/unsafe entry: {name!r}")
+                if rel_parts[0] in seen_names:
+                    raise BaselineError("corrupt", f"artifact archive contains duplicate entry: {rel_parts[0]!r}")
+                seen_names.add(rel_parts[0])
                 total_uncompressed += info.file_size
                 if total_uncompressed > MAX_ARCHIVE_BYTES:
                     raise BaselineError("corrupt", f"artifact archive exceeds maximum uncompressed size ({MAX_ARCHIVE_BYTES})")
@@ -664,13 +721,12 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
                 except ValueError as exc:
                     raise BaselineError("corrupt", f"artifact archive entry escapes destination: {name!r}") from exc
                 with zf.open(info, "r") as src, target.open("wb") as dst:
-                    copied = 0
                     while True:
                         chunk = src.read(65536)
                         if not chunk:
                             break
-                        copied += len(chunk)
-                        if copied > MAX_ARCHIVE_BYTES:
+                        total_copied += len(chunk)
+                        if total_copied > MAX_ARCHIVE_BYTES:
                             raise BaselineError("corrupt", "artifact archive expanded beyond size limit")
                         dst.write(chunk)
     except zipfile.BadZipFile as exc:
@@ -680,6 +736,20 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
     if not manifest_path.is_file():
         raise BaselineError("corrupt", "artifact archive does not contain manifest.json")
     return manifest_path
+
+
+def _parse_next_link(header_val: Optional[str]) -> Optional[str]:
+    if not header_val:
+        return None
+    for part in header_val.split(","):
+        pieces = part.split(";")
+        if len(pieces) < 2:
+            continue
+        url_part = pieces[0].strip()
+        if any(p.strip().lower() == 'rel="next"' for p in pieces[1:]):
+            if url_part.startswith("<") and url_part.endswith(">"):
+                return url_part[1:-1].strip()
+    return None
 
 
 def fetch_github_artifact(
@@ -711,8 +781,8 @@ def fetch_github_artifact(
         raise ValueError(f"disallowed api_base scheme {parsed_base.scheme!r}; expected https")
 
     base_clean = api_base.rstrip("/")
-    query = urllib.parse.urlencode({"name": artifact_name, "per_page": "30"})
-    list_url = f"{base_clean}/repos/{repo}/actions/artifacts?{query}"
+    query = urllib.parse.urlencode({"name": artifact_name, "per_page": "100"})
+    next_url: Optional[str] = f"{base_clean}/repos/{repo}/actions/artifacts?{query}"
 
     headers = {
         "Accept": "application/vnd.github+json",
@@ -736,34 +806,52 @@ def fetch_github_artifact(
             "manifest": None,
         }
 
-    try:
-        req = urllib.request.Request(list_url, headers=headers)
-        with open_fn(req, timeout=30) as resp:
-            raw_list = resp.read(MAX_MANIFEST_BYTES * 4)
-    except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
+    artifacts: List[Any] = []
+    pages_fetched = 0
+    while next_url is not None:
+        if pages_fetched >= MAX_ARTIFACT_PAGES:
             return fail(
-                "permission_denied",
-                f"GitHub API denied artifact listing (HTTP {exc.code}); fork PRs or tokens without actions:read cannot download Actions artifacts",
+                "error",
+                f"GitHub artifacts listing exceeded pagination limit ({MAX_ARTIFACT_PAGES} pages); refusing partial search",
             )
-        if exc.code == 404:
-            return fail("missing", f"artifact listing endpoint returned HTTP 404 for {repo}")
-        return fail("error", f"GitHub API error listing artifacts: HTTP {exc.code}")
-    except (urllib.error.URLError, OSError) as exc:
-        return fail("error", f"network error listing artifacts: {exc}")
+        parsed_next = urllib.parse.urlparse(next_url)
+        if parsed_next.scheme not in (("https", "http") if allow_insecure_http else ("https",)):
+            return fail("corrupt", f"disallowed pagination URL scheme {parsed_next.scheme!r}")
+        try:
+            req = urllib.request.Request(next_url, headers=headers)
+            with open_fn(req, timeout=30) as resp:
+                raw_list = resp.read(MAX_MANIFEST_BYTES * 4 + 1)
+                if len(raw_list) > MAX_MANIFEST_BYTES * 4:
+                    return fail("corrupt", "GitHub artifacts API response exceeded size limit")
+                resp_headers = getattr(resp, "headers", None)
+                link_header = resp_headers.get("Link") if resp_headers is not None else None
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                return fail(
+                    "permission_denied",
+                    f"GitHub API denied artifact listing (HTTP {exc.code}); fork PRs or tokens without actions:read cannot download Actions artifacts",
+                )
+            if exc.code == 404:
+                return fail("missing", f"artifact listing endpoint returned HTTP 404 for {repo}")
+            return fail("error", f"GitHub API error listing artifacts: HTTP {exc.code}")
+        except (urllib.error.URLError, OSError) as exc:
+            return fail("error", f"network error listing artifacts: {exc}")
 
-    try:
-        listing = json.loads(
-            raw_list.decode("utf-8"),
-            object_pairs_hook=_reject_duplicate_json_keys,
-            parse_constant=_reject_json_constant,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-        return fail("corrupt", f"invalid GitHub artifacts API response: {exc}")
+        try:
+            listing = json.loads(
+                raw_list.decode("utf-8"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_json_constant,
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            return fail("corrupt", f"invalid GitHub artifacts API response: {exc}")
 
-    artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
-    if not isinstance(artifacts, list):
-        return fail("corrupt", "GitHub artifacts API response missing 'artifacts' list")
+        page_items = listing.get("artifacts") if isinstance(listing, dict) else None
+        if not isinstance(page_items, list):
+            return fail("corrupt", "GitHub artifacts API response missing 'artifacts' list")
+        artifacts.extend(page_items)
+        pages_fetched += 1
+        next_url = _parse_next_link(link_header)
 
     exact_matches = [a for a in artifacts if isinstance(a, dict) and a.get("name") == artifact_name]
     if not exact_matches:
@@ -783,19 +871,20 @@ def fetch_github_artifact(
         if not isinstance(wr, dict):
             saw_wrong_provenance = True
             continue
-        wr_sha = str(wr.get("head_sha", "")).lower()
-        wr_branch = str(wr.get("head_branch", ""))
+        wr_sha = wr.get("head_sha")
+        wr_branch = wr.get("head_branch")
         wr_repo_id = wr.get("repository_id")
         wr_head_repo_id = wr.get("head_repository_id")
-        if wr_repo_id is not None and wr_head_repo_id is not None and wr_repo_id != wr_head_repo_id:
+        if not isinstance(wr_repo_id, int) or not isinstance(wr_head_repo_id, int) or wr_repo_id != wr_head_repo_id:
             saw_wrong_provenance = True
             continue
-        if wr_sha != commit:
+        if not isinstance(wr_sha, str) or wr_sha.lower() != commit:
             saw_wrong_provenance = True
             continue
-        if expected_branch and wr_branch != expected_branch:
-            saw_wrong_provenance = True
-            continue
+        if expected_branch:
+            if not isinstance(wr_branch, str) or wr_branch != expected_branch:
+                saw_wrong_provenance = True
+                continue
         valid_candidates.append(art)
 
     if not valid_candidates:
@@ -813,6 +902,23 @@ def fetch_github_artifact(
     # Select newest valid artifact matching the exact immutable commit & provenance
     valid_candidates.sort(key=lambda a: str(a.get("created_at", "")), reverse=True)
     chosen = valid_candidates[0]
+
+    # Verify GitHub's server-side artifact timestamp against max_age_days (cannot be spoofed inside zip)
+    current_dt = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if max_age_days is not None and isinstance(chosen.get("created_at"), str):
+        try:
+            srv_created = _parse_iso_utc(chosen["created_at"])
+        except BaselineError as exc:
+            return fail("corrupt", f"invalid GitHub artifact created_at timestamp: {exc}")
+        srv_age = current_dt - srv_created
+        if srv_age < -timedelta(seconds=MAX_FUTURE_SKEW_SECONDS):
+            return fail("stale", f"GitHub artifact created_at ({chosen['created_at']}) is in the future")
+        if srv_age > timedelta(days=max_age_days):
+            return fail(
+                "stale",
+                f"GitHub artifact is stale ({srv_age.total_seconds() / 86400.0:.1f} days old, max_age_days={max_age_days})",
+            )
+
     download_url = chosen.get("archive_download_url")
     if not isinstance(download_url, str) or not download_url:
         return fail("corrupt", "selected artifact is missing archive_download_url")
@@ -820,60 +926,70 @@ def fetch_github_artifact(
     if dl_parsed.scheme not in (("https", "http") if allow_insecure_http else ("https",)):
         return fail("corrupt", f"disallowed artifact download scheme {dl_parsed.scheme!r}")
 
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    zip_path = dest_dir / ".artifact.zip"
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".coverwhy-baseline-", dir=str(dest_dir.parent)))
+    zip_path = staging / ".artifact.zip"
+    extract_dir = staging / "bundle"
     try:
-        dl_req = urllib.request.Request(download_url, headers=headers)
-        with open_fn(dl_req, timeout=60) as resp, zip_path.open("wb") as out:
-            copied = 0
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                copied += len(chunk)
-                if copied > MAX_ARCHIVE_BYTES:
-                    raise BaselineError("corrupt", f"downloaded artifact archive exceeds {MAX_ARCHIVE_BYTES} bytes")
-                out.write(chunk)
-    except urllib.error.HTTPError as exc:
-        zip_path.unlink(missing_ok=True)
-        if exc.code in (401, 403):
-            return fail(
-                "permission_denied",
-                f"GitHub API denied artifact download (HTTP {exc.code}); fork PRs or tokens without actions:read cannot download Actions artifacts",
-            )
-        if exc.code == 410:
-            return fail("stale", f"baseline artifact {artifact_name!r} has expired (HTTP 410)")
-        return fail("error", f"HTTP {exc.code} downloading baseline artifact {artifact_name!r}")
-    except BaselineError as exc:
-        zip_path.unlink(missing_ok=True)
-        return fail(exc.status, str(exc))
-    except (urllib.error.URLError, OSError) as exc:
-        zip_path.unlink(missing_ok=True)
-        return fail("error", f"network error downloading baseline artifact: {exc}")
+        try:
+            dl_req = urllib.request.Request(download_url, headers=headers)
+            with open_fn(dl_req, timeout=60) as resp, zip_path.open("wb") as out:
+                copied = 0
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > MAX_ARCHIVE_BYTES:
+                        raise BaselineError("corrupt", f"downloaded artifact archive exceeds {MAX_ARCHIVE_BYTES} bytes")
+                    out.write(chunk)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                return fail(
+                    "permission_denied",
+                    f"GitHub API denied artifact download (HTTP {exc.code}); fork PRs or tokens without actions:read cannot download Actions artifacts",
+                )
+            if exc.code == 410:
+                return fail("stale", f"baseline artifact {artifact_name!r} has expired (HTTP 410)")
+            return fail("error", f"HTTP {exc.code} downloading baseline artifact {artifact_name!r}")
+        except BaselineError as exc:
+            return fail(exc.status, str(exc))
+        except (urllib.error.URLError, OSError) as exc:
+            return fail("error", f"network error downloading baseline artifact: {exc}")
 
-    try:
-        manifest_path = _safe_extract_bundle_zip(zip_path, dest_dir)
-    except BaselineError as exc:
-        return fail(exc.status, str(exc))
+        try:
+            manifest_path = _safe_extract_bundle_zip(zip_path, extract_dir)
+        except BaselineError as exc:
+            return fail(exc.status, str(exc))
+
+        result = verify_baseline(
+            manifest_path=manifest_path,
+            expected_commit=commit,
+            expected_repo=repo,
+            expected_tree=expected_tree,
+            expected_format=expected_format,
+            expected_metric=FORMAT_TO_METRIC[expected_format],
+            expected_config_hash=expected_config_hash,
+            expected_branch=expected_branch,
+            expected_workflow=expected_workflow,
+            max_age_days=max_age_days,
+            now=current_dt,
+        )
+        result["artifact_name"] = artifact_name
+        result["artifact_id"] = chosen.get("id")
+        if not result["verified"]:
+            return result
+
+        # Atomically replace dest_dir with verified clean bundle (never leaving stale files).
+        if dest_dir.exists():
+            if dest_dir.is_symlink() or not dest_dir.is_dir():
+                return fail("corrupt", f"destination path must be a regular directory: {dest_dir}")
+            shutil.rmtree(dest_dir)
+        os.replace(extract_dir, dest_dir)
+        result["report_path"] = str(dest_dir / result["manifest"]["report_file"])
+        return result
     finally:
-        zip_path.unlink(missing_ok=True)
-
-    result = verify_baseline(
-        manifest_path=manifest_path,
-        expected_commit=commit,
-        expected_repo=repo,
-        expected_tree=expected_tree,
-        expected_format=expected_format,
-        expected_metric=FORMAT_TO_METRIC[expected_format],
-        expected_config_hash=expected_config_hash,
-        expected_branch=expected_branch,
-        expected_workflow=expected_workflow,
-        max_age_days=max_age_days,
-        now=now,
-    )
-    result["artifact_name"] = artifact_name
-    result["artifact_id"] = chosen.get("id")
-    return result
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _emit_verify_outputs(result: Dict[str, Any]) -> None:
@@ -1047,12 +1163,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 max_age_days=args.max_age_days,
             )
             _emit_verify_outputs(result)
+            msg = f"Baseline verification failed ({result['status']}): {'; '.join(result['reasons'])}"
             if args.json:
+                if not result["verified"]:
+                    print(msg, file=sys.stderr)
                 print(json.dumps(result, indent=2, sort_keys=True))
             elif result["verified"]:
                 print(f"Verified baseline ({result['status']}): {result['report_path']}")
             else:
-                msg = f"Baseline verification failed ({result['status']}): {'; '.join(result['reasons'])}"
                 print(msg, file=sys.stderr)
                 if args.emit_fallback_output:
                     print(f"::warning title=CoverWhy baseline fallback::{msg}")
@@ -1076,12 +1194,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 api_base=args.api_base,
             )
             _emit_verify_outputs(result)
+            msg = f"Baseline artifact fetch failed ({result['status']}): {'; '.join(result['reasons'])}"
             if args.json:
+                if not result["verified"]:
+                    print(msg, file=sys.stderr)
                 print(json.dumps(result, indent=2, sort_keys=True))
             elif result["verified"]:
                 print(f"Fetched and verified baseline ({result['artifact_name']}): {result['report_path']}")
             else:
-                msg = f"Baseline artifact fetch failed ({result['status']}): {'; '.join(result['reasons'])}"
                 print(msg, file=sys.stderr)
                 if args.emit_fallback_output:
                     print(f"::warning title=CoverWhy baseline fallback::{msg}")

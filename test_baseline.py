@@ -510,7 +510,7 @@ class BaselineTests(unittest.TestCase):
                 return 200, {
                     "artifacts": [{
                         "id": 333, "name": art_name, "expired": True,
-                        "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main"},
+                        "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                     }]
                 }
 
@@ -532,7 +532,7 @@ class BaselineTests(unittest.TestCase):
                             "artifacts": [{
                                 "id": 444, "name": art_name, "expired": False,
                                 "archive_download_url": f"{srv.api_base}/download/444",
-                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main"},
+                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                             }]
                         }
                     return 302, srv.blob_url
@@ -546,6 +546,167 @@ class BaselineTests(unittest.TestCase):
                         )
                     self.assertEqual((res_bad["verified"], res_bad["status"]), (False, "corrupt"))
 
+    def test_adversarial_pr7_audit_regressions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            bundle_dir, manifest = self._create_sample_bundle(t / "bundle")
+            art_name = manifest["artifact_name"]
+            cfg_hash = manifest["config_hash"]
+
+            # 1. Tampered and wrong-type artifact_name rejected
+            for bad_name in ("coverwhy-baseline-go-deadbeef0000-" + COMMIT_B, 12345):
+                bad_m = dict(manifest)
+                bad_m["artifact_name"] = bad_name
+                (bundle_dir / "manifest.json").write_text(json.dumps(bad_m), encoding="utf-8")
+                res = baseline.verify_baseline(
+                    manifest_path=bundle_dir / "manifest.json",
+                    expected_commit=COMMIT_A, expected_repo=REPO,
+                    expected_format="go", expected_config_hash=cfg_hash,
+                )
+                self.assertEqual((res["verified"], res["status"]), (False, "corrupt"))
+            (bundle_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+            # 2. Incomplete zip cannot reuse stale report.out in non-empty dest_dir
+            only_manifest_zip = t / "only_manifest.zip"
+            with zipfile.ZipFile(only_manifest_zip, "w") as zf:
+                zf.write(bundle_dir / "manifest.json", arcname="manifest.json")
+            stale_dest = t / "stale_dest"
+            stale_dest.mkdir()
+            shutil.copyfile(bundle_dir / "report.out", stale_dest / "report.out")
+            with self.assertRaises(baseline.BaselineError) as ctx:
+                baseline._safe_extract_bundle_zip(only_manifest_zip, stale_dest)
+            self.assertEqual(ctx.exception.status, "corrupt")
+
+            def listing_valid_meta(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 555, "name": art_name, "expired": False,
+                            "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                            "archive_download_url": f"{srv.api_base}/download/555",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_valid_meta, only_manifest_zip.read_bytes()) as srv:
+                res_stale_reuse = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="main", dest_dir=stale_dest,
+                    api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_stale_reuse["verified"], res_stale_reuse["status"]), (False, "missing"))
+
+            # 3. Duplicate member names in zip rejected
+            dup_zip = t / "dup.zip"
+            with zipfile.ZipFile(dup_zip, "w") as zf:
+                zf.write(bundle_dir / "manifest.json", arcname="manifest.json")
+                zf.write(bundle_dir / "manifest.json", arcname="manifest.json")
+            with self.assertRaises(baseline.BaselineError):
+                baseline._safe_extract_bundle_zip(dup_zip, t / "dup_dest")
+
+            # 4. Cumulative zip-bomb limit enforced across entries (even with small limit override)
+            bomb_zip = t / "bomb.zip"
+            with zipfile.ZipFile(bomb_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.write(bundle_dir / "manifest.json", arcname="manifest.json")
+                zf.writestr("a.bin", b"A" * 100_000)
+                zf.writestr("b.bin", b"B" * 100_000)
+            orig_max = baseline.MAX_ARCHIVE_BYTES
+            try:
+                baseline.MAX_ARCHIVE_BYTES = 120_000
+                with self.assertRaises(baseline.BaselineError) as bctx:
+                    baseline._safe_extract_bundle_zip(bomb_zip, t / "bomb_dest")
+                self.assertEqual(bctx.exception.status, "corrupt")
+            finally:
+                baseline.MAX_ARCHIVE_BYTES = orig_max
+
+            # 5. Symlink overwrite refusal on both report.out and manifest.json during create
+            victim = t / "victim.txt"
+            victim.write_text("KEEP_INTACT", encoding="utf-8")
+            sym_r = t / "sym_r"
+            sym_r.mkdir()
+            (sym_r / "report.out").symlink_to(victim)
+            with self.assertRaises(ValueError):
+                baseline.create_baseline_manifest(
+                    report_path=GO_BASE, manifest_path=sym_r / "manifest.json",
+                    commit_sha=COMMIT_A, repository=REPO, toolchain="go1.24.3",
+                    test_command="go test ./...", copy_report_to_dir=sym_r,
+                )
+            self.assertEqual(victim.read_text(encoding="utf-8"), "KEEP_INTACT")
+
+            sym_m = t / "sym_m"
+            sym_m.mkdir()
+            (sym_m / "manifest.json").symlink_to(victim)
+            with self.assertRaises(ValueError):
+                baseline.create_baseline_manifest(
+                    report_path=GO_BASE, manifest_path=sym_m / "manifest.json",
+                    commit_sha=COMMIT_A, repository=REPO, toolchain="go1.24.3",
+                    test_command="go test ./...", copy_report_to_dir=sym_m,
+                )
+            self.assertEqual(victim.read_text(encoding="utf-8"), "KEEP_INTACT")
+
+            # 6. Missing repository_id / head_repository_id rejected as mismatch
+            valid_zip = _make_bundle_zip(bundle_dir)
+            def listing_missing_ids(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 666, "name": art_name, "expired": False,
+                            "archive_download_url": f"{srv.api_base}/download/666",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main"},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_missing_ids, valid_zip) as srv:
+                res_no_id = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="main", dest_dir=t / "dl_noid",
+                    api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_no_id["verified"], res_no_id["status"]), (False, "mismatch"))
+
+            # 7. Stale server-side artifact.created_at cannot be bypassed by fresh manifest.created_at
+            old_srv_ts = (datetime.now(timezone.utc) - timedelta(days=30)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            def listing_old_srv_ts(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 777, "name": art_name, "expired": False, "created_at": old_srv_ts,
+                            "archive_download_url": f"{srv.api_base}/download/777",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_old_srv_ts, valid_zip) as srv:
+                res_old_srv = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="main", dest_dir=t / "dl_oldsrv",
+                    max_age_days=14, api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_old_srv["verified"], res_old_srv["status"]), (False, "stale"))
+
+            # 8. head_branch: None is rejected cleanly (not coerced to "None")
+            def listing_null_branch(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 888, "name": art_name, "expired": False,
+                            "archive_download_url": f"{srv.api_base}/download/888",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": None, "repository_id": 100, "head_repository_id": 100},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_null_branch, valid_zip) as srv:
+                res_null_br = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="None", dest_dir=t / "dl_nullbr",
+                    api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_null_br["verified"], res_null_br["status"]), (False, "mismatch"))
+
     def test_copyable_workflows_security_invariants(self):
         workflows = [
             ROOT / "examples/cached-baseline-go-save.yml",
@@ -556,23 +717,40 @@ class BaselineTests(unittest.TestCase):
         sha_pin = re.compile(r"uses:\s+[^@\s]+@([0-9a-f]{40}|<COVERWHY_COMMIT_SHA>)")
         for wf in workflows:
             text = wf.read_text(encoding="utf-8")
-            code_text = "\n".join(
-                line for line in text.splitlines() if not line.lstrip().startswith("#")
-            )
+            code_lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+            code_text = "\n".join(code_lines)
             with self.subTest(workflow=wf.name):
                 self.assertNotIn("pull_request_target", code_text)
                 self.assertNotIn("restore-keys:", code_text)
                 self.assertNotIn("pull-requests: write", code_text)
                 self.assertIn("permissions:\n  contents: read", code_text)
                 self.assertIn("persist-credentials: false", code_text)
-                uses_lines = [line.strip() for line in code_text.splitlines() if line.strip().startswith("- uses:") or line.strip().startswith("uses:")]
+                # Ensure NO raw ${{ ... }} expressions appear inside shell run: blocks
+                in_run_block = False
+                run_indent = 0
+                for line in code_lines:
+                    stripped = line.lstrip()
+                    indent = len(line) - len(stripped)
+                    if stripped.startswith("run:"):
+                        in_run_block = stripped == "run: |" or stripped == "run: >"
+                        run_indent = indent
+                        self.assertNotIn("${{", stripped, f"raw expression in run line of {wf.name}: {stripped}")
+                    elif in_run_block:
+                        if stripped and indent <= run_indent:
+                            in_run_block = False
+                        else:
+                            self.assertNotIn("${{", stripped, f"raw expression in shell block of {wf.name}: {stripped}")
+                uses_lines = [line.strip() for line in code_lines if line.strip().startswith("- uses:") or line.strip().startswith("uses:")]
                 self.assertTrue(uses_lines)
                 for line in uses_lines:
                     self.assertRegex(line, sha_pin, f"unpinned action in {wf.name}: {line}")
                 if wf.name.endswith("-pr.yml"):
-                    # Trusted baseline verification must appear before checking out untrusted PR head
+                    # Clean restore directory and trusted baseline verification must precede PR head checkout
+                    idx_clean = code_text.index("rm -rf .coverwhy-baseline")
+                    idx_restore = code_text.index("actions/cache/restore@")
                     idx_verify = code_text.index("coverwhy-baseline verify")
                     idx_head_checkout = code_text.index("path: candidate")
+                    self.assertLess(idx_clean, idx_restore)
                     self.assertLess(idx_verify, idx_head_checkout)
                     self.assertIn("if: steps.verify.outputs.verified != 'true'", code_text)
 

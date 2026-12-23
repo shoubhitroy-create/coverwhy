@@ -15,7 +15,7 @@ jobs:
         run: |
           python3 -c '
           import ast, pathlib
-          for name in ("coverwhy.py", "baseline.py", "summary.py"):
+          for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py"):
               ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
           print("Python 3.9 AST check passed")
           '
@@ -123,7 +123,7 @@ jobs:
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .
           /tmp/coverwhy-env/bin/pip install coverage
-          /tmp/coverwhy-env/bin/python -m unittest -v test_python_coverage
+          /tmp/coverwhy-env/bin/python -m unittest -v
       - name: Compare browser and CLI results
         run: |
           /tmp/coverwhy-env/bin/pip install playwright==1.56.0

@@ -10,7 +10,7 @@ Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
 - **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
 
-Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. Every diff also prints a factual accounting verdict (e.g., *"No new executable lines covered (5 -> 5); total measured executable lines dropped by 8 (14 -> 6)."* vs *"Real coverage gain: ..."*).
+Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
 The included Go example jumps from **40% to 80%** with zero extra statements covered (10 uncovered statements disappeared). The included real `coverage.py` Python example jumps from **35.71% to 83.33%** with zero extra lines executed (8 uncovered lines in `app/db.py` disappeared).
 
@@ -76,7 +76,8 @@ python3 coverwhy.py examples/python-base.json examples/python-head.json --by-pac
 
 ```text
 5/14 (35.71%) -> 5/6 (83.33%) executable lines  +47.619 pp
-File lists differ. Check build tags, package filters, renames and deletions.
+Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data.
+File lists differ. Check --source, --omit, exclusions, renames and deletions.
 
 By package:
   +47.619 pp  both      5/14 -> 5/6  app
@@ -91,10 +92,27 @@ Inspect a single Python report (sorted lowest coverage first; empty files like `
 python3 coverwhy.py examples/python-base.json --min-coverage 35 --html py-report.html
 ```
 
+### Optional source-aware Python diff (`--diff` / `--source-root`)
+
+Count-only comparison cannot tell whether equal counts mean unchanged coverage (e.g., base covers lines `{1,2}` and head covers `{3,4}`). For Python `coverage.py` JSON reports, pass a Git unified diff to classify exact line identities:
+
+```bash
+git diff -M base_rev head_rev > pr.patch
+coverwhy base.json head.json --diff pr.patch --source-root . --json
+```
+
+What `--diff` distinguishes:
+- **Changed lines:** `changed_covered`, `changed_missed`, `changed_excluded`, and `changed_unmapped` (never counted as covered; `changed_line_coverage_pct` is `null` / `N/A` when any changed line is unmapped or no changed lines map to coverage data — never faked as `100%`).
+- **Existing mapped lines:** `existing_newly_covered`, `existing_lost_coverage`, `newly_excluded`, and `no_longer_excluded` across unchanged code, line-number shifts, and Git renames (`-M`).
+- **Deleted lines:** `deleted_covered`, `deleted_missed`, and `deleted_excluded`.
+- **Multiline continuations:** `coverage.py` can report a multiline statement at a single line. Without `--source-root`, non-start added lines stay `changed_unmapped`. With `--source-root DIR` (path-traversal guarded), CoverWhy checks that supplied head source matches patch context and additions, uses Python's `ast` and `tokenize` to map safe continuations to their enclosing statement start, and records each inference in `multiline_mappings`. Reaching a statement does not prove a continuation expression was evaluated (e.g. short-circuit operands); such lines remain unmapped. A mismatch is an input error. The coverage JSON does not authenticate revisions: generate both reports and diff from the stated base/head commits.
+
 **Python v1 scope & limitations:**
 - Measures **executable-line coverage only** (`executed_lines` / (`executed_lines` + `missing_lines`)). `excluded_lines` (e.g. `# pragma: no cover`) are excluded from the denominator and reported separately so shifts are visible.
 - When `meta.branch_coverage` is `true`, CoverWhy compares executable lines only and prints an explicit notice (it does **not** use `coverage.py`'s combined line+branch `percent_covered` for comparisons or thresholds).
-- Strict validation rejects empty/invalid JSON, duplicate JSON object keys, unsupported `meta.format` versions (only 2 & 3 when present), duplicate or overlapping line numbers, and `summary`/`totals` counts that disagree with the line arrays.
+- `--diff` is Python `coverage.py` JSON only (Go coverprofiles are rejected with exit `2` because Go blocks/statements are not line-identical to Python executable lines). `--by-package` is not yet supported with `--diff`.
+- Strict validation rejects empty/invalid JSON, duplicate JSON object keys, unsupported `meta.format` versions (only 2 & 3 when present), duplicate or overlapping line numbers, `summary`/`totals` counts that disagree with the line arrays, and malformed/overlapping/duplicate Git diff entries.
+- Count-only browser mode and GitHub Action `summary.py` remain unchanged by default; `--diff` is CLI/library opt-in.
 
 ### Options
 
@@ -102,16 +120,20 @@ python3 coverwhy.py examples/python-base.json --min-coverage 35 --html py-report
 | --- | --- |
 | `--format {auto,go,coverage-py}` | Input format (default: `auto`) |
 | `--json` | Emit machine-readable JSON (`compare()` on plain Go dicts preserves exact v0.3.0 keys `before`, `after`, `delta_pp`, `scope_changed`, `files`) |
-| `--by-package` | Include weighted per-package/directory deltas (`packages` key in JSON) whose `impact_pp` sums exactly to `delta_pp` |
+| `--by-package` | Include weighted per-package/directory deltas (`packages` key in JSON) whose `impact_pp` sums exactly to `delta_pp` (count-only mode) |
 | `--exclude GLOB` | Exclude matching files before scoring (repeatable, e.g. `--exclude '*.pb.go' --exclude 'tests/*'`) |
 | `--normalize-separators` | Compare `\` and `/` as equivalent (fails exit 2 on collisions within either profile) |
 | `--strict-scope` | Exit 1 when file lists (or directory profile lists) differ |
 | `--min-coverage PCT` | Exit 1 if coverage percent is below `PCT` (`0..100`, exact `Fraction` math) |
 | `--max-drop-pp PP` | Exit 1 if coverage drops by more than `PP` percentage points (`>=0`, exact `Fraction` math) |
 | `--html FILE` | Write a standalone, `html.escape()`'d, CSP-locked static HTML report (no scripts) |
+| `--diff PATCH` | Optional Git unified diff for source-aware Python `coverage.py` JSON comparison |
+| `--source-root DIR` | Optional candidate Python source root for AST multiline continuation mapping (with `--diff`) |
 | `--version` | Print version and exit |
 
 Exit codes: `0` pass, `1` `--strict-scope` or threshold failure, `2` invalid input, incompatible metrics, or argument error.
+
+Thresholds use exact fractions. If rounding would hide a failure, the error displays more digits or the exact fractions. With `--diff`, `--min-coverage` applies to overall candidate coverage. Closing a pipe early (for example, with `head`) preserves the coverage exit code.
 
 ### Multiple profiles / directories
 
@@ -120,6 +142,8 @@ coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 ```
 
 Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](docs/recipes/base-vs-pr.md).
+
+Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Skipped files do not affect scope. Invalid JSON, malformed coverage reports and explicitly supplied non-coverage files still fail. A scan with no reports in either directory also fails.
 
 ## GitHub Action
 

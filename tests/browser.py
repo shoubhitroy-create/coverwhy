@@ -17,18 +17,21 @@ with sync_playwright() as w:
     # Initial Go deleted-file demo & 360px mobile layout check
     print(p.locator("article").inner_text()[:260])
     assert p.evaluate("document.documentElement.scrollWidth") == 360
-    assert "No new statements covered" in p.locator("#verdict").inner_text()
+    assert "Net covered statements unchanged" in p.locator("#verdict").inner_text()
+    assert "Statement identity is unknown" in p.locator("#verdict").inner_text()
 
     # Go real-new-test demo
     p.locator("#demo-go-real").click()
     p.get_by_text("GO EXAMPLE · REAL NEW TEST · STATEMENTS").wait_for(timeout=2000)
-    assert "Real coverage gain" in p.locator("#verdict").inner_text()
+    assert "Net gain in covered statements" in p.locator("#verdict").inner_text()
+    assert "Statement identity is unknown" in p.locator("#verdict").inner_text()
     assert p.evaluate("document.documentElement.scrollWidth") == 360
 
     # Python deleted-file demo (real coverage.py 7.18.0 numbers)
     p.locator("#demo-py").click()
     p.get_by_text("PYTHON EXAMPLE · DELETED FILE · EXECUTABLE LINES").wait_for(timeout=2000)
-    assert "No new executable lines covered" in p.locator("#verdict").inner_text()
+    assert "Net covered executable lines unchanged" in p.locator("#verdict").inner_text()
+    assert "Line identity is unknown" in p.locator("#verdict").inner_text()
     assert p.evaluate("document.documentElement.scrollWidth") == 360
 
     # Python # pragma: no cover demo
@@ -39,7 +42,8 @@ with sync_playwright() as w:
     # Python real-new-test demo
     p.locator("#demo-py-real").click()
     p.get_by_text("PYTHON EXAMPLE · REAL NEW TEST · EXECUTABLE LINES").wait_for(timeout=2000)
-    assert "Real coverage gain" in p.locator("#verdict").inner_text()
+    assert "Net gain in covered executable lines" in p.locator("#verdict").inner_text()
+    assert "Line identity is unknown" in p.locator("#verdict").inner_text()
 
     # Single-profile Go mode check
     p.locator("#head").set_input_files("examples/head.out")

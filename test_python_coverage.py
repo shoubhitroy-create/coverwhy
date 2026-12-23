@@ -448,21 +448,23 @@ class PythonCoverageSupport(unittest.TestCase):
 
     def test_explain_delta_and_format_aware_scope_hint(self):
         py_del = compare(read_profile(PY_BASE), read_profile(PY_HEAD))
-        self.assertIn("No new executable lines covered (5 -> 5)",
-                      subprocess.run(CLI + [str(PY_BASE), str(PY_HEAD)], check=True,
-                                     capture_output=True, text=True).stdout)
         py_out = subprocess.run(CLI + [str(PY_BASE), str(PY_HEAD)], check=True,
                                 capture_output=True, text=True).stdout
+        self.assertIn("Net covered executable lines unchanged (5 -> 5)", py_out)
+        self.assertIn("Line identity is unknown without source/diff data.", py_out)
         self.assertIn("--source, --omit, exclusions", py_out)
         self.assertNotIn("build tags", py_out)
-        self.assertIn("No new executable lines covered", render_html(py_del))
+        py_html = render_html(py_del)
+        self.assertIn("Net covered executable lines unchanged (5 -&gt; 5)", py_html)
+        self.assertIn("Line identity is unknown without source/diff data.", py_html)
 
         go_out = subprocess.run(CLI + [str(GO_BASE), str(GO_HEAD)], check=True,
                                 capture_output=True, text=True).stdout
-        self.assertIn("No new statements covered (8 -> 8)", go_out)
+        self.assertIn("Net covered statements unchanged (8 -> 8)", go_out)
+        self.assertIn("Statement identity is unknown without source/diff data.", go_out)
         self.assertIn("build tags", go_out)
 
-        # Real gain verdict
+        # Equal-total net gain verdict (still explicitly notes line identity is unknown)
         base = parse_coverage_py_json(make_py_json({
             "app/a.py": {"executed_lines": [1], "missing_lines": [2, 3]},
         }))
@@ -476,8 +478,20 @@ class PythonCoverageSupport(unittest.TestCase):
             hp.write_text(make_py_json({"app/a.py": {"executed_lines": [1, 2], "missing_lines": [3]}}), encoding="utf-8")
             real_out = subprocess.run(CLI + [str(bp), str(hp)], check=True,
                                       capture_output=True, text=True).stdout
-            self.assertIn("Real coverage gain: 1 more executable lines covered", real_out)
+            self.assertIn("Net gain in covered executable lines: +1 (1 -> 2)", real_out)
+            self.assertIn("Line identity is unknown without source/diff data.", real_out)
         self.assertAlmostEqual(compare(base, head)["delta_pp"], 100 / 3)
+
+        # Coverage swap ({1,2} -> {3,4}) has zero net count change; HTML verdict warns identity is unknown
+        swap_b = parse_coverage_py_json(make_py_json({
+            "app/a.py": {"executed_lines": [1, 2], "missing_lines": [3, 4]},
+        }))
+        swap_h = parse_coverage_py_json(make_py_json({
+            "app/a.py": {"executed_lines": [3, 4], "missing_lines": [1, 2]},
+        }))
+        swap_html = render_html(compare(swap_b, swap_h))
+        self.assertIn("No net change in covered (2) or total measured (4) executable lines.", swap_html)
+        self.assertIn("Line identity is unknown without source/diff data.", swap_html)
 
     def test_directory_render_shows_head_only_totals(self):
         with tempfile.TemporaryDirectory() as tmp:

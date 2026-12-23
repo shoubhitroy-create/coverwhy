@@ -105,6 +105,10 @@ def parse_go(lines):
 
 def parse_coverage_py_json(text):
     """Parse a Python coverage.py JSON report (executable-line coverage only)."""
+    return _parse_python_data(_decode_json(text))
+
+
+def _decode_json(text):
     if not isinstance(text, str):
         raise ValueError("expected JSON text")
     stripped = text.lstrip("\ufeff")
@@ -118,6 +122,10 @@ def parse_coverage_py_json(text):
         )
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
+    return data
+
+
+def _parse_python_data(data):
     if not isinstance(data, dict):
         raise ValueError("coverage.py JSON root must be an object")
 
@@ -510,34 +518,73 @@ def _scan_profiles(directory):
     return found
 
 
+def _looks_like_coverage(data):
+    """Keep partial reports for strict validation, even with missing metadata."""
+    if not isinstance(data, dict):
+        return False
+    meta = data.get("meta")
+    files = data.get("files")
+    if "meta" in data and "files" in data:
+        return True
+    if isinstance(meta, dict) and ("branch_coverage" in meta or "format" in meta):
+        return True
+    totals = data.get("totals")
+    if isinstance(totals, dict) and ("num_statements" in totals or "covered_lines" in totals):
+        return True
+    return isinstance(files, dict) and any(
+        isinstance(entry, dict) and ("executed_lines" in entry or "missing_lines" in entry)
+        for entry in files.values()
+    )
+
+
+def _directory_profile(path, fmt):
+    if path is None:
+        return None
+    if path.suffix.lower() != ".json":
+        return read_profile(path, fmt=fmt)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+        # A Go profile may also be stored with a .json suffix.
+        if not text.lstrip().startswith("mode:"):
+            data = _decode_json(text)
+            if not _looks_like_coverage(data):
+                print(f"Warning: skipping unrelated JSON file {str(path)!r}", file=sys.stderr)
+                return None
+            if fmt in ("auto", "coverage-py"):
+                return _parse_python_data(data)
+        return parse_profile(text, fmt=fmt, path=path)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
 def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False, fmt="auto"):
     base_profiles = _scan_profiles(base_dir)
     head_profiles = _scan_profiles(head_dir)
-    if not base_profiles and not head_profiles:
-        raise ValueError("no coverage profiles (*.out, *.cov, *.json) found in either directory")
-    missing_in_head = sorted(base_profiles.keys() - head_profiles.keys())
-    missing_in_base = sorted(head_profiles.keys() - base_profiles.keys())
-    matched = sorted(base_profiles.keys() & head_profiles.keys())
+    missing_in_head = []
+    missing_in_base = []
     profiles = {}
-    for rel in matched:
-        profiles[rel] = compare(
-            read_profile(base_profiles[rel], fmt=fmt),
-            read_profile(head_profiles[rel], fmt=fmt),
-            normalize_separators=normalize_separators,
-            exclude=exclude,
-            by_package=by_package,
-        )
-    # Added modules have no delta, but their absolute coverage is measurable.
     head_only_totals = {}
-    for rel in missing_in_base:
-        profile = read_profile(head_profiles[rel], fmt=fmt)
-        try:
-            _, _, pair = _prepare_profile(
-                profile, "head", normalize_separators=normalize_separators, exclude=exclude
+    for rel in sorted(base_profiles.keys() | head_profiles.keys()):
+        base = _directory_profile(base_profiles.get(rel), fmt)
+        head = _directory_profile(head_profiles.get(rel), fmt)
+        if head is None:
+            if base is not None:
+                missing_in_head.append(rel)
+        elif base is None:
+            missing_in_base.append(rel)
+            try:
+                _, _, pair = _prepare_profile(
+                    head, "head", normalize_separators=normalize_separators, exclude=exclude
+                )
+                head_only_totals[rel] = list(pair)
+            except ValueError as error:
+                raise ValueError(f"{head_profiles[rel]}: {error}") from error
+        else:
+            profiles[rel] = compare(
+                base, head, normalize_separators=normalize_separators, exclude=exclude, by_package=by_package
             )
-            head_only_totals[rel] = list(pair)
-        except ValueError as error:
-            raise ValueError(f"{head_profiles[rel]}: {error}") from error
+    if not (profiles or missing_in_head or missing_in_base):
+        raise ValueError("no coverage profiles (*.out, *.cov, *.json) found in either directory")
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
@@ -566,6 +613,21 @@ def parse_threshold(raw, *, name, maximum=None):
     return value
 
 
+def _fixed_decimal(value, precision):
+    whole, part = divmod(value, 10 ** precision)
+    return f"{whole}.{part:0{precision}d}"
+
+
+def _distinct_values(lower, upper, places):
+    """Show enough decimal places to explain an exact threshold failure."""
+    for precision in range(places, 13):
+        scale = 10 ** precision
+        low, high = round(lower * scale), round(upper * scale)
+        if low != high:
+            return _fixed_decimal(low, precision), _fixed_decimal(high, precision)
+    return str(lower), str(upper)
+
+
 def _check_single_thresholds(pair, min_coverage, label=""):
     prefix = f"{label}: " if label else ""
     failures = []
@@ -573,8 +635,9 @@ def _check_single_thresholds(pair, min_coverage, label=""):
         cov, tot = pair
         pct = Fraction(cov, tot) * 100
         if pct < min_coverage:
+            actual, minimum = _distinct_values(pct, min_coverage, 2)
             failures.append(
-                f"{prefix}coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
+                f"{prefix}coverage {actual}% ({cov}/{tot}) is below minimum {minimum}%"
             )
     return failures
 
@@ -587,8 +650,9 @@ def _check_pair_thresholds(report, min_coverage, max_drop_pp, label=""):
         y, m = report["after"]
         delta = (Fraction(y, m) - Fraction(x, n)) * 100
         if delta < -max_drop_pp:
+            limit, drop = _distinct_values(max_drop_pp, -delta, 3)
             failures.append(
-                f"{prefix}coverage delta {float(delta):+.3f} pp exceeds max drop {float(max_drop_pp):.3f} pp"
+                f"{prefix}coverage delta -{drop} pp exceeds max drop {limit} pp"
             )
     return failures
 
@@ -674,23 +738,31 @@ def explain_delta(report):
     dx = y - x
     dn = m - n
     excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
+    id_note = (
+        "Line identity is unknown without source/diff data."
+        if report.get("format") == "coverage-py"
+        else "Statement identity is unknown without source/diff data."
+    )
     if dx == 0 and dn == 0:
-        return f"No change in covered ({y}) or total measured ({m}) {unit}.{excl_note}"
+        return f"No net change in covered ({y}) or total measured ({m}) {unit}.{excl_note} {id_note}"
     if dx == 0 and dn < 0:
         return (
-            f"No new {unit} covered ({x} -> {y}); total measured {unit} dropped by {-dn} "
-            f"({n} -> {m}).{excl_note}"
+            f"Net covered {unit} unchanged ({x} -> {y}); total measured {unit} dropped by {-dn} "
+            f"({n} -> {m}).{excl_note} {id_note}"
         )
     if dx == 0 and dn > 0:
         return (
-            f"No new {unit} covered ({x} -> {y}); total measured {unit} grew by {dn} "
-            f"({n} -> {m}).{excl_note}"
+            f"Net covered {unit} unchanged ({x} -> {y}); total measured {unit} grew by {dn} "
+            f"({n} -> {m}).{excl_note} {id_note}"
         )
     if dx > 0 and dn == 0:
-        return f"Real coverage gain: {dx} more {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+        return f"Net gain in covered {unit}: {dx:+d} ({x} -> {y}) with unchanged total ({m}).{excl_note} {id_note}"
     if dx < 0 and dn == 0:
-        return f"Coverage regression: {-dx} fewer {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
-    return f"Covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d}).{excl_note}"
+        return f"Net drop in covered {unit}: {dx:+d} ({x} -> {y}) with unchanged total ({m}).{excl_note} {id_note}"
+    return (
+        f"Net covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d})."
+        f"{excl_note} {id_note}"
+    )
 
 
 def render_pair(report, *, by_package=False):
@@ -946,7 +1018,7 @@ def render_html(report):
     return _html_shell("CoverWhy · Coverage Diff", "<h1>CoverWhy · Coverage Diff</h1>" + _html_pair_section(report))
 
 
-def main(argv=None):
+def _argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
     parser.add_argument("head", type=Path, nargs="?", help="candidate profile or directory")
@@ -966,54 +1038,115 @@ def main(argv=None):
                         help="exit 1 if coverage drops by more than PP percentage points (exact Fraction, >=0)")
     parser.add_argument("--html", type=Path, metavar="FILE",
                         help="write a standalone escaped, CSP-locked HTML report")
+    parser.add_argument("--diff", type=Path, metavar="PATCH",
+                        help="optional Git unified diff for source-aware Python coverage.py JSON comparison")
+    parser.add_argument("--source-root", type=Path, metavar="DIR",
+                        help="optional candidate Python source root for AST multiline continuation mapping (with --diff)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    return parser
+
+
+def _python_diff_report(args):
+    if args.head is None:
+        raise ValueError("--diff requires both base and head Python coverage.py JSON profiles")
+    if args.base.is_dir() or args.head.is_dir():
+        raise ValueError("--diff supports single base/head profile files, not directories")
+    if args.by_package:
+        raise ValueError("--by-package is not yet supported with --diff")
+    import pydiff
+
+    base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
+    head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
+    diff_text = args.diff.read_text(encoding="utf-8-sig")
+    try:
+        diff_entries = pydiff.parse_git_diff(diff_text)
+    except ValueError as error:
+        raise ValueError(f"{args.diff}: {error}") from error
+    return pydiff.compare_python_diff(
+        base_py,
+        head_py,
+        diff_entries,
+        source_root=args.source_root,
+        normalize_separators=args.normalize_separators,
+        exclude=tuple(args.exclude),
+    )
+
+
+def _build_report(args):
+    if args.source_root is not None and args.diff is None:
+        raise ValueError("--source-root requires --diff")
+    if args.diff is not None:
+        return _python_diff_report(args)
+    if args.head is None:
+        if args.strict_scope:
+            raise ValueError("--strict-scope requires both base and head profiles")
+        if args.max_drop_pp is not None:
+            raise ValueError("--max-drop-pp requires both base and head profiles")
+        if args.base.is_dir():
+            raise ValueError("single-profile mode expects a file, not a directory")
+        return inspect_profile(
+            read_profile(args.base, fmt=args.fmt),
+            normalize_separators=args.normalize_separators,
+            exclude=args.exclude,
+        )
+    if args.base.is_dir() or args.head.is_dir():
+        if not (args.base.is_dir() and args.head.is_dir()):
+            raise ValueError("both arguments must be directories when comparing directories")
+        return compare_dirs(
+            args.base,
+            args.head,
+            normalize_separators=args.normalize_separators,
+            exclude=args.exclude,
+            by_package=args.by_package,
+            fmt=args.fmt,
+        )
+    return compare(
+        read_profile(args.base, fmt=args.fmt),
+        read_profile(args.head, fmt=args.fmt),
+        normalize_separators=args.normalize_separators,
+        exclude=args.exclude,
+        by_package=args.by_package,
+    )
+
+
+def _print_report(args, report):
+    if args.json:
+        print(json.dumps(report, indent=2))
+    elif args.diff is not None:
+        import pydiff
+
+        pydiff.render_python_diff(report)
+    else:
+        render(report, by_package=args.by_package)
+
+
+def main(argv=None):
+    parser = _argument_parser()
     args = parser.parse_args(argv)
     try:
-        if args.head is None:
-            if args.strict_scope:
-                raise ValueError("--strict-scope requires both base and head profiles")
-            if args.max_drop_pp is not None:
-                raise ValueError("--max-drop-pp requires both base and head profiles")
-            if args.base.is_dir():
-                raise ValueError("single-profile mode expects a file, not a directory")
-            report = inspect_profile(
-                read_profile(args.base, fmt=args.fmt),
-                normalize_separators=args.normalize_separators,
-                exclude=args.exclude,
-            )
-        elif args.base.is_dir() or args.head.is_dir():
-            if not (args.base.is_dir() and args.head.is_dir()):
-                raise ValueError("both arguments must be directories when comparing directories")
-            report = compare_dirs(
-                args.base,
-                args.head,
-                normalize_separators=args.normalize_separators,
-                exclude=args.exclude,
-                by_package=args.by_package,
-                fmt=args.fmt,
-            )
-        else:
-            report = compare(
-                read_profile(args.base, fmt=args.fmt),
-                read_profile(args.head, fmt=args.fmt),
-                normalize_separators=args.normalize_separators,
-                exclude=args.exclude,
-                by_package=args.by_package,
-            )
+        report = _build_report(args)
         failures = evaluate_thresholds(
-            report,
-            min_coverage=args.min_coverage,
-            max_drop_pp=args.max_drop_pp,
+            report, min_coverage=args.min_coverage, max_drop_pp=args.max_drop_pp
         )
         if args.html is not None:
-            args.html.write_text(render_html(report), encoding="utf-8")
+            if args.diff is not None:
+                import pydiff
+
+                content = pydiff.render_python_diff_html(report)
+            else:
+                content = render_html(report)
+            args.html.write_text(content, encoding="utf-8")
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        render(report, by_package=args.by_package)
+    try:
+        _print_report(args, report)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # A consumer such as head exited. Prevent a second flush at shutdown
+        # without changing the result of the coverage and scope checks.
+        with open(os.devnull, "w") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
 
     for message in failures:
         print(f"Threshold failed: {message}", file=sys.stderr)

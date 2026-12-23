@@ -58,11 +58,13 @@ Before enabling them, replace `<COVERWHY_COMMIT_SHA>` with the full 40-character
 ## Known limitations
 
 1. **`actions/cache` eviction:** GitHub evicts caches unused for 7 days or when total repository cache size exceeds 10 GB. Cache misses trigger explicit fallback unless you switch to `fetch-artifact` with `actions: read`.
-2. **GitHub Actions `fetch-artifact` permission restrictions:** Some organizations block `actions: read` for fork PRs. In that case `fetch-artifact` returns `permission_denied` and falls back to measuring `base.sha`.
-3. **Config drift causes safe misses:** Updating Go/Python, `coverage.py`, `go.mod`, `pyproject.toml`, `.coverwhy.coveragerc`, or test flags changes `config_hash`, intentionally forcing a cache miss and fallback rather than comparing incompatible runs.
+2. **GitHub Actions `fetch-artifact` permission restrictions & pagination:** Some organizations block `actions: read` for fork PRs (returning `permission_denied` and triggering explicit fallback). `fetch-artifact` paginates up to `10` pages (`100` items/page) and fails loudly rather than silently returning partial results if exceeded.
+3. **Config & lockfile drift causes safe misses:** Updating Go/Python, `coverage.py`, `pytest`, `go.mod`/`go.sum`, `pyproject.toml`/lockfiles, `.coverwhy.coveragerc`, or test flags changes `config_hash`, intentionally forcing a cache miss and fallback rather than comparing incompatible runs. The Go PR template runs `setup-go` from `baseline/go.mod`; if a PR bumps the `go` directive, adjust candidate toolchain setup accordingly.
 4. **PR base drift:** The workflows compare against `github.event.pull_request.base.sha` (the commit the PR targets on GitHub). If `main` advances rapidly, update/rebase PRs when exact tip-of-`main` comparison is desired.
-5. **Single-profile bundle per key:** Multi-module Go repos should either cache one merged report per module key or continue using [`examples/multi-module.yml`](../examples/multi-module.yml).
-6. **Exact metric honesty:** Python branch data (`branch_data_present: true`) is recorded in the manifest, while `metric` stays `executable-line-coverage`. CoverWhy never treats branch coverage as line coverage or compares Go statements against Python lines.
+5. **Self-hosted runner residue:** Both PR workflows run `rm -rf .coverwhy-baseline` before `actions/cache/restore`, and `fetch-artifact` extracts into a fresh temporary directory before atomically replacing `dest_dir`, so stale files from previous runs cannot satisfy verification.
+6. **Single-profile bundle per key:** Multi-module Go repos should either cache one merged report per module key or continue using [`examples/multi-module.yml`](../examples/multi-module.yml).
+7. **Exact metric honesty:** Python branch data (`branch_data_present: true`) is recorded in the manifest, while `metric` stays `executable-line-coverage`. CoverWhy never treats branch coverage as line coverage or compares Go statements against Python lines.
+8. **Live fork-PR cache test:** The save/restore/verify workflow pair is verified with local Go/Python fixtures, mocked two-port GitHub HTTP API tests, and static YAML security checks; live GitHub Actions execution on an external fork PR should be verified when adopting in a target repository.
 
 ---
 
