@@ -308,6 +308,14 @@ def _parse_diff_git_header(rest: str) -> Tuple[str, str]:
         if old_p is None or new_p is None:
             raise ValueError(f"invalid path in 'diff --git {rest}'")
         return old_p, new_p
+    # Git quotes each path independently: spaces alone do not trigger quoting,
+    # while e.g. a non-ASCII path can be C-quoted. That quote delimits the pair.
+    left_quoted = re.fullmatch(r'("a/(?:[^"\\]|\\.)+") (b/[^"]+)', rest)
+    if left_quoted:
+        return _unescape_git_path(left_quoted[1])[2:], left_quoted[2][2:]
+    right_quoted = re.fullmatch(r'(a/[^"]+) ("b/(?:[^"\\]|\\.)+")', rest)
+    if right_quoted:
+        return right_quoted[1][2:], _unescape_git_path(right_quoted[2])[2:]
     # Fallback for unquoted paths containing spaces: split on " b/" when unique
     idx = rest.find(" b/")
     if idx != -1 and rest.startswith("a/") and rest.find(" b/", idx + 1) == -1:
@@ -701,12 +709,14 @@ def _safe_source_file(source_root: Path, rel_path: str) -> Optional[Path]:
 
 def _non_code_lines(source_text: str) -> FrozenSet[int]:
     """Return 1-indexed line numbers that contain only whitespace/newlines/comments."""
-    lines = source_text.splitlines()
-    code_lines = set()
+    # Token positions count physical newlines, not form feeds or Unicode separators.
+    line_count = source_text.count("\n") + int(bool(source_text) and not source_text.endswith("\n"))
+    code_lines: set[int] = set()
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(source_text).readline))
     except (tokenize.TokenError, IndentationError):
-        return frozenset(i for i, line in enumerate(lines, 1) if not line.strip())
+        # With incomplete tokenization a blank-looking line could be in a string.
+        return frozenset()
     ignored = {
         tokenize.ENCODING,
         tokenize.NL,
@@ -719,15 +729,8 @@ def _non_code_lines(source_text: str) -> FrozenSet[int]:
     for tok in tokens:
         if tok.type in ignored:
             continue
-        start_row = tok.start[0]
-        end_row = tok.end[0]
-        if tok.type == tokenize.STRING:
-            for r in range(start_row, end_row + 1):
-                code_lines.add(r)
-        else:
-            for r in range(start_row, end_row + 1):
-                code_lines.add(r)
-    return frozenset(i for i in range(1, len(lines) + 1) if i not in code_lines)
+        code_lines.update(range(tok.start[0], tok.end[0] + 1))
+    return frozenset(i for i in range(1, line_count + 1) if i not in code_lines)
 
 
 def _first_body_lineno(stmt: ast.stmt) -> Optional[int]:
@@ -1026,6 +1029,17 @@ def compare_python_diff(
                                     raise ValueError(f"{new_key}:{ln}: --source-root does not match patch head; use the candidate revision")
                         if known_lines and max(known_lines) > len(source_lines):
                             raise ValueError(f"{new_key}: head coverage extends past the end of --source-root file; check the candidate revision")
+                        # A directly measured line can still contradict this revision.
+                        # Never mistake a '#' or blank inside a multiline string for a comment.
+                        if Path(new_key).suffix.lower() in (".py", ".pyw"):
+                            suspect = {ln for ln, text in added_lines
+                                       if (ln in h_fl.executed or ln in h_fl.missing)
+                                       and (not text.strip() or text.lstrip().startswith("#"))}
+                            if suspect:
+                                conflict = suspect.intersection(_non_code_lines(src_text))
+                                if conflict:
+                                    raise ValueError(f"{new_key}:{min(conflict)}: head coverage measures a non-code "
+                                                     "line; check the candidate revision")
                 unresolved: List[Tuple[int, str]] = []
                 for ln, content in added_lines:
                     cls = _classify_line(ln, h_fl)

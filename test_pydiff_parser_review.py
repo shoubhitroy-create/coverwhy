@@ -1,5 +1,6 @@
 """Regression tests for Git patch path identities and coverage scope."""
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,39 @@ class DiffIdentityTests(unittest.TestCase):
         ]:
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 parse_git_diff(patch)
+
+    @unittest.skipUnless(shutil.which("git"), "requires Git to generate quoted diff headers")
+    def test_real_git_rename_between_spaced_and_quoted_paths(self):
+        spaced, non_ascii = "source dir/a.py", "café.py"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def git(*args):
+                return subprocess.run(["git", "-c", "core.quotePath=true", *args], cwd=root,
+                                      capture_output=True, text=True, check=True).stdout
+
+            git("init", "-q")
+            (root / spaced).parent.mkdir()
+            (root / spaced).write_text("n = 1\n", encoding="utf-8")
+            git("add", "--", spaced)
+            base_tree = git("write-tree").strip()
+            git("mv", "--", spaced, non_ascii)
+            head_tree = git("write-tree").strip()
+            for old, new, a, b in [(spaced, non_ascii, base_tree, head_tree),
+                                   (non_ascii, spaced, head_tree, base_tree)]:
+                with self.subTest(old=old, new=new):
+                    diff = git("diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+                               "-M", a, b)
+                    result = compare({old: ([1], [])}, {new: ([], [1])}, diff)
+                    self.assertEqual(result["renamed_files"], [{"old_path": old, "new_path": new}])
+                    self.assertFalse(result["scope_changed"])
+                    self.assertEqual(result["summary"]["existing_lost_coverage"], 1)
+
+    def test_mixed_quoted_header_rejects_trailing_tokens(self):
+        patch = ('diff --git a/source dir/a.py "b/caf\\303\\251.py" junk\n'
+                 'rename from source dir/a.py\nrename to "caf\\303\\251.py"\n')
+        with self.assertRaises(ValueError):
+            parse_git_diff(patch)
 
     def test_git_splits_hunks_at_lf_not_at_formfeeds_in_python_source(self):
         patch = ("diff --git a/mod.py b/mod.py\n--- a/mod.py\n+++ b/mod.py\n"
