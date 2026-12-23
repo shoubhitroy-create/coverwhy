@@ -1,22 +1,50 @@
 name: CoverWhy
-description: Compare two existing Go coverage profiles and explain the change in the job summary
+description: Compare Go coverage profiles (or inspect a single profile) with escaped job summaries and optional thresholds
+branding:
+  icon: bar-chart-2
+  color: green
 inputs:
   base:
-    description: Path to the baseline Go coverage profile
-    required: true
+    description: Path to the baseline Go coverage profile (omit for single-profile mode)
+    required: false
+    default: ''
   head:
     description: Path to the candidate Go coverage profile
     required: true
   strict-scope:
     description: Fail when the file lists differ
     default: 'false'
+  normalize-separators:
+    description: Compare backslashes and forward slashes as equivalent
+    default: 'false'
+  by-package:
+    description: Include statement-weighted per-package deltas
+    default: 'false'
+  exclude:
+    description: Newline-separated glob patterns to exclude from measurement
+    default: ''
+  min-coverage:
+    description: Minimum coverage percentage (0..100, exact decimal)
+    default: ''
+  max-drop-pp:
+    description: Maximum allowed coverage drop in percentage points (>=0, exact decimal)
+    default: ''
 outputs:
   delta-pp:
-    description: Change in percentage points
+    description: Change in percentage points (empty in single-profile mode)
     value: ${{ steps.diff.outputs.delta }}
   scope-changed:
     description: Whether the file lists differ
     value: ${{ steps.diff.outputs.changed }}
+  before-pct:
+    description: Baseline coverage percentage (empty in single-profile mode)
+    value: ${{ steps.diff.outputs.before_pct }}
+  after-pct:
+    description: Candidate or single-profile coverage percentage
+    value: ${{ steps.diff.outputs.after_pct }}
+  threshold-failed:
+    description: Whether min-coverage or max-drop-pp failed
+    value: ${{ steps.diff.outputs.threshold_failed }}
 runs:
   using: composite
   steps:
@@ -26,4 +54,9 @@ runs:
         COVER_BASE: ${{ inputs.base }}
         COVER_HEAD: ${{ inputs.head }}
         COVER_STRICT: ${{ inputs.strict-scope }}
+        COVER_NORMALIZE: ${{ inputs.normalize-separators }}
+        COVER_BY_PACKAGE: ${{ inputs.by-package }}
+        COVER_EXCLUDE: ${{ inputs.exclude }}
+        COVER_MIN_COVERAGE: ${{ inputs.min-coverage }}
+        COVER_MAX_DROP_PP: ${{ inputs.max-drop-pp }}
       run: python3 -I "$GITHUB_ACTION_PATH/summary.py"

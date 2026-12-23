@@ -1,0 +1,42 @@
+# Copy to .github/workflows/coverwhy-multi-module.yml for repos with multiple go.mod files.
+name: Explain multi-module Go coverage
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache: false
+      - name: Collect per-module profiles
+        run: |
+          set -eu
+          mkdir -p reports/base reports/head
+          for mod in mod-a mod-b; do
+            (cd "baseline/$mod" && go test -coverprofile="../../reports/base/${mod}.out" ./...)
+            (cd "candidate/$mod" && go test -coverprofile="../../reports/head/${mod}.out" ./...)
+          done
+      - name: Compare module directories
+        run: |
+          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.3.0.zip"
+          coverwhy reports/base reports/head --by-package --strict-scope --html coverage-report.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverwhy-report
+          path: coverage-report.html
+          retention-days: 7

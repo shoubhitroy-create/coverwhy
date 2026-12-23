@@ -5,129 +5,572 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>CoverWhy · Go coverage comparison</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#173a36;font:16px/1.5 system-ui,sans-serif}
-main{max-width:940px;margin:auto;padding:24px}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
-header{border-bottom:1px solid #cdd9d1;padding-bottom:20px}strong{font-size:21px;letter-spacing:-1px}strong:before{content:"◩";margin-right:8px;color:#07826e}
-h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;line-height:1.05;margin:38px 0 12px}h2{font-size:20px;letter-spacing:-.03em}
-a{color:#096957}p{margin:8px 0 20px}label,article{background:white;border:1px solid #d6e0d9;border-radius:16px;padding:22px}
-label{flex:1;min-width:0;font-weight:650}input{display:block;width:100%;margin-top:12px}button,input::file-selector-button{font:600 14px system-ui;color:white;background:#11594f;border:none;border-radius:9px;padding:11px 16px;cursor:pointer}
-input::file-selector-button{margin-right:10px;background:#e1f3ed;color:#14554a}button:disabled{opacity:.55;cursor:default}
-article{margin-top:18px}small{font:600 12px monospace;letter-spacing:.09em}b{font-size:28px;letter-spacing:-1px}
-.track{background:#e6ece7;height:15px;border-radius:4px;overflow:hidden;margin:6px 0 16px}
-.fill{height:100%;background:#13836f}.base{background:#607d99}
-#notice{background:#fff2d9;color:#764210;padding:14px;border-radius:9px}
-#err{color:#9c301a}.file{border-top:1px solid #dae6de;padding:12px 0;overflow-wrap:anywhere}
-code{font-size:14px}footer{margin:28px 0;font-size:14px}
-@media(max-width:620px){section{display:grid;grid-template-columns:100%}main{padding:16px}article,label{padding:16px}.row{gap:8px;flex-wrap:wrap}b{font-size:23px}}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.5 system-ui,sans-serif;overflow-x:hidden}
+main{max-width:960px;margin:auto;padding:24px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #cdd9d1;padding-bottom:16px}
+strong.brand{font-size:21px;letter-spacing:-1px}
+strong.brand:before{content:"◩";margin-right:8px;color:#07826e}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:28px 0 10px}
+h2{font-size:19px;letter-spacing:-.02em;margin:18px 0 10px}
+a{color:#096957}
+p{margin:8px 0 16px}
+.drop-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.drop,article,.controls{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px;min-width:0}
+.drop{font-weight:650;cursor:pointer;display:block;border:2px dashed #bfd0c5;transition:border-color .15s,background .15s}
+.drop.over{border-color:#07826e;background:#eaf6f2}
+.drop small{display:block;font:600 11px monospace;letter-spacing:.08em;color:#41635f;margin-bottom:4px;text-transform:uppercase}
+.drop span.hint{display:block;font:400 12px system-ui;color:#41635f;margin-top:6px;overflow-wrap:anywhere}
+input[type=file]{display:block;width:100%;margin-top:10px;max-width:100%}
+input[type=text]{width:100%;padding:8px 10px;border:1px solid #c2d1c7;border-radius:8px;font:14px system-ui;color:#173a36;background:#f9fbf9;min-width:0}
+.controls{margin-top:14px;display:grid;gap:12px}
+.ctrl-row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.ctrl-row label.inline{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:14px;cursor:pointer;margin:0}
+.ctrl-row input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:#11594f}
+.grow{flex:1;min-width:180px}
+.field-lbl{display:block;font:600 12px system-ui;color:#41635f;margin-bottom:4px}
+button,input::file-selector-button{font:600 13px system-ui;color:#fff;background:#11594f;border:none;border-radius:8px;padding:9px 14px;cursor:pointer}
+button.secondary{background:#e1f3ed;color:#14554a}
+button.seg{background:#e6ece7;color:#173a36;padding:7px 12px}
+button.seg.active{background:#11594f;color:#fff}
+input::file-selector-button{margin-right:8px;background:#e1f3ed;color:#14554a}
+button:disabled{opacity:.55;cursor:default}
+.btn-group{display:inline-flex;gap:4px}
+article{margin-top:16px}
+small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-transform:uppercase}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px;min-width:0}
+.kpi small{display:block;font:600 11px monospace;letter-spacing:.06em;color:#41635f;text-transform:uppercase}
+.kpi b{display:block;font-size:21px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.kpi b.pos{color:#0f6f5e}
+.kpi b.neg{color:#b34b33}
+.track{background:#e6ece7;height:13px;border-radius:4px;overflow:hidden;margin:6px 0 12px}
+.fill{height:100%;background:#13836f}
+.fill.base{background:#607d99}
+.fill.neg{background:#b34b33}
+#notice{background:#fff2d9;color:#764210;padding:12px;border-radius:9px;margin:12px 0;font-size:14px}
+#err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
+.file{border-top:1px solid #dae6de;padding:11px 0;overflow-wrap:anywhere}
+.file code{font-size:13px;display:block;margin-bottom:2px}
+.meta{font-size:13px;color:#41635f}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+code{font-size:13px}
+footer{margin:24px 0;font-size:13px;color:#41635f}
+@media(max-width:640px){
+  main{padding:14px}
+  .drop-grid{grid-template-columns:1fr}
+  .kpis{grid-template-columns:1fr 1fr}
+  .drop,article,.controls{padding:14px}
+  .kpi b{font-size:18px}
+  .grow{min-width:100%}
+}
 </style>
 <main>
-<header><strong>CoverWhy</strong><a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a></header>
+<header>
+  <strong class="brand">CoverWhy</strong>
+  <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
+</header>
 <h1>Why did coverage change?</h1>
-<p>Compare two Go coverage reports. Files stay in your browser.</p>
-<section>
-<label>01 &nbsp; Baseline<input type="file" id="base"></label>
-<label>02 &nbsp; New report<input type="file" id="head"></label>
+<p>Compare two Go coverage profiles, or drop a single profile to inspect it. Everything stays in your browser.</p>
+
+<section class="drop-grid" aria-label="Coverage profiles">
+  <label class="drop" id="drop-base">
+    <small>01 · Baseline (optional)</small>
+    Base profile
+    <input type="file" id="base">
+    <span class="hint" id="base-hint">Drop a .out/.cov file or browse</span>
+  </label>
+  <label class="drop" id="drop-head">
+    <small>02 · Candidate / Single</small>
+    New report
+    <input type="file" id="head">
+    <span class="hint" id="head-hint">Drop a .out/.cov file or browse</span>
+  </label>
 </section>
-<p class="row"><span>Use <code>go test -coverprofile=cover.out ./...</code></span><button id="demo">Load example</button></p>
+
+<div class="controls">
+  <div class="ctrl-row">
+    <span class="meta"><code>go test -coverprofile=cover.out ./...</code></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="demo">Load example</button>
+      <button type="button" class="secondary" id="clear">Clear</button>
+    </div>
+  </div>
+  <div class="ctrl-row">
+    <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
+    <div class="grow">
+      <label class="field-lbl" for="exclude">Exclude globs (comma or newline separated)</label>
+      <input type="text" id="exclude" placeholder="e.g. *.pb.go, *_gen.go">
+    </div>
+  </div>
+</div>
+
 <div id="err" role="alert"></div>
+
 <article id="report" aria-live="polite">
-<div class="row"><small id="kind"></small><b id="change"></b></div>
-<div id="bars"></div>
-<p id="notice" hidden>File lists differ. Check package filters, build tags, renames and deletions before interpreting the change.</p>
-<h2>Impact by file</h2>
-<div id="list"></div>
-<p>Each impact is measured in percentage points (pp). A file can move the total even when no additional statements were covered.</p>
-<button id="save">Download JSON</button>
+  <div class="row">
+    <small class="eyebrow" id="kind"></small>
+    <b id="change"></b>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div id="bars"></div>
+  <p id="notice" hidden>File lists differ. Check package filters, build tags, renames and deletions before interpreting the change.</p>
+
+  <div class="ctrl-row" style="margin-top:14px">
+    <div class="btn-group" role="group" aria-label="Grouping">
+      <button type="button" class="seg active" id="view-file">By file</button>
+      <button type="button" class="seg" id="view-pkg">By package</button>
+    </div>
+    <label class="inline" id="lbl-scope"><input type="checkbox" id="f-scope"> Scope only</label>
+    <label class="inline" id="lbl-reg"><input type="checkbox" id="f-reg"> Regressions only</label>
+    <div class="grow">
+      <input type="text" id="search" placeholder="Filter paths…" aria-label="Filter paths">
+    </div>
+  </div>
+
+  <h2 id="list-heading">Impact by file</h2>
+  <div id="list"></div>
+  <p class="meta" id="explain">Each impact is measured in percentage points (pp). A file can move the total even when no additional statements were covered.</p>
+  <div class="actions">
+    <button type="button" id="save">Download JSON</button>
+    <button type="button" class="secondary" id="save-html">Download HTML</button>
+  </div>
 </article>
-<footer><a href="https://github.com/shoubhitroy-create/coverwhy/issues/new">Report a problem</a> · Remove private paths before sharing reports.</footer>
+
+<footer>
+  <a href="https://github.com/shoubhitroy-create/coverwhy/issues/new">Report a problem</a> ·
+  Zero external requests · Remove private paths before sharing reports.
+</footer>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+const VERSION="0.3.0";
 const add=(parent,tag,content,cls="")=>{
   const node=document.createElement(tag);
-  node.textContent=content;node.className=cls;parent.append(node);return node;
+  node.textContent=content;
+  if(cls)node.className=cls;
+  parent.append(node);
+  return node;
 };
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
 function parse(text){
   const lines=text.trimEnd().split(/\r?\n/);
-  if(!/^mode: (set|count|atomic)$/.test(lines.shift().trim())) throw Error("Expected a Go coverage profile starting with mode: set, count or atomic.");
+  const header=lines.shift();
+  if(!header||!/^mode: (set|count|atomic)$/.test(header.trim()))
+    throw Error("Expected a Go coverage profile starting with mode: set, count or atomic.");
   const blocks=new Map(), files=new Map();
   for(const [i,line] of lines.entries()){
     const match=/^(.+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)$/.exec(line);
     if(!match)throw Error("Invalid block on line "+(i+2));
     const name=match[1], nums=match.slice(2,7).map(Number),[a,b,c,d,n]=nums;
-    if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))throw Error("Invalid location or count on line "+(i+2));
+    if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))
+      throw Error("Invalid location or count on line "+(i+2));
     const key=JSON.stringify([name,a,b,c,d]), old=blocks.get(key);
     if(old&&old.n!==n)throw Error("Conflicting counts on line "+(i+2));
     blocks.set(key,{name,n,hit:old?.hit||/[1-9]/.test(match[7])});
   }
   for(const {name,n,hit} of blocks.values()){
-    const pair=files.get(name)||[0,0];pair[0]+=hit?n:0;pair[1]+=n;files.set(name,pair);
+    const pair=files.get(name)||[0,0];
+    pair[0]+=hit?n:0;
+    pair[1]+=n;
+    files.set(name,pair);
   }
+  let total=0;
+  for(const [,n] of files.values())total+=n;
+  if(!total)throw Error("No measurable statements.");
   return files;
 }
-function compare(left,right){
+
+function normalizeMap(map,side){
+  const out=new Map(), orig=new Map();
+  for(const [name,counts] of map.entries()){
+    const norm=name.replaceAll("\\","/");
+    if(out.has(norm)){
+      throw Error(side+" profile separator normalization collision: "+
+        JSON.stringify(orig.get(norm))+" and "+JSON.stringify(name)+" both map to "+JSON.stringify(norm));
+    }
+    out.set(norm,counts);
+    orig.set(norm,name);
+  }
+  return out;
+}
+
+function packageOf(path){
+  const norm=path.replaceAll("\\","/");
+  const idx=norm.lastIndexOf("/");
+  if(idx<0)return ".";
+  return norm.slice(0,idx)||"/";
+}
+
+function globToRegex(pattern){
+  let rx="^";
+  for(let i=0;i<pattern.length;i++){
+    const ch=pattern[i];
+    if(ch==="*")rx+=".*";
+    else if(ch==="?")rx+=".";
+    else if(ch==="["){
+      let j=i+1;
+      if(j<pattern.length&&pattern[j]==="!")j++;
+      if(j<pattern.length&&pattern[j]==="]")j++;
+      while(j<pattern.length&&pattern[j]!=="]")j++;
+      if(j>=pattern.length)rx+="\\[";
+      else{
+        let stuff=pattern.slice(i+1,j).replaceAll("\\","\\\\");
+        if(stuff.startsWith("!"))stuff="^"+stuff.slice(1);
+        else if(stuff.startsWith("^"))stuff="\\"+stuff;
+        rx+="["+stuff+"]";
+        i=j;
+      }
+    }else rx+=ch.replace(/[.+^${}()|[\]\\]/g,"\\$&");
+  }
+  return new RegExp(rx+"$");
+}
+
+function filterMap(map,patterns){
+  const clean=patterns.filter(Boolean);
+  if(!clean.length)return map;
+  const compiled=clean.map(p=>[globToRegex(p),globToRegex(p.replaceAll("\\","/"))]);
+  const out=new Map();
+  for(const [name,counts] of map.entries()){
+    const norm=name.replaceAll("\\","/");
+    const excluded=compiled.some(([r1,r2])=>r1.test(name)||r2.test(norm));
+    if(!excluded)out.set(name,counts);
+  }
+  if(!out.size)throw Error("No measurable statements after exclusions.");
+  return out;
+}
+
+function aggregatePackages(map){
+  const pkgs=new Map();
+  for(const [name,[cov,tot]] of map.entries()){
+    const pkg=packageOf(name);
+    const old=pkgs.get(pkg)||[0,0];
+    pkgs.set(pkg,[old[0]+cov,old[1]+tot]);
+  }
+  return pkgs;
+}
+
+function diffEntries(left,right,x,n,m,keyName){
+  const rows=[];
+  for(const name of [...new Set([...left.keys(),...right.keys()])].sort()){
+    const [a,b]=left.get(name)||[0,0],[c,d]=right.get(name)||[0,0];
+    const scope=!left.has(name)?"head-only":!right.has(name)?"base-only":"both";
+    if(scope==="both"&&a===c&&b===d)continue;
+    rows.push({[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)-(x/n)*(d-b))/m});
+  }
+  rows.sort((a,b)=>Math.abs(b.impact_pp)-Math.abs(a.impact_pp));
+  return rows;
+}
+
+function compare(left,right,opts={}){
+  const norm=Boolean(opts.normalizeSeparators);
+  const exclude=opts.exclude||[];
+  const byPackage=Boolean(opts.byPackage);
+  if(norm){
+    left=normalizeMap(left,"base");
+    right=normalizeMap(right,"head");
+  }
+  if(exclude.length){
+    left=filterMap(left,exclude);
+    right=filterMap(right,exclude);
+  }
   const total=m=>[...m.values()].reduce(([a,b],[c,d])=>[a+c,b+d],[0,0]);
   const before=total(left),after=total(right),[x,n]=before,[y,m]=after;
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("Each report needs a valid, nonzero statement total.");
+  const files=diffEntries(left,right,x,n,m,"file");
+  const scope_changed=left.size!==right.size||[...left.keys()].some(k=>!right.has(k));
+  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  if(byPackage){
+    report.packages=diffEntries(aggregatePackages(left),aggregatePackages(right),x,n,m,"package");
+  }
+  return report;
+}
+
+function inspectProfile(map,opts={}){
+  const norm=Boolean(opts.normalizeSeparators);
+  const exclude=opts.exclude||[];
+  if(norm)map=normalizeMap(map,"head");
+  if(exclude.length)map=filterMap(map,exclude);
+  let covered=0,total=0;
   const files=[];
-  for(const file of [...new Set([...left.keys(),...right.keys()])].sort()){
-    const [a,b]=left.get(file)||[0,0],[c,d]=right.get(file)||[0,0];
-    const scope=!left.has(file)?"head-only":!right.has(file)?"base-only":"both";
-    if(scope==="both"&&a===c&&b===d)continue;
-    files.push({file,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)-x/n*(d-b))/m});
+  for(const [file,[cov,tot]] of map.entries()){
+    covered+=cov;total+=tot;
+    files.push({file,package:packageOf(file),covered:cov,total:tot,pct:100*cov/tot});
   }
-  files.sort((a,b)=>Math.abs(b.impact_pp)-Math.abs(a.impact_pp));
-  return {before,after,delta_pp:100*(y/m-x/n),scope_changed:files.some(f=>f.scope!=="both"),files};
+  if(!total)throw Error("No measurable statements.");
+  const sortLow=(a,b,k)=>(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
+  files.sort((a,b)=>sortLow(a,b,"file"));
+  const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>({
+    package:pkg,covered:cov,total:tot,pct:100*cov/tot
+  })).sort((a,b)=>sortLow(a,b,"package"));
+  return {mode:"single",total:[covered,total],pct:100*covered/total,packages,files};
 }
-const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
-function render(r,example){
-  $("err").textContent="";$("report").hidden=false;
-  $("kind").textContent=example?"EXAMPLE · STATEMENTS":"YOUR REPORTS · STATEMENTS";
-  $("change").textContent=pp(r.delta_pp);
-  $("bars").replaceChildren();
-  for(const [label,[a,b]] of [["Baseline",r.before],["New report",r.after]]){
-    const pct=100*a/b;
-    add($("bars"),"div",label+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
-    add(add($("bars"),"div","","track"),"div","",label==="Baseline"?"fill base":"fill").style.width=pct+"%";
+
+function buildStaticHtml(report){
+  const shell=(title,body)=>`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>${esc(title)}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:20px}h1{font-size:28px;margin:0 0 8px}h2{font-size:19px;margin:20px 0 10px}
+section{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px;margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+.kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px}
+.kpi small{display:block;font:600 11px monospace;color:#41635f;text-transform:uppercase}.kpi strong{font-size:22px}
+.notice{background:#fff2d9;color:#764210;padding:12px;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #dae6de;overflow-wrap:anywhere}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#b34b33}
+.track{background:#e6ece7;height:10px;border-radius:4px;overflow:hidden;min-width:60px}
+.fill{height:100%;background:#13836f}.fill.neg{background:#b34b33}.wrap{overflow-x:auto}
+footer{margin:20px 0;font-size:12px;color:#41635f}
+</style>
+</head>
+<body><main>${body}<footer>Generated by CoverWhy v${esc(VERSION)} · Static offline report.</footer></main></body>
+</html>\n`;
+
+  if(report.mode==="single"){
+    const [cov,tot]=report.total;
+    const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td><td class="num">${r.pct.toFixed(2)}%</td><td><div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div></td></tr>`).join("");
+    return shell("CoverWhy · Coverage Report",
+      `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
+      `<div class="kpi"><small>Total</small><strong>${report.pct.toFixed(2)}%</strong></div>`+
+      `<div class="kpi"><small>Statements</small><strong>${cov}/${tot}</strong></div>`+
+      `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
+      `<div class="kpi"><small>Files</small><strong>${report.files.length}</strong></div></div>`+
+      `<h2>By package</h2><div class="wrap"><table><thead><tr><th>Package</th><th>Statements</th><th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.packages,"package")}</tbody></table></div>`+
+      `<h2>By file</h2><div class="wrap"><table><thead><tr><th>File</th><th>Statements</th><th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.files,"file")}</tbody></table></div></section>`
+    );
   }
-  $("notice").hidden=!r.scope_changed;
-  const list=$("list");list.replaceChildren();
-  if(!r.files.length)add(list,"p","No changes in file totals.");
-  const max=Math.abs(r.files[0]?.impact_pp)||1;
-  for(const f of r.files.slice(0,100)){
-    const row=add(list,"div","","file");
-    add(row,"code",f.file);
-    add(row,"div",f.scope+" · "+f.before.join("/")+" → "+f.after.join("/")+" · "+pp(f.impact_pp));
-    const bar=add(add(row,"div","","track"),"div","","fill");
-    bar.style.width=100*Math.abs(f.impact_pp)/max+"%";
-    if(f.impact_pp<0)bar.style.background="#b34b33";
-  }
-  if(r.files.length>100)add(list,"p","Showing the 100 largest changes. Download JSON for all files.");
-  $("save").onclick=()=>{
-    const a=document.createElement("a");
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:"application/json"}));
-    a.download="coverwhy.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+
+  const deltaTbl=(rows,k,title)=>{
+    if(!rows.length)return `<h2>${esc(title)}</h2><p>No changes.</p>`;
+    const mx=Math.max(...rows.map(r=>Math.abs(r.impact_pp)))||1;
+    const body=rows.map(r=>{
+      const cls=r.impact_pp<0?"neg":"pos";
+      const w=Math.min(100,100*Math.abs(r.impact_pp)/mx).toFixed(1);
+      return `<tr><td><code>${esc(r[k])}</code></td><td>${esc(r.scope)}</td><td class="num">${r.before[0]}/${r.before[1]}</td><td class="num">${r.after[0]}/${r.after[1]}</td><td class="num ${cls}">${pp(r.impact_pp)}</td><td><div class="track"><div class="fill ${cls}" style="width:${w}%"></div></div></td></tr>`;
+    }).join("");
+    return `<h2>${esc(title)}</h2><div class="wrap"><table><thead><tr><th>${esc(k)}</th><th>Scope</th><th>Before</th><th>After</th><th>Impact</th><th>Bar</th></tr></thead><tbody>${body}</tbody></table></div>`;
   };
+  const [x,n]=report.before,[y,m]=report.after;
+  const cls=report.delta_pp<0?"neg":"pos";
+  return shell("CoverWhy · Coverage Diff",
+    `<h1>CoverWhy · Coverage Diff</h1><section><div class="kpis">`+
+    `<div class="kpi"><small>Baseline</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Head</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
+    `<div class="kpi"><small>Scope</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
+    (report.scope_changed?'<p class="notice">File lists differ. Check build tags, package filters, renames and deletions.</p>':"")+
+    (report.packages?deltaTbl(report.packages,"package","Impact by package"):"")+
+    deltaTbl(report.files,"file","Impact by file")+`</section>`
+  );
 }
-let revision=0;
-async function update(){
-  const id=++revision;
+
+const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
+let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
+
+function getExcludes(){
+  return $("exclude").value.split(/[\n,]/).map(s=>s.trim()).filter(Boolean);
+}
+
+function downloadBlob(content,filename,type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=filename;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+function renderList(){
+  const r=state.lastReport;
+  if(!r)return;
+  const list=$("list");
+  list.replaceChildren();
+  const isSingle=r.mode==="single";
+  const isPkg=state.view==="package";
+  $("view-file").classList.toggle("active",!isPkg);
+  $("view-pkg").classList.toggle("active",isPkg);
+  $("lbl-scope").hidden=isSingle;
+  $("lbl-reg").hidden=isSingle;
+  const q=$("search").value.trim().toLowerCase();
+  const scopeOnly=!isSingle&&$("f-scope").checked;
+  const regOnly=!isSingle&&$("f-reg").checked;
+  const key=isPkg?"package":"file";
+  const source=isPkg?(r.packages||[]):r.files;
+  $("list-heading").textContent=isSingle?(isPkg?"Coverage by package":"Coverage by file"):(isPkg?"Impact by package":"Impact by file");
+  const filtered=source.filter(item=>{
+    if(q&&!item[key].toLowerCase().includes(q))return false;
+    if(scopeOnly&&item.scope==="both")return false;
+    if(regOnly&&item.impact_pp>=0)return false;
+    return true;
+  });
+  if(!filtered.length){
+    add(list,"p",source.length?"No entries match the current filters.":"No changes in totals.","meta");
+    return;
+  }
+  const max=isSingle?100:(Math.max(...filtered.map(x=>Math.abs(x.impact_pp)))||1);
+  for(const item of filtered.slice(0,100)){
+    const row=add(list,"div","","file");
+    add(row,"code",item[key]);
+    if(isSingle){
+      add(row,"div",item.covered+"/"+item.total+" · "+item.pct.toFixed(2)+"%","meta");
+      const bar=add(add(row,"div","","track"),"div","","fill");
+      bar.style.width=item.pct+"%";
+    }else{
+      add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+" · "+pp(item.impact_pp),"meta");
+      const bar=add(add(row,"div","","track"),"div","","fill"+(item.impact_pp<0?" neg":""));
+      bar.style.width=100*Math.abs(item.impact_pp)/max+"%";
+    }
+  }
+  if(filtered.length>100)add(list,"p","Showing 100 entries. Download JSON or HTML for the full report.","meta");
+}
+
+function renderReport(r,label){
+  state.lastReport=r;
+  $("err").textContent="";
+  $("report").hidden=false;
+  const isSingle=r.mode==="single";
+  $("kind").textContent=label;
+  $("change").textContent=isSingle?(r.pct.toFixed(2)+"%"):pp(r.delta_pp);
+  const kpis=$("kpis");kpis.replaceChildren();
+  const makeKpi=(title,val,cls="")=>{
+    const card=add(kpis,"div","","kpi");
+    add(card,"small",title);
+    add(card,"b",val,cls);
+  };
+  $("bars").replaceChildren();
+  if(isSingle){
+    makeKpi("Total",r.pct.toFixed(2)+"%");
+    makeKpi("Statements",r.total[0]+"/"+r.total[1]);
+    makeKpi("Packages",String(r.packages.length));
+    makeKpi("Files",String(r.files.length));
+    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+r.pct.toFixed(2)+"%)");
+    add(add($("bars"),"div","","track"),"div","","fill").style.width=r.pct+"%";
+    $("notice").hidden=true;
+    $("explain").textContent="Sorted lowest coverage first. Drop a baseline report to explain what changed.";
+  }else{
+    const [x,n]=r.before,[y,m]=r.after;
+    makeKpi("Baseline",(100*x/n).toFixed(2)+"%");
+    makeKpi("New report",(100*y/m).toFixed(2)+"%");
+    makeKpi("Delta",pp(r.delta_pp),r.delta_pp<0?"neg":"pos");
+    makeKpi("Scope",r.scope_changed?"Changed":"Unchanged");
+    for(const [lbl,[a,b]] of [["Baseline",r.before],["New report",r.after]]){
+      const pct=100*a/b;
+      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
+      add(add($("bars"),"div","","track"),"div","",lbl==="Baseline"?"fill base":"fill").style.width=pct+"%";
+    }
+    $("notice").hidden=!r.scope_changed;
+    $("explain").textContent="Each impact is measured in percentage points (pp). A file can move the total even when no additional statements were covered.";
+  }
+  renderList();
+  $("save").onclick=()=>downloadBlob(JSON.stringify(r,null,2),"coverwhy.json","application/json");
+  $("save-html").onclick=()=>downloadBlob(buildStaticHtml(r),"coverwhy-report.html","text/html");
+}
+
+function recompute(){
   $("report").hidden=true;
-  const files=[$("base").files[0],$("head").files[0]];
-  if(!files.every(Boolean)){$("err").textContent="Select both profiles to compare them.";return;}
-  $("err").textContent="Reading profiles…";
+  const opts={
+    normalizeSeparators:$("norm").checked,
+    exclude:getExcludes(),
+    byPackage:state.view==="package"
+  };
   try{
-    if(files.some(f=>f.size>10*1024*1024))throw Error("Use the CLI for files over 10 MiB.");
-    const data=await Promise.all(files.map(f=>f.text()));
-    if(id===revision)render(compare(...data.map(parse)),false);
-  }catch(e){if(id===revision)$("err").textContent=e.message;}
+    if(state.mode==="demo"){
+      const sample="mode: set\napp/api/api.go:1.1,2.2 8 1\napp/api/api.go:3.1,4.2 2 0";
+      renderReport(compare(parse(sample+"\napp/db/db.go:1.1,2.2 10 0"),parse(sample),opts),"EXAMPLE · STATEMENTS");
+      return;
+    }
+    if(state.rawBase!==null&&state.rawHead!==null){
+      renderReport(compare(parse(state.rawBase),parse(state.rawHead),opts),"YOUR REPORTS · STATEMENTS");
+    }else if(state.rawHead!==null||state.rawBase!==null){
+      const text=state.rawHead!==null?state.rawHead:state.rawBase;
+      renderReport(inspectProfile(parse(text),opts),"SINGLE PROFILE · STATEMENTS");
+    }else{
+      $("err").textContent="Select a profile to inspect or both profiles to compare.";
+    }
+  }catch(e){
+    state.lastReport=null;
+    $("err").textContent=e.message;
+  }
 }
-$("base").onchange=$("head").onchange=update;
+
+let revision=0;
+async function readInput(file,hintEl){
+  if(!file){hintEl.textContent="Drop a .out/.cov file or browse";return null;}
+  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
+  hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
+  return file.text();
+}
+
+async function handleFiles(){
+  const id=++revision;
+  const fBase=$("base").files[0]||null;
+  const fHead=$("head").files[0]||null;
+  if(!fBase&&!fHead){
+    state.mode="empty";state.rawBase=null;state.rawHead=null;
+    $("base-hint").textContent="Drop a .out/.cov file or browse";
+    $("head-hint").textContent="Drop a .out/.cov file or browse";
+    recompute();return;
+  }
+  $("err").textContent="Reading profiles…";
+  $("report").hidden=true;
+  try{
+    const [tb,th]=await Promise.all([readInput(fBase,$("base-hint")),readInput(fHead,$("head-hint"))]);
+    if(id!==revision)return;
+    state.mode="user";state.rawBase=tb;state.rawHead=th;
+    recompute();
+  }catch(e){
+    if(id===revision){state.lastReport=null;$("err").textContent=e.message;}
+  }
+}
+
+function wireDrop(zoneId,inputId){
+  const zone=$(zoneId), input=$(inputId);
+  zone.addEventListener("dragover",e=>{e.preventDefault();zone.classList.add("over");});
+  zone.addEventListener("dragleave",()=>zone.classList.remove("over"));
+  zone.addEventListener("drop",e=>{
+    e.preventDefault();zone.classList.remove("over");
+    if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){
+      const dt=new DataTransfer();
+      dt.items.add(e.dataTransfer.files[0]);
+      input.files=dt.files;
+      handleFiles();
+    }
+  });
+}
+
+wireDrop("drop-base","base");
+wireDrop("drop-head","head");
+$("base").onchange=$("head").onchange=handleFiles;
+$("norm").onchange=recompute;
+$("exclude").oninput=recompute;
+$("search").oninput=renderList;
+$("f-scope").onchange=$("f-reg").onchange=renderList;
+$("view-file").onclick=()=>{state.view="file";recompute();};
+$("view-pkg").onclick=()=>{state.view="package";recompute();};
+$("clear").onclick=()=>{
+  revision++;
+  $("base").value=$("head").value="";
+  $("exclude").value=$("search").value="";
+  $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;
+  state.mode="empty";state.rawBase=null;state.rawHead=null;state.lastReport=null;
+  $("base-hint").textContent="Drop a .out/.cov file or browse";
+  $("head-hint").textContent="Drop a .out/.cov file or browse";
+  $("report").hidden=true;$("err").textContent="Select a profile to inspect or both profiles to compare.";
+};
 $("demo").onclick=()=>{
-  revision++;$("base").value=$("head").value="";
-  const sample="mode: set\napp/api/api.go:1.1,2.2 8 1\napp/api/api.go:3.1,4.2 2 0";
-  render(compare(parse(sample+"\napp/db/db.go:1.1,2.2 10 0"),parse(sample)),true);
+  revision++;
+  $("base").value=$("head").value="";
+  $("base-hint").textContent="Drop a .out/.cov file or browse";
+  $("head-hint").textContent="Drop a .out/.cov file or browse";
+  state.mode="demo";state.rawBase=null;state.rawHead=null;
+  recompute();
 };
 $("demo").click();
 </script>

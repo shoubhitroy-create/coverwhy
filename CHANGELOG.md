@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to CoverWhy are documented in this file.
+
+## [0.3.0] - 2026-12-23
+
+### Added
+- Single-profile inspection mode (`coverwhy profile.out`) showing total, per-package, and per-file coverage sorted lowest first.
+- Statement-weighted per-package deltas (`--by-package`) with exact additive `impact_pp` summing to `delta_pp`.
+- Multi-module directory comparison (`coverwhy base_dir/ head_dir/`) scanning `*.out` and `*.cov` recursively and flagging `missing_in_head` and `missing_in_base`.
+- Repeatable `--exclude GLOB` filtering to exclude generated files or mocks before scoring (exits 2 if nothing measurable remains).
+- Exact Python `Fraction`-based `--min-coverage PCT` (0..100) and `--max-drop-pp PP` (>=0) threshold gates.
+- Standalone, `html.escape()`'d, CSP-locked HTML report export (`--html report.html`) with no scripts.
+- `--version` flag (`coverwhy --version`).
+- GitHub Action parity: optional `base` for single-profile mode, `normalize-separators`, `by-package`, `exclude`, `min-coverage`, `max-drop-pp`; new outputs `before-pct`, `after-pct`, `threshold-failed`; bounded escaped Markdown tables (max 30 rows, 200-char paths); Marketplace `branding`.
+- Browser UI upgrades: drag-and-drop upload zones, single-profile mode, optional separator normalization with collision detection, exclude glob input, `By file` / `By package` toggle, path search, `Scope only` and `Regressions only` filters, KPI cards, and static HTML export.
+- `CONTRIBUTING.md`, `CHANGELOG.md`, and `examples/multi-module.yml`.
+
+### Fixed
+- Guard empty profile dicts in `totals()` and `compare()` with `ValueError("no measurable statements")`.
+
+## [0.2.0] - 2026-12-23
+
+### Added
+- GitHub Composite Action (`action.yml` + `summary.py`) with bounded, escaped job summaries and `delta-pp` / `scope-changed` outputs.
+- Offline browser UI (`docs/index.html`) with strict CSP and JSON download.
+- Optional `--normalize-separators` flag with collision detection (contributed by @limeefun in #2, closing #1).
+- `pyproject.toml` packaging for `pip install` and example PR workflow.
+
+## [0.1.0] - 2026-12-23
+
+### Added
+- Zero-dependency Python CLI (`coverwhy.py`) explaining Go statement-coverage deltas by file with exact duplicate-block deduplication, scope-change detection, `--json`, and `--strict-scope`.

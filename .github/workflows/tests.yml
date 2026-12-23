@@ -9,44 +9,97 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 -m unittest -v
-      - name: Compare with the Go toolchain
+      - name: Run unit tests
+        run: python3 -m unittest -v
+      - name: Check Python 3.9 syntax compatibility
+        run: |
+          python3 -c '
+          import ast, pathlib
+          for name in ("coverwhy.py", "summary.py"):
+              ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
+          print("Python 3.9 AST check passed")
+          '
+      - name: Go multi-package and multi-module smoke test
         run: |
           set -eu
-          mkdir sample
-          cd sample
-          go mod init example.org/sample
-          echo 'package sample
-          func A() int { return 1 }
-          func B() int { return 2 }' > sample.go
-          echo 'package sample
-          import "testing"
-          func TestA(t *testing.T) { A() }' > sample_test.go
-          go test -coverprofile=base.out .
-          echo 'func TestB(t *testing.T) { B() }' >> sample_test.go
-          go test -coverprofile=head.out .
-          go tool cover -func=head.out
-          python3 ../coverwhy.py base.out head.out --json > report.json
-          python3 -c 'import json; r=json.load(open("report.json")); assert r["before"]==[1,2] and r["after"]==[2,2] and r["delta_pp"]==50'
-      - name: Exercise the composite action on Go profiles
+          mkdir -p smoke/base smoke/head
+          mkdir -p mod1/pkg/a mod1/pkg/b mod2/pkg/c
+          printf 'module example.org/mod1\n\ngo 1.22\n' > mod1/go.mod
+          printf 'package a\nfunc A1() int { return 1 }\nfunc A2() int { return 2 }\n' > mod1/pkg/a/a.go
+          printf 'package a\nimport "testing"\nfunc TestA1(t *testing.T) { A1() }\n' > mod1/pkg/a/a_test.go
+          printf 'package b\nfunc B1() int { return 1 }\nfunc B2() int { return 2 }\n' > mod1/pkg/b/b.go
+          printf 'package b\nimport "testing"\nfunc TestB1(t *testing.T) { B1() }\n' > mod1/pkg/b/b_test.go
+          (cd mod1 && go test -coverprofile=../smoke/base/mod1.out ./...)
+          printf 'func TestA2(t *testing.T) { A2() }\n' >> mod1/pkg/a/a_test.go
+          (cd mod1 && go test -coverprofile=../smoke/head/mod1.out ./...)
+
+          printf 'module example.org/mod2\n\ngo 1.22\n' > mod2/go.mod
+          printf 'package c\nfunc C1() int { return 1 }\n' > mod2/pkg/c/c.go
+          printf 'package c\nimport "testing"\nfunc TestC1(t *testing.T) { C1() }\n' > mod2/pkg/c/c_test.go
+          (cd mod2 && go test -coverprofile=../smoke/base/mod2.out ./...)
+
+          python3 coverwhy.py smoke/base/mod1.out smoke/head/mod1.out --by-package --json > report.json
+          python3 -c '
+          import json
+          r = json.load(open("report.json"))
+          assert r["before"] == [2, 4] and r["after"] == [3, 4] and r["delta_pp"] == 25.0
+          assert abs(sum(p["impact_pp"] for p in r["packages"]) - r["delta_pp"]) < 1e-12
+          '
+          python3 coverwhy.py smoke/head/mod1.out --min-coverage 75 --html single.html
+          python3 coverwhy.py smoke/base smoke/head --by-package --json > dir.json
+          python3 -c '
+          import json
+          r = json.load(open("dir.json"))
+          assert r["scope_changed"] is True
+          assert r["missing_in_head"] == ["mod2.out"]
+          assert r["missing_in_base"] == []
+          '
+      - name: Exercise composite action (compare mode)
         id: coverage
         uses: ./
         with:
-          base: sample/base.out
-          head: sample/head.out
+          base: smoke/base/mod1.out
+          head: smoke/head/mod1.out
           strict-scope: 'true'
-      - name: Check outputs
+          by-package: 'true'
+          min-coverage: '75'
+          max-drop-pp: '0'
+      - name: Check compare outputs
         env:
           DELTA: ${{ steps.coverage.outputs.delta-pp }}
           CHANGED: ${{ steps.coverage.outputs.scope-changed }}
+          BEFORE_PCT: ${{ steps.coverage.outputs.before-pct }}
+          AFTER_PCT: ${{ steps.coverage.outputs.after-pct }}
+          FAILED: ${{ steps.coverage.outputs.threshold-failed }}
         run: |
-          test "$DELTA" = 50.0
+          test "$DELTA" = 25.0
           test "$CHANGED" = false
-      - name: Test installed command
+          test "$BEFORE_PCT" = 50.00
+          test "$AFTER_PCT" = 75.00
+          test "$FAILED" = false
+      - name: Exercise composite action (single-profile mode)
+        id: single
+        uses: ./
+        with:
+          head: smoke/head/mod1.out
+          by-package: 'true'
+          min-coverage: '75'
+      - name: Check single-profile outputs
+        env:
+          DELTA: ${{ steps.single.outputs.delta-pp }}
+          AFTER_PCT: ${{ steps.single.outputs.after-pct }}
+          FAILED: ${{ steps.single.outputs.threshold-failed }}
+        run: |
+          test "$DELTA" = ""
+          test "$AFTER_PCT" = 75.00
+          test "$FAILED" = false
+      - name: Test installed command and wheel build
         run: |
           python3 -m venv /tmp/coverwhy-env
           /tmp/coverwhy-env/bin/pip install .
+          /tmp/coverwhy-env/bin/coverwhy --version
           /tmp/coverwhy-env/bin/coverwhy examples/base.out examples/head.out
+          /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .
       - name: Compare browser and CLI results
         run: |
           /tmp/coverwhy-env/bin/pip install playwright==1.56.0

@@ -2,39 +2,162 @@
 import html
 import os
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coverwhy import compare, read
+from coverwhy import compare, evaluate_thresholds, inspect_profile, read
+
+MAX_ROWS = 30
+MAX_PATH = 200
+
+
+def _parse_bool(name, default="false"):
+    raw = os.environ.get(name, default).strip().lower()
+    if raw == "":
+        raw = default
+    if raw not in ("true", "false"):
+        raise SystemExit(f"{name} must be true or false")
+    return raw == "true"
+
+
+def _parse_excludes(raw):
+    if not raw:
+        return []
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def _cell(value):
+    truncated = str(value)[:MAX_PATH].replace("\r", " ").replace("\n", " ")
+    return html.escape(truncated, quote=True).replace("|", "&#124;")
+
+
+def _pct_str(pair):
+    cov, tot = pair
+    return f"{float(Fraction(cov, tot) * 100):.2f}"
+
+
+def _write_outputs(pairs):
+    output_path = os.environ["GITHUB_OUTPUT"]
+    with open(output_path, "a", encoding="utf-8") as out:
+        for key, value in pairs:
+            print(f"{key}={value}", file=out)
+
+
+def _render_delta_table(out, rows, key_name, title):
+    print(f"\n### {title} (up to {MAX_ROWS})\n", file=out)
+    if not rows:
+        print("No changes.", file=out)
+        return
+    print(f"| {key_name.title()} | Scope | Before | After | Impact |", file=out)
+    print("| --- | --- | --- | --- | --- |", file=out)
+    for row in rows[:MAX_ROWS]:
+        a, b = row["before"]
+        c, d = row["after"]
+        print(
+            f"| <code>{_cell(row[key_name])}</code> | {_cell(row['scope'])} | {a}/{b} | {c}/{d} | {row['impact_pp']:+.3f} pp |",
+            file=out,
+        )
+
+
+def _render_single_table(out, rows, key_name, title):
+    print(f"\n### {title} (up to {MAX_ROWS}, lowest first)\n", file=out)
+    if not rows:
+        print("No entries.", file=out)
+        return
+    print(f"| {key_name.title()} | Statements | Coverage |", file=out)
+    print("| --- | --- | --- |", file=out)
+    for row in rows[:MAX_ROWS]:
+        print(
+            f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {row['pct']:.2f}% |",
+            file=out,
+        )
 
 
 def main():
-    strict = os.environ["COVER_STRICT"].lower()
-    if strict not in ("true", "false"):
-        raise SystemExit("strict-scope must be true or false")
+    strict = _parse_bool("COVER_STRICT")
+    normalize = _parse_bool("COVER_NORMALIZE")
+    by_package = _parse_bool("COVER_BY_PACKAGE")
+    excludes = _parse_excludes(os.environ.get("COVER_EXCLUDE", ""))
+    base_raw = os.environ.get("COVER_BASE", "").strip()
+    head_raw = os.environ.get("COVER_HEAD", "").strip()
+    min_cov_raw = os.environ.get("COVER_MIN_COVERAGE", "").strip() or None
+    max_drop_raw = os.environ.get("COVER_MAX_DROP_PP", "").strip() or None
+
+    if not head_raw:
+        raise SystemExit("head input is required")
+
     try:
-        r = compare(read(Path(os.environ["COVER_BASE"])), read(Path(os.environ["COVER_HEAD"])))
+        if not base_raw:
+            if strict:
+                raise ValueError("strict-scope requires both base and head profiles")
+            if max_drop_raw is not None:
+                raise ValueError("max-drop-pp requires both base and head profiles")
+            report = inspect_profile(
+                read(Path(head_raw)),
+                normalize_separators=normalize,
+                exclude=excludes,
+            )
+            failures = evaluate_thresholds(report, min_coverage=min_cov_raw, max_drop_pp=None)
+            after_pct = _pct_str(report["total"])
+            _write_outputs([
+                ("delta", ""),
+                ("changed", "false"),
+                ("before_pct", ""),
+                ("after_pct", after_pct),
+                ("threshold_failed", str(bool(failures)).lower()),
+            ])
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+                cov, tot = report["total"]
+                print(f"## CoverWhy · {after_pct}% coverage\n", file=out)
+                print(f"- Total {cov}/{tot} statements ({after_pct}%)", file=out)
+                if failures:
+                    print("\n**Threshold check failed:**", file=out)
+                    for msg in failures:
+                        print(f"- {_cell(msg)}", file=out)
+                if by_package:
+                    _render_single_table(out, report["packages"], "package", "Coverage by package")
+                _render_single_table(out, report["files"], "file", "Coverage by file")
+            return int(bool(failures))
+
+        report = compare(
+            read(Path(base_raw)),
+            read(Path(head_raw)),
+            normalize_separators=normalize,
+            exclude=excludes,
+            by_package=by_package,
+        )
+        failures = evaluate_thresholds(report, min_coverage=min_cov_raw, max_drop_pp=max_drop_raw)
     except (ValueError, OSError) as exc:
         raise SystemExit(f"Cannot compare coverage: {exc}") from exc
-    delta = r["delta_pp"]
-    changed = str(r["scope_changed"]).lower()
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-        print(f"delta={delta}\nchanged={changed}", file=out)
+
+    delta = report["delta_pp"]
+    changed = str(report["scope_changed"]).lower()
+    before_pct = _pct_str(report["before"])
+    after_pct = _pct_str(report["after"])
+    threshold_failed = str(bool(failures)).lower()
+    _write_outputs([
+        ("delta", delta),
+        ("changed", changed),
+        ("before_pct", before_pct),
+        ("after_pct", after_pct),
+        ("threshold_failed", threshold_failed),
+    ])
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
         print(f"## CoverWhy · {delta:+.3f} percentage points\n", file=out)
         for label, key in [("Base", "before"), ("Head", "after")]:
-            a, b = r[key]
-            print(f"- {label} {a}/{b} statements ({100*a/b:.2f}%)", file=out)
-        if r["scope_changed"]:
+            a, b = report[key]
+            print(f"- {label} {a}/{b} statements ({_pct_str(report[key])}%)", file=out)
+        if report["scope_changed"]:
             print("\n**File lists differ.** Check build tags, filters and renames.", file=out)
-        print("\nLargest changes by file (up to 30)\n\n<pre>", file=out)
-        for row in r["files"][:30]:
-            name = html.escape(row["file"][:200])
-            print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9}  {name}", file=out)
-        if not r["files"]:
-            print("No changes in file totals.", file=out)
-        print("</pre>", file=out)
-    return int(strict == "true" and r["scope_changed"])
+        if failures:
+            print("\n**Threshold check failed:**", file=out)
+            for msg in failures:
+                print(f"- {_cell(msg)}", file=out)
+        if by_package and "packages" in report:
+            _render_delta_table(out, report["packages"], "package", "Largest changes by package")
+        _render_delta_table(out, report["files"], "file", "Largest changes by file")
+    return int((strict and report["scope_changed"]) or bool(failures))
 
 
 if __name__ == "__main__":

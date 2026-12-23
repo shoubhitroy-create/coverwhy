@@ -1,20 +1,35 @@
 import json
+import os
 import random
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from coverwhy import compare, parse, read
+
+from coverwhy import (
+    __version__,
+    compare,
+    compare_dirs,
+    evaluate_thresholds,
+    inspect_profile,
+    parse,
+    read,
+    render_html,
+    totals,
+)
 
 ROOT = Path(__file__).parent
 BASE = ROOT / "examples/base.out"
 HEAD = ROOT / "examples/head.out"
+CLI = [sys.executable, str(ROOT / "coverwhy.py")]
+SUMMARY = [sys.executable, "-I", str(ROOT / "summary.py")]
 
 
 class Coverage(unittest.TestCase):
     def test_scope(self):
         result = compare(read(BASE), read(HEAD))
+        self.assertEqual(set(result.keys()), {"before", "after", "delta_pp", "scope_changed", "files"})
         self.assertEqual(result["delta_pp"], 40)
         self.assertEqual(result["files"][0]["scope"], "base-only")
         self.assertEqual(result["files"][0]["impact_pp"], 40)
@@ -26,7 +41,7 @@ class Coverage(unittest.TestCase):
     def test_duplicates(self):
         for mode in ("set", "count", "atomic"):
             block = "C:/a b.go:1.1,2.2 4 "
-            self.assertEqual(parse(["mode: " + mode, block+"0", block+"1", block+"1"]),
+            self.assertEqual(parse(["mode: " + mode, block + "0", block + "1", block + "1"]),
                              {"C:/a b.go": (4, 4)})
 
     def test_invalid(self):
@@ -36,6 +51,16 @@ class Coverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse(lines)
 
+    def test_empty_dict_guarded(self):
+        with self.assertRaisesRegex(ValueError, "no measurable statements"):
+            totals({})
+        with self.assertRaisesRegex(ValueError, "no measurable statements"):
+            compare({}, {"a.go": (1, 1)})
+        with self.assertRaisesRegex(ValueError, "no measurable statements"):
+            compare({"a.go": (1, 1)}, {})
+        with self.assertRaisesRegex(ValueError, "no measurable statements"):
+            totals({"a.go": (0, 0)})
+
     def test_identity(self):
         p = read(BASE)
         self.assertEqual(compare(p, p)["files"], [])
@@ -43,34 +68,188 @@ class Coverage(unittest.TestCase):
     def test_regression(self):
         self.assertEqual(compare({"a": (4, 4)}, {"a": (3, 4)})["delta_pp"], -25)
 
-    def test_accounting(self):
+    def test_accounting_files_and_packages(self):
         rng = random.Random(42)
+        dirs = ["app/api", "app/db", "pkg/auth", "pkg/http", "."]
 
         def profile():
-            return {i: (rng.randint(0, n), n) for i, n in enumerate(
-                rng.choices(range(1, 100), k=rng.randint(1, 20)))}
+            files = {}
+            for i, n in enumerate(rng.choices(range(1, 100), k=rng.randint(1, 20))):
+                d = rng.choice(dirs)
+                name = f"f{i}.go" if d == "." else f"{d}/f{i}.go"
+                files[name] = (rng.randint(0, n), n)
+            return files
+
         for _ in range(1000):
             a, b = profile(), profile()
-            r = compare(a, b)
+            r = compare(a, b, by_package=True)
             self.assertAlmostEqual(sum(row["impact_pp"] for row in r["files"]), r["delta_pp"])
-            self.assertAlmostEqual(r["delta_pp"], -compare(b, a)["delta_pp"])
+            self.assertAlmostEqual(sum(row["impact_pp"] for row in r["packages"]), r["delta_pp"])
+            self.assertAlmostEqual(r["delta_pp"], -compare(b, a, by_package=True)["delta_pp"])
+
+    def test_version_flag(self):
+        run = subprocess.run(CLI + ["--version"], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn(__version__, run.stdout)
 
     def test_cli(self):
-        for target, status in [(HEAD, 1), (BASE, 0), (ROOT/"missing.out", 2)]:
-            run = subprocess.run([sys.executable, str(ROOT/"coverwhy.py"), str(BASE),
-                                  str(target), "--json", "--strict-scope"],
+        for target, status in [(HEAD, 1), (BASE, 0), (ROOT / "missing.out", 2)]:
+            run = subprocess.run(CLI + [str(BASE), str(target), "--json", "--strict-scope"],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, status)
             if status != 2:
                 self.assertEqual(json.loads(run.stdout)["scope_changed"], bool(status))
+
+    def test_single_profile_mode(self):
+        report = inspect_profile({
+            "pkg/high/h.go": (9, 10),
+            "pkg/low/l.go": (1, 10),
+            "root.go": (1, 2),
+        })
+        self.assertEqual(report["mode"], "single")
+        self.assertEqual(report["total"], [11, 22])
+        self.assertAlmostEqual(report["pct"], 50.0)
+        self.assertEqual([f["file"] for f in report["files"]], ["pkg/low/l.go", "root.go", "pkg/high/h.go"])
+        self.assertEqual([p["package"] for p in report["packages"]], ["pkg/low", ".", "pkg/high"])
+
+        run = subprocess.run(CLI + [str(BASE), "--json"], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        data = json.loads(run.stdout)
+        self.assertEqual(data["mode"], "single")
+        self.assertEqual(data["total"], [8, 20])
+        self.assertEqual(data["files"][0]["file"], "app/db/db.go")
+
+        bad_strict = subprocess.run(CLI + [str(BASE), "--strict-scope"], capture_output=True, text=True)
+        self.assertEqual(bad_strict.returncode, 2)
+        bad_drop = subprocess.run(CLI + [str(BASE), "--max-drop-pp", "1"], capture_output=True, text=True)
+        self.assertEqual(bad_drop.returncode, 2)
+
+    def test_exclude_globs(self):
+        base = {
+            "app/api/api.go": (8, 10),
+            "app/proto/msg.pb.go": (0, 50),
+            "app/gen/mock_gen.go": (0, 10),
+        }
+        head = {
+            "app/api/api.go": (9, 10),
+            "app/proto/msg.pb.go": (0, 50),
+            "app/gen/mock_gen.go": (0, 10),
+        }
+        report = compare(base, head, exclude=["*.pb.go", "*_gen.go"], by_package=True)
+        self.assertEqual(report["before"], [8, 10])
+        self.assertEqual(report["after"], [9, 10])
+        self.assertAlmostEqual(report["delta_pp"], 10.0)
+        self.assertEqual(len(report["files"]), 1)
+        self.assertEqual(report["packages"][0]["package"], "app/api")
+
+        with self.assertRaisesRegex(ValueError, "no measurable statements"):
+            compare(base, head, exclude=["*.go"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "p.out"
+            p.write_text("mode: set\na.go:1.1,2.2 8 1\nb.pb.go:1.1,2.2 8 0\n", encoding="utf-8")
+            run = subprocess.run(
+                CLI + [str(p), "--exclude", "*.pb.go", "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["total"], [8, 8])
+
+    def test_exact_fraction_thresholds(self):
+        # 2/3 = 66.6666666666...%
+        rep = compare({"a.go": (2, 3)}, {"a.go": (2, 3)})
+        self.assertEqual(evaluate_thresholds(rep, min_coverage="66.6666"), [])
+        self.assertEqual(evaluate_thresholds(rep, min_coverage="200/3"), [])
+        self.assertTrue(evaluate_thresholds(rep, min_coverage="66.6667"))
+        self.assertTrue(evaluate_thresholds(rep, min_coverage="66.666666666666667"))
+
+        # Exact drop boundary: 1/2 (50%) -> 1/3 (33.333...%), drop = 50/3 pp
+        drop_rep = compare({"a.go": (1, 2)}, {"a.go": (1, 3)})
+        self.assertEqual(evaluate_thresholds(drop_rep, max_drop_pp="50/3"), [])
+        self.assertEqual(evaluate_thresholds(drop_rep, max_drop_pp="16.6667"), [])
+        self.assertTrue(evaluate_thresholds(drop_rep, max_drop_pp="16.6666"))
+
+        for bad in ("-1", "100.01", "NaN", "inf", "abc", "1/0"):
+            with self.assertRaises(ValueError):
+                evaluate_thresholds(rep, min_coverage=bad)
+        for bad in ("-0.01", "NaN", "inf", "abc", "1/0"):
+            with self.assertRaises(ValueError):
+                evaluate_thresholds(rep, max_drop_pp=bad)
+
+        run_fail = subprocess.run(
+            CLI + [str(BASE), str(HEAD), "--min-coverage", "80.01", "--json"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(run_fail.returncode, 1)
+        self.assertIn("Threshold failed", run_fail.stderr)
+        self.assertEqual(json.loads(run_fail.stdout)["delta_pp"], 40.0)
+
+        run_ok = subprocess.run(
+            CLI + [str(BASE), str(HEAD), "--min-coverage", "80", "--max-drop-pp", "0"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(run_ok.returncode, 0, run_ok.stderr)
+
+    def test_directory_compare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bdir = Path(tmp) / "base"
+            hdir = Path(tmp) / "head"
+            (bdir / "sub").mkdir(parents=True)
+            (hdir / "sub").mkdir(parents=True)
+            (bdir / "mod-a.out").write_text("mode: set\na/a.go:1.1,2.2 2 1\n", encoding="utf-8")
+            (hdir / "mod-a.out").write_text("mode: set\na/a.go:1.1,2.2 2 1\n", encoding="utf-8")
+            (bdir / "sub" / "mod-b.cov").write_text("mode: set\nb/b.go:1.1,2.2 4 2\n", encoding="utf-8")
+            (hdir / "mod-c.out").write_text("mode: set\nc/c.go:1.1,2.2 2 0\n", encoding="utf-8")
+
+            report = compare_dirs(bdir, hdir, by_package=True)
+            self.assertEqual(report["mode"], "directory")
+            self.assertTrue(report["scope_changed"])
+            self.assertEqual(report["missing_in_head"], ["sub/mod-b.cov"])
+            self.assertEqual(report["missing_in_base"], ["mod-c.out"])
+            self.assertIn("mod-a.out", report["profiles"])
+
+            html_path = Path(tmp) / "dir.html"
+            run = subprocess.run(
+                CLI + [str(bdir), str(hdir), "--strict-scope", "--by-package", "--html", str(html_path), "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 1)
+            data = json.loads(run.stdout)
+            self.assertEqual(data["missing_in_head"], ["sub/mod-b.cov"])
+            html_text = html_path.read_text(encoding="utf-8")
+            self.assertIn("Missing in head:", html_text)
+            self.assertIn("Missing in base:", html_text)
+            self.assertIn("default-src 'none'", html_text)
+            self.assertNotIn("<script", html_text.lower())
+
+            mixed = subprocess.run(CLI + [str(bdir), str(HEAD)], capture_output=True, text=True)
+            self.assertEqual(mixed.returncode, 2)
+
+            empty = Path(tmp) / "empty"
+            empty.mkdir()
+            empty_run = subprocess.run(CLI + [str(empty), str(empty)], capture_output=True, text=True)
+            self.assertEqual(empty_run.returncode, 2)
+
+    def test_html_xss_escaping_and_csp(self):
+        evil_path = 'pkg/<img src=x onerror="alert(1)">/a.go'
+        report = compare({evil_path: (1, 2)}, {evil_path: (2, 2)}, by_package=True)
+        out = render_html(report)
+        self.assertIn("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'", out)
+        self.assertNotIn("script-src", out)
+        self.assertNotIn("<script", out.lower())
+        self.assertNotIn("<img", out.lower())
+        self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", out)
+
+        single_out = render_html(inspect_profile({evil_path: (1, 2)}))
+        self.assertNotIn("<img", single_out.lower())
+        self.assertIn("&lt;img", single_out)
 
     def test_normalize_separators_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             windows = Path(tmp) / "windows.out"
             windows.write_text(BASE.read_text(encoding="utf-8").replace("/", chr(92)),
                                encoding="utf-8")
-            command = [sys.executable, str(ROOT/"coverwhy.py"), str(BASE),
-                       str(windows), "--strict-scope"]
+            command = CLI + [str(BASE), str(windows), "--strict-scope"]
             exact = subprocess.run(command + ["--json"], capture_output=True, text=True)
             self.assertEqual(exact.returncode, 1)
             report = json.loads(exact.stdout)
@@ -106,8 +285,7 @@ class Coverage(unittest.TestCase):
                                  "app\\a.go:1.1,2.2 1 0\n", encoding="utf-8")
             for base, head in [(collision, BASE), (BASE, collision)]:
                 with self.subTest(base=base):
-                    command = [sys.executable, str(ROOT/"coverwhy.py"),
-                               str(base), str(head), "--json"]
+                    command = CLI + [str(base), str(head), "--json"]
                     exact = subprocess.run(command, capture_output=True, text=True)
                     self.assertEqual(exact.returncode, 0)
                     normalized = subprocess.run(command + ["--normalize-separators"],
@@ -127,3 +305,79 @@ class Coverage(unittest.TestCase):
             {"file": "C:/src/foo.go", "scope": "both",
              "before": [1, 2], "after": [2, 2], "impact_pp": 50.0}
         ])
+
+    def test_summary_action_compare_and_thresholds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "output"
+            gh_sum = Path(tmp) / "summary.md"
+            env = {
+                **os.environ,
+                "COVER_BASE": str(BASE),
+                "COVER_HEAD": str(HEAD),
+                "COVER_STRICT": "false",
+                "COVER_NORMALIZE": "false",
+                "COVER_BY_PACKAGE": "true",
+                "COVER_EXCLUDE": "",
+                "COVER_MIN_COVERAGE": "85",
+                "COVER_MAX_DROP_PP": "0",
+                "GITHUB_OUTPUT": str(gh_out),
+                "GITHUB_STEP_SUMMARY": str(gh_sum),
+            }
+            run = subprocess.run(SUMMARY, env=env, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            out_kv = dict(line.split("=", 1) for line in gh_out.read_text(encoding="utf-8").splitlines())
+            self.assertEqual(out_kv["delta"], "40.0")
+            self.assertEqual(out_kv["changed"], "true")
+            self.assertEqual(out_kv["before_pct"], "40.00")
+            self.assertEqual(out_kv["after_pct"], "80.00")
+            self.assertEqual(out_kv["threshold_failed"], "true")
+            md = gh_sum.read_text(encoding="utf-8")
+            self.assertIn("Largest changes by package", md)
+            self.assertIn("Threshold check failed", md)
+
+    def test_summary_action_single_profile_and_security_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prof = Path(tmp) / "xss.out"
+            lines = ["mode: set"]
+            evil = "a|<script>alert(1)</script>/" + ("x" * 240) + ".go"
+            lines.append(f"{evil}:1.1,2.2 4 1")
+            for i in range(40):
+                lines.append(f"pkg/f{i:02d}.go:1.1,2.2 2 {i % 2}")
+            prof.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            gh_out = Path(tmp) / "output"
+            gh_sum = Path(tmp) / "summary.md"
+            env = {
+                **os.environ,
+                "COVER_BASE": "",
+                "COVER_HEAD": str(prof),
+                "COVER_STRICT": "false",
+                "COVER_NORMALIZE": "false",
+                "COVER_BY_PACKAGE": "true",
+                "COVER_EXCLUDE": "",
+                "COVER_MIN_COVERAGE": "",
+                "COVER_MAX_DROP_PP": "",
+                "GITHUB_OUTPUT": str(gh_out),
+                "GITHUB_STEP_SUMMARY": str(gh_sum),
+            }
+            run = subprocess.run(SUMMARY, env=env, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            out_kv = dict(line.split("=", 1) for line in gh_out.read_text(encoding="utf-8").splitlines())
+            self.assertEqual(out_kv["delta"], "")
+            self.assertEqual(out_kv["before_pct"], "")
+            self.assertEqual(out_kv["changed"], "false")
+            self.assertEqual(out_kv["threshold_failed"], "false")
+            md = gh_sum.read_text(encoding="utf-8")
+            self.assertNotIn("<script>", md)
+            self.assertIn("&lt;script&gt;", md)
+            self.assertIn("&#124;", md)
+            # Table row count bounded to 30 entries per table.
+            file_section = md.split("### Coverage by file", 1)[1]
+            data_rows = [l for l in file_section.splitlines() if l.startswith("| <code>")]
+            self.assertEqual(len(data_rows), 30)
+            # Path truncated to 200 chars before escaping.
+            self.assertNotIn("x" * 210, md)
+
+
+if __name__ == "__main__":
+    unittest.main()
