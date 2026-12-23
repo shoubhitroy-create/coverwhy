@@ -2,7 +2,7 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[Download v0.2.0](https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.2.0.zip) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [First contribution](https://github.com/shoubhitroy-create/coverwhy/issues/1)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [Download v0.2.0](https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.2.0.zip) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Contribute](#contribute)
 
 Compare two Go coverage profiles by file. The included example goes from
 40% to 80% with **zero extra statements covered**. Ten uncovered statements
@@ -10,7 +10,7 @@ disappeared from the second report.
 
 ## Browser
 
-Extract the ZIP and open [docs/index.html](docs/index.html) locally.
+Open the [browser comparison](https://shoubhitroy-create.github.io/coverwhy/) or extract the ZIP and open `docs/index.html` locally.
 Try the sample, then choose two profiles to see totals, impact bars and a
 downloadable JSON report. No upload or installation. Use the CLI above 10 MiB
 per profile. The chart displays up to 100 changed files. JSON contains all of them.
@@ -104,6 +104,23 @@ paths. Different blocks can have identical totals. An unchanged file list
 does not guarantee equivalent builds. Use profiles from a single revision
 per side. Exact duplicate ranges count once if any execution hit them.
 Supports set, count and atomic modes. Empty measurements are rejected.
+
+## Multiple Go modules
+
+Compare each module with its own baseline. Before comparing files, list the
+reports in both artifact folders. A missing module can disappear from an
+aggregate without producing any file-level warning inside the remaining
+profiles. Run this check in Bash on Linux with folders named base and head.
+
+```bash
+diff -u <(cd base && ls -1 coverage_unit-go*.out | sort) \
+        <(cd head && ls -1 coverage_unit-go*.out | sort)
+coverwhy base/coverage_unit-go.out head/coverage_unit-go.out --strict-scope
+```
+
+Repeat the comparison for each matched report. A missing profile is a change
+in scope, not evidence of zero coverage. Keep unit and integration profiles
+separate when the same statements occur in both.
 
 ## Can you reproduce a misleading coverage change?
 
