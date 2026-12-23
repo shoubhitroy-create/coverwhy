@@ -674,23 +674,31 @@ def explain_delta(report):
     dx = y - x
     dn = m - n
     excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
+    id_note = (
+        "Line identity is unknown without source/diff data."
+        if report.get("format") == "coverage-py"
+        else "Statement identity is unknown without source/diff data."
+    )
     if dx == 0 and dn == 0:
-        return f"No change in covered ({y}) or total measured ({m}) {unit}.{excl_note}"
+        return f"No net change in covered ({y}) or total measured ({m}) {unit}.{excl_note} {id_note}"
     if dx == 0 and dn < 0:
         return (
-            f"No new {unit} covered ({x} -> {y}); total measured {unit} dropped by {-dn} "
-            f"({n} -> {m}).{excl_note}"
+            f"Net covered {unit} unchanged ({x} -> {y}); total measured {unit} dropped by {-dn} "
+            f"({n} -> {m}).{excl_note} {id_note}"
         )
     if dx == 0 and dn > 0:
         return (
-            f"No new {unit} covered ({x} -> {y}); total measured {unit} grew by {dn} "
-            f"({n} -> {m}).{excl_note}"
+            f"Net covered {unit} unchanged ({x} -> {y}); total measured {unit} grew by {dn} "
+            f"({n} -> {m}).{excl_note} {id_note}"
         )
     if dx > 0 and dn == 0:
-        return f"Real coverage gain: {dx} more {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+        return f"Net gain in covered {unit}: {dx:+d} ({x} -> {y}) with unchanged total ({m}).{excl_note} {id_note}"
     if dx < 0 and dn == 0:
-        return f"Coverage regression: {-dx} fewer {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
-    return f"Covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d}).{excl_note}"
+        return f"Net drop in covered {unit}: {dx:+d} ({x} -> {y}) with unchanged total ({m}).{excl_note} {id_note}"
+    return (
+        f"Net covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d})."
+        f"{excl_note} {id_note}"
+    )
 
 
 def render_pair(report, *, by_package=False):
@@ -966,10 +974,47 @@ def main(argv=None):
                         help="exit 1 if coverage drops by more than PP percentage points (exact Fraction, >=0)")
     parser.add_argument("--html", type=Path, metavar="FILE",
                         help="write a standalone escaped, CSP-locked HTML report")
+    parser.add_argument("--diff", type=Path, metavar="PATCH",
+                        help="optional Git unified diff for source-aware Python coverage.py JSON comparison")
+    parser.add_argument("--source-root", type=Path, metavar="DIR",
+                        help="optional candidate Python source root for AST multiline continuation mapping (with --diff)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
     try:
-        if args.head is None:
+        if args.source_root is not None and args.diff is None:
+            raise ValueError("--source-root requires --diff")
+        if args.diff is not None:
+            if args.head is None:
+                raise ValueError("--diff requires both base and head Python coverage.py JSON profiles")
+            if args.base.is_dir() or args.head.is_dir():
+                raise ValueError("--diff supports single base/head profile files, not directories")
+            if args.by_package:
+                raise ValueError("--by-package is not yet supported with --diff")
+            import pydiff
+
+            base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
+            head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
+            diff_text = args.diff.read_text(encoding="utf-8-sig")
+            try:
+                diff_entries = pydiff.parse_git_diff(diff_text)
+            except ValueError as error:
+                raise ValueError(f"{args.diff}: {error}") from error
+            report = pydiff.compare_python_diff(
+                base_py,
+                head_py,
+                diff_entries,
+                source_root=args.source_root,
+                normalize_separators=args.normalize_separators,
+                exclude=tuple(args.exclude),
+            )
+            failures = pydiff.evaluate_python_diff_thresholds(
+                report,
+                min_coverage=args.min_coverage,
+                max_drop_pp=args.max_drop_pp,
+            )
+            if args.html is not None:
+                args.html.write_text(pydiff.render_python_diff_html(report), encoding="utf-8")
+        elif args.head is None:
             if args.strict_scope:
                 raise ValueError("--strict-scope requires both base and head profiles")
             if args.max_drop_pp is not None:
@@ -981,6 +1026,13 @@ def main(argv=None):
                 normalize_separators=args.normalize_separators,
                 exclude=args.exclude,
             )
+            failures = evaluate_thresholds(
+                report,
+                min_coverage=args.min_coverage,
+                max_drop_pp=args.max_drop_pp,
+            )
+            if args.html is not None:
+                args.html.write_text(render_html(report), encoding="utf-8")
         elif args.base.is_dir() or args.head.is_dir():
             if not (args.base.is_dir() and args.head.is_dir()):
                 raise ValueError("both arguments must be directories when comparing directories")
@@ -992,6 +1044,13 @@ def main(argv=None):
                 by_package=args.by_package,
                 fmt=args.fmt,
             )
+            failures = evaluate_thresholds(
+                report,
+                min_coverage=args.min_coverage,
+                max_drop_pp=args.max_drop_pp,
+            )
+            if args.html is not None:
+                args.html.write_text(render_html(report), encoding="utf-8")
         else:
             report = compare(
                 read_profile(args.base, fmt=args.fmt),
@@ -1000,18 +1059,22 @@ def main(argv=None):
                 exclude=args.exclude,
                 by_package=args.by_package,
             )
-        failures = evaluate_thresholds(
-            report,
-            min_coverage=args.min_coverage,
-            max_drop_pp=args.max_drop_pp,
-        )
-        if args.html is not None:
-            args.html.write_text(render_html(report), encoding="utf-8")
+            failures = evaluate_thresholds(
+                report,
+                min_coverage=args.min_coverage,
+                max_drop_pp=args.max_drop_pp,
+            )
+            if args.html is not None:
+                args.html.write_text(render_html(report), encoding="utf-8")
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
     if args.json:
         print(json.dumps(report, indent=2))
+    elif args.diff is not None:
+        import pydiff
+
+        pydiff.render_python_diff(report)
     else:
         render(report, by_package=args.by_package)
 
