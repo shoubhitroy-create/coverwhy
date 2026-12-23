@@ -6,7 +6,16 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coverwhy import compare, evaluate_thresholds, inspect_profile, read
+from coverwhy import (
+    FORMAT_CHOICES,
+    compare,
+    evaluate_thresholds,
+    explain_delta,
+    format_pct,
+    inspect_profile,
+    read_profile,
+    scope_hint,
+)
 
 MAX_ROWS = 30
 MAX_PATH = 200
@@ -44,34 +53,55 @@ def _write_outputs(pairs):
             print(f"{key}={value}", file=out)
 
 
-def _render_delta_table(out, rows, key_name, title):
+def _render_delta_table(out, rows, key_name, title, include_excl=False):
     print(f"\n### {title} (up to {MAX_ROWS})\n", file=out)
     if not rows:
         print("No changes.", file=out)
         return
-    print(f"| {key_name.title()} | Scope | Before | After | Impact |", file=out)
-    print("| --- | --- | --- | --- | --- |", file=out)
+    if include_excl:
+        print(f"| {key_name.title()} | Scope | Before | After | Excluded | Impact |", file=out)
+        print("| --- | --- | --- | --- | --- | --- |", file=out)
+    else:
+        print(f"| {key_name.title()} | Scope | Before | After | Impact |", file=out)
+        print("| --- | --- | --- | --- | --- |", file=out)
     for row in rows[:MAX_ROWS]:
         a, b = row["before"]
         c, d = row["after"]
-        print(
-            f"| <code>{_cell(row[key_name])}</code> | {_cell(row['scope'])} | {a}/{b} | {c}/{d} | {row['impact_pp']:+.3f} pp |",
-            file=out,
-        )
+        if include_excl:
+            excl = f"{row.get('excluded_before', 0)} → {row.get('excluded_after', 0)}"
+            print(
+                f"| <code>{_cell(row[key_name])}</code> | {_cell(row['scope'])} | {a}/{b} | {c}/{d} | {excl} | {row['impact_pp']:+.3f} pp |",
+                file=out,
+            )
+        else:
+            print(
+                f"| <code>{_cell(row[key_name])}</code> | {_cell(row['scope'])} | {a}/{b} | {c}/{d} | {row['impact_pp']:+.3f} pp |",
+                file=out,
+            )
 
 
-def _render_single_table(out, rows, key_name, title):
+def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
     print(f"\n### {title} (up to {MAX_ROWS}, lowest first)\n", file=out)
     if not rows:
         print("No entries.", file=out)
         return
-    print(f"| {key_name.title()} | Statements | Coverage |", file=out)
-    print("| --- | --- | --- |", file=out)
+    if include_excl:
+        print(f"| {key_name.title()} | {_cell(unit.title())} | Excluded | Coverage |", file=out)
+        print("| --- | --- | --- | --- |", file=out)
+    else:
+        print(f"| {key_name.title()} | {_cell(unit.title())} | Coverage |", file=out)
+        print("| --- | --- | --- |", file=out)
     for row in rows[:MAX_ROWS]:
-        print(
-            f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {row['pct']:.2f}% |",
-            file=out,
-        )
+        if include_excl:
+            print(
+                f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {row.get('excluded', 0)} | {format_pct(row['pct'])} |",
+                file=out,
+            )
+        else:
+            print(
+                f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {format_pct(row['pct'])} |",
+                file=out,
+            )
 
 
 def main():
@@ -81,9 +111,12 @@ def main():
     excludes = _parse_excludes(os.environ.get("COVER_EXCLUDE", ""))
     base_raw = os.environ.get("COVER_BASE", "").strip()
     head_raw = os.environ.get("COVER_HEAD", "").strip()
+    fmt = os.environ.get("COVER_FORMAT", "auto").strip().lower() or "auto"
     min_cov_raw = os.environ.get("COVER_MIN_COVERAGE", "").strip() or None
     max_drop_raw = os.environ.get("COVER_MAX_DROP_PP", "").strip() or None
 
+    if fmt not in FORMAT_CHOICES:
+        raise SystemExit(f"COVER_FORMAT must be one of {', '.join(FORMAT_CHOICES)}")
     if not head_raw:
         raise SystemExit("head input is required")
 
@@ -94,12 +127,14 @@ def main():
             if max_drop_raw is not None:
                 raise ValueError("max-drop-pp requires both base and head profiles")
             report = inspect_profile(
-                read(Path(head_raw)),
+                read_profile(Path(head_raw), fmt=fmt),
                 normalize_separators=normalize,
                 exclude=excludes,
             )
             failures = evaluate_thresholds(report, min_coverage=min_cov_raw, max_drop_pp=None)
             after_pct = _pct_str(report["total"])
+            unit = report.get("unit", "statements")
+            include_excl = "excluded_total" in report
             _write_outputs([
                 ("delta", ""),
                 ("changed", "false"),
@@ -110,19 +145,23 @@ def main():
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
                 cov, tot = report["total"]
                 print(f"## CoverWhy · {after_pct}% coverage\n", file=out)
-                print(f"- Total {cov}/{tot} statements ({after_pct}%)", file=out)
+                print(f"- Total {cov}/{tot} {_cell(unit)} ({after_pct}%)", file=out)
+                if include_excl and report["excluded_total"]:
+                    print(f"- Excluded lines: {report['excluded_total']}", file=out)
+                if report.get("branch_data_ignored"):
+                    print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
                 if failures:
                     print("\n**Threshold check failed:**", file=out)
                     for msg in failures:
                         print(f"- {_cell(msg)}", file=out)
                 if by_package:
-                    _render_single_table(out, report["packages"], "package", "Coverage by package")
-                _render_single_table(out, report["files"], "file", "Coverage by file")
+                    _render_single_table(out, report["packages"], "package", "Coverage by package", unit, include_excl=include_excl)
+                _render_single_table(out, report["files"], "file", "Coverage by file", unit, include_excl=include_excl)
             return int(bool(failures))
 
         report = compare(
-            read(Path(base_raw)),
-            read(Path(head_raw)),
+            read_profile(Path(base_raw), fmt=fmt),
+            read_profile(Path(head_raw), fmt=fmt),
             normalize_separators=normalize,
             exclude=excludes,
             by_package=by_package,
@@ -135,6 +174,8 @@ def main():
     changed = str(report["scope_changed"]).lower()
     before_pct = _pct_str(report["before"])
     after_pct = _pct_str(report["after"])
+    unit = report.get("unit", "statements")
+    include_excl = "excluded_before" in report or "excluded_after" in report
     threshold_failed = str(bool(failures)).lower()
     _write_outputs([
         ("delta", delta),
@@ -147,16 +188,21 @@ def main():
         print(f"## CoverWhy · {delta:+.3f} percentage points\n", file=out)
         for label, key in [("Base", "before"), ("Head", "after")]:
             a, b = report[key]
-            print(f"- {label} {a}/{b} statements ({_pct_str(report[key])}%)", file=out)
+            print(f"- {label} {a}/{b} {_cell(unit)} ({_pct_str(report[key])}%)", file=out)
+        if include_excl and (report.get("excluded_before", 0) or report.get("excluded_after", 0)):
+            print(f"- Excluded lines: {report.get('excluded_before', 0)} → {report.get('excluded_after', 0)}", file=out)
+        print(f"\n> {_cell(explain_delta(report))}", file=out)
+        if report.get("branch_data_ignored"):
+            print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
         if report["scope_changed"]:
-            print("\n**File lists differ.** Check build tags, filters and renames.", file=out)
+            print(f"\n**{_cell(scope_hint(report))}**", file=out)
         if failures:
             print("\n**Threshold check failed:**", file=out)
             for msg in failures:
                 print(f"- {_cell(msg)}", file=out)
         if by_package and "packages" in report:
-            _render_delta_table(out, report["packages"], "package", "Largest changes by package")
-        _render_delta_table(out, report["files"], "file", "Largest changes by file")
+            _render_delta_table(out, report["packages"], "package", "Largest changes by package", include_excl=include_excl)
+        _render_delta_table(out, report["files"], "file", "Largest changes by file", include_excl=include_excl)
     return int((strict and report["scope_changed"]) or bool(failures))
 
 

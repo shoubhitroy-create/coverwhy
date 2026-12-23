@@ -54,7 +54,7 @@ jobs:
           assert r["missing_in_head"] == ["mod2.out"]
           assert r["missing_in_base"] == []
           '
-      - name: Exercise composite action (compare mode)
+      - name: Exercise composite action (Go compare mode)
         id: coverage
         uses: ./
         with:
@@ -64,7 +64,7 @@ jobs:
           by-package: 'true'
           min-coverage: '75'
           max-drop-pp: '0'
-      - name: Check compare outputs
+      - name: Check Go compare outputs
         env:
           DELTA: ${{ steps.coverage.outputs.delta-pp }}
           CHANGED: ${{ steps.coverage.outputs.scope-changed }}
@@ -76,6 +76,26 @@ jobs:
           test "$CHANGED" = false
           test "$BEFORE_PCT" = 50.00
           test "$AFTER_PCT" = 75.00
+          test "$FAILED" = false
+      - name: Exercise composite action (Python coverage.py JSON compare mode)
+        id: pycov
+        uses: ./
+        with:
+          base: examples/python-base.json
+          head: examples/python-head.json
+          format: coverage-py
+          by-package: 'true'
+          min-coverage: '80'
+      - name: Check Python compare outputs
+        env:
+          CHANGED: ${{ steps.pycov.outputs.scope-changed }}
+          BEFORE_PCT: ${{ steps.pycov.outputs.before-pct }}
+          AFTER_PCT: ${{ steps.pycov.outputs.after-pct }}
+          FAILED: ${{ steps.pycov.outputs.threshold-failed }}
+        run: |
+          test "$CHANGED" = true
+          test "$BEFORE_PCT" = 35.71
+          test "$AFTER_PCT" = 83.33
           test "$FAILED" = false
       - name: Exercise composite action (single-profile mode)
         id: single
@@ -93,13 +113,16 @@ jobs:
           test "$DELTA" = ""
           test "$AFTER_PCT" = 75.00
           test "$FAILED" = false
-      - name: Test installed command and wheel build
+      - name: Test installed command, wheel build, and real coverage.py generation
         run: |
           python3 -m venv /tmp/coverwhy-env
           /tmp/coverwhy-env/bin/pip install .
           /tmp/coverwhy-env/bin/coverwhy --version
           /tmp/coverwhy-env/bin/coverwhy examples/base.out examples/head.out
+          /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .
+          /tmp/coverwhy-env/bin/pip install coverage
+          /tmp/coverwhy-env/bin/python -m unittest -v test_python_coverage
       - name: Compare browser and CLI results
         run: |
           /tmp/coverwhy-env/bin/pip install playwright==1.56.0

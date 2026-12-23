@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverwhy"
-version = "0.3.0"
-description = "Explain Go test coverage changes by file and package with zero runtime dependencies"
+version = "0.4.0"
+description = "Explain Go and Python coverage changes by file and package with zero runtime dependencies"
 requires-python = ">=3.9"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Shoubhit Roy" }]
-keywords = ["go", "golang", "coverage", "coverprofile", "testing", "ci", "github-actions"]
+keywords = ["go", "golang", "python", "coverage", "coverage-py", "coverprofile", "testing", "ci", "github-actions"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",

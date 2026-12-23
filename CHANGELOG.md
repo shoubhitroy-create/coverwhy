@@ -2,6 +2,24 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.4.0] - Pending review (not yet published)
+
+### Added
+- Python `coverage.py` JSON support (`--format auto|go|coverage-py`, CLI, shared library, GitHub Action, and offline browser UI) using executable-line coverage with explicit unit labeling and excluded-line tracking.
+- Reject incompatible comparisons between Go statement profiles and Python executable-line JSON reports.
+- Factual accounting verdict (`explain_delta`) in CLI text, static HTML exports, GitHub Action job summary, and browser UI explaining real coverage gains vs dropped/excluded code.
+- Format-aware scope hints (`--source`/`--omit`/exclusions for Python vs build tags/package filters for Go) and actionable error messages for XML/LCOV inputs.
+- Interactive 5-scenario demo in `docs/index.html` contrasting misleading jumps (Go deleted file, Python deleted file, Python `# pragma: no cover`) with real coverage gains (Go and Python new tests).
+- 5-minute Go & Python GitHub Action quickstart (`docs/quickstart.md`), reproducible offline integration guide (`docs/integration-guide.md`), real `coverage.py 7.18.0` fixtures (`examples/python-base.json`, `examples/python-head.json`), and safe `pull_request` workflow (`examples/python-pull-request.yml`).
+- Strict RFC 8259 JSON validation: reject `NaN`/`Infinity` constants, duplicate JSON keys (Python & JS), malformed/overlapping line lists, unsupported format versions, and `summary`/`totals` mismatches against line arrays.
+- Directory comparisons now display `head_only_totals` for newly added modules/profiles in CLI text and HTML exports.
+
+### Fixed
+- Single-profile reports retain zero-statement files and packages as N/A instead of crashing or showing NaN.
+- The browser no longer displays stale results when a selected profile is rejected or still being read.
+- The multi-module workflow example discovers baseline and candidate modules independently, including repositories without a root module.
+- Directory coverage gates no longer silently pass newly added under-covered profiles or thresholds that have no applicable measurements. JSON includes the statement totals for added profiles.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

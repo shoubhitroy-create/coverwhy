@@ -1,4 +1,4 @@
-"""Explain a Go statement-coverage delta without checking out either source tree."""
+"""Explain Go and Python (coverage.py JSON) coverage changes without checking out source trees."""
 import argparse
 import fnmatch
 import html
@@ -8,14 +8,70 @@ import re
 import sys
 from fractions import Fraction
 from pathlib import Path
+from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
-PROFILE_SUFFIXES = {".out", ".cov"}
+PROFILE_SUFFIXES = {".out", ".cov", ".json"}
+FORMAT_CHOICES = ("auto", "go", "coverage-py")
+UNITS = {
+    "go": "statements",
+    "coverage-py": "executable lines",
+}
+LABELS = {
+    "go": "Go coverprofile",
+    "coverage-py": "Python coverage.py JSON",
+}
+
+
+class Profile(NamedTuple):
+    files: Dict[str, Tuple[int, int]]
+    format: str
+    unit: str
+    excluded: Dict[str, int]
+    branch_data_present: bool = False
+
+
+def _reject_duplicate_json_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+
+def _reject_json_constant(token):
+    raise ValueError(f"invalid JSON constant {token!r}; expected strict RFC 8259 JSON")
+
+
+def _is_int(value):
+    return type(value) is int
+
+
+def _validate_line_list(raw, field, file_path):
+    if not isinstance(raw, list):
+        raise ValueError(f"{file_path!r}: {field} must be a list of positive integers")
+    seen = set()
+    for item in raw:
+        if not _is_int(item) or item < 1:
+            raise ValueError(f"{file_path!r}: {field} contains invalid line number {item!r}")
+        if item in seen:
+            raise ValueError(f"{file_path!r}: {field} contains duplicate line number {item}")
+        seen.add(item)
+    return seen
+
+
+def _check_summary_count(summary, field, expected, label):
+    if field in summary:
+        actual = summary[field]
+        if not _is_int(actual) or actual != expected:
+            raise ValueError(f"{label}: summary.{field} ({actual!r}) does not match line data ({expected})")
 
 
 def parse(lines):
+    """Parse a Go coverprofile and return {file: (covered_statements, total_statements)}."""
     lines = iter(lines)
     if next(lines, "").strip() not in {"mode: set", "mode: count", "mode: atomic"}:
         raise ValueError("missing or invalid profile mode")
@@ -42,7 +98,179 @@ def parse(lines):
     return files
 
 
+def parse_go(lines):
+    """Parse a Go coverprofile into a format-tagged Profile."""
+    return Profile(files=parse(lines), format="go", unit=UNITS["go"], excluded={}, branch_data_present=False)
+
+
+def parse_coverage_py_json(text):
+    """Parse a Python coverage.py JSON report (executable-line coverage only)."""
+    if not isinstance(text, str):
+        raise ValueError("expected JSON text")
+    stripped = text.lstrip("\ufeff")
+    if not stripped.strip():
+        raise ValueError("empty JSON report")
+    try:
+        data = json.loads(
+            stripped,
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_json_constant,
+        )
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
+    if not isinstance(data, dict):
+        raise ValueError("coverage.py JSON root must be an object")
+
+    meta = data.get("meta")
+    if not isinstance(meta, dict):
+        raise ValueError("missing or invalid 'meta' object in coverage.py JSON")
+    if "format" in meta:
+        fmt_ver = meta["format"]
+        if not _is_int(fmt_ver) or fmt_ver not in (2, 3):
+            raise ValueError(f"unsupported coverage.py JSON format version {fmt_ver!r} (supported: 2, 3)")
+    elif not (isinstance(meta.get("version"), str) or type(meta.get("branch_coverage")) is bool):
+        raise ValueError("invalid 'meta' object: missing 'format', 'version', or 'branch_coverage'")
+
+    branch_data_present = False
+    if "branch_coverage" in meta:
+        if type(meta["branch_coverage"]) is not bool:
+            raise ValueError("meta.branch_coverage must be a boolean")
+        branch_data_present = meta["branch_coverage"]
+
+    raw_files = data.get("files")
+    if not isinstance(raw_files, dict):
+        raise ValueError("missing or invalid 'files' object in coverage.py JSON")
+    if not raw_files:
+        raise ValueError("no measurable executable lines")
+
+    files = {}
+    excluded_map = {}
+    all_have_excluded = True
+    total_covered = 0
+    total_statements = 0
+    total_missing = 0
+    total_excluded = 0
+
+    for file_path, entry in raw_files.items():
+        if not isinstance(file_path, str) or not file_path or not file_path.isprintable():
+            raise ValueError(f"invalid file path {file_path!r} in coverage.py JSON")
+        if not isinstance(entry, dict):
+            raise ValueError(f"{file_path!r}: file entry must be an object")
+        if "executed_lines" not in entry or "missing_lines" not in entry:
+            raise ValueError(f"{file_path!r}: missing 'executed_lines' or 'missing_lines'")
+        exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path)
+        miss_lines = _validate_line_list(entry["missing_lines"], "missing_lines", file_path)
+        overlap = exec_lines & miss_lines
+        if overlap:
+            sample = min(overlap)
+            raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and missing_lines")
+
+        if "excluded_lines" in entry:
+            excl_lines = _validate_line_list(entry["excluded_lines"], "excluded_lines", file_path)
+            if excl_lines & exec_lines:
+                sample = min(excl_lines & exec_lines)
+                raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and excluded_lines")
+            if excl_lines & miss_lines:
+                sample = min(excl_lines & miss_lines)
+                raise ValueError(f"{file_path!r}: line {sample} appears in both missing_lines and excluded_lines")
+            excl_count = len(excl_lines)
+        else:
+            all_have_excluded = False
+            excl_count = 0
+
+        cov = len(exec_lines)
+        miss = len(miss_lines)
+        tot = cov + miss
+
+        summary = entry.get("summary")
+        if summary is not None:
+            if not isinstance(summary, dict):
+                raise ValueError(f"{file_path!r}: summary must be an object")
+            _check_summary_count(summary, "covered_lines", cov, repr(file_path))
+            _check_summary_count(summary, "num_statements", tot, repr(file_path))
+            _check_summary_count(summary, "missing_lines", miss, repr(file_path))
+            if "excluded_lines" in entry:
+                _check_summary_count(summary, "excluded_lines", excl_count, repr(file_path))
+
+        files[file_path] = (cov, tot)
+        excluded_map[file_path] = excl_count
+        total_covered += cov
+        total_statements += tot
+        total_missing += miss
+        total_excluded += excl_count
+
+    raw_totals = data.get("totals")
+    if raw_totals is not None:
+        if not isinstance(raw_totals, dict):
+            raise ValueError("top-level 'totals' must be an object")
+        _check_summary_count(raw_totals, "covered_lines", total_covered, "totals")
+        _check_summary_count(raw_totals, "num_statements", total_statements, "totals")
+        _check_summary_count(raw_totals, "missing_lines", total_missing, "totals")
+        if all_have_excluded:
+            _check_summary_count(raw_totals, "excluded_lines", total_excluded, "totals")
+
+    if total_statements <= 0:
+        raise ValueError("no measurable executable lines")
+
+    return Profile(
+        files=files,
+        format="coverage-py",
+        unit=UNITS["coverage-py"],
+        excluded=excluded_map,
+        branch_data_present=branch_data_present,
+    )
+
+
+def detect_format(text, path=None):
+    stripped = text.lstrip("\ufeff")
+    first_nonempty = stripped.lstrip()
+    if not first_nonempty:
+        if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
+            return "go"
+        raise ValueError("empty coverage profile")
+    if first_nonempty.startswith("{"):
+        return "coverage-py"
+    if first_nonempty.startswith("<"):
+        raise ValueError(
+            "XML coverage reports are not supported; pass a Go coverprofile "
+            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
+        )
+    first_line = stripped.splitlines()[0].strip() if stripped.splitlines() else ""
+    if first_line in {"mode: set", "mode: count", "mode: atomic"}:
+        return "go"
+    if first_line.startswith(("TN:", "SF:")):
+        raise ValueError(
+            "LCOV reports are not supported; pass a Go coverprofile "
+            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
+        )
+    if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
+        return "go"
+    raise ValueError(
+        "unrecognized coverage format; expected Go coverprofile (mode: set|count|atomic) "
+        "or Python coverage.py JSON (coverage json -o coverage.json)"
+    )
+
+
+def parse_profile(text, fmt="auto", path=None):
+    if fmt not in FORMAT_CHOICES:
+        raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
+    chosen = detect_format(text, path=path) if fmt == "auto" else fmt
+    if chosen == "coverage-py":
+        return parse_coverage_py_json(text)
+    stripped = text.lstrip("\ufeff")
+    return parse_go(stripped.splitlines())
+
+
+def read_profile(path, fmt="auto"):
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+        return parse_profile(text, fmt=fmt, path=path)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
 def read(path):
+    """Read a Go coverprofile and return {file: (covered_statements, total_statements)}."""
     try:
         with Path(path).open(encoding="utf-8-sig") as stream:
             return parse(stream)
@@ -50,19 +278,35 @@ def read(path):
         raise ValueError(f"{path}: {error}") from error
 
 
-def totals(files):
+def _as_profile(obj, default_format="go"):
+    if isinstance(obj, Profile):
+        return obj
+    return Profile(files=obj, format=default_format, unit=UNITS[default_format], excluded={}, branch_data_present=False)
+
+
+def _check_compatible_profiles(base_profile, head_profile):
+    if base_profile.format != head_profile.format or base_profile.unit != head_profile.unit:
+        raise ValueError(
+            f"incompatible coverage metrics: cannot compare "
+            f"{LABELS[base_profile.format]} ({base_profile.unit}) with "
+            f"{LABELS[head_profile.format]} ({head_profile.unit})"
+        )
+
+
+def totals(files, unit="statements"):
     if not files:
-        raise ValueError("no measurable statements")
+        raise ValueError(f"no measurable {unit}")
     covered = sum(c for c, _ in files.values())
     total = sum(n for _, n in files.values())
     if total <= 0:
-        raise ValueError("no measurable statements")
+        raise ValueError(f"no measurable {unit}")
     return covered, total
 
 
-def _normalize_paths(files, side):
+def _normalize_paths(files, side, excluded=None):
     normalized = {}
     original_names = {}
+    norm_excluded = {} if excluded is not None else None
     for name, counts in files.items():
         path = name.replace(chr(92), "/")
         if path in normalized:
@@ -72,6 +316,10 @@ def _normalize_paths(files, side):
             )
         normalized[path] = counts
         original_names[path] = name
+        if norm_excluded is not None:
+            norm_excluded[path] = excluded.get(name, 0)
+    if excluded is not None:
+        return normalized, norm_excluded
     return normalized
 
 
@@ -91,14 +339,26 @@ def _matches_any(name, patterns):
     return False
 
 
-def filter_files(files, exclude=()):
+def filter_files(files, exclude=(), unit="statements"):
     patterns = [p for p in exclude if p]
     if not patterns:
         return dict(files)
     kept = {name: counts for name, counts in files.items() if not _matches_any(name, patterns)}
     if not kept:
-        raise ValueError("no measurable statements after exclusions")
+        raise ValueError(f"no measurable {unit} after exclusions")
     return kept
+
+
+def _prepare_profile(profile, side, *, normalize_separators=False, exclude=()):
+    files = profile.files
+    excluded = dict(profile.excluded)
+    if normalize_separators:
+        files, excluded = _normalize_paths(files, side, excluded=excluded)
+    if exclude:
+        files = filter_files(files, exclude, unit=profile.unit)
+        excluded = {name: excluded.get(name, 0) for name in files}
+    cov, tot = totals(files, unit=profile.unit)
+    return files, excluded, (cov, tot)
 
 
 def aggregate_packages(files):
@@ -110,85 +370,131 @@ def aggregate_packages(files):
     return packages
 
 
-def _diff_entries(base, head, rate, total_head, key_name):
+def _aggregate_excluded(excluded):
+    packages = {}
+    for name, count in excluded.items():
+        pkg = package_of(name)
+        packages[pkg] = packages.get(pkg, 0) + count
+    return packages
+
+
+def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_excl=None):
     rows = []
     for name in sorted(base.keys() | head.keys()):
         a, b = base.get(name, (0, 0))
         c, d = head.get(name, (0, 0))
+        eb = base_excl.get(name, 0) if base_excl is not None else 0
+        eh = head_excl.get(name, 0) if head_excl is not None else 0
         status = "head-only" if name not in base else "base-only" if name not in head else "both"
-        if status == "both" and (a, b) == (c, d):
+        if status == "both" and (a, b) == (c, d) and eb == eh:
             continue
         impact = 100 * ((c - a) - rate * (d - b)) / total_head
-        rows.append({
+        row = {
             key_name: name,
             "scope": status,
             "before": [a, b],
             "after": [c, d],
             "impact_pp": float(impact),
-        })
+        }
+        if base_excl is not None and head_excl is not None:
+            row["excluded_before"] = eb
+            row["excluded_after"] = eh
+        rows.append(row)
     rows.sort(key=lambda row: -abs(row["impact_pp"]))
     return rows
 
 
 def compare(base, head, *, normalize_separators=False, exclude=(), by_package=False):
-    if normalize_separators:
-        base = _normalize_paths(base, "base")
-        head = _normalize_paths(head, "head")
-    if exclude:
-        base = filter_files(base, exclude)
-        head = filter_files(head, exclude)
-    x, n = totals(base)
-    y, m = totals(head)
+    """Compare two Go file dicts or two compatible Profile objects."""
+    base_p = _as_profile(base)
+    head_p = _as_profile(head)
+    _check_compatible_profiles(base_p, head_p)
+
+    base_files, base_excl, (x, n) = _prepare_profile(
+        base_p, "base", normalize_separators=normalize_separators, exclude=exclude
+    )
+    head_files, head_excl, (y, m) = _prepare_profile(
+        head_p, "head", normalize_separators=normalize_separators, exclude=exclude
+    )
     rate = Fraction(x, n)
-    rows = _diff_entries(base, head, rate, m, "file")
+    include_excl = base_p.format == "coverage-py"
+    rows = _diff_entries(
+        base_files, head_files, rate, m, "file",
+        base_excl=base_excl if include_excl else None,
+        head_excl=head_excl if include_excl else None,
+    )
     report = {
         "before": [x, n],
         "after": [y, m],
         "delta_pp": float(100 * (Fraction(y, m) - rate)),
-        "scope_changed": base.keys() != head.keys(),
+        "scope_changed": base_files.keys() != head_files.keys(),
         "files": rows,
     }
+    if base_p.format != "go":
+        report["format"] = base_p.format
+        report["unit"] = base_p.unit
+        if include_excl:
+            report["excluded_before"] = sum(base_excl.values())
+            report["excluded_after"] = sum(head_excl.values())
+        if base_p.branch_data_present or head_p.branch_data_present:
+            report["branch_data_ignored"] = True
     if by_package:
-        base_pkgs = aggregate_packages(base)
-        head_pkgs = aggregate_packages(head)
-        report["packages"] = _diff_entries(base_pkgs, head_pkgs, rate, m, "package")
+        base_pkgs = aggregate_packages(base_files)
+        head_pkgs = aggregate_packages(head_files)
+        report["packages"] = _diff_entries(
+            base_pkgs, head_pkgs, rate, m, "package",
+            base_excl=_aggregate_excluded(base_excl) if include_excl else None,
+            head_excl=_aggregate_excluded(head_excl) if include_excl else None,
+        )
     return report
 
 
 def inspect_profile(files, *, normalize_separators=False, exclude=()):
-    if normalize_separators:
-        files = _normalize_paths(files, "head")
-    if exclude:
-        files = filter_files(files, exclude)
-    covered, total = totals(files)
-    file_rows = []
-    for name, (cov, tot) in files.items():
-        pct = float(100 * Fraction(cov, tot))
-        file_rows.append({
-            "file": name,
-            "package": package_of(name),
-            "covered": cov,
-            "total": tot,
-            "pct": pct,
-        })
-    file_rows.sort(key=lambda r: (Fraction(r["covered"], r["total"]), -(r["total"] - r["covered"]), r["file"]))
-    pkg_rows = []
-    for pkg, (cov, tot) in aggregate_packages(files).items():
-        pct = float(100 * Fraction(cov, tot))
-        pkg_rows.append({
-            "package": pkg,
-            "covered": cov,
-            "total": tot,
-            "pct": pct,
-        })
-    pkg_rows.sort(key=lambda r: (Fraction(r["covered"], r["total"]), -(r["total"] - r["covered"]), r["package"]))
-    return {
+    """Inspect a single Go file dict or Profile object."""
+    profile = _as_profile(files)
+    prepared, excl_map, (covered, total) = _prepare_profile(
+        profile, "head", normalize_separators=normalize_separators, exclude=exclude
+    )
+    include_excl = profile.format == "coverage-py"
+    pkg_excl = _aggregate_excluded(excl_map) if include_excl else {}
+
+    def ranked_rows(counts, key):
+        rows = []
+        for name, (cov, tot) in counts.items():
+            row = {
+                key: name,
+                "covered": cov,
+                "total": tot,
+                "pct": float(100 * Fraction(cov, tot)) if tot else None,
+            }
+            if key == "file":
+                row["package"] = package_of(name)
+                if include_excl:
+                    row["excluded"] = excl_map.get(name, 0)
+            elif include_excl:
+                row["excluded"] = pkg_excl.get(name, 0)
+            rows.append(row)
+        # Unmeasurable rows are not failures: list them after measured rows.
+        rows.sort(key=lambda r: (not r["total"],
+                                 Fraction(r["covered"], r["total"]) if r["total"] else 0,
+                                 r["covered"] - r["total"], r[key]))
+        return rows
+
+    report = {
         "mode": "single",
         "total": [covered, total],
         "pct": float(100 * Fraction(covered, total)),
-        "packages": pkg_rows,
-        "files": file_rows,
+        "packages": ranked_rows(aggregate_packages(prepared), "package"),
+        "files": ranked_rows(prepared, "file"),
     }
+    if profile.format != "go":
+        report["format"] = profile.format
+        report["unit"] = profile.unit
+        if include_excl:
+            report["excluded_total"] = sum(excl_map.values())
+        if profile.branch_data_present:
+            report["branch_data_ignored"] = True
+    return report
 
 
 def _scan_profiles(directory):
@@ -204,23 +510,34 @@ def _scan_profiles(directory):
     return found
 
 
-def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False):
+def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False, fmt="auto"):
     base_profiles = _scan_profiles(base_dir)
     head_profiles = _scan_profiles(head_dir)
     if not base_profiles and not head_profiles:
-        raise ValueError("no coverage profiles (*.out, *.cov) found in either directory")
+        raise ValueError("no coverage profiles (*.out, *.cov, *.json) found in either directory")
     missing_in_head = sorted(base_profiles.keys() - head_profiles.keys())
     missing_in_base = sorted(head_profiles.keys() - base_profiles.keys())
     matched = sorted(base_profiles.keys() & head_profiles.keys())
     profiles = {}
     for rel in matched:
         profiles[rel] = compare(
-            read(base_profiles[rel]),
-            read(head_profiles[rel]),
+            read_profile(base_profiles[rel], fmt=fmt),
+            read_profile(head_profiles[rel], fmt=fmt),
             normalize_separators=normalize_separators,
             exclude=exclude,
             by_package=by_package,
         )
+    # Added modules have no delta, but their absolute coverage is measurable.
+    head_only_totals = {}
+    for rel in missing_in_base:
+        profile = read_profile(head_profiles[rel], fmt=fmt)
+        try:
+            _, _, pair = _prepare_profile(
+                profile, "head", normalize_separators=normalize_separators, exclude=exclude
+            )
+            head_only_totals[rel] = list(pair)
+        except ValueError as error:
+            raise ValueError(f"{head_profiles[rel]}: {error}") from error
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
@@ -229,6 +546,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         "scope_changed": scope_changed,
         "missing_in_head": missing_in_head,
         "missing_in_base": missing_in_base,
+        "head_only_totals": head_only_totals,
         "profiles": profiles,
     }
 
@@ -248,28 +566,22 @@ def parse_threshold(raw, *, name, maximum=None):
     return value
 
 
-def _check_single_thresholds(pair, min_coverage):
+def _check_single_thresholds(pair, min_coverage, label=""):
+    prefix = f"{label}: " if label else ""
     failures = []
     if min_coverage is not None:
         cov, tot = pair
         pct = Fraction(cov, tot) * 100
         if pct < min_coverage:
             failures.append(
-                f"coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
+                f"{prefix}coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
             )
     return failures
 
 
 def _check_pair_thresholds(report, min_coverage, max_drop_pp, label=""):
     prefix = f"{label}: " if label else ""
-    failures = []
-    if min_coverage is not None:
-        cov, tot = report["after"]
-        pct = Fraction(cov, tot) * 100
-        if pct < min_coverage:
-            failures.append(
-                f"{prefix}coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
-            )
+    failures = _check_single_thresholds(report["after"], min_coverage, label)
     if max_drop_pp is not None:
         x, n = report["before"]
         y, m = report["after"]
@@ -291,7 +603,19 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
         return _check_single_thresholds(report["total"], min_cov)
     if mode == "directory":
         failures = []
-        for name, sub in report["profiles"].items():
+        matched = report["profiles"]
+        if max_drop is not None and not matched:
+            raise ValueError("--max-drop-pp needs at least one matched profile across the directories")
+        if min_cov is not None:
+            added = report["missing_in_base"]
+            if not matched and not added:
+                raise ValueError("--min-coverage needs at least one candidate profile")
+            for name in added:
+                pair = report.get("head_only_totals", {}).get(name)
+                if pair is None:
+                    raise ValueError(f"{name}: no candidate totals; regenerate the directory report")
+                failures.extend(_check_single_thresholds(pair, min_cov, name))
+        for name, sub in matched.items():
             failures.extend(_check_pair_thresholds(sub, min_cov, max_drop, label=name))
         return failures
     return _check_pair_thresholds(report, min_cov, max_drop)
@@ -302,31 +626,99 @@ def _format_score(pair):
     return f"{a}/{b} ({100 * a / b:.2f}%)"
 
 
+def format_pct(pct):
+    return "N/A" if pct is None else f"{pct:.2f}%"
+
+
+def _report_unit(report):
+    return report.get("unit", "statements")
+
+
+def _fmt_excl_suffix(before, after):
+    if before == 0 and after == 0:
+        return ""
+    if before == after:
+        return f"  [excl {after}]"
+    return f"  [excl {before}->{after}]"
+
+
 def render_single(report):
-    print(f"Total: {_format_score(report['total'])}")
+    unit = _report_unit(report)
+    print(f"Total: {_format_score(report['total'])} {unit}")
+    if report.get("excluded_total"):
+        print(f"Excluded lines: {report['excluded_total']}")
+    if report.get("branch_data_ignored"):
+        print("Note: branch data is present in this report; v1 measures executable-line coverage only.")
     print("\nPackages:")
     for row in report["packages"]:
-        print(f"{row['pct']:6.2f}%  {row['covered']}/{row['total']}  {row['package']}")
+        excl = f"  [excl {row['excluded']}]" if row.get("excluded") else ""
+        print(f"{format_pct(row['pct']):>7}  {row['covered']}/{row['total']}  {row['package']}{excl}")
     print("\nFiles:")
     for row in report["files"]:
-        print(f"{row['pct']:6.2f}%  {row['covered']}/{row['total']}  {row['file']}")
+        excl = f"  [excl {row['excluded']}]" if row.get("excluded") else ""
+        print(f"{format_pct(row['pct']):>7}  {row['covered']}/{row['total']}  {row['file']}{excl}")
+
+
+def scope_hint(report):
+    if report.get("format") == "coverage-py":
+        return "File lists differ. Check --source, --omit, exclusions, renames and deletions."
+    return "File lists differ. Check build tags, package filters, renames and deletions."
+
+
+def explain_delta(report):
+    x, n = report["before"]
+    y, m = report["after"]
+    unit = _report_unit(report)
+    eb = report.get("excluded_before", 0)
+    ea = report.get("excluded_after", 0)
+    dx = y - x
+    dn = m - n
+    excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
+    if dx == 0 and dn == 0:
+        return f"No change in covered ({y}) or total measured ({m}) {unit}.{excl_note}"
+    if dx == 0 and dn < 0:
+        return (
+            f"No new {unit} covered ({x} -> {y}); total measured {unit} dropped by {-dn} "
+            f"({n} -> {m}).{excl_note}"
+        )
+    if dx == 0 and dn > 0:
+        return (
+            f"No new {unit} covered ({x} -> {y}); total measured {unit} grew by {dn} "
+            f"({n} -> {m}).{excl_note}"
+        )
+    if dx > 0 and dn == 0:
+        return f"Real coverage gain: {dx} more {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+    if dx < 0 and dn == 0:
+        return f"Coverage regression: {-dx} fewer {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+    return f"Covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d}).{excl_note}"
 
 
 def render_pair(report, *, by_package=False):
-    print(f"{_format_score(report['before'])} -> {_format_score(report['after'])}  {report['delta_pp']:+.3f} pp")
+    unit = _report_unit(report)
+    print(f"{_format_score(report['before'])} -> {_format_score(report['after'])} {unit}  {report['delta_pp']:+.3f} pp")
+    eb = report.get("excluded_before", 0)
+    ea = report.get("excluded_after", 0)
+    if report["before"] != report["after"] or eb != ea:
+        print(explain_delta(report))
+    if ("excluded_before" in report or "excluded_after" in report) and (eb or ea):
+        print(f"Excluded lines: {eb} -> {ea}")
+    if report.get("branch_data_ignored"):
+        print("Note: branch data is present in these reports; v1 measures executable-line coverage only.")
     if report["scope_changed"]:
-        print("File lists differ. Check build tags, package filters, renames and deletions.")
+        print(scope_hint(report))
     if by_package and "packages" in report:
         print("\nBy package:")
         for row in report["packages"]:
             a, b = row["before"]
             c, d = row["after"]
-            print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9} {a}/{b} -> {c}/{d}  {row['package']}")
+            excl = _fmt_excl_suffix(row.get("excluded_before", 0), row.get("excluded_after", 0))
+            print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9} {a}/{b} -> {c}/{d}  {row['package']}{excl}")
         print("\nBy file:")
     for row in report["files"]:
         a, b = row["before"]
         c, d = row["after"]
-        print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9} {a}/{b} -> {c}/{d}  {row['file']}")
+        excl = _fmt_excl_suffix(row.get("excluded_before", 0), row.get("excluded_after", 0))
+        print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9} {a}/{b} -> {c}/{d}  {row['file']}{excl}")
 
 
 def render_directory(report, *, by_package=False):
@@ -336,8 +728,11 @@ def render_directory(report, *, by_package=False):
             print(f"  - {name}")
     if report["missing_in_base"]:
         print("Missing in base:")
+        head_totals = report.get("head_only_totals", {})
         for name in report["missing_in_base"]:
-            print(f"  - {name}")
+            pair = head_totals.get(name)
+            extra = f"  {_format_score(pair)}" if pair else ""
+            print(f"  - {name}{extra}")
     for name, sub in report["profiles"].items():
         print(f"\n[{name}]")
         render_pair(sub, by_package=by_package)
@@ -375,6 +770,7 @@ def _html_shell(title, body):
         "gap:10px;margin:14px 0}.kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px}"
         ".kpi small{display:block;font:600 11px monospace;letter-spacing:.06em;color:#41635f;text-transform:uppercase}"
         ".kpi strong{font-size:22px}.notice{background:#fff2d9;color:#764210;padding:12px;border-radius:8px;margin:12px 0}"
+        ".verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:8px;margin:12px 0}"
         "table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;"
         "border-bottom:1px solid #dae6de;overflow-wrap:anywhere}th{font-size:12px;color:#41635f}"
         ".num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#b34b33}"
@@ -389,15 +785,16 @@ def _html_shell(title, body):
     )
 
 
-def _html_delta_table(rows, key_name, heading):
+def _html_delta_table(rows, key_name, heading, include_excl=False):
     if not rows:
         return f"<h2>{_html_escape(heading)}</h2><p>No changes.</p>"
     max_abs = max((abs(r["impact_pp"]) for r in rows), default=1.0) or 1.0
+    excl_th = "<th>Excluded</th>" if include_excl else ""
     out = [
         f"<h2>{_html_escape(heading)}</h2>",
         '<div class="wrap"><table><thead><tr>'
         f"<th>{_html_escape(key_name.title())}</th><th>Scope</th>"
-        "<th>Before</th><th>After</th><th>Impact</th><th>Bar</th>"
+        f"<th>Before</th><th>After</th>{excl_th}<th>Impact</th><th>Bar</th>"
         "</tr></thead><tbody>",
     ]
     for row in rows:
@@ -406,12 +803,16 @@ def _html_delta_table(rows, key_name, heading):
         width = min(100.0, 100.0 * abs(impact) / max_abs)
         a, b = row["before"]
         c, d = row["after"]
+        excl_td = ""
+        if include_excl:
+            excl_td = f'<td class="num">{row.get("excluded_before", 0)} → {row.get("excluded_after", 0)}</td>'
         out.append(
             "<tr>"
             f"<td><code>{_html_escape(row[key_name])}</code></td>"
             f"<td>{_html_escape(row['scope'])}</td>"
             f'<td class="num">{a}/{b}</td>'
             f'<td class="num">{c}/{d}</td>'
+            f"{excl_td}"
             f'<td class="num {cls}">{impact:+.3f} pp</td>'
             f'<td><div class="track"><div class="fill {cls}" style="width:{width:.1f}%"></div></div></td>'
             "</tr>"
@@ -420,42 +821,63 @@ def _html_delta_table(rows, key_name, heading):
     return "".join(out)
 
 
+def _html_single_coverage(pct):
+    bar = (f'<div class="track"><div class="fill" style="width:{pct:.1f}%"></div></div>'
+           if pct is not None else "")
+    return f'<td class="num">{format_pct(pct)}</td><td>{bar}</td>'
+
+
 def _html_single_section(report):
     cov, tot = report["total"]
+    unit = _report_unit(report)
+    include_excl = "excluded_total" in report
+    excl_kpi = (
+        f'<div class="kpi"><small>Excluded</small><strong>{report["excluded_total"]}</strong></div>'
+        if include_excl else ""
+    )
+    excl_th = "<th>Excluded</th>" if include_excl else ""
+    notice = (
+        '<p class="notice">Branch data is present in this report. CoverWhy v1 measures executable-line coverage only.</p>'
+        if report.get("branch_data_ignored") else ""
+    )
     parts = [
         "<h1>CoverWhy · Coverage Report</h1>",
         '<section><div class="kpis">'
         f'<div class="kpi"><small>Total</small><strong>{report["pct"]:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Statements</small><strong>{cov}/{tot}</strong></div>'
+        f'<div class="kpi"><small>{_html_escape(unit.title())}</small><strong>{cov}/{tot}</strong></div>'
+        f"{excl_kpi}"
         f'<div class="kpi"><small>Packages</small><strong>{len(report["packages"])}</strong></div>'
         f'<div class="kpi"><small>Files</small><strong>{len(report["files"])}</strong></div>'
         "</div>",
-        "<h2>By package</h2><div class=\"wrap\"><table><thead><tr>"
-        "<th>Package</th><th>Statements</th><th>Coverage</th><th>Bar</th>"
+        notice,
+        '<h2>By package</h2><div class="wrap"><table><thead><tr>'
+        f"<th>Package</th><th>{_html_escape(unit.title())}</th>{excl_th}<th>Coverage</th><th>Bar</th>"
         "</tr></thead><tbody>",
     ]
     for row in report["packages"]:
+        excl_td = f'<td class="num">{row.get("excluded", 0)}</td>' if include_excl else ""
         parts.append(
             "<tr>"
             f"<td><code>{_html_escape(row['package'])}</code></td>"
             f'<td class="num">{row["covered"]}/{row["total"]}</td>'
-            f'<td class="num">{row["pct"]:.2f}%</td>'
-            f'<td><div class="track"><div class="fill" style="width:{row["pct"]:.1f}%"></div></div></td>'
+            f"{excl_td}"
+            f'{_html_single_coverage(row["pct"])}'
             "</tr>"
         )
     parts.append("</tbody></table></div>")
     parts.append(
-        "<h2>By file</h2><div class=\"wrap\"><table><thead><tr>"
-        "<th>File</th><th>Statements</th><th>Coverage</th><th>Bar</th>"
+        '<h2>By file</h2><div class="wrap"><table><thead><tr>'
+        f"<th>File</th><th>{_html_escape(unit.title())}</th>{excl_th}<th>Coverage</th><th>Bar</th>"
         "</tr></thead><tbody>"
     )
     for row in report["files"]:
+        excl_td = f'<td class="num">{row.get("excluded", 0)}</td>' if include_excl else ""
         parts.append(
             "<tr>"
             f"<td><code>{_html_escape(row['file'])}</code></td>"
             f'<td class="num">{row["covered"]}/{row["total"]}</td>'
-            f'<td class="num">{row["pct"]:.2f}%</td>'
-            f'<td><div class="track"><div class="fill" style="width:{row["pct"]:.1f}%"></div></div></td>'
+            f"{excl_td}"
+            f'{_html_single_coverage(row["pct"])}'
             "</tr>"
         )
     parts.append("</tbody></table></div></section>")
@@ -466,25 +888,37 @@ def _html_pair_section(report, heading=None):
     x, n = report["before"]
     y, m = report["after"]
     delta = report["delta_pp"]
+    unit = _report_unit(report)
+    include_excl = "excluded_before" in report or "excluded_after" in report
     cls = "neg" if delta < 0 else "pos"
+    excl_kpi = (
+        f'<div class="kpi"><small>Excluded</small><strong>{report.get("excluded_before", 0)} → {report.get("excluded_after", 0)}</strong></div>'
+        if include_excl else ""
+    )
     parts = ["<section>"]
     if heading:
         parts.append(f"<h2>{_html_escape(heading)}</h2>")
     parts.append(
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{100 * x / n:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{100 * y / m:.2f}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{delta:+.3f} pp</strong></div>'
+        f"{excl_kpi}"
         f'<div class="kpi"><small>Scope</small><strong>{"Changed" if report["scope_changed"] else "Unchanged"}</strong></div>'
         "</div>"
     )
-    if report["scope_changed"]:
+    verdict = _html_escape(explain_delta(report))
+    verdict_cls = "notice" if (y == x and m < n) else "verdict"
+    parts.append(f'<p class="{verdict_cls}">{verdict}</p>')
+    if report.get("branch_data_ignored"):
         parts.append(
-            '<p class="notice">File lists differ. Check build tags, package filters, renames and deletions.</p>'
+            '<p class="notice">Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>'
         )
+    if report["scope_changed"]:
+        parts.append(f'<p class="notice">{_html_escape(scope_hint(report))}</p>')
     if "packages" in report:
-        parts.append(_html_delta_table(report["packages"], "package", "Impact by package"))
-    parts.append(_html_delta_table(report["files"], "file", "Impact by file"))
+        parts.append(_html_delta_table(report["packages"], "package", "Impact by package", include_excl=include_excl))
+    parts.append(_html_delta_table(report["files"], "file", "Impact by file", include_excl=include_excl))
     parts.append("</section>")
     return "".join(parts)
 
@@ -499,8 +933,13 @@ def render_html(report):
             items = "".join(f"<li><code>{_html_escape(p)}</code></li>" for p in report["missing_in_head"])
             parts.append(f'<div class="notice"><strong>Missing in head:</strong><ul>{items}</ul></div>')
         if report["missing_in_base"]:
-            items = "".join(f"<li><code>{_html_escape(p)}</code></li>" for p in report["missing_in_base"])
-            parts.append(f'<div class="notice"><strong>Missing in base:</strong><ul>{items}</ul></div>')
+            head_totals = report.get("head_only_totals", {})
+            items = []
+            for p in report["missing_in_base"]:
+                pair = head_totals.get(p)
+                extra = f" — {_format_score(pair)}" if pair else ""
+                items.append(f"<li><code>{_html_escape(p)}</code>{_html_escape(extra)}</li>")
+            parts.append(f'<div class="notice"><strong>Missing in base:</strong><ul>{"".join(items)}</ul></div>')
         for name, sub in report["profiles"].items():
             parts.append(_html_pair_section(sub, heading=name))
         return _html_shell("CoverWhy · Multi-Module Report", "".join(parts))
@@ -511,12 +950,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
     parser.add_argument("head", type=Path, nargs="?", help="candidate profile or directory")
+    parser.add_argument("--format", dest="fmt", choices=FORMAT_CHOICES, default="auto",
+                        help="input format (default: auto-detect Go coverprofile or Python coverage.py JSON)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable output")
     parser.add_argument("--strict-scope", action="store_true", help="exit 1 when file or profile lists differ")
     parser.add_argument("--normalize-separators", action="store_true",
                         help="compare backslashes and forward slashes as equivalent")
     parser.add_argument("--by-package", action="store_true",
-                        help="include statement-weighted per-package deltas")
+                        help="include weighted per-package/directory deltas")
     parser.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                         help="exclude files matching glob pattern (repeatable)")
     parser.add_argument("--min-coverage", metavar="PCT",
@@ -536,7 +977,7 @@ def main(argv=None):
             if args.base.is_dir():
                 raise ValueError("single-profile mode expects a file, not a directory")
             report = inspect_profile(
-                read(args.base),
+                read_profile(args.base, fmt=args.fmt),
                 normalize_separators=args.normalize_separators,
                 exclude=args.exclude,
             )
@@ -549,11 +990,12 @@ def main(argv=None):
                 normalize_separators=args.normalize_separators,
                 exclude=args.exclude,
                 by_package=args.by_package,
+                fmt=args.fmt,
             )
         else:
             report = compare(
-                read(args.base),
-                read(args.head),
+                read_profile(args.base, fmt=args.fmt),
+                read_profile(args.head, fmt=args.fmt),
                 normalize_separators=args.normalize_separators,
                 exclude=args.exclude,
                 by_package=args.by_package,

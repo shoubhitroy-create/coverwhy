@@ -1,16 +1,19 @@
 name: CoverWhy
-description: Compare Go coverage profiles (or inspect a single profile) with escaped job summaries and optional thresholds
+description: Compare Go coverprofiles or Python coverage.py JSON reports (or inspect a single profile) with escaped job summaries and optional thresholds
 branding:
   icon: bar-chart-2
   color: green
 inputs:
   base:
-    description: Path to the baseline Go coverage profile (omit for single-profile mode)
+    description: Path to the baseline coverage report (omit for single-profile mode)
     required: false
     default: ''
   head:
-    description: Path to the candidate Go coverage profile
+    description: Path to the candidate coverage report
     required: true
+  format:
+    description: Input report format (auto, go, or coverage-py)
+    default: 'auto'
   strict-scope:
     description: Fail when the file lists differ
     default: 'false'
@@ -18,7 +21,7 @@ inputs:
     description: Compare backslashes and forward slashes as equivalent
     default: 'false'
   by-package:
-    description: Include statement-weighted per-package deltas
+    description: Include weighted per-package/directory deltas
     default: 'false'
   exclude:
     description: Newline-separated glob patterns to exclude from measurement
@@ -53,6 +56,7 @@ runs:
       env:
         COVER_BASE: ${{ inputs.base }}
         COVER_HEAD: ${{ inputs.head }}
+        COVER_FORMAT: ${{ inputs.format }}
         COVER_STRICT: ${{ inputs.strict-scope }}
         COVER_NORMALIZE: ${{ inputs.normalize-separators }}
         COVER_BY_PACKAGE: ${{ inputs.by-package }}

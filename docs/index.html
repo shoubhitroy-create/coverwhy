@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>CoverWhy · Go coverage comparison</title>
+<title>CoverWhy · Go &amp; Python coverage comparison</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.5 system-ui,sans-serif;overflow-x:hidden}
@@ -12,10 +12,18 @@ header,.row{display:flex;align-items:center;justify-content:space-between;gap:12
 header{border-bottom:1px solid #cdd9d1;padding-bottom:16px}
 strong.brand{font-size:21px;letter-spacing:-1px}
 strong.brand:before{content:"◩";margin-right:8px;color:#07826e}
-h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:28px 0 10px}
+nav.links{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:26px 0 10px}
 h2{font-size:19px;letter-spacing:-.02em;margin:18px 0 10px}
 a{color:#096957}
-p{margin:8px 0 16px}
+p{margin:8px 0 14px}
+.demos{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:16px;margin:16px 0}
+.demos small{display:block;font:600 11px monospace;letter-spacing:.08em;color:#41635f;text-transform:uppercase;margin-bottom:8px}
+.demo-btns{display:flex;flex-wrap:wrap;gap:8px}
+.demo-btn{font:600 13px system-ui;color:#173a36;background:#edf3ef;border:1px solid #c9d8ce;border-radius:8px;padding:7px 11px;cursor:pointer}
+.demo-btn.fake{background:#fff5e1;border-color:#e8cfa0;color:#6e3d0e}
+.demo-btn.real{background:#e4f5ee;border-color:#a8dac6;color:#0f5147}
+.demo-btn.active{outline:2px solid #11594f;outline-offset:1px}
 .drop-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .drop,article,.controls{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px;min-width:0}
 .drop{font-weight:650;cursor:pointer;display:block;border:2px dashed #bfd0c5;transition:border-color .15s,background .15s}
@@ -23,12 +31,12 @@ p{margin:8px 0 16px}
 .drop small{display:block;font:600 11px monospace;letter-spacing:.08em;color:#41635f;margin-bottom:4px;text-transform:uppercase}
 .drop span.hint{display:block;font:400 12px system-ui;color:#41635f;margin-top:6px;overflow-wrap:anywhere}
 input[type=file]{display:block;width:100%;margin-top:10px;max-width:100%}
-input[type=text]{width:100%;padding:8px 10px;border:1px solid #c2d1c7;border-radius:8px;font:14px system-ui;color:#173a36;background:#f9fbf9;min-width:0}
+input[type=text],select{width:100%;padding:8px 10px;border:1px solid #c2d1c7;border-radius:8px;font:14px system-ui;color:#173a36;background:#f9fbf9;min-width:0}
 .controls{margin-top:14px;display:grid;gap:12px}
 .ctrl-row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
 .ctrl-row label.inline{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:14px;cursor:pointer;margin:0}
 .ctrl-row input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:#11594f}
-.grow{flex:1;min-width:180px}
+.grow{flex:1;min-width:160px}
 .field-lbl{display:block;font:600 12px system-ui;color:#41635f;margin-bottom:4px}
 button,input::file-selector-button{font:600 13px system-ui;color:#fff;background:#11594f;border:none;border-radius:8px;padding:9px 14px;cursor:pointer}
 button.secondary{background:#e1f3ed;color:#14554a}
@@ -39,7 +47,7 @@ button:disabled{opacity:.55;cursor:default}
 .btn-group{display:inline-flex;gap:4px}
 article{margin-top:16px}
 small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-transform:uppercase}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
 .kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px;min-width:0}
 .kpi small{display:block;font:600 11px monospace;letter-spacing:.06em;color:#41635f;text-transform:uppercase}
 .kpi b{display:block;font-size:21px;letter-spacing:-.02em;overflow-wrap:anywhere}
@@ -49,7 +57,8 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .fill{height:100%;background:#13836f}
 .fill.base{background:#607d99}
 .fill.neg{background:#b34b33}
-#notice{background:#fff2d9;color:#764210;padding:12px;border-radius:9px;margin:12px 0;font-size:14px}
+.notice{background:#fff2d9;color:#764210;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
+.verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
 #err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
 .file{border-top:1px solid #dae6de;padding:11px 0;overflow-wrap:anywhere}
 .file code{font-size:13px;display:block;margin-bottom:2px}
@@ -61,47 +70,67 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   main{padding:14px}
   .drop-grid{grid-template-columns:1fr}
   .kpis{grid-template-columns:1fr 1fr}
-  .drop,article,.controls{padding:14px}
+  .drop,article,.controls,.demos{padding:14px}
   .kpi b{font-size:18px}
   .grow{min-width:100%}
+  .demo-btn{width:100%;text-align:left}
 }
 </style>
 <main>
 <header>
   <strong class="brand">CoverWhy</strong>
-  <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
+  <nav class="links">
+    <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md">5-min Quickstart</a>
+    <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
+  </nav>
 </header>
 <h1>Why did coverage change?</h1>
-<p>Compare two Go coverage profiles, or drop a single profile to inspect it. Everything stays in your browser.</p>
+<p>Compare two Go coverprofiles or Python <code>coverage.py</code> JSON reports, or inspect one report locally. No uploads, no tokens, no external services.</p>
+
+<section class="demos" aria-label="Interactive scenarios">
+  <small>Interactive demo · Misleading jumps vs real gains</small>
+  <div class="demo-btns">
+    <button type="button" class="demo-btn fake active" id="demo">Go · Deleted file (+40 pp)</button>
+    <button type="button" class="demo-btn real" id="demo-go-real">Go · Real new test (+25 pp)</button>
+    <button type="button" class="demo-btn fake" id="demo-py">Python · Deleted file (+47.6 pp)</button>
+    <button type="button" class="demo-btn fake" id="demo-py-pragma">Python · # pragma: no cover (+40 pp)</button>
+    <button type="button" class="demo-btn real" id="demo-py-real">Python · Real new test (+33.3 pp)</button>
+  </div>
+</section>
 
 <section class="drop-grid" aria-label="Coverage profiles">
   <label class="drop" id="drop-base">
     <small>01 · Baseline (optional)</small>
-    Base profile
+    Base report
     <input type="file" id="base">
-    <span class="hint" id="base-hint">Drop a .out/.cov file or browse</span>
+    <span class="hint" id="base-hint">Drop a .out/.cov/.json file or browse</span>
   </label>
   <label class="drop" id="drop-head">
     <small>02 · Candidate / Single</small>
     New report
     <input type="file" id="head">
-    <span class="hint" id="head-hint">Drop a .out/.cov file or browse</span>
+    <span class="hint" id="head-hint">Drop a .out/.cov/.json file or browse</span>
   </label>
 </section>
 
 <div class="controls">
   <div class="ctrl-row">
-    <span class="meta"><code>go test -coverprofile=cover.out ./...</code></span>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" id="demo">Load example</button>
-      <button type="button" class="secondary" id="clear">Clear</button>
-    </div>
+    <span class="meta"><code>go test -coverprofile=cover.out ./...</code> · <code>coverage json -o coverage.json</code></span>
+    <button type="button" class="secondary" id="clear">Clear uploads</button>
   </div>
   <div class="ctrl-row">
+    <div style="min-width:190px;max-width:100%">
+      <label class="field-lbl" for="format">Report format</label>
+      <select id="format">
+        <option value="auto">Auto-detect</option>
+        <option value="go">Go coverprofile</option>
+        <option value="coverage-py">Python coverage.py JSON</option>
+      </select>
+    </div>
     <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
     <div class="grow">
       <label class="field-lbl" for="exclude">Exclude globs (comma or newline separated)</label>
-      <input type="text" id="exclude" placeholder="e.g. *.pb.go, *_gen.go">
+      <input type="text" id="exclude" placeholder="e.g. *.pb.go, tests/*">
     </div>
   </div>
 </div>
@@ -114,8 +143,10 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
     <b id="change"></b>
   </div>
   <div class="kpis" id="kpis"></div>
+  <p class="verdict" id="verdict" hidden></p>
   <div id="bars"></div>
-  <p id="notice" hidden>File lists differ. Check package filters, build tags, renames and deletions before interpreting the change.</p>
+  <p class="notice" id="branch-notice" hidden>Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>
+  <p class="notice" id="notice" hidden></p>
 
   <div class="ctrl-row" style="margin-top:14px">
     <div class="btn-group" role="group" aria-label="Grouping">
@@ -131,7 +162,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 
   <h2 id="list-heading">Impact by file</h2>
   <div id="list"></div>
-  <p class="meta" id="explain">Each impact is measured in percentage points (pp). A file can move the total even when no additional statements were covered.</p>
+  <p class="meta" id="explain">Each impact is measured in percentage points (pp). A file can move the total even when no additional items were covered.</p>
   <div class="actions">
     <button type="button" id="save">Download JSON</button>
     <button type="button" class="secondary" id="save-html">Download HTML</button>
@@ -146,7 +177,9 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const VERSION="0.3.0";
+const VERSION="0.4.0";
+const UNITS={go:"statements","coverage-py":"executable lines"};
+const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON"};
 const add=(parent,tag,content,cls="")=>{
   const node=document.createElement(tag);
   node.textContent=content;
@@ -155,9 +188,74 @@ const add=(parent,tag,content,cls="")=>{
   return node;
 };
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtPct=pct=>pct===null?"N/A":pct.toFixed(2)+"%";
+const isPlainObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
+const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
+
+function scopeHint(r){
+  if(r.format==="coverage-py")return "File lists differ. Check --source, --omit, exclusions, renames and deletions.";
+  return "File lists differ. Check build tags, package filters, renames and deletions.";
+}
+
+function explainDelta(r){
+  const [x,n]=r.before,[y,m]=r.after,unit=r.unit||"statements";
+  const eb=r.excluded_before||0,ea=r.excluded_after||0;
+  const dx=y-x,dn=m-n;
+  const exclNote=eb!==ea?` Excluded lines changed ${eb} -> ${ea} (${ea-eb>0?"+":""}${ea-eb}).`:"";
+  if(dx===0&&dn===0)return `No change in covered (${y}) or total measured (${m}) ${unit}.${exclNote}`;
+  if(dx===0&&dn<0)return `No new ${unit} covered (${x} -> ${y}); total measured ${unit} dropped by ${-dn} (${n} -> ${m}).${exclNote}`;
+  if(dx===0&&dn>0)return `No new ${unit} covered (${x} -> ${y}); total measured ${unit} grew by ${dn} (${n} -> ${m}).${exclNote}`;
+  if(dx>0&&dn===0)return `Real coverage gain: ${dx} more ${unit} covered (${x} -> ${y}) with unchanged total (${m}).${exclNote}`;
+  if(dx<0&&dn===0)return `Coverage regression: ${-dx} fewer ${unit} covered (${x} -> ${y}) with unchanged total (${m}).${exclNote}`;
+  return `Covered ${unit}: ${x} -> ${y} (${dx>0?"+":""}${dx}); total measured ${unit}: ${n} -> ${m} (${dn>0?"+":""}${dn}).${exclNote}`;
+}
+
+function checkNoDuplicateJsonKeys(text){
+  const stack=[];
+  let i=0,n=text.length;
+  const skipWs=()=>{while(i<n&&/\s/.test(text[i]))i++;};
+  const readStr=()=>{
+    const start=i;i++;
+    while(i<n){
+      const ch=text[i++];
+      if(ch==="\\"){i++;continue;}
+      if(ch==='"')return JSON.parse(text.slice(start,i));
+    }
+    throw Error("Invalid JSON: unterminated string");
+  };
+  while(i<n){
+    skipWs();
+    if(i>=n)break;
+    const ch=text[i];
+    if(ch==="{"){stack.push({type:"obj",expectKey:true,keys:new Set()});i++;continue;}
+    if(ch==="["){stack.push({type:"arr"});i++;continue;}
+    if(ch==="}"||ch==="]"){stack.pop();i++;continue;}
+    if(ch===","){
+      const top=stack[stack.length-1];
+      if(top&&top.type==="obj")top.expectKey=true;
+      i++;continue;
+    }
+    if(ch===":"){i++;continue;}
+    if(ch==='"'){
+      const val=readStr();
+      const top=stack[stack.length-1];
+      if(top&&top.type==="obj"&&top.expectKey){
+        skipWs();
+        if(text[i]===":"){
+          if(top.keys.has(val))throw Error("Duplicate JSON key "+JSON.stringify(val));
+          top.keys.add(val);
+          top.expectKey=false;
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+}
 
 function parse(text){
-  const lines=text.trimEnd().split(/\r?\n/);
+  const lines=text.replace(/^\uFEFF/,"").trimEnd().split(/\r?\n/);
   const header=lines.shift();
   if(!header||!/^mode: (set|count|atomic)$/.test(header.trim()))
     throw Error("Expected a Go coverage profile starting with mode: set, count or atomic.");
@@ -184,8 +282,120 @@ function parse(text){
   return files;
 }
 
-function normalizeMap(map,side){
-  const out=new Map(), orig=new Map();
+function validateLineList(raw,field,filePath){
+  if(!Array.isArray(raw))throw Error(JSON.stringify(filePath)+": "+field+" must be a list of positive integers.");
+  const seen=new Set();
+  for(const item of raw){
+    if(!isPosInt(item))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
+    if(seen.has(item))throw Error(JSON.stringify(filePath)+": "+field+" contains duplicate line number "+item+".");
+    seen.add(item);
+  }
+  return seen;
+}
+
+function checkSummaryCount(summary,field,expected,label){
+  if(Object.prototype.hasOwnProperty.call(summary,field)){
+    const actual=summary[field];
+    if(!isNonNegInt(actual)||actual!==expected)
+      throw Error(label+": summary."+field+" ("+JSON.stringify(actual)+") does not match line data ("+expected+").");
+  }
+}
+
+function parseCoveragePyJson(text){
+  const stripped=text.replace(/^\uFEFF/,"");
+  if(!stripped.trim())throw Error("Empty JSON report.");
+  let data;
+  try{data=JSON.parse(stripped);}
+  catch(e){throw Error("Invalid JSON: "+e.message);}
+  checkNoDuplicateJsonKeys(stripped);
+  if(!isPlainObj(data))throw Error("coverage.py JSON root must be an object.");
+  const meta=data.meta;
+  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON.");
+  if(Object.prototype.hasOwnProperty.call(meta,"format")){
+    if(!Number.isInteger(meta.format)||(meta.format!==2&&meta.format!==3))
+      throw Error("Unsupported coverage.py JSON format version "+JSON.stringify(meta.format)+" (supported: 2, 3).");
+  }else if(typeof meta.version!=="string"&&typeof meta.branch_coverage!=="boolean"){
+    throw Error("Invalid 'meta' object: missing 'format', 'version', or 'branch_coverage'.");
+  }
+  let branchDataPresent=false;
+  if(Object.prototype.hasOwnProperty.call(meta,"branch_coverage")){
+    if(typeof meta.branch_coverage!=="boolean")throw Error("meta.branch_coverage must be a boolean.");
+    branchDataPresent=meta.branch_coverage;
+  }
+  const rawFiles=data.files;
+  if(!isPlainObj(rawFiles))throw Error("Missing or invalid 'files' object in coverage.py JSON.");
+  const fileEntries=Object.entries(rawFiles);
+  if(!fileEntries.length)throw Error("No measurable executable lines.");
+
+  const files=new Map(), excluded=new Map();
+  let allHaveExcluded=true, totalCov=0, totalStmts=0, totalMiss=0, totalExcl=0;
+  for(const [filePath,entry] of fileEntries){
+    if(!filePath||/[\p{C}\p{Z}]/u.test(filePath.replaceAll(" ","")))
+      throw Error("Invalid file path "+JSON.stringify(filePath)+" in coverage.py JSON.");
+    if(!isPlainObj(entry))throw Error(JSON.stringify(filePath)+": file entry must be an object.");
+    if(!Object.prototype.hasOwnProperty.call(entry,"executed_lines")||!Object.prototype.hasOwnProperty.call(entry,"missing_lines"))
+      throw Error(JSON.stringify(filePath)+": missing 'executed_lines' or 'missing_lines'.");
+    const execLines=validateLineList(entry.executed_lines,"executed_lines",filePath);
+    const missLines=validateLineList(entry.missing_lines,"missing_lines",filePath);
+    for(const ln of execLines){
+      if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and missing_lines.");
+    }
+    let exclCount=0;
+    if(Object.prototype.hasOwnProperty.call(entry,"excluded_lines")){
+      const exclLines=validateLineList(entry.excluded_lines,"excluded_lines",filePath);
+      for(const ln of exclLines){
+        if(execLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and excluded_lines.");
+        if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both missing_lines and excluded_lines.");
+      }
+      exclCount=exclLines.size;
+    }else{
+      allHaveExcluded=false;
+    }
+    const cov=execLines.size, miss=missLines.size, tot=cov+miss;
+    if(Object.prototype.hasOwnProperty.call(entry,"summary")&&entry.summary!==null){
+      if(!isPlainObj(entry.summary))throw Error(JSON.stringify(filePath)+": summary must be an object.");
+      checkSummaryCount(entry.summary,"covered_lines",cov,JSON.stringify(filePath));
+      checkSummaryCount(entry.summary,"num_statements",tot,JSON.stringify(filePath));
+      checkSummaryCount(entry.summary,"missing_lines",miss,JSON.stringify(filePath));
+      if(Object.prototype.hasOwnProperty.call(entry,"excluded_lines"))
+        checkSummaryCount(entry.summary,"excluded_lines",exclCount,JSON.stringify(filePath));
+    }
+    files.set(filePath,[cov,tot]);
+    excluded.set(filePath,exclCount);
+    totalCov+=cov;totalStmts+=tot;totalMiss+=miss;totalExcl+=exclCount;
+  }
+  if(Object.prototype.hasOwnProperty.call(data,"totals")&&data.totals!==null){
+    if(!isPlainObj(data.totals))throw Error("Top-level 'totals' must be an object.");
+    checkSummaryCount(data.totals,"covered_lines",totalCov,"totals");
+    checkSummaryCount(data.totals,"num_statements",totalStmts,"totals");
+    checkSummaryCount(data.totals,"missing_lines",totalMiss,"totals");
+    if(allHaveExcluded)checkSummaryCount(data.totals,"excluded_lines",totalExcl,"totals");
+  }
+  if(!totalStmts)throw Error("No measurable executable lines.");
+  return {files,format:"coverage-py",unit:UNITS["coverage-py"],excluded,branchDataPresent};
+}
+
+function detectFormat(text){
+  const stripped=text.replace(/^\uFEFF/,"");
+  const trimmed=stripped.trimStart();
+  if(!trimmed)throw Error("Empty coverage profile.");
+  if(trimmed.startsWith("{"))return "coverage-py";
+  if(trimmed.startsWith("<"))throw Error("XML coverage reports are not supported; pass a Go coverprofile or Python coverage.py JSON (coverage json -o coverage.json).");
+  const firstLine=(stripped.split(/\r?\n/)[0]||"").trim();
+  if(/^mode: (set|count|atomic)$/.test(firstLine))return "go";
+  if(/^(TN:|SF:)/.test(firstLine))throw Error("LCOV reports are not supported; pass a Go coverprofile or Python coverage.py JSON (coverage json -o coverage.json).");
+  throw Error("Expected a Go coverprofile (mode: set, count or atomic) or Python coverage.py JSON.");
+}
+
+function parseProfile(text,fmt="auto"){
+  const chosen=fmt==="auto"?detectFormat(text):fmt;
+  if(chosen==="coverage-py")return parseCoveragePyJson(text);
+  if(chosen==="go")return {files:parse(text),format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false};
+  throw Error("Unsupported format "+JSON.stringify(fmt));
+}
+
+function normalizeMap(map,side,exclMap=null){
+  const out=new Map(), orig=new Map(), outExcl=exclMap?new Map():null;
   for(const [name,counts] of map.entries()){
     const norm=name.replaceAll("\\","/");
     if(out.has(norm)){
@@ -194,8 +404,9 @@ function normalizeMap(map,side){
     }
     out.set(norm,counts);
     orig.set(norm,name);
+    if(outExcl)outExcl.set(norm,exclMap.get(name)||0);
   }
-  return out;
+  return outExcl?{files:out,excluded:outExcl}:out;
 }
 
 function packageOf(path){
@@ -229,7 +440,7 @@ function globToRegex(pattern){
   return new RegExp(rx+"$");
 }
 
-function filterMap(map,patterns){
+function filterMap(map,patterns,unit="statements"){
   const clean=patterns.filter(Boolean);
   if(!clean.length)return map;
   const compiled=clean.map(p=>[globToRegex(p),globToRegex(p.replaceAll("\\","/"))]);
@@ -239,7 +450,7 @@ function filterMap(map,patterns){
     const excluded=compiled.some(([r1,r2])=>r1.test(name)||r2.test(norm));
     if(!excluded)out.set(name,counts);
   }
-  if(!out.size)throw Error("No measurable statements after exclusions.");
+  if(!out.size)throw Error("No measurable "+unit+" after exclusions.");
   return out;
 }
 
@@ -253,13 +464,26 @@ function aggregatePackages(map){
   return pkgs;
 }
 
-function diffEntries(left,right,x,n,m,keyName){
+function aggregateExcluded(exclMap){
+  const pkgs=new Map();
+  for(const [name,cnt] of exclMap.entries()){
+    const pkg=packageOf(name);
+    pkgs.set(pkg,(pkgs.get(pkg)||0)+cnt);
+  }
+  return pkgs;
+}
+
+function diffEntries(left,right,x,n,m,keyName,leftExcl=null,rightExcl=null){
   const rows=[];
   for(const name of [...new Set([...left.keys(),...right.keys()])].sort()){
     const [a,b]=left.get(name)||[0,0],[c,d]=right.get(name)||[0,0];
+    const eb=leftExcl?(leftExcl.get(name)||0):0;
+    const eh=rightExcl?(rightExcl.get(name)||0):0;
     const scope=!left.has(name)?"head-only":!right.has(name)?"base-only":"both";
-    if(scope==="both"&&a===c&&b===d)continue;
-    rows.push({[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)-(x/n)*(d-b))/m});
+    if(scope==="both"&&a===c&&b===d&&eb===eh)continue;
+    const row={[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)-(x/n)*(d-b))/m};
+    if(leftExcl&&rightExcl){row.excluded_before=eb;row.excluded_after=eh;}
+    rows.push(row);
   }
   rows.sort((a,b)=>Math.abs(b.impact_pp)-Math.abs(a.impact_pp));
   return rows;
@@ -289,27 +513,87 @@ function compare(left,right,opts={}){
   return report;
 }
 
-function inspectProfile(map,opts={}){
+function compareProfiles(leftP,rightP,opts={}){
+  if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
+    throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+").");
+  }
   const norm=Boolean(opts.normalizeSeparators);
   const exclude=opts.exclude||[];
-  if(norm)map=normalizeMap(map,"head");
-  if(exclude.length)map=filterMap(map,exclude);
+  const byPackage=Boolean(opts.byPackage);
+  const isPy=leftP.format==="coverage-py";
+  let lf=leftP.files, le=new Map(leftP.excluded);
+  let rf=rightP.files, re=new Map(rightP.excluded);
+  if(norm){
+    ({files:lf,excluded:le}=normalizeMap(lf,"base",le));
+    ({files:rf,excluded:re}=normalizeMap(rf,"head",re));
+  }
+  if(exclude.length){
+    lf=filterMap(lf,exclude,leftP.unit);
+    rf=filterMap(rf,exclude,rightP.unit);
+    le=new Map([...lf.keys()].map(k=>[k,le.get(k)||0]));
+    re=new Map([...rf.keys()].map(k=>[k,re.get(k)||0]));
+  }
+  const sumPair=m=>[...m.values()].reduce(([a,b],[c,d])=>[a+c,b+d],[0,0]);
+  const before=sumPair(lf),after=sumPair(rf),[x,n]=before,[y,m]=after;
+  if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("No measurable "+leftP.unit+".");
+  const files=diffEntries(lf,rf,x,n,m,"file",isPy?le:null,isPy?re:null);
+  const scope_changed=lf.size!==rf.size||[...lf.keys()].some(k=>!rf.has(k));
+  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  if(leftP.format!=="go"){report.format=leftP.format;report.unit=leftP.unit;}
+  if(isPy){
+    report.excluded_before=[...le.values()].reduce((a,b)=>a+b,0);
+    report.excluded_after=[...re.values()].reduce((a,b)=>a+b,0);
+  }
+  if(leftP.branchDataPresent||rightP.branchDataPresent)report.branch_data_ignored=true;
+  if(byPackage){
+    report.packages=diffEntries(
+      aggregatePackages(lf),aggregatePackages(rf),x,n,m,"package",
+      isPy?aggregateExcluded(le):null,isPy?aggregateExcluded(re):null
+    );
+  }
+  return report;
+}
+
+function inspectProfileData(profile,opts={}){
+  const norm=Boolean(opts.normalizeSeparators);
+  const exclude=opts.exclude||[];
+  const isPy=profile.format==="coverage-py";
+  let map=profile.files, excl=new Map(profile.excluded);
+  if(norm)({files:map,excluded:excl}=normalizeMap(map,"head",excl));
+  if(exclude.length){
+    map=filterMap(map,exclude,profile.unit);
+    excl=new Map([...map.keys()].map(k=>[k,excl.get(k)||0]));
+  }
+  const pkgExcl=isPy?aggregateExcluded(excl):new Map();
   let covered=0,total=0;
   const files=[];
   for(const [file,[cov,tot]] of map.entries()){
     covered+=cov;total+=tot;
-    files.push({file,package:packageOf(file),covered:cov,total:tot,pct:100*cov/tot});
+    const row={file,package:packageOf(file),covered:cov,total:tot,pct:tot?100*cov/tot:null};
+    if(isPy)row.excluded=excl.get(file)||0;
+    files.push(row);
   }
-  if(!total)throw Error("No measurable statements.");
-  const sortLow=(a,b,k)=>(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
+  if(!total)throw Error("No measurable "+profile.unit+".");
+  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
   files.sort((a,b)=>sortLow(a,b,"file"));
-  const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>({
-    package:pkg,covered:cov,total:tot,pct:100*cov/tot
-  })).sort((a,b)=>sortLow(a,b,"package"));
-  return {mode:"single",total:[covered,total],pct:100*covered/total,packages,files};
+  const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>{
+    const row={package:pkg,covered:cov,total:tot,pct:tot?100*cov/tot:null};
+    if(isPy)row.excluded=pkgExcl.get(pkg)||0;
+    return row;
+  }).sort((a,b)=>sortLow(a,b,"package"));
+  const report={mode:"single",total:[covered,total],pct:100*covered/total,packages,files};
+  if(profile.format!=="go"){report.format=profile.format;report.unit=profile.unit;}
+  if(isPy)report.excluded_total=[...excl.values()].reduce((a,b)=>a+b,0);
+  if(profile.branchDataPresent)report.branch_data_ignored=true;
+  return report;
+}
+
+function inspectProfile(map,opts={}){
+  return inspectProfileData({files:map,format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false},opts);
 }
 
 function buildStaticHtml(report){
+  const unit=report.unit||"statements";
   const shell=(title,body)=>`<!doctype html>
 <html lang="en">
 <head>
@@ -325,6 +609,7 @@ section{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px
 .kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px}
 .kpi small{display:block;font:600 11px monospace;color:#41635f;text-transform:uppercase}.kpi strong{font-size:22px}
 .notice{background:#fff2d9;color:#764210;padding:12px;border-radius:8px;margin:12px 0}
+.verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:8px;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #dae6de;overflow-wrap:anywhere}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#b34b33}
 .track{background:#e6ece7;height:10px;border-radius:4px;overflow:hidden;min-width:60px}
@@ -335,39 +620,50 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 <body><main>${body}<footer>Generated by CoverWhy v${esc(VERSION)} · Static offline report.</footer></main></body>
 </html>\n`;
 
+  const branchNote=report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"";
   if(report.mode==="single"){
     const [cov,tot]=report.total;
-    const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td><td class="num">${r.pct.toFixed(2)}%</td><td><div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div></td></tr>`).join("");
+    const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_total");
+    const exclTh=hasExcl?"<th>Excluded</th>":"";
+    const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td>${hasExcl?`<td class="num">${r.excluded||0}</td>`:""}<td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
       `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
       `<div class="kpi"><small>Total</small><strong>${report.pct.toFixed(2)}%</strong></div>`+
-      `<div class="kpi"><small>Statements</small><strong>${cov}/${tot}</strong></div>`+
+      `<div class="kpi"><small>${esc(unit)}</small><strong>${cov}/${tot}</strong></div>`+
+      (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_total}</strong></div>`:"")+
       `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
       `<div class="kpi"><small>Files</small><strong>${report.files.length}</strong></div></div>`+
-      `<h2>By package</h2><div class="wrap"><table><thead><tr><th>Package</th><th>Statements</th><th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.packages,"package")}</tbody></table></div>`+
-      `<h2>By file</h2><div class="wrap"><table><thead><tr><th>File</th><th>Statements</th><th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.files,"file")}</tbody></table></div></section>`
+      branchNote+
+      `<h2>By package</h2><div class="wrap"><table><thead><tr><th>Package</th><th>${esc(unit)}</th>${exclTh}<th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.packages,"package")}</tbody></table></div>`+
+      `<h2>By file</h2><div class="wrap"><table><thead><tr><th>File</th><th>${esc(unit)}</th>${exclTh}<th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.files,"file")}</tbody></table></div></section>`
     );
   }
 
+  const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_before")||Object.prototype.hasOwnProperty.call(report,"excluded_after");
   const deltaTbl=(rows,k,title)=>{
     if(!rows.length)return `<h2>${esc(title)}</h2><p>No changes.</p>`;
     const mx=Math.max(...rows.map(r=>Math.abs(r.impact_pp)))||1;
+    const exclTh=hasExcl?"<th>Excluded</th>":"";
     const body=rows.map(r=>{
       const cls=r.impact_pp<0?"neg":"pos";
       const w=Math.min(100,100*Math.abs(r.impact_pp)/mx).toFixed(1);
-      return `<tr><td><code>${esc(r[k])}</code></td><td>${esc(r.scope)}</td><td class="num">${r.before[0]}/${r.before[1]}</td><td class="num">${r.after[0]}/${r.after[1]}</td><td class="num ${cls}">${pp(r.impact_pp)}</td><td><div class="track"><div class="fill ${cls}" style="width:${w}%"></div></div></td></tr>`;
+      return `<tr><td><code>${esc(r[k])}</code></td><td>${esc(r.scope)}</td><td class="num">${r.before[0]}/${r.before[1]}</td><td class="num">${r.after[0]}/${r.after[1]}</td>${hasExcl?`<td class="num">${r.excluded_before||0} → ${r.excluded_after||0}</td>`:""}<td class="num ${cls}">${pp(r.impact_pp)}</td><td><div class="track"><div class="fill ${cls}" style="width:${w}%"></div></div></td></tr>`;
     }).join("");
-    return `<h2>${esc(title)}</h2><div class="wrap"><table><thead><tr><th>${esc(k)}</th><th>Scope</th><th>Before</th><th>After</th><th>Impact</th><th>Bar</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<h2>${esc(title)}</h2><div class="wrap"><table><thead><tr><th>${esc(k)}</th><th>Scope</th><th>Before</th><th>After</th>${exclTh}<th>Impact</th><th>Bar</th></tr></thead><tbody>${body}</tbody></table></div>`;
   };
   const [x,n]=report.before,[y,m]=report.after;
   const cls=report.delta_pp<0?"neg":"pos";
+  const vCls=(y===x&&m<n)?"notice":"verdict";
   return shell("CoverWhy · Coverage Diff",
     `<h1>CoverWhy · Coverage Diff</h1><section><div class="kpis">`+
-    `<div class="kpi"><small>Baseline</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
-    `<div class="kpi"><small>Head</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
     `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
+    (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_before||0} → ${report.excluded_after||0}</strong></div>`:"")+
     `<div class="kpi"><small>Scope</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
-    (report.scope_changed?'<p class="notice">File lists differ. Check build tags, package filters, renames and deletions.</p>':"")+
+    `<p class="${vCls}">${esc(explainDelta(report))}</p>`+
+    branchNote+
+    (report.scope_changed?`<p class="notice">${esc(scopeHint(report))}</p>`:"")+
     (report.packages?deltaTbl(report.packages,"package","Impact by package"):"")+
     deltaTbl(report.files,"file","Impact by file")+`</section>`
   );
@@ -375,6 +671,11 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 
 const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
 let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
+
+const DEMO_BTNS=["demo","demo-go-real","demo-py","demo-py-pragma","demo-py-real"];
+function setActiveDemo(id){
+  for(const b of DEMO_BTNS)$(b).classList.toggle("active",b===id);
+}
 
 function getExcludes(){
   return $("exclude").value.split(/[\n,]/).map(s=>s.trim()).filter(Boolean);
@@ -394,6 +695,7 @@ function renderList(){
   list.replaceChildren();
   const isSingle=r.mode==="single";
   const isPkg=state.view==="package";
+  const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
   $("view-file").classList.toggle("active",!isPkg);
   $("view-pkg").classList.toggle("active",isPkg);
   $("lbl-scope").hidden=isSingle;
@@ -419,11 +721,16 @@ function renderList(){
     const row=add(list,"div","","file");
     add(row,"code",item[key]);
     if(isSingle){
-      add(row,"div",item.covered+"/"+item.total+" · "+item.pct.toFixed(2)+"%","meta");
-      const bar=add(add(row,"div","","track"),"div","","fill");
-      bar.style.width=item.pct+"%";
+      const exclTxt=hasExcl&&item.excluded?" · excl "+item.excluded:"";
+      add(row,"div",item.covered+"/"+item.total+" · "+fmtPct(item.pct)+exclTxt,"meta");
+      if(item.pct!==null){
+        const bar=add(add(row,"div","","track"),"div","","fill");
+        bar.style.width=item.pct+"%";
+      }
     }else{
-      add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+" · "+pp(item.impact_pp),"meta");
+      const eb=item.excluded_before||0, eh=item.excluded_after||0;
+      const exclTxt=hasExcl&&(eb||eh)?(" · excl "+eb+" → "+eh):"";
+      add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+exclTxt+" · "+pp(item.impact_pp),"meta");
       const bar=add(add(row,"div","","track"),"div","","fill"+(item.impact_pp<0?" neg":""));
       bar.style.width=100*Math.abs(item.impact_pp)/max+"%";
     }
@@ -436,7 +743,9 @@ function renderReport(r,label){
   $("err").textContent="";
   $("report").hidden=false;
   const isSingle=r.mode==="single";
-  $("kind").textContent=label;
+  const unit=(r.unit||"statements").toUpperCase();
+  const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
+  $("kind").textContent=label+" · "+unit;
   $("change").textContent=isSingle?(r.pct.toFixed(2)+"%"):pp(r.delta_pp);
   const kpis=$("kpis");kpis.replaceChildren();
   const makeKpi=(title,val,cls="")=>{
@@ -445,9 +754,13 @@ function renderReport(r,label){
     add(card,"b",val,cls);
   };
   $("bars").replaceChildren();
+  $("branch-notice").hidden=!r.branch_data_ignored;
+  const v=$("verdict");
   if(isSingle){
+    v.hidden=true;
     makeKpi("Total",r.pct.toFixed(2)+"%");
-    makeKpi("Statements",r.total[0]+"/"+r.total[1]);
+    makeKpi(unit,r.total[0]+"/"+r.total[1]);
+    if(hasExcl)makeKpi("Excluded",String(r.excluded_total));
     makeKpi("Packages",String(r.packages.length));
     makeKpi("Files",String(r.files.length));
     add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+r.pct.toFixed(2)+"%)");
@@ -456,43 +769,117 @@ function renderReport(r,label){
     $("explain").textContent="Sorted lowest coverage first. Drop a baseline report to explain what changed.";
   }else{
     const [x,n]=r.before,[y,m]=r.after;
+    v.hidden=false;
+    v.textContent=explainDelta(r);
+    v.className=(y===x&&m<n)?"notice":"verdict";
     makeKpi("Baseline",(100*x/n).toFixed(2)+"%");
     makeKpi("New report",(100*y/m).toFixed(2)+"%");
     makeKpi("Delta",pp(r.delta_pp),r.delta_pp<0?"neg":"pos");
+    if(hasExcl)makeKpi("Excluded",(r.excluded_before||0)+" → "+(r.excluded_after||0));
     makeKpi("Scope",r.scope_changed?"Changed":"Unchanged");
     for(const [lbl,[a,b]] of [["Baseline",r.before],["New report",r.after]]){
       const pct=100*a/b;
       add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
       add(add($("bars"),"div","","track"),"div","",lbl==="Baseline"?"fill base":"fill").style.width=pct+"%";
     }
+    $("notice").textContent=scopeHint(r);
     $("notice").hidden=!r.scope_changed;
-    $("explain").textContent="Each impact is measured in percentage points (pp). A file can move the total even when no additional statements were covered.";
+    $("explain").textContent="Each impact is measured in percentage points (pp). A file can move the total even when no additional "+(r.unit||"items")+" were covered.";
   }
   renderList();
   $("save").onclick=()=>downloadBlob(JSON.stringify(r,null,2),"coverwhy.json","application/json");
   $("save-html").onclick=()=>downloadBlob(buildStaticHtml(r),"coverwhy-report.html","text/html");
 }
 
+function demoScenario(mode,opts){
+  if(mode==="demo"){
+    const sample="mode: set\napp/api/api.go:1.1,2.2 8 1\napp/api/api.go:3.1,4.2 2 0";
+    return [compareProfiles(parseProfile(sample+"\napp/db/db.go:1.1,2.2 10 0","go"),parseProfile(sample,"go"),opts),"EXAMPLE · DELETED FILE"];
+  }
+  if(mode==="demo-go-real"){
+    const base="mode: set\npkg/a/a.go:1.1,2.2 1 1\npkg/a/a.go:3.1,4.2 1 0\npkg/b/b.go:1.1,2.2 1 1\npkg/b/b.go:3.1,4.2 1 0";
+    const head="mode: set\npkg/a/a.go:1.1,2.2 1 1\npkg/a/a.go:3.1,4.2 1 1\npkg/b/b.go:1.1,2.2 1 1\npkg/b/b.go:3.1,4.2 1 0";
+    return [compareProfiles(parseProfile(base,"go"),parseProfile(head,"go"),opts),"GO EXAMPLE · REAL NEW TEST"];
+  }
+  if(mode==="demo-py"){
+    const base=JSON.stringify({
+      meta:{format:3,version:"7.18.0",branch_coverage:false},
+      files:{
+        "app/__init__.py":{executed_lines:[],missing_lines:[],excluded_lines:[]},
+        "app/api.py":{executed_lines:[1,2,3,4,7],missing_lines:[8],excluded_lines:[]},
+        "app/db.py":{executed_lines:[],missing_lines:[1,2,5,6,7,8,11,12],excluded_lines:[]}
+      },
+      totals:{covered_lines:5,num_statements:14,missing_lines:9,excluded_lines:0}
+    });
+    const head=JSON.stringify({
+      meta:{format:3,version:"7.18.0",branch_coverage:false},
+      files:{
+        "app/__init__.py":{executed_lines:[],missing_lines:[],excluded_lines:[]},
+        "app/api.py":{executed_lines:[1,2,3,4,7],missing_lines:[8],excluded_lines:[]}
+      },
+      totals:{covered_lines:5,num_statements:6,missing_lines:1,excluded_lines:0}
+    });
+    return [compareProfiles(parseProfile(base,"coverage-py"),parseProfile(head,"coverage-py"),opts),"PYTHON EXAMPLE · DELETED FILE"];
+  }
+  if(mode==="demo-py-pragma"){
+    const base=JSON.stringify({
+      meta:{format:3,version:"7.18.0",branch_coverage:false},
+      files:{
+        "app/service.py":{executed_lines:[1,2,3],missing_lines:[6,7],excluded_lines:[]}
+      },
+      totals:{covered_lines:3,num_statements:5,missing_lines:2,excluded_lines:0}
+    });
+    const head=JSON.stringify({
+      meta:{format:3,version:"7.18.0",branch_coverage:false},
+      files:{
+        "app/service.py":{executed_lines:[1,2,3],missing_lines:[],excluded_lines:[6,7]}
+      },
+      totals:{covered_lines:3,num_statements:3,missing_lines:0,excluded_lines:2}
+    });
+    return [compareProfiles(parseProfile(base,"coverage-py"),parseProfile(head,"coverage-py"),opts),"PYTHON EXAMPLE · PRAGMA EXCLUSION"];
+  }
+  const base=JSON.stringify({
+    meta:{format:3,version:"7.18.0",branch_coverage:false},
+    files:{
+      "app/api.py":{executed_lines:[1,2,3],missing_lines:[4,7,8],excluded_lines:[]}
+    },
+    totals:{covered_lines:3,num_statements:6,missing_lines:3,excluded_lines:0}
+  });
+  const head=JSON.stringify({
+    meta:{format:3,version:"7.18.0",branch_coverage:false},
+    files:{
+      "app/api.py":{executed_lines:[1,2,3,4,7],missing_lines:[8],excluded_lines:[]}
+    },
+    totals:{covered_lines:5,num_statements:6,missing_lines:1,excluded_lines:0}
+  });
+  return [compareProfiles(parseProfile(base,"coverage-py"),parseProfile(head,"coverage-py"),opts),"PYTHON EXAMPLE · REAL NEW TEST"];
+}
+
 function recompute(){
   $("report").hidden=true;
+  // Read controls can change before the current files have loaded or after a read error.
+  if(state.mode==="reading"||state.mode==="read-error")return;
   const opts={
     normalizeSeparators:$("norm").checked,
     exclude:getExcludes(),
     byPackage:state.view==="package"
   };
+  const fmt=$("format").value;
   try{
-    if(state.mode==="demo"){
-      const sample="mode: set\napp/api/api.go:1.1,2.2 8 1\napp/api/api.go:3.1,4.2 2 0";
-      renderReport(compare(parse(sample+"\napp/db/db.go:1.1,2.2 10 0"),parse(sample),opts),"EXAMPLE · STATEMENTS");
+    if(DEMO_BTNS.includes(state.mode)){
+      setActiveDemo(state.mode);
+      const [rep,lbl]=demoScenario(state.mode,opts);
+      renderReport(rep,lbl);
       return;
     }
+    setActiveDemo(null);
     if(state.rawBase!==null&&state.rawHead!==null){
-      renderReport(compare(parse(state.rawBase),parse(state.rawHead),opts),"YOUR REPORTS · STATEMENTS");
+      renderReport(compareProfiles(parseProfile(state.rawBase,fmt),parseProfile(state.rawHead,fmt),opts),"YOUR REPORTS");
     }else if(state.rawHead!==null||state.rawBase!==null){
       const text=state.rawHead!==null?state.rawHead:state.rawBase;
-      renderReport(inspectProfile(parse(text),opts),"SINGLE PROFILE · STATEMENTS");
+      renderReport(inspectProfileData(parseProfile(text,fmt),opts),"SINGLE PROFILE");
     }else{
-      $("err").textContent="Select a profile to inspect or both profiles to compare.";
+      $("err").textContent="Select a report to inspect or both reports to compare.";
     }
   }catch(e){
     state.lastReport=null;
@@ -502,9 +889,9 @@ function recompute(){
 
 let revision=0;
 async function readInput(file,hintEl){
-  if(!file){hintEl.textContent="Drop a .out/.cov file or browse";return null;}
-  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
+  if(!file){hintEl.textContent="Drop a .out/.cov/.json file or browse";return null;}
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
+  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
   return file.text();
 }
 
@@ -514,11 +901,13 @@ async function handleFiles(){
   const fHead=$("head").files[0]||null;
   if(!fBase&&!fHead){
     state.mode="empty";state.rawBase=null;state.rawHead=null;
-    $("base-hint").textContent="Drop a .out/.cov file or browse";
-    $("head-hint").textContent="Drop a .out/.cov file or browse";
+    $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
+    $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
     recompute();return;
   }
-  $("err").textContent="Reading profiles…";
+  state.mode="reading";state.rawBase=null;state.rawHead=null;state.lastReport=null;
+  setActiveDemo(null);
+  $("err").textContent="Reading reports…";
   $("report").hidden=true;
   try{
     const [tb,th]=await Promise.all([readInput(fBase,$("base-hint")),readInput(fHead,$("head-hint"))]);
@@ -526,7 +915,7 @@ async function handleFiles(){
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
   }catch(e){
-    if(id===revision){state.lastReport=null;$("err").textContent=e.message;}
+    if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
   }
 }
 
@@ -545,9 +934,22 @@ function wireDrop(zoneId,inputId){
   });
 }
 
+function wireDemo(id){
+  $(id).onclick=()=>{
+    revision++;
+    $("base").value=$("head").value="";
+    $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
+    $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
+    state.mode=id;state.rawBase=null;state.rawHead=null;
+    recompute();
+  };
+}
+
+for(const id of DEMO_BTNS)wireDemo(id);
 wireDrop("drop-base","base");
 wireDrop("drop-head","head");
 $("base").onchange=$("head").onchange=handleFiles;
+$("format").onchange=recompute;
 $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
 $("search").oninput=renderList;
@@ -558,19 +960,13 @@ $("clear").onclick=()=>{
   revision++;
   $("base").value=$("head").value="";
   $("exclude").value=$("search").value="";
+  $("format").value="auto";
   $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;
   state.mode="empty";state.rawBase=null;state.rawHead=null;state.lastReport=null;
-  $("base-hint").textContent="Drop a .out/.cov file or browse";
-  $("head-hint").textContent="Drop a .out/.cov file or browse";
-  $("report").hidden=true;$("err").textContent="Select a profile to inspect or both profiles to compare.";
-};
-$("demo").onclick=()=>{
-  revision++;
-  $("base").value=$("head").value="";
-  $("base-hint").textContent="Drop a .out/.cov file or browse";
-  $("head-hint").textContent="Drop a .out/.cov file or browse";
-  state.mode="demo";state.rawBase=null;state.rawHead=null;
-  recompute();
+  setActiveDemo(null);
+  $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
+  $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
+  $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
 $("demo").click();
 </script>
