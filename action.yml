@@ -1,0 +1,29 @@
+name: CoverWhy
+description: Compare two existing Go coverage profiles and explain the change in the job summary
+inputs:
+  base:
+    description: Path to the baseline Go coverage profile
+    required: true
+  head:
+    description: Path to the candidate Go coverage profile
+    required: true
+  strict-scope:
+    description: Fail when the file lists differ
+    default: 'false'
+outputs:
+  delta-pp:
+    description: Change in percentage points
+    value: ${{ steps.diff.outputs.delta }}
+  scope-changed:
+    description: Whether the file lists differ
+    value: ${{ steps.diff.outputs.changed }}
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        COVER_BASE: ${{ inputs.base }}
+        COVER_HEAD: ${{ inputs.head }}
+        COVER_STRICT: ${{ inputs.strict-scope }}
+      run: python3 -I "$GITHUB_ACTION_PATH/summary.py"

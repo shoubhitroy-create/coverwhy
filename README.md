@@ -1,12 +1,51 @@
 # CoverWhy
 
-Did your Go tests improve, or did a file disappear from the report?
+Did coverage improve, or did an untested file drop out?
 
-CoverWhy compares two Go text coverage profiles offline, ranks files by their
-contribution to the overall change, and warns when the file lists differ.
-Python 3.9+ with no third-party dependencies. No source checkout required.
+[Download v0.2.0](https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.2.0.zip) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [First contribution](https://github.com/shoubhitroy-create/coverwhy/issues/1)
 
-[Download v0.1.0](https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.1.0.zip) · [See the tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [First contribution](https://github.com/shoubhitroy-create/coverwhy/issues/1)
+Compare two Go coverage profiles by file. The included example goes from
+40% to 80% with **zero extra statements covered**. Ten uncovered statements
+disappeared from the second report.
+
+## Browser
+
+Extract the ZIP and open [docs/index.html](docs/index.html) locally.
+Try the sample, then choose two profiles to see totals, impact bars and a
+downloadable JSON report. No upload or installation. Use the CLI above 10 MiB
+per profile. The chart displays up to 100 changed files. JSON contains all of them.
+
+## Install the command
+
+With Python 3.9+ in a virtual environment, run
+
+    python -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.2.0.zip
+
+Then run `coverwhy base.out head.out`. No runtime dependencies.
+
+## GitHub Action
+
+[Copy this pull request workflow](examples/pull-request.yml) into
+`.github/workflows/coverwhy.yml` for a Go module at the repository root.
+It tests the base and head commits separately on a GitHub-hosted Linux runner.
+Adapt the Go version, build tags and paths to your project. Use the same
+options on both sides. Keep the workflow read-only and do not expose secrets
+to pull requests. For existing jobs that already create both files, add this step.
+
+```yaml
+- uses: shoubhitroy-create/coverwhy@v0.2.0
+  id: coverage
+  with:
+    base: base.out
+    head: head.out
+    strict-scope: 'false'
+```
+
+Requires Bash and Python 3.9+. The job summary shows totals and the 30 largest
+file changes. No PR comments or write permissions. Outputs are `delta-pp`
+and `scope-changed`. A coverage drop alone does not fail the step. Invalid
+profiles fail it. Set `strict-scope` to true to fail on a changed file list.
+For reproducible builds pin the action to a reviewed commit.
 
 ## Try it
 
@@ -68,7 +107,9 @@ result and minimal anonymized profiles. Especially welcome are cases involving
 build tags, generated files or multi-module workspaces. Add a regression test
 with a fix. The repository workflow also creates two Go profiles for a smoke test.
 
-## v0.1.0
+## Browser tests
 
-Initial release candidate with file attribution, file-list checks and JSON.
-MIT licensed.
+On Linux with Google Chrome, install Playwright in a development environment
+and run `PYTHONPATH=. python tests/browser.py`. The browser test checks a
+360-pixel viewport, JSON download, invalid input and 100 generated profile
+pairs against the Python implementation.

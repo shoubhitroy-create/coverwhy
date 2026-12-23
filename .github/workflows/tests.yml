@@ -28,3 +28,26 @@ jobs:
           go tool cover -func=head.out
           python3 ../coverwhy.py base.out head.out --json > report.json
           python3 -c 'import json; r=json.load(open("report.json")); assert r["before"]==[1,2] and r["after"]==[2,2] and r["delta_pp"]==50'
+      - name: Exercise the composite action on Go profiles
+        id: coverage
+        uses: ./
+        with:
+          base: sample/base.out
+          head: sample/head.out
+          strict-scope: 'true'
+      - name: Check outputs
+        env:
+          DELTA: ${{ steps.coverage.outputs.delta-pp }}
+          CHANGED: ${{ steps.coverage.outputs.scope-changed }}
+        run: |
+          test "$DELTA" = 50.0
+          test "$CHANGED" = false
+      - name: Test installed command
+        run: |
+          python3 -m venv /tmp/coverwhy-env
+          /tmp/coverwhy-env/bin/pip install .
+          /tmp/coverwhy-env/bin/coverwhy examples/base.out examples/head.out
+      - name: Compare browser and CLI results
+        run: |
+          /tmp/coverwhy-env/bin/pip install playwright==1.56.0
+          PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser.py

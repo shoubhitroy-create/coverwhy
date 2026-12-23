@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coverwhy"
+version = "0.2.0"
+description = "Explain changes between Go coverage profiles by file"
+requires-python = ">=3.9"
+readme = "README.md"
+license = "MIT"
+
+[project.scripts]
+coverwhy = "coverwhy:main"
+
+[tool.setuptools]
+py-modules = ["coverwhy"]
