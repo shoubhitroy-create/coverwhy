@@ -11,7 +11,7 @@
 # baseline toolchain. If a PR bumps the `go` directive in candidate/go.mod, update
 # or run candidate tests under candidate's toolchain as needed.
 #
-# Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
+# Pinned to merged PR #7 commit b2ebc74b6dec2207cf8a2832799b47e2697eaeec (contains baseline.py + security fixes).
 name: Explain Go coverage (cached baseline)
 on: pull_request
 permissions:
@@ -41,7 +41,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/b2ebc74b6dec2207cf8a2832799b47e2697eaeec.zip"
       - name: Compute exact baseline config hash and immutable cache key
         id: key
         env:
@@ -127,7 +127,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain Go coverage change
-        uses: shoubhitroy-create/coverwhy@<COVERWHY_COMMIT_SHA>
+        uses: shoubhitroy-create/coverwhy@b2ebc74b6dec2207cf8a2832799b47e2697eaeec
         with:
           base: ${{ steps.base_path.outputs.path }}
           head: head.out

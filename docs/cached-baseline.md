@@ -20,7 +20,7 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |
 | **Python** (`executable-line-coverage`) | [`examples/cached-baseline-python-save.yml`](../examples/cached-baseline-python-save.yml) | [`examples/cached-baseline-python-pr.yml`](../examples/cached-baseline-python-pr.yml) |
 
-Before enabling them, replace `<COVERWHY_COMMIT_SHA>` with the full 40-character reviewed CoverWhy commit SHA that includes `baseline.py`.
+The example workflows are pinned to merged PR #7 commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` (an immutable commit on `main` containing `baseline.py` and all security hardening fixes). You may also resolve `@v0.5.0^{}` with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}` once tagged.
 
 ---
 
