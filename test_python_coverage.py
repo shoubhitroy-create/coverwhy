@@ -410,7 +410,7 @@ class PythonCoverageSupport(unittest.TestCase):
             )
             self.assertAlmostEqual(
                 100 * real_report["after"][0] / real_report["after"][1],
-                real_raw["totals"]["percent_statements_covered"],
+                real_raw["totals"].get("percent_statements_covered", real_raw["totals"]["percent_covered"]),
             )
 
             # Scenario 3: Real branch-enabled report flags branch_data_ignored without mixing metrics
