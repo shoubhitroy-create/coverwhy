@@ -1,0 +1,128 @@
+# Copy to .github/workflows/coverwhy-python-pr.yml in a Python repository.
+# Restores and verifies the exact cached Python coverage.py JSON baseline for
+# github.event.pull_request.base.sha (never "latest", never restore-keys fallback).
+# Falls back cleanly to measuring base.sha if missing, stale, corrupt, or mismatched.
+#
+# Security: uses `on: pull_request` (never pull_request_target) with read-only
+# `contents: read`. Works on fork PRs without secrets or write permissions.
+#
+# Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
+name: Explain Python coverage (cached baseline)
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHON_VERSION: '3.12'
+      TEST_COMMAND: coverage run --rcfile=.coverwhy.coveragerc -m pytest && coverage json --rcfile=.coverwhy.coveragerc -o base.json
+      MAX_BASELINE_AGE_DAYS: '14'
+    steps:
+      # Check out trusted base.sha FIRST to compute config hash without reading PR code.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install CoverWhy baseline verifier
+        run: |
+          python3 -m pip install --quiet \
+            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
+      - name: Prepare baseline venv and relative-paths config
+        run: |
+          set -euo pipefail
+          printf '[run]\nrelative_files = true\n' > baseline/.coverwhy.coveragerc
+          python -m venv "$RUNNER_TEMP/base-venv"
+          "$RUNNER_TEMP/base-venv/bin/pip" install --quiet coverage pytest
+      - name: Compute exact baseline config hash and immutable cache key
+        id: key
+        run: |
+          set -euo pipefail
+          PY_VER="$("$RUNNER_TEMP/base-venv/bin/python" -c 'import platform; print(platform.python_version())')"
+          COV_VER="$("$RUNNER_TEMP/base-venv/bin/python" -c 'import coverage; print(coverage.__version__)')"
+          TOOLCHAIN="python${PY_VER}+coverage${COV_VER}"
+          TREE_SHA="$(git -C baseline rev-parse '${{ github.event.pull_request.base.sha }}^{tree}')"
+          echo "tree_sha=${TREE_SHA}" >> "$GITHUB_OUTPUT"
+          coverwhy-baseline config-hash \
+            --format coverage-py \
+            --toolchain "${TOOLCHAIN}" \
+            --test-command "${TEST_COMMAND}" \
+            --config-file baseline/pyproject.toml \
+            --config-file baseline/.coverwhy.coveragerc \
+            --config-root baseline \
+            --commit-sha "${{ github.event.pull_request.base.sha }}"
+      - name: Restore exact baseline cache (no restore-keys fallback)
+        id: restore
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .coverwhy-baseline
+          key: ${{ steps.key.outputs.cache_key }}
+      - name: Verify baseline manifest, SHA-256, provenance, and freshness
+        id: verify
+        run: |
+          set -euo pipefail
+          # To require a cached baseline and fail loudly on miss/stale/mismatch,
+          # remove --emit-fallback-output and delete the fallback step below.
+          coverwhy-baseline verify \
+            --manifest .coverwhy-baseline/manifest.json \
+            --expected-commit "${{ github.event.pull_request.base.sha }}" \
+            --expected-tree "${{ steps.key.outputs.tree_sha }}" \
+            --expected-repo "${{ github.repository }}" \
+            --expected-format coverage-py \
+            --expected-metric executable-line-coverage \
+            --expected-config-hash "${{ steps.key.outputs.config_hash }}" \
+            --expected-branch "${{ github.event.pull_request.base.ref }}" \
+            --max-age-days "${MAX_BASELINE_AGE_DAYS}" \
+            --emit-fallback-output
+      - name: Fallback — measure exact base.sha when cached baseline is unavailable or rejected
+        if: steps.verify.outputs.verified != 'true'
+        working-directory: baseline
+        run: |
+          set -euo pipefail
+          echo "::notice title=CoverWhy fallback::Cached baseline status=${{ steps.verify.outputs.status }}; running coverage.py on exact base SHA."
+          "$RUNNER_TEMP/base-venv/bin/pip" install --quiet .
+          "$RUNNER_TEMP/base-venv/bin/coverage" run --rcfile=.coverwhy.coveragerc -m pytest
+          "$RUNNER_TEMP/base-venv/bin/coverage" json --rcfile=.coverwhy.coveragerc -o ../base.json
+      - name: Select verified baseline path
+        id: base_path
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.verify.outputs.verified }}" = "true" ]; then
+            echo "path=${{ steps.verify.outputs.report_path }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=base.json" >> "$GITHUB_OUTPUT"
+          fi
+      # Check out PR head only AFTER baseline selection/verification completes.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Measure PR head coverage
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          printf '[run]\nrelative_files = true\n' > .coverwhy.coveragerc
+          python -m venv .venv
+          .venv/bin/pip install --quiet coverage pytest
+          .venv/bin/pip install --quiet .
+          .venv/bin/coverage run --rcfile=.coverwhy.coveragerc -m pytest
+          .venv/bin/coverage json --rcfile=.coverwhy.coveragerc -o ../head.json
+      - name: Explain Python coverage change
+        uses: shoubhitroy-create/coverwhy@<COVERWHY_COMMIT_SHA>
+        with:
+          base: ${{ steps.base_path.outputs.path }}
+          head: head.json
+          format: coverage-py
+          by-package: 'true'
+          # exclude: |
+          #   tests/*
+          #   */migrations/*
+          # min-coverage: '80'
+          # max-drop-pp: '1.0'

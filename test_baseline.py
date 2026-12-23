@@ -1,0 +1,703 @@
+import http.server
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, Tuple
+
+import baseline
+
+ROOT = Path(__file__).parent
+CLI = [sys.executable, "-I", str(ROOT / "baseline.py")]
+COVERWHY_CLI = [sys.executable, str(ROOT / "coverwhy.py")]
+GO_BASE = ROOT / "examples/base.out"
+PY_BASE = ROOT / "examples/python-base.json"
+PY_HEAD = ROOT / "examples/python-head.json"
+HAS_COVERAGE = importlib.util.find_spec("coverage") is not None
+HAS_GO = shutil.which("go") is not None
+
+COMMIT_A = "a" * 40
+COMMIT_B = "b" * 40
+TREE_A = "1" * 40
+TREE_B = "2" * 40
+REPO = "acme/widget"
+
+
+def _make_bundle_zip(bundle_dir: Path, *, extra_entries: Dict[str, bytes] = None, symlink_name: str = None) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for child in sorted(bundle_dir.iterdir()):
+            if child.is_file():
+                zf.write(child, arcname=child.name)
+        for name, data in (extra_entries or {}).items():
+            zf.writestr(name, data)
+        if symlink_name:
+            info = zipfile.ZipInfo(symlink_name)
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(info, "target")
+    return buf.getvalue()
+
+
+class _MockGitHubServer:
+    """Two-port local HTTP server mimicking GitHub API + cross-origin blob redirect."""
+
+    def __init__(self, listing_fn, zip_bytes: bytes = b""):
+        self.listing_fn = listing_fn
+        self.zip_bytes = zip_bytes
+        self.api_auth_seen = []
+        self.blob_auth_seen = []
+
+        parent = self
+
+        class BlobHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                parent.blob_auth_seen.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(parent.zip_bytes)))
+                self.end_headers()
+                self.wfile.write(parent.zip_bytes)
+
+            def log_message(self, fmt, *args):
+                pass
+
+        class ApiHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                parent.api_auth_seen.append(self.headers.get("Authorization"))
+                if self.path.startswith("/repos/") and "/actions/artifacts?" in self.path:
+                    code, body = parent.listing_fn(self.path, self.headers.get("Authorization"))
+                    raw = json.dumps(body).encode("utf-8")
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                elif self.path.startswith("/download/"):
+                    status, target = parent.listing_fn(self.path, self.headers.get("Authorization"))
+                    if status == 302:
+                        self.send_response(302)
+                        self.send_header("Location", target)
+                        self.end_headers()
+                    else:
+                        raw = json.dumps({"message": "denied"}).encode("utf-8")
+                        self.send_response(status)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def log_message(self, fmt, *args):
+                pass
+
+        self.blob_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BlobHandler)
+        self.api_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ApiHandler)
+        self.blob_url = f"http://127.0.0.1:{self.blob_srv.server_port}/bundle.zip"
+        self.api_base = f"http://127.0.0.1:{self.api_srv.server_port}"
+        self._threads = [
+            threading.Thread(target=self.blob_srv.serve_forever, daemon=True),
+            threading.Thread(target=self.api_srv.serve_forever, daemon=True),
+        ]
+
+    def __enter__(self):
+        for t in self._threads:
+            t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.api_srv.shutdown()
+        self.blob_srv.shutdown()
+        self.api_srv.server_close()
+        self.blob_srv.server_close()
+
+
+class BaselineTests(unittest.TestCase):
+    def _create_sample_bundle(
+        self,
+        tmp: Path,
+        report: Path = GO_BASE,
+        *,
+        commit_sha: str = COMMIT_A,
+        tree_sha: str = TREE_A,
+        fmt: str = "go",
+        branch: str = "main",
+        workflow: str = "Save Go coverage baseline",
+        toolchain: str = "go1.24.3",
+        test_command: str = "go test -coverprofile=base.out ./...",
+        created_at: datetime = None,
+    ) -> Tuple[Path, dict]:
+        bundle_dir = tmp / "bundle"
+        manifest = baseline.create_baseline_manifest(
+            report_path=report,
+            manifest_path=bundle_dir / "manifest.json",
+            commit_sha=commit_sha,
+            tree_sha=tree_sha,
+            repository=REPO,
+            branch=branch,
+            workflow=workflow,
+            run_id="42",
+            run_attempt="1",
+            fmt=fmt,
+            toolchain=toolchain,
+            test_command=test_command,
+            copy_report_to_dir=bundle_dir,
+            now=created_at or datetime.now(timezone.utc),
+        )
+        return bundle_dir, manifest
+
+    def test_config_hash_determinism_and_sensitivity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "go.mod"
+            cfg.write_text("module example.org/a\ngo 1.24\n", encoding="utf-8")
+            h1, _ = baseline.compute_config_hash(
+                fmt="go",
+                toolchain="go1.24.3",
+                test_command="go test  -coverprofile=base.out  ./...",
+                config_files=[cfg],
+                config_root=Path(tmp),
+                exclude=["*_gen.go", "*.pb.go"],
+                extra={"tags": "unit"},
+            )
+            h2, _ = baseline.compute_config_hash(
+                fmt="go",
+                toolchain="go1.24.3",
+                test_command="go test -coverprofile=base.out ./...",
+                config_files=[cfg],
+                config_root=Path(tmp),
+                exclude=["*.pb.go", "*_gen.go"],
+                extra={"tags": "unit"},
+            )
+            self.assertEqual(h1, h2)
+
+            # Mutating toolchain, flags, exclude, or config file MUST change hash
+            h_tc, _ = baseline.compute_config_hash(
+                fmt="go", toolchain="go1.23.0",
+                test_command="go test -coverprofile=base.out ./...",
+                config_files=[cfg], config_root=Path(tmp),
+                exclude=["*.pb.go", "*_gen.go"], extra={"tags": "unit"},
+            )
+            h_cmd, _ = baseline.compute_config_hash(
+                fmt="go", toolchain="go1.24.3",
+                test_command="go test -race -coverprofile=base.out ./...",
+                config_files=[cfg], config_root=Path(tmp),
+                exclude=["*.pb.go", "*_gen.go"], extra={"tags": "unit"},
+            )
+            cfg.write_text("module example.org/a\ngo 1.23\n", encoding="utf-8")
+            h_cfg, _ = baseline.compute_config_hash(
+                fmt="go", toolchain="go1.24.3",
+                test_command="go test -coverprofile=base.out ./...",
+                config_files=[cfg], config_root=Path(tmp),
+                exclude=["*.pb.go", "*_gen.go"], extra={"tags": "unit"},
+            )
+            self.assertNotEqual(h1, h_tc)
+            self.assertNotEqual(h1, h_cmd)
+            self.assertNotEqual(h1, h_cfg)
+
+            # Missing config file & non-40-hex commit rejected
+            with self.assertRaises(ValueError):
+                baseline.compute_config_hash(
+                    fmt="go", toolchain="go1.24.3", test_command="go test ./...",
+                    config_files=[Path(tmp) / "missing.mod"],
+                )
+            for bad_sha in ("main", "HEAD", "abc1234", "z" * 40):
+                with self.assertRaises(ValueError):
+                    baseline.build_cache_key("go", h1, bad_sha)
+
+    def test_create_and_verify_go_and_python_happy_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            go_dir, go_m = self._create_sample_bundle(t / "go", GO_BASE, fmt="go")
+            res_go = baseline.verify_baseline(
+                manifest_path=go_dir / "manifest.json",
+                expected_commit=COMMIT_A,
+                expected_repo=REPO,
+                expected_tree=TREE_A,
+                expected_format="go",
+                expected_metric="statement-coverage",
+                expected_config_hash=go_m["config_hash"],
+                expected_branch="main",
+                expected_workflow="Save Go coverage baseline",
+            )
+            self.assertTrue(res_go["verified"])
+            self.assertEqual(res_go["status"], "ok")
+
+            py_dir, py_m = self._create_sample_bundle(
+                t / "py", PY_BASE, fmt="coverage-py", toolchain="python3.12+coverage7.18.0",
+                test_command="coverage run -m pytest && coverage json -o base.json",
+                workflow="Save Python coverage baseline",
+            )
+            self.assertEqual(py_m["metric"], "executable-line-coverage")
+            self.assertEqual(py_m["unit"], "executable lines")
+            res_py = baseline.verify_baseline(
+                manifest_path=py_dir / "manifest.json",
+                expected_commit=COMMIT_A,
+                expected_repo=REPO,
+                expected_tree=TREE_A,
+                expected_format="coverage-py",
+                expected_metric="executable-line-coverage",
+                expected_config_hash=py_m["config_hash"],
+            )
+            self.assertTrue(res_py["verified"])
+            self.assertEqual(res_py["status"], "ok")
+
+            # Verify CLI writes GITHUB_OUTPUT cleanly
+            gh_out = t / "gh_output"
+            env = {**os.environ, "GITHUB_OUTPUT": str(gh_out)}
+            r = subprocess.run(
+                CLI + [
+                    "verify", "--manifest", str(go_dir / "manifest.json"),
+                    "--expected-commit", COMMIT_A, "--expected-repo", REPO,
+                    "--expected-format", "go", "--expected-config-hash", go_m["config_hash"],
+                ],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out_txt = gh_out.read_text(encoding="utf-8")
+            self.assertIn("verified=true", out_txt)
+            self.assertIn("needs_fallback=false", out_txt)
+            self.assertIn("status=ok", out_txt)
+
+    def test_refuses_failed_tests_on_create_and_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            with self.assertRaises(baseline.BaselineError) as ctx:
+                baseline.create_baseline_manifest(
+                    report_path=GO_BASE,
+                    manifest_path=t / "manifest.json",
+                    commit_sha=COMMIT_A,
+                    repository=REPO,
+                    toolchain="go1.24.3",
+                    test_command="go test ./...",
+                    test_status="failed",
+                )
+            self.assertEqual(ctx.exception.status, "failed_tests")
+
+            # Tampered manifest claiming failed test run must also be rejected on verify
+            bundle_dir, manifest = self._create_sample_bundle(t)
+            manifest["test_status"] = "failed"
+            (bundle_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            res = baseline.verify_baseline(
+                manifest_path=bundle_dir / "manifest.json",
+                expected_commit=COMMIT_A, expected_repo=REPO,
+            )
+            self.assertFalse(res["verified"])
+            self.assertEqual(res["status"], "failed_tests")
+
+    def test_negative_missing_stale_corrupt_symlink_and_mismatches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+
+            # Missing manifest + fallback CLI behavior
+            res_missing = baseline.verify_baseline(
+                manifest_path=t / "nope" / "manifest.json",
+                expected_commit=COMMIT_A, expected_repo=REPO,
+            )
+            self.assertEqual((res_missing["verified"], res_missing["status"]), (False, "missing"))
+            strict_cli = subprocess.run(
+                CLI + ["verify", "--manifest", str(t / "nope/manifest.json"),
+                       "--expected-commit", COMMIT_A, "--expected-repo", REPO],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(strict_cli.returncode, 1)
+
+            gh_out = t / "gh_out_fb"
+            fb_cli = subprocess.run(
+                CLI + ["verify", "--manifest", str(t / "nope/manifest.json"),
+                       "--expected-commit", COMMIT_A, "--expected-repo", REPO, "--emit-fallback-output"],
+                env={**os.environ, "GITHUB_OUTPUT": str(gh_out)}, capture_output=True, text=True,
+            )
+            self.assertEqual(fb_cli.returncode, 0, fb_cli.stderr)
+            self.assertIn("verified=false", gh_out.read_text(encoding="utf-8"))
+            self.assertIn("needs_fallback=true", gh_out.read_text(encoding="utf-8"))
+            self.assertIn("::warning", fb_cli.stdout)
+
+            # Stale manifest (20 days old vs max_age_days=14)
+            old_ts = datetime.now(timezone.utc) - timedelta(days=20)
+            old_dir, old_m = self._create_sample_bundle(t / "stale", created_at=old_ts)
+            res_stale = baseline.verify_baseline(
+                manifest_path=old_dir / "manifest.json",
+                expected_commit=COMMIT_A, expected_repo=REPO, max_age_days=14,
+            )
+            self.assertEqual((res_stale["verified"], res_stale["status"]), (False, "stale"))
+
+            # Future clock skew > 5 min rejected
+            future_ts = datetime.now(timezone.utc) + timedelta(hours=2)
+            fut_dir, _ = self._create_sample_bundle(t / "future", created_at=future_ts)
+            self.assertEqual(
+                baseline.verify_baseline(
+                    manifest_path=fut_dir / "manifest.json",
+                    expected_commit=COMMIT_A, expected_repo=REPO,
+                )["status"],
+                "stale",
+            )
+
+            # Mismatches: wrong commit, tree, repo, format, metric, config_hash, branch, workflow
+            good_dir, good_m = self._create_sample_bundle(t / "good")
+            for label, kwargs in (
+                ("wrong_commit", {"expected_commit": COMMIT_B}),
+                ("wrong_tree", {"expected_commit": COMMIT_A, "expected_tree": TREE_B}),
+                ("wrong_repo", {"expected_commit": COMMIT_A, "expected_repo": "other/repo"}),
+                ("wrong_format", {"expected_commit": COMMIT_A, "expected_format": "coverage-py"}),
+                ("wrong_metric", {"expected_commit": COMMIT_A, "expected_metric": "branch-coverage"}),
+                ("wrong_config", {"expected_commit": COMMIT_A, "expected_config_hash": "f" * 64}),
+                ("wrong_branch", {"expected_commit": COMMIT_A, "expected_branch": "release"}),
+                ("wrong_workflow", {"expected_commit": COMMIT_A, "expected_workflow": "Other WF"}),
+            ):
+                with self.subTest(case=label):
+                    kw = {"manifest_path": good_dir / "manifest.json", "expected_repo": REPO}
+                    kw.update(kwargs)
+                    r = baseline.verify_baseline(**kw)
+                    self.assertFalse(r["verified"], label)
+                    self.assertEqual(r["status"], "mismatch", (label, r))
+
+            # Tampered report content (SHA-256 / size mismatch)
+            tamper_dir, _ = self._create_sample_bundle(t / "tamper")
+            (tamper_dir / "report.out").write_text("mode: set\na.go:1.1,2.2 1 1\n", encoding="utf-8")
+            self.assertEqual(
+                baseline.verify_baseline(
+                    manifest_path=tamper_dir / "manifest.json",
+                    expected_commit=COMMIT_A, expected_repo=REPO,
+                )["status"],
+                "corrupt",
+            )
+
+            # Duplicate key / NaN / unsafe report_file path in manifest
+            bad_m = t / "bad_m"
+            bad_m.mkdir()
+            (bad_m / "manifest.json").write_text('{"schema_version": 1, "schema_version": 1}', encoding="utf-8")
+            self.assertEqual(
+                baseline.verify_baseline(manifest_path=bad_m / "manifest.json", expected_commit=COMMIT_A, expected_repo=REPO)["status"],
+                "corrupt",
+            )
+            (bad_m / "manifest.json").write_text('{"schema_version": NaN}', encoding="utf-8")
+            self.assertEqual(
+                baseline.verify_baseline(manifest_path=bad_m / "manifest.json", expected_commit=COMMIT_A, expected_repo=REPO)["status"],
+                "corrupt",
+            )
+            m_trav = dict(good_m)
+            m_trav["report_file"] = "../escape.out"
+            (bad_m / "manifest.json").write_text(json.dumps(m_trav), encoding="utf-8")
+            self.assertEqual(
+                baseline.verify_baseline(manifest_path=bad_m / "manifest.json", expected_commit=COMMIT_A, expected_repo=REPO)["status"],
+                "corrupt",
+            )
+
+            # Symlink report rejected
+            sym_dir, _ = self._create_sample_bundle(t / "sym")
+            real_copy = t / "real.out"
+            shutil.copyfile(sym_dir / "report.out", real_copy)
+            (sym_dir / "report.out").unlink()
+            (sym_dir / "report.out").symlink_to(real_copy)
+            self.assertEqual(
+                baseline.verify_baseline(manifest_path=sym_dir / "manifest.json", expected_commit=COMMIT_A, expected_repo=REPO)["status"],
+                "corrupt",
+            )
+
+            # Format disagreement between manifest ("coverage-py") and actual report bytes (Go)
+            swap_dir, swap_m = self._create_sample_bundle(t / "swap", report=GO_BASE, fmt="go")
+            swap_m["format"] = "coverage-py"
+            swap_m["language"] = "python"
+            swap_m["unit"] = "executable lines"
+            swap_m["metric"] = "executable-line-coverage"
+            swap_m["cache_key"] = baseline.build_cache_key("coverage-py", swap_m["config_hash"], COMMIT_A)
+            (swap_dir / "manifest.json").write_text(json.dumps(swap_m), encoding="utf-8")
+            res_swap = baseline.verify_baseline(
+                manifest_path=swap_dir / "manifest.json",
+                expected_commit=COMMIT_A, expected_repo=REPO, expected_format="coverage-py",
+            )
+            self.assertEqual((res_swap["verified"], res_swap["status"]), (False, "mismatch"))
+
+    def test_fetch_artifact_exact_commit_redirect_strip_auth_and_fork_denials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            bundle_dir, manifest = self._create_sample_bundle(t / "bundle")
+            valid_zip = _make_bundle_zip(bundle_dir)
+            art_name = manifest["artifact_name"]
+            cfg_hash = manifest["config_hash"]
+            newer_art_name = baseline.build_artifact_name("go", cfg_hash, COMMIT_B)
+
+            # 1. Exact commit selection (ignores newer "latest" artifact) + strips auth on cross-origin redirect
+            def listing_ok(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [
+                            {
+                                "id": 999,
+                                "name": newer_art_name,
+                                "expired": False,
+                                "created_at": "2026-12-23T12:00:00Z",
+                                "archive_download_url": f"{srv.api_base}/download/999",
+                                "workflow_run": {"head_sha": COMMIT_B, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            },
+                            {
+                                "id": 111,
+                                "name": art_name,
+                                "expired": False,
+                                "created_at": "2026-12-22T12:00:00Z",
+                                "archive_download_url": f"{srv.api_base}/download/111",
+                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            },
+                        ]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_ok, valid_zip) as srv:
+                res = baseline.fetch_github_artifact(
+                    repository=REPO,
+                    expected_commit=COMMIT_A,
+                    expected_format="go",
+                    expected_config_hash=cfg_hash,
+                    expected_branch="main",
+                    dest_dir=t / "dl_ok",
+                    token="ghs_test_secret",
+                    api_base=srv.api_base,
+                    allow_insecure_http=True,
+                )
+            self.assertTrue(res["verified"], res)
+            self.assertEqual(res["artifact_id"], 111)
+            self.assertEqual(srv.api_auth_seen[0], "Bearer ghs_test_secret")
+            # Cross-origin blob host must NEVER receive Authorization header
+            self.assertEqual(srv.blob_auth_seen, [None])
+
+            # 2. Fork PR / restricted token HTTP 403 -> permission_denied (never falls back to latest)
+            with _MockGitHubServer(lambda p, a: (403, {"message": "Resource not accessible"}), valid_zip) as srv:
+                res_403 = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, dest_dir=t / "dl_403",
+                    token="ghs_fork_ro", api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_403["verified"], res_403["status"]), (False, "permission_denied"))
+
+            # 3. Fork-origin artifact spoofing same commit SHA & branch -> mismatch
+            def listing_fork_spoof(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 222,
+                            "name": art_name,
+                            "expired": False,
+                            "created_at": "2026-12-23T01:00:00Z",
+                            "archive_download_url": f"{srv.api_base}/download/222",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 9999},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_fork_spoof, valid_zip) as srv:
+                res_spoof = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="main", dest_dir=t / "dl_spoof",
+                    api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_spoof["verified"], res_spoof["status"]), (False, "mismatch"))
+
+            # 4. Expired artifact -> stale
+            def listing_expired(path, auth):
+                return 200, {
+                    "artifacts": [{
+                        "id": 333, "name": art_name, "expired": True,
+                        "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main"},
+                    }]
+                }
+
+            with _MockGitHubServer(listing_expired, valid_zip) as srv:
+                res_exp = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, dest_dir=t / "dl_exp",
+                    api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_exp["verified"], res_exp["status"]), (False, "stale"))
+
+            # 5. Zip-slip & symlink zip entries rejected
+            evil_zip = _make_bundle_zip(bundle_dir, extra_entries={"../pwned.txt": b"boom"})
+            sym_zip = _make_bundle_zip(bundle_dir, symlink_name="evil_link")
+            for label, payload in (("zip_slip", evil_zip), ("zip_symlink", sym_zip), ("bad_zip", b"not-a-zip")):
+                def listing_bad(path, auth):
+                    if "/actions/artifacts?" in path:
+                        return 200, {
+                            "artifacts": [{
+                                "id": 444, "name": art_name, "expired": False,
+                                "archive_download_url": f"{srv.api_base}/download/444",
+                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main"},
+                            }]
+                        }
+                    return 302, srv.blob_url
+
+                with self.subTest(case=label):
+                    with _MockGitHubServer(listing_bad, payload) as srv:
+                        res_bad = baseline.fetch_github_artifact(
+                            repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                            expected_config_hash=cfg_hash, dest_dir=t / f"dl_{label}",
+                            api_base=srv.api_base, allow_insecure_http=True,
+                        )
+                    self.assertEqual((res_bad["verified"], res_bad["status"]), (False, "corrupt"))
+
+    def test_copyable_workflows_security_invariants(self):
+        workflows = [
+            ROOT / "examples/cached-baseline-go-save.yml",
+            ROOT / "examples/cached-baseline-go-pr.yml",
+            ROOT / "examples/cached-baseline-python-save.yml",
+            ROOT / "examples/cached-baseline-python-pr.yml",
+        ]
+        sha_pin = re.compile(r"uses:\s+[^@\s]+@([0-9a-f]{40}|<COVERWHY_COMMIT_SHA>)")
+        for wf in workflows:
+            text = wf.read_text(encoding="utf-8")
+            code_text = "\n".join(
+                line for line in text.splitlines() if not line.lstrip().startswith("#")
+            )
+            with self.subTest(workflow=wf.name):
+                self.assertNotIn("pull_request_target", code_text)
+                self.assertNotIn("restore-keys:", code_text)
+                self.assertNotIn("pull-requests: write", code_text)
+                self.assertIn("permissions:\n  contents: read", code_text)
+                self.assertIn("persist-credentials: false", code_text)
+                uses_lines = [line.strip() for line in code_text.splitlines() if line.strip().startswith("- uses:") or line.strip().startswith("uses:")]
+                self.assertTrue(uses_lines)
+                for line in uses_lines:
+                    self.assertRegex(line, sha_pin, f"unpinned action in {wf.name}: {line}")
+                if wf.name.endswith("-pr.yml"):
+                    # Trusted baseline verification must appear before checking out untrusted PR head
+                    idx_verify = code_text.index("coverwhy-baseline verify")
+                    idx_head_checkout = code_text.index("path: candidate")
+                    self.assertLess(idx_verify, idx_head_checkout)
+                    self.assertIn("if: steps.verify.outputs.verified != 'true'", code_text)
+
+    @unittest.skipUnless(HAS_GO, "go toolchain not installed")
+    def test_real_go_cached_baseline_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "gomod"
+            repo.mkdir()
+            (repo / "go.mod").write_text("module example.org/demo\n\ngo 1.22\n", encoding="utf-8")
+            (repo / "demo.go").write_text(
+                "package demo\nfunc A() int { return 1 }\nfunc B() int { return 2 }\n", encoding="utf-8"
+            )
+            (repo / "demo_test.go").write_text(
+                'package demo\nimport "testing"\nfunc TestA(t *testing.T) { if A() != 1 { t.Fatal() } }\n', encoding="utf-8"
+            )
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, check=True, capture_output=True)
+            base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+            base_tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+            base_out = Path(tmp) / "base.out"
+            subprocess.run(["go", "test", f"-coverprofile={base_out}", "./..."], cwd=repo, check=True, capture_output=True)
+            go_ver = subprocess.run(["go", "env", "GOVERSION"], check=True, capture_output=True, text=True).stdout.strip()
+            bundle = Path(tmp) / "bundle"
+            manifest = baseline.create_baseline_manifest(
+                report_path=base_out,
+                manifest_path=bundle / "manifest.json",
+                commit_sha=base_sha,
+                tree_sha=base_tree,
+                repository=REPO,
+                branch="main",
+                fmt="go",
+                toolchain=go_ver,
+                test_command="go test -coverprofile=base.out ./...",
+                config_files=[repo / "go.mod"],
+                config_root=repo,
+                copy_report_to_dir=bundle,
+            )
+            # Commit 2 adds a real test for B()
+            (repo / "demo_test.go").write_text(
+                'package demo\nimport "testing"\nfunc TestA(t *testing.T) { A(); B() }\n', encoding="utf-8"
+            )
+            head_out = Path(tmp) / "head.out"
+            subprocess.run(["go", "test", f"-coverprofile={head_out}", "./..."], cwd=repo, check=True, capture_output=True)
+
+            ver = baseline.verify_baseline(
+                manifest_path=bundle / "manifest.json",
+                expected_commit=base_sha,
+                expected_tree=base_tree,
+                expected_repo=REPO,
+                expected_format="go",
+                expected_config_hash=manifest["config_hash"],
+                expected_branch="main",
+            )
+            self.assertTrue(ver["verified"])
+            diff = subprocess.run(
+                COVERWHY_CLI + [ver["report_path"], str(head_out), "--json"],
+                check=True, capture_output=True, text=True,
+            )
+            data = json.loads(diff.stdout)
+            self.assertEqual(data["before"], [1, 2])
+            self.assertEqual(data["after"], [2, 2])
+            self.assertEqual(data["delta_pp"], 50.0)
+
+    @unittest.skipUnless(HAS_COVERAGE, "coverage.py not installed")
+    def test_real_python_cached_baseline_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "pyproj"
+            repo.mkdir()
+            rc = repo / ".coverwhy.coveragerc"
+            rc.write_text("[run]\nrelative_files = true\n", encoding="utf-8")
+            (repo / "app.py").write_text("def f():\n    return 1\ndef g():\n    return 2\n", encoding="utf-8")
+            (repo / "test_app.py").write_text("from app import f\nassert f() == 1\n", encoding="utf-8")
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, check=True, capture_output=True)
+            base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+            base_json = Path(tmp) / "base.json"
+            subprocess.run([sys.executable, "-m", "coverage", "run", f"--rcfile={rc}", "test_app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run([sys.executable, "-m", "coverage", "json", f"--rcfile={rc}", "-o", str(base_json)], cwd=repo, check=True, capture_output=True)
+
+            bundle = Path(tmp) / "bundle"
+            manifest = baseline.create_baseline_manifest(
+                report_path=base_json,
+                manifest_path=bundle / "manifest.json",
+                commit_sha=base_sha,
+                repository=REPO,
+                branch="main",
+                fmt="coverage-py",
+                toolchain="python-test+coverage",
+                test_command="coverage run --rcfile=.coverwhy.coveragerc test_app.py",
+                config_files=[rc],
+                config_root=repo,
+                copy_report_to_dir=bundle,
+            )
+            (repo / "test_app.py").write_text("from app import f, g\nassert f() + g() == 3\n", encoding="utf-8")
+            head_json = Path(tmp) / "head.json"
+            subprocess.run([sys.executable, "-m", "coverage", "run", f"--rcfile={rc}", "test_app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run([sys.executable, "-m", "coverage", "json", f"--rcfile={rc}", "-o", str(head_json)], cwd=repo, check=True, capture_output=True)
+
+            ver = baseline.verify_baseline(
+                manifest_path=bundle / "manifest.json",
+                expected_commit=base_sha,
+                expected_repo=REPO,
+                expected_format="coverage-py",
+                expected_metric="executable-line-coverage",
+                expected_config_hash=manifest["config_hash"],
+                expected_branch="main",
+            )
+            self.assertTrue(ver["verified"])
+            diff = subprocess.run(
+                COVERWHY_CLI + [ver["report_path"], str(head_json), "--json"],
+                check=True, capture_output=True, text=True,
+            )
+            data = json.loads(diff.stdout)
+            self.assertEqual(data["before"], [5, 6])
+            self.assertEqual(data["after"], [6, 6])
+            self.assertAlmostEqual(data["delta_pp"], 100 / 6)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,7 @@ jobs:
         run: |
           python3 -c '
           import ast, pathlib
-          for name in ("coverwhy.py", "summary.py"):
+          for name in ("coverwhy.py", "baseline.py", "summary.py"):
               ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
           print("Python 3.9 AST check passed")
           '
@@ -118,6 +118,7 @@ jobs:
           python3 -m venv /tmp/coverwhy-env
           /tmp/coverwhy-env/bin/pip install .
           /tmp/coverwhy-env/bin/coverwhy --version
+          /tmp/coverwhy-env/bin/coverwhy-baseline --help > /dev/null
           /tmp/coverwhy-env/bin/coverwhy examples/base.out examples/head.out
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .

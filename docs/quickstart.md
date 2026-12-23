@@ -148,3 +148,7 @@ Drop this single step after your existing test step (works for both Go and Pytho
 - Full 40-character commit SHA pinning for third-party actions
 - Zero secrets or hosted coverage tokens
 - Bounded, HTML-escaped Markdown tables (`<= 30` rows, `<= 200`-char paths) written to `$GITHUB_STEP_SUMMARY`
+
+## Large repositories: cached baseline workflow (optional)
+
+To avoid rerunning the full baseline test suite on every PR, see [`docs/cached-baseline.md`](cached-baseline.md) for copyable Go and Python workflows that cache immutable, SHA-256-verified baseline bundles per commit with explicit fallback and fork-safe read-only permissions.

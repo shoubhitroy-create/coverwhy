@@ -1,0 +1,79 @@
+# Copy to .github/workflows/coverwhy-python-baseline.yml in a Python repository.
+# Generates and caches an immutable, verified Python coverage.py JSON baseline bundle
+# once per commit on main so PRs do not need to rerun the full baseline test suite.
+#
+# Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
+name: Save Python coverage baseline
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHON_VERSION: '3.12'
+      TEST_COMMAND: coverage run --rcfile=.coverwhy.coveragerc -m pytest && coverage json --rcfile=.coverwhy.coveragerc -o base.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install CoverWhy baseline verifier
+        run: |
+          python3 -m pip install --quiet \
+            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
+      - name: Write relative-paths coverage config
+        # If your repo already defines custom omit/exclude_lines in pyproject.toml,
+        # keep it and include `relative_files = true` under [tool.coverage.run].
+        run: printf '[run]\nrelative_files = true\n' > .coverwhy.coveragerc
+      - name: Install project and run Python test suite with coverage.py
+        id: tests
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          .venv/bin/pip install --quiet coverage pytest
+          .venv/bin/pip install --quiet .
+          .venv/bin/coverage run --rcfile=.coverwhy.coveragerc -m pytest
+          .venv/bin/coverage json --rcfile=.coverwhy.coveragerc -o base.json
+      - name: Create immutable verified baseline manifest
+        id: manifest
+        if: success()
+        run: |
+          set -euo pipefail
+          PY_VER="$(.venv/bin/python -c 'import platform; print(platform.python_version())')"
+          COV_VER="$(.venv/bin/python -c 'import coverage; print(coverage.__version__)')"
+          TOOLCHAIN="python${PY_VER}+coverage${COV_VER}"
+          coverwhy-baseline create \
+            --report base.json \
+            --bundle-dir .coverwhy-baseline \
+            --commit-sha "${{ github.sha }}" \
+            --git-dir . \
+            --repository "${{ github.repository }}" \
+            --branch "${{ github.ref_name }}" \
+            --workflow "${{ github.workflow }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-attempt "${{ github.run_attempt }}" \
+            --format coverage-py \
+            --toolchain "${TOOLCHAIN}" \
+            --test-command "${TEST_COMMAND}" \
+            --config-file pyproject.toml \
+            --config-file .coverwhy.coveragerc \
+            --config-root . \
+            --test-status passed
+      - name: Save baseline bundle to exact immutable cache key
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .coverwhy-baseline
+          key: ${{ steps.manifest.outputs.cache_key }}
+      - name: Upload baseline bundle as long-retention artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.manifest.outputs.artifact_name }}
+          path: .coverwhy-baseline/
+          retention-days: 30
+          if-no-files-found: error
