@@ -426,6 +426,78 @@ class PythonCoverageSupport(unittest.TestCase):
             )
             self.assertTrue(inspect_profile(branch_prof)["branch_data_ignored"])
 
+    def test_nan_infinity_and_xml_lcov_hints(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            raw = (
+                '{"meta": {"format": 3}, "files": {"a.py": {"executed_lines": [1], '
+                f'"missing_lines": [], "summary": {{"percent_covered": {token}}}}}}}'
+            )
+            with self.assertRaisesRegex(ValueError, "invalid JSON constant"):
+                parse_coverage_py_json(raw)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_p = Path(tmp) / "cov.xml"
+            xml_p.write_text('<?xml version="1.0"?><coverage/>', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "XML coverage reports are not supported"):
+                read_profile(xml_p)
+
+            lcov_p = Path(tmp) / "lcov.info"
+            lcov_p.write_text("TN:\nSF:src/a.js\nend_of_record\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "LCOV reports are not supported"):
+                read_profile(lcov_p)
+
+    def test_explain_delta_and_format_aware_scope_hint(self):
+        py_del = compare(read_profile(PY_BASE), read_profile(PY_HEAD))
+        self.assertIn("No new executable lines covered (5 -> 5)",
+                      subprocess.run(CLI + [str(PY_BASE), str(PY_HEAD)], check=True,
+                                     capture_output=True, text=True).stdout)
+        py_out = subprocess.run(CLI + [str(PY_BASE), str(PY_HEAD)], check=True,
+                                capture_output=True, text=True).stdout
+        self.assertIn("--source, --omit, exclusions", py_out)
+        self.assertNotIn("build tags", py_out)
+        self.assertIn("No new executable lines covered", render_html(py_del))
+
+        go_out = subprocess.run(CLI + [str(GO_BASE), str(GO_HEAD)], check=True,
+                                capture_output=True, text=True).stdout
+        self.assertIn("No new statements covered (8 -> 8)", go_out)
+        self.assertIn("build tags", go_out)
+
+        # Real gain verdict
+        base = parse_coverage_py_json(make_py_json({
+            "app/a.py": {"executed_lines": [1], "missing_lines": [2, 3]},
+        }))
+        head = parse_coverage_py_json(make_py_json({
+            "app/a.py": {"executed_lines": [1, 2], "missing_lines": [3]},
+        }))
+        with tempfile.TemporaryDirectory() as tmp:
+            bp = Path(tmp) / "b.json"
+            hp = Path(tmp) / "h.json"
+            bp.write_text(make_py_json({"app/a.py": {"executed_lines": [1], "missing_lines": [2, 3]}}), encoding="utf-8")
+            hp.write_text(make_py_json({"app/a.py": {"executed_lines": [1, 2], "missing_lines": [3]}}), encoding="utf-8")
+            real_out = subprocess.run(CLI + [str(bp), str(hp)], check=True,
+                                      capture_output=True, text=True).stdout
+            self.assertIn("Real coverage gain: 1 more executable lines covered", real_out)
+        self.assertAlmostEqual(compare(base, head)["delta_pp"], 100 / 3)
+
+    def test_directory_render_shows_head_only_totals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bdir = Path(tmp) / "base"
+            hdir = Path(tmp) / "head"
+            bdir.mkdir()
+            hdir.mkdir()
+            (bdir / "svc-a.json").write_bytes(PY_BASE.read_bytes())
+            (hdir / "svc-a.json").write_bytes(PY_HEAD.read_bytes())
+            (hdir / "svc-new.json").write_text(make_py_json({
+                "new/mod.py": {"executed_lines": [1], "missing_lines": [2, 3, 4]},
+            }), encoding="utf-8")
+            html_out = Path(tmp) / "dir.html"
+            run = subprocess.run(
+                CLI + [str(bdir), str(hdir), "--html", str(html_out)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("svc-new.json  1/4 (25.00%)", run.stdout)
+            self.assertIn("1/4 (25.00%)", html_out.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

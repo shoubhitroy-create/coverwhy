@@ -2,7 +2,7 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [Download v0.3.0](https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.3.0.zip) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min GitHub Action Quickstart**](docs/quickstart.md) · [**Offline Local Guide**](docs/integration-guide.md) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
 
 Compare two coverage profiles by file and package — or inspect a single profile — with zero runtime dependencies and no external services.
 
@@ -10,7 +10,7 @@ Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
 - **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
 
-Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons.
+Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. Every diff also prints a factual accounting verdict (e.g., *"No new executable lines covered (5 -> 5); total measured executable lines dropped by 8 (14 -> 6)."* vs *"Real coverage gain: ..."*).
 
 The included Go example jumps from **40% to 80%** with zero extra statements covered (10 uncovered statements disappeared). The included real `coverage.py` Python example jumps from **35.71% to 83.33%** with zero extra lines executed (8 uncovered lines in `app/db.py` disappeared).
 
@@ -21,15 +21,15 @@ Aggregate coverage deltas hide real causes:
 - **Dropped or deleted untested files** — `scope_changed` and `--strict-scope` flag removed/added files immediately (Go 1.20+ also omits packages without tests: [`golang/go#58770`](https://github.com/golang/go/issues/58770)).
 - **Excluded lines (`# pragma: no cover`)** — Python JSON comparisons track `excluded_lines` counts per file/package so reviewers see when uncovered lines were excluded rather than tested.
 - **Generated files skew totals** ([`golang/go#77306`](https://github.com/golang/go/issues/77306)) — filter them consistently with `--exclude`.
-- **Multi-module repositories silently drop profiles** ([`golang/go#59480`](https://github.com/golang/go/issues/59480)) — compare directories directly with `coverwhy base_dir/ head_dir/` to flag missing reports.
-- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys and duplicate/overlapping line lists.
+- **Multi-module repositories silently drop profiles** ([`golang/go#59480`](https://github.com/golang/go/issues/59480)) — compare directories directly with `coverwhy base_dir/ head_dir/` to flag missing reports and show totals for newly added modules.
+- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys, non-standard `NaN`/`Infinity` constants, and duplicate/overlapping line lists.
 
 ## Browser (offline, zero upload)
 
 Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or open `docs/index.html` locally.
 
-- Choose **Auto-detect**, **Go coverprofile**, or **Python coverage.py JSON**, or click **Go example** / **Python example**.
-- Drag and drop two reports to compare, or drop a single report to inspect it sorted lowest coverage first (zero-measurable files remain as `N/A`).
+- Click any of the **5 interactive demo scenarios** to compare misleading jumps (*Go deleted file*, *Python deleted file*, *Python `# pragma: no cover`*) against real gains (*Go real new test*, *Python real new test*).
+- Choose **Auto-detect**, **Go coverprofile**, or **Python coverage.py JSON**, then drag and drop one or two reports (zero-measurable files remain as `N/A`).
 - Toggle **By file** / **By package**, search paths, and filter to **Scope only** or **Regressions only**.
 - Optional **Normalize separators (`\` → `/`)** with collision detection and **Exclude globs** (e.g. `*.pb.go, tests/*`).
 - Export **JSON** or a **standalone static HTML report** locked down by CSP (`default-src 'none'`).

@@ -2,13 +2,17 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## Unreleased
+## [0.4.0] - Pending review (not yet published)
 
 ### Added
 - Python `coverage.py` JSON support (`--format auto|go|coverage-py`, CLI, shared library, GitHub Action, and offline browser UI) using executable-line coverage with explicit unit labeling and excluded-line tracking.
 - Reject incompatible comparisons between Go statement profiles and Python executable-line JSON reports.
-- Real `coverage.py 7.18.0` example fixtures (`examples/python-base.json`, `examples/python-head.json`) and a safe `pull_request` workflow (`examples/python-pull-request.yml`).
-- Strict JSON validation: reject duplicate JSON keys, malformed/overlapping line lists, unsupported format versions, and `summary`/`totals` mismatches against line arrays.
+- Factual accounting verdict (`explain_delta`) in CLI text, static HTML exports, GitHub Action job summary, and browser UI explaining real coverage gains vs dropped/excluded code.
+- Format-aware scope hints (`--source`/`--omit`/exclusions for Python vs build tags/package filters for Go) and actionable error messages for XML/LCOV inputs.
+- Interactive 5-scenario demo in `docs/index.html` contrasting misleading jumps (Go deleted file, Python deleted file, Python `# pragma: no cover`) with real coverage gains (Go and Python new tests).
+- 5-minute Go & Python GitHub Action quickstart (`docs/quickstart.md`), reproducible offline integration guide (`docs/integration-guide.md`), real `coverage.py 7.18.0` fixtures (`examples/python-base.json`, `examples/python-head.json`), and safe `pull_request` workflow (`examples/python-pull-request.yml`).
+- Strict RFC 8259 JSON validation: reject `NaN`/`Infinity` constants, duplicate JSON keys (Python & JS), malformed/overlapping line lists, unsupported format versions, and `summary`/`totals` mismatches against line arrays.
+- Directory comparisons now display `head_only_totals` for newly added modules/profiles in CLI text and HTML exports.
 
 ### Fixed
 - Single-profile reports retain zero-statement files and packages as N/A instead of crashing or showing NaN.

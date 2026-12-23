@@ -14,14 +14,32 @@ with sync_playwright() as w:
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.goto(Path("docs/index.html").resolve().as_uri())
 
-    # Initial Go demo & 360px mobile layout check
+    # Initial Go deleted-file demo & 360px mobile layout check
     print(p.locator("article").inner_text()[:260])
     assert p.evaluate("document.documentElement.scrollWidth") == 360
+    assert "No new statements covered" in p.locator("#verdict").inner_text()
 
-    # Python example button check
-    p.locator("#demo-py").click()
-    p.get_by_text("PYTHON EXAMPLE · EXECUTABLE LINES").wait_for(timeout=2000)
+    # Go real-new-test demo
+    p.locator("#demo-go-real").click()
+    p.get_by_text("GO EXAMPLE · REAL NEW TEST · STATEMENTS").wait_for(timeout=2000)
+    assert "Real coverage gain" in p.locator("#verdict").inner_text()
     assert p.evaluate("document.documentElement.scrollWidth") == 360
+
+    # Python deleted-file demo (real coverage.py 7.18.0 numbers)
+    p.locator("#demo-py").click()
+    p.get_by_text("PYTHON EXAMPLE · DELETED FILE · EXECUTABLE LINES").wait_for(timeout=2000)
+    assert "No new executable lines covered" in p.locator("#verdict").inner_text()
+    assert p.evaluate("document.documentElement.scrollWidth") == 360
+
+    # Python # pragma: no cover demo
+    p.locator("#demo-py-pragma").click()
+    p.get_by_text("PYTHON EXAMPLE · PRAGMA EXCLUSION · EXECUTABLE LINES").wait_for(timeout=2000)
+    assert "Excluded lines changed 0 -> 2" in p.locator("#verdict").inner_text()
+
+    # Python real-new-test demo
+    p.locator("#demo-py-real").click()
+    p.get_by_text("PYTHON EXAMPLE · REAL NEW TEST · EXECUTABLE LINES").wait_for(timeout=2000)
+    assert "Real coverage gain" in p.locator("#verdict").inner_text()
 
     # Single-profile Go mode check
     p.locator("#head").set_input_files("examples/head.out")

@@ -10,7 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
 PROFILE_SUFFIXES = {".out", ".cov", ".json"}
@@ -40,6 +40,10 @@ def _reject_duplicate_json_keys(pairs):
             raise ValueError(f"duplicate JSON key {key!r}")
         obj[key] = value
     return obj
+
+
+def _reject_json_constant(token):
+    raise ValueError(f"invalid JSON constant {token!r}; expected strict RFC 8259 JSON")
 
 
 def _is_int(value):
@@ -107,7 +111,11 @@ def parse_coverage_py_json(text):
     if not stripped.strip():
         raise ValueError("empty JSON report")
     try:
-        data = json.loads(stripped, object_pairs_hook=_reject_duplicate_json_keys)
+        data = json.loads(
+            stripped,
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_json_constant,
+        )
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
     if not isinstance(data, dict):
@@ -222,14 +230,24 @@ def detect_format(text, path=None):
         raise ValueError("empty coverage profile")
     if first_nonempty.startswith("{"):
         return "coverage-py"
+    if first_nonempty.startswith("<"):
+        raise ValueError(
+            "XML coverage reports are not supported; pass a Go coverprofile "
+            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
+        )
     first_line = stripped.splitlines()[0].strip() if stripped.splitlines() else ""
     if first_line in {"mode: set", "mode: count", "mode: atomic"}:
         return "go"
+    if first_line.startswith(("TN:", "SF:")):
+        raise ValueError(
+            "LCOV reports are not supported; pass a Go coverprofile "
+            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
+        )
     if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
         return "go"
     raise ValueError(
         "unrecognized coverage format; expected Go coverprofile (mode: set|count|atomic) "
-        "or Python coverage.py JSON"
+        "or Python coverage.py JSON (coverage json -o coverage.json)"
     )
 
 
@@ -641,18 +659,53 @@ def render_single(report):
         print(f"{format_pct(row['pct']):>7}  {row['covered']}/{row['total']}  {row['file']}{excl}")
 
 
+def scope_hint(report):
+    if report.get("format") == "coverage-py":
+        return "File lists differ. Check --source, --omit, exclusions, renames and deletions."
+    return "File lists differ. Check build tags, package filters, renames and deletions."
+
+
+def explain_delta(report):
+    x, n = report["before"]
+    y, m = report["after"]
+    unit = _report_unit(report)
+    eb = report.get("excluded_before", 0)
+    ea = report.get("excluded_after", 0)
+    dx = y - x
+    dn = m - n
+    excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
+    if dx == 0 and dn == 0:
+        return f"No change in covered ({y}) or total measured ({m}) {unit}.{excl_note}"
+    if dx == 0 and dn < 0:
+        return (
+            f"No new {unit} covered ({x} -> {y}); total measured {unit} dropped by {-dn} "
+            f"({n} -> {m}).{excl_note}"
+        )
+    if dx == 0 and dn > 0:
+        return (
+            f"No new {unit} covered ({x} -> {y}); total measured {unit} grew by {dn} "
+            f"({n} -> {m}).{excl_note}"
+        )
+    if dx > 0 and dn == 0:
+        return f"Real coverage gain: {dx} more {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+    if dx < 0 and dn == 0:
+        return f"Coverage regression: {-dx} fewer {unit} covered ({x} -> {y}) with unchanged total ({m}).{excl_note}"
+    return f"Covered {unit}: {x} -> {y} ({dx:+d}); total measured {unit}: {n} -> {m} ({dn:+d}).{excl_note}"
+
+
 def render_pair(report, *, by_package=False):
     unit = _report_unit(report)
     print(f"{_format_score(report['before'])} -> {_format_score(report['after'])} {unit}  {report['delta_pp']:+.3f} pp")
-    if "excluded_before" in report or "excluded_after" in report:
-        eb = report.get("excluded_before", 0)
-        ea = report.get("excluded_after", 0)
-        if eb or ea:
-            print(f"Excluded lines: {eb} -> {ea}")
+    eb = report.get("excluded_before", 0)
+    ea = report.get("excluded_after", 0)
+    if report["before"] != report["after"] or eb != ea:
+        print(explain_delta(report))
+    if ("excluded_before" in report or "excluded_after" in report) and (eb or ea):
+        print(f"Excluded lines: {eb} -> {ea}")
     if report.get("branch_data_ignored"):
         print("Note: branch data is present in these reports; v1 measures executable-line coverage only.")
     if report["scope_changed"]:
-        print("File lists differ. Check build tags, package filters, renames and deletions.")
+        print(scope_hint(report))
     if by_package and "packages" in report:
         print("\nBy package:")
         for row in report["packages"]:
@@ -675,8 +728,11 @@ def render_directory(report, *, by_package=False):
             print(f"  - {name}")
     if report["missing_in_base"]:
         print("Missing in base:")
+        head_totals = report.get("head_only_totals", {})
         for name in report["missing_in_base"]:
-            print(f"  - {name}")
+            pair = head_totals.get(name)
+            extra = f"  {_format_score(pair)}" if pair else ""
+            print(f"  - {name}{extra}")
     for name, sub in report["profiles"].items():
         print(f"\n[{name}]")
         render_pair(sub, by_package=by_package)
@@ -714,6 +770,7 @@ def _html_shell(title, body):
         "gap:10px;margin:14px 0}.kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px}"
         ".kpi small{display:block;font:600 11px monospace;letter-spacing:.06em;color:#41635f;text-transform:uppercase}"
         ".kpi strong{font-size:22px}.notice{background:#fff2d9;color:#764210;padding:12px;border-radius:8px;margin:12px 0}"
+        ".verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:8px;margin:12px 0}"
         "table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;"
         "border-bottom:1px solid #dae6de;overflow-wrap:anywhere}th{font-size:12px;color:#41635f}"
         ".num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#b34b33}"
@@ -850,14 +907,15 @@ def _html_pair_section(report, heading=None):
         f'<div class="kpi"><small>Scope</small><strong>{"Changed" if report["scope_changed"] else "Unchanged"}</strong></div>'
         "</div>"
     )
+    verdict = _html_escape(explain_delta(report))
+    verdict_cls = "notice" if (y == x and m < n) else "verdict"
+    parts.append(f'<p class="{verdict_cls}">{verdict}</p>')
     if report.get("branch_data_ignored"):
         parts.append(
             '<p class="notice">Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>'
         )
     if report["scope_changed"]:
-        parts.append(
-            '<p class="notice">File lists differ. Check build tags, package filters, renames and deletions.</p>'
-        )
+        parts.append(f'<p class="notice">{_html_escape(scope_hint(report))}</p>')
     if "packages" in report:
         parts.append(_html_delta_table(report["packages"], "package", "Impact by package", include_excl=include_excl))
     parts.append(_html_delta_table(report["files"], "file", "Impact by file", include_excl=include_excl))
@@ -875,8 +933,13 @@ def render_html(report):
             items = "".join(f"<li><code>{_html_escape(p)}</code></li>" for p in report["missing_in_head"])
             parts.append(f'<div class="notice"><strong>Missing in head:</strong><ul>{items}</ul></div>')
         if report["missing_in_base"]:
-            items = "".join(f"<li><code>{_html_escape(p)}</code></li>" for p in report["missing_in_base"])
-            parts.append(f'<div class="notice"><strong>Missing in base:</strong><ul>{items}</ul></div>')
+            head_totals = report.get("head_only_totals", {})
+            items = []
+            for p in report["missing_in_base"]:
+                pair = head_totals.get(p)
+                extra = f" — {_format_score(pair)}" if pair else ""
+                items.append(f"<li><code>{_html_escape(p)}</code>{_html_escape(extra)}</li>")
+            parts.append(f'<div class="notice"><strong>Missing in base:</strong><ul>{"".join(items)}</ul></div>')
         for name, sub in report["profiles"].items():
             parts.append(_html_pair_section(sub, heading=name))
         return _html_shell("CoverWhy · Multi-Module Report", "".join(parts))

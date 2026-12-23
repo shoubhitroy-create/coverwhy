@@ -1,7 +1,7 @@
 # Copy to .github/workflows/coverwhy-python.yml in a Python repository.
 # Generates base and PR coverage.py JSON reports locally with zero secrets
-# or hosted coverage services. Replace <COMMIT_SHA> with a reviewed CoverWhy
-# commit/release SHA that includes Python coverage.py JSON support.
+# or hosted coverage services. Replace <COMMIT_SHA> with the reviewed
+# CoverWhy v0.4.0+ commit SHA.
 name: Explain Python coverage
 on: pull_request
 permissions:
@@ -25,6 +25,11 @@ jobs:
       - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
         with:
           python-version: '3.12'
+      - name: Write relative-paths coverage config
+        # Ensures paths match across baseline/ and candidate/ checkouts.
+        # If your repo already defines custom omit/exclude_lines in pyproject.toml,
+        # keep it and add `relative_files = true` under [tool.coverage.run].
+        run: printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/coverwhy.coveragerc"
       - name: Measure baseline coverage
         working-directory: baseline
         run: |
@@ -32,8 +37,8 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install --quiet coverage pytest
           .venv/bin/pip install --quiet .
-          .venv/bin/coverage run -m pytest
-          .venv/bin/coverage json -o ../base.json
+          .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
+          .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../base.json
       - name: Measure PR coverage
         working-directory: candidate
         run: |
@@ -41,8 +46,8 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install --quiet coverage pytest
           .venv/bin/pip install --quiet .
-          .venv/bin/coverage run -m pytest
-          .venv/bin/coverage json -o ../head.json
+          .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
+          .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
       - name: Explain the difference in the run summary
         uses: shoubhitroy-create/coverwhy@<COMMIT_SHA>
         with:

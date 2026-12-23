@@ -6,7 +6,16 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coverwhy import FORMAT_CHOICES, compare, evaluate_thresholds, format_pct, inspect_profile, read_profile
+from coverwhy import (
+    FORMAT_CHOICES,
+    compare,
+    evaluate_thresholds,
+    explain_delta,
+    format_pct,
+    inspect_profile,
+    read_profile,
+    scope_hint,
+)
 
 MAX_ROWS = 30
 MAX_PATH = 200
@@ -182,10 +191,11 @@ def main():
             print(f"- {label} {a}/{b} {_cell(unit)} ({_pct_str(report[key])}%)", file=out)
         if include_excl and (report.get("excluded_before", 0) or report.get("excluded_after", 0)):
             print(f"- Excluded lines: {report.get('excluded_before', 0)} → {report.get('excluded_after', 0)}", file=out)
+        print(f"\n> {_cell(explain_delta(report))}", file=out)
         if report.get("branch_data_ignored"):
             print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
         if report["scope_changed"]:
-            print("\n**File lists differ.** Check build tags, filters and renames.", file=out)
+            print(f"\n**{_cell(scope_hint(report))}**", file=out)
         if failures:
             print("\n**Threshold check failed:**", file=out)
             for msg in failures:
