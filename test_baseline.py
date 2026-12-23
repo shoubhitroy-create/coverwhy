@@ -618,6 +618,30 @@ class BaselineTests(unittest.TestCase):
                 with self.assertRaises(baseline.BaselineError) as bctx:
                     baseline._safe_extract_bundle_zip(bomb_zip, t / "bomb_dest")
                 self.assertEqual(bctx.exception.status, "corrupt")
+                # Also verify streaming total_copied guard when declared header sizes lie (0) while stream inflates 200KB
+                orig_infolist = zipfile.ZipFile.infolist
+                orig_open = zipfile.ZipFile.open
+                class _LyingZipInfo:
+                    def __init__(self, real):
+                        self._real = real
+                        self.file_size = 0
+                    def __getattr__(self, name):
+                        return getattr(self._real, name)
+                def _lying_infolist(self_zf):
+                    return [_LyingZipInfo(inf) for inf in orig_infolist(self_zf)]
+                def _real_open(self_zf, name, mode="r", *a, **kw):
+                    target = name._real if isinstance(name, _LyingZipInfo) else name
+                    return orig_open(self_zf, target, mode, *a, **kw)
+                zipfile.ZipFile.infolist = _lying_infolist
+                zipfile.ZipFile.open = _real_open
+                try:
+                    with self.assertRaises(baseline.BaselineError) as sctx:
+                        baseline._safe_extract_bundle_zip(bomb_zip, t / "bomb_spoof_dest")
+                    self.assertEqual(sctx.exception.status, "corrupt")
+                    self.assertIn("expanded beyond size limit", str(sctx.exception))
+                finally:
+                    zipfile.ZipFile.infolist = orig_infolist
+                    zipfile.ZipFile.open = orig_open
             finally:
                 baseline.MAX_ARCHIVE_BYTES = orig_max
 
