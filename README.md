@@ -133,6 +133,8 @@ What `--diff` distinguishes:
 
 Exit codes: `0` pass, `1` `--strict-scope` or threshold failure, `2` invalid input, incompatible metrics, or argument error.
 
+Thresholds use exact fractions. If rounding would hide a failure, the error displays more digits or the exact fractions. With `--diff`, `--min-coverage` applies to overall candidate coverage. Closing a pipe early (for example, with `head`) preserves the coverage exit code.
+
 ### Multiple profiles / directories
 
 ```bash
@@ -140,6 +142,8 @@ coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 ```
 
 Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](docs/recipes/base-vs-pr.md).
+
+Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Skipped files do not affect scope. Invalid JSON, malformed coverage reports and explicitly supplied non-coverage files still fail. A scan with no reports in either directory also fails.
 
 ## GitHub Action
 
