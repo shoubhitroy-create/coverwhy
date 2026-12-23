@@ -17,16 +17,18 @@ from fractions import Fraction
 from pathlib import Path
 
 GO_REPOS = [
-    ("pflag", "https://github.com/spf13/pflag", "BSD-3-Clause"),
-    ("gjson", "https://github.com/tidwall/gjson", "MIT"),
-    ("testify", "https://github.com/stretchr/testify", "MIT"),
+    ("pflag", "https://github.com/spf13/pflag", "BSD-3-Clause", "e062cfe08ba7bf3cbd5885707f88216b91df9017"),
+    ("gjson", "https://github.com/tidwall/gjson", "MIT", "3a3364cd0856c1f81f8953ee676d74c58d33d7d1"),
+    ("testify", "https://github.com/stretchr/testify", "MIT", "87a7b9d57689f6579db2da795ab8deeab29cb724"),
 ]
 
 PY_REPOS = [
-    ("pluggy", "https://github.com/pytest-dev/pluggy", "MIT", "src/pluggy", []),
-    ("platformdirs", "https://github.com/tox-dev/platformdirs", "MIT", "src/platformdirs", ["pytest-mock", "appdirs"]),
-    ("markupsafe", "https://github.com/pallets/markupsafe", "BSD-3-Clause", "src/markupsafe", []),
+    ("pluggy", "https://github.com/pytest-dev/pluggy", "MIT", "0484f3b0ac17c056a1ddcb0edf1cde924146b63f", "src/pluggy", []),
+    ("platformdirs", "https://github.com/tox-dev/platformdirs", "MIT", "17cc55352f7b0392be5ef000e87e70afb51692fb", "src/platformdirs", ["pytest-mock", "appdirs"]),
+    ("markupsafe", "https://github.com/pallets/markupsafe", "BSD-3-Clause", "4e111271b1494995708a9e878a10829b5e10c7ba", "src/markupsafe", []),
 ]
+
+DEFAULT_COVERWHY_REF = "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip"
 
 
 def run(cmd, *, cwd=None, env=None, check=True):
@@ -224,9 +226,17 @@ def validate_benchmarks(cv_bin, coverwhy_repo, tmp_dir):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--work-root", type=Path, default=Path("/tmp/coverwhy-realworld"))
-    parser.add_argument("--coverwhy-bin", type=Path, default=Path("/tmp/coverwhy-clean-venv/bin/coverwhy"))
-    parser.add_argument("--output", type=Path, default=Path("/tmp/coverwhy-realworld/results.json"))
+    parser.add_argument("--coverwhy-bin", type=Path, default=None,
+                        help="path to existing coverwhy executable (default: install --coverwhy-ref into a fresh venv)")
+    parser.add_argument("--coverwhy-ref", default=DEFAULT_COVERWHY_REF,
+                        help="pip install spec used when --coverwhy-bin is omitted")
+    parser.add_argument("--output", type=Path, default=None,
+                        help="output JSON path (default: <work-root>/results.json)")
     args = parser.parse_args()
+
+    for tool in ("git", "go"):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"Required tool not found on PATH: {tool}")
 
     coverwhy_repo = Path(__file__).resolve().parent.parent
     repos_dir = args.work_root / "repos"
@@ -235,12 +245,22 @@ def main():
     for d in (repos_dir, work_dir, prof_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    cv = str(args.coverwhy_bin)
+    output_path = args.output or (args.work_root / "results.json")
+    if args.coverwhy_bin is None:
+        cw_venv = args.work_root / "coverwhy-venv"
+        if not cw_venv.exists():
+            run([sys.executable, "-m", "venv", str(cw_venv)])
+        run([str(cw_venv / "bin" / "pip"), "install", "--quiet", args.coverwhy_ref])
+        cv_path = cw_venv / "bin" / "coverwhy"
+    else:
+        cv_path = args.coverwhy_bin
+    cv = str(cv_path)
     report = {"go_baselines": {}, "python_baselines": {}, "scenarios": {}, "action_checks": {}, "failure_matrix": {}, "benchmarks": {}}
 
     # 1. Go baselines
-    for name, url, lic in GO_REPOS:
-        repo_path, sha = ensure_repo(repos_dir, name, url)
+    for name, url, lic, pinned_sha in GO_REPOS:
+        repo_path, sha = ensure_repo(repos_dir, name, url, pinned_sha=pinned_sha)
+        assert sha == pinned_sha, f"{name}: expected {pinned_sha}, got {sha}"
         wdir = work_dir / name
         copy_worktree(repo_path, wdir)
         prof = prof_dir / f"{name}.out"
@@ -401,8 +421,9 @@ def main():
 
     # 3. Python baselines (line + branch)
     py_venvs = {}
-    for name, url, lic, src, extra in PY_REPOS:
-        repo_path, sha = ensure_repo(repos_dir, name, url)
+    for name, url, lic, pinned_sha, src, extra in PY_REPOS:
+        repo_path, sha = ensure_repo(repos_dir, name, url, pinned_sha=pinned_sha)
+        assert sha == pinned_sha, f"{name}: expected {pinned_sha}, got {sha}"
         wdir = work_dir / name
         copy_worktree(repo_path, wdir)
         rcfile = prof_dir / f"{name}.coveragerc"
@@ -623,11 +644,11 @@ def main():
         report["failure_matrix"][label] = {"exit_code": r.returncode, "stderr_line": r.stderr.strip().splitlines()[-1]}
 
     # 8. Large-report performance benchmarks
-    report["benchmarks"] = validate_benchmarks(args.coverwhy_bin, coverwhy_repo, prof_dir)
+    report["benchmarks"] = validate_benchmarks(cv_path, coverwhy_repo, prof_dir)
     print("[Benchmarks]", json.dumps(report["benchmarks"], indent=2))
 
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved complete validation results to {args.output}")
+    output_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved complete validation results to {output_path}")
 
 
 if __name__ == "__main__":

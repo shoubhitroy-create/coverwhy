@@ -1,20 +1,15 @@
 # Real-World Integration Validation Report — CoverWhy `v0.4.0`
 
-> **Transparency note:** All tests below were executed locally against **read-only clones** of public open-source repositories copied into `/tmp/coverwhy-realworld/`. None of the upstream repositories were modified, forked, pushed to, or contacted. **These are validation experiments, not external adoption or endorsements.**
+> **Transparency note:** All tests below were executed locally against **read-only clones** of public open-source repositories copied into `/tmp/coverwhy-realworld/` (and independently re-run into a clean empty `/tmp/coverwhy-repro-clean/` directory). None of the upstream repositories were modified, forked, pushed to, or contacted. **These six local validations are NOT six outside users, external adoption, or endorsements.**
 
 ## Test Environment & Reproducibility
 
-- **CoverWhy tested:** `v0.4.0` (commit `246fec2287dd85f38ba59527ef6613e1137cc4d9`), installed cleanly from the published GitHub release archive (`https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip`) into a fresh virtual environment.
+- **CoverWhy tested:** `v0.4.0` (commit `246fec2287dd85f38ba59527ef6613e1137cc4d9`), installed cleanly from the published GitHub release archive (`https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip`) into a fresh virtual environment created automatically by the script.
 - **Toolchains:** `go1.24.3 linux/amd64`, `Python 3.12.16`, `coverage.py 7.18.0`, `pytest`.
-- **Reproduce end-to-end:**
+- **Reproduce end-to-end (clones pinned commit SHAs and creates an isolated CoverWhy venv automatically):**
 
 ```bash
-python3 -m venv /tmp/coverwhy-clean-venv
-/tmp/coverwhy-clean-venv/bin/pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip
-python3 scripts/validate_real_world.py \
-  --work-root /tmp/coverwhy-realworld \
-  --coverwhy-bin /tmp/coverwhy-clean-venv/bin/coverwhy \
-  --output /tmp/coverwhy-realworld/results.json
+python3 scripts/validate_real_world.py --work-root /tmp/coverwhy-realworld
 ```
 
 ---
