@@ -75,24 +75,43 @@ def parse(lines):
     lines = iter(lines)
     if next(lines, "").strip() not in {"mode: set", "mode: count", "mode: atomic"}:
         raise ValueError("missing or invalid profile mode")
-    blocks = {}
+    match_fn = BLOCK.fullmatch
+    by_file = {}
     for number, line in enumerate(lines, 2):
-        match = BLOCK.fullmatch(line.rstrip("\r\n"))
+        match = match_fn(line.rstrip("\r\n"))
         if not match:
             raise ValueError(f"invalid block on line {number}")
-        name, *fields = match.groups()
-        a, b, c, d, size, hits = map(int, fields)
-        if min(a, b, c, d) < 1 or (a, b) > (c, d) or not name.isprintable():
+        name, a_s, b_s, c_s, d_s, size_s, hits_s = match.groups()
+        a, b, c, d, size, hits = int(a_s), int(b_s), int(c_s), int(d_s), int(size_s), int(hits_s)
+        if a < 1 or b < 1 or c < 1 or d < 1 or (a, b) > (c, d) or not name.isprintable():
             raise ValueError(f"invalid location on line {number}")
-        key = (name, a, b, c, d)
-        old_size, seen = blocks.get(key, (size, False))
-        if old_size != size:
-            raise ValueError(f"conflicting statement counts on line {number}")
-        blocks[key] = size, seen or hits > 0
+        blocks = by_file.get(name)
+        if blocks is None:
+            blocks = {}
+            by_file[name] = blocks
+        if a < 65536 and b < 65536 and c < 65536 and d < 65536:
+            key = (a << 48) | (b << 32) | (c << 16) | d
+        else:
+            key = (a, b, c, d)
+        seen = 1 if hits > 0 else 0
+        packed = (size << 1) | seen
+        old = blocks.get(key)
+        if old is None:
+            blocks[key] = packed
+        else:
+            if (old >> 1) != size:
+                raise ValueError(f"conflicting statement counts on line {number}")
+            if seen and not (old & 1):
+                blocks[key] = packed
     files = {}
-    for (name, *_), (size, seen) in blocks.items():
-        covered, total = files.get(name, (0, 0))
-        files[name] = covered + size * seen, total + size
+    for name, blocks in by_file.items():
+        covered = total = 0
+        for val in blocks.values():
+            size = val >> 1
+            total += size
+            if val & 1:
+                covered += size
+        files[name] = (covered, total)
     if not any(n for _, n in files.values()):
         raise ValueError("no measurable statements")
     return files
@@ -270,8 +289,22 @@ def parse_profile(text, fmt="auto", path=None):
 
 
 def read_profile(path, fmt="auto"):
+    if fmt not in FORMAT_CHOICES:
+        raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
+    target = Path(path)
     try:
-        text = Path(path).read_text(encoding="utf-8-sig")
+        if fmt == "go":
+            with target.open(encoding="utf-8-sig") as stream:
+                return parse_go(stream)
+        if fmt == "auto":
+            with target.open(encoding="utf-8-sig") as stream:
+                first_line = stream.readline()
+                if first_line.strip() in {"mode: set", "mode: count", "mode: atomic"}:
+                    def _iter_lines():
+                        yield first_line
+                        yield from stream
+                    return parse_go(_iter_lines())
+        text = target.read_text(encoding="utf-8-sig")
         return parse_profile(text, fmt=fmt, path=path)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
@@ -600,8 +633,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
 
 def parse_threshold(raw, *, name, maximum=None):
     text = str(raw).strip()
-    if not text:
-        raise ValueError(f"{name} must be a finite number")
+    if not text or "_" in text:
+        raise ValueError(f"invalid {name} value: {raw!r}")
     try:
         value = Fraction(text)
     except (ValueError, ZeroDivisionError) as exc:
@@ -614,8 +647,9 @@ def parse_threshold(raw, *, name, maximum=None):
 
 
 def _fixed_decimal(value, precision):
-    whole, part = divmod(value, 10 ** precision)
-    return f"{whole}.{part:0{precision}d}"
+    sign = "-" if value < 0 else ""
+    whole, part = divmod(abs(value), 10 ** precision)
+    return f"{sign}{whole}.{part:0{precision}d}"
 
 
 def _distinct_values(lower, upper, places):

@@ -93,3 +93,29 @@ class CliRegressionTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertNotIn("BrokenPipeError", result.stderr)
                 self.assertEqual("Threshold failed" in result.stderr, bool(expected))
+
+    def test_threshold_rejects_underscores_and_formats_negatives(self):
+        from coverwhy import _fixed_decimal, parse_threshold
+
+        with self.assertRaises(ValueError):
+            parse_threshold("80_0", name="--min-coverage", maximum=1000)
+        self.assertEqual(_fixed_decimal(-1, 2), "-0.01")
+        self.assertEqual(_fixed_decimal(0, 2), "0.00")
+        self.assertEqual(_fixed_decimal(123, 2), "1.23")
+        self.assertEqual(evaluate_thresholds({"mode": "single", "total": [1, 3]}, min_coverage="33.34"), [
+            "coverage 33.33% (1/3) is below minimum 33.34%"
+        ])
+
+    def test_go_compact_parser_large_coords_and_duplicate_merge(self):
+        from coverwhy import parse
+
+        prof = [
+            "mode: atomic",
+            "big.go:70000.1,70005.2 3 0",
+            "big.go:70000.1,70005.2 3 4",
+            "small.go:10.2,12.8 5 0",
+            "small.go:10.2,12.8 5 0",
+        ]
+        self.assertEqual(parse(prof), {"big.go": (3, 3), "small.go": (0, 5)})
+        with self.assertRaises(ValueError):
+            parse(["mode: set", "big.go:70000.1,70005.2 3 1", "big.go:70000.1,70005.2 4 1"])

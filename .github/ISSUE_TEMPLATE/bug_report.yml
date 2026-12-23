@@ -1,0 +1,43 @@
+name: Bug report
+description: Report incorrect coverage counts, parser failures, UI issues, or security problems
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CoverWhy version
+      placeholder: "e.g., 0.5.0 or commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - CLI (coverwhy)
+        - Source-aware Python diff (--diff)
+        - Cached baseline CLI (coverwhy-baseline)
+        - GitHub Action (summary.py / action.yml)
+        - Offline browser UI (docs/index.html)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS, Python version, Go/coverage.py version"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Command run and small anonymized profile snippet (no private code needed).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual output
+    validations:
+      required: true
