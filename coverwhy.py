@@ -47,7 +47,25 @@ def totals(files):
     return tuple(map(sum, zip(*files.values())))
 
 
-def compare(base, head):
+def _normalize_paths(files, side):
+    normalized = {}
+    original_names = {}
+    for name, counts in files.items():
+        path = name.replace(chr(92), "/")
+        if path in normalized:
+            raise ValueError(
+                f"{side} profile separator normalization collision: "
+                f"{original_names[path]!r} and {name!r} both map to {path!r}"
+            )
+        normalized[path] = counts
+        original_names[path] = name
+    return normalized
+
+
+def compare(base, head, *, normalize_separators=False):
+    if normalize_separators:
+        base = _normalize_paths(base, "base")
+        head = _normalize_paths(head, "head")
     x, n = totals(base)
     y, m = totals(head)
     rate = Fraction(x, n)
@@ -86,9 +104,12 @@ def main():
     parser.add_argument("head", type=Path)
     parser.add_argument("--json", action="store_true", help="emit machine-readable output")
     parser.add_argument("--strict-scope", action="store_true", help="exit 1 when file lists differ")
+    parser.add_argument("--normalize-separators", action="store_true",
+                        help="compare backslashes and forward slashes as equivalent")
     args = parser.parse_args()
     try:
-        report = compare(read(args.base), read(args.head))
+        report = compare(read(args.base), read(args.head),
+                         normalize_separators=args.normalize_separators)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     if args.json:

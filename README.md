@@ -77,6 +77,19 @@ including ordinary additions and deletions. Exit 2 indicates an input error.
 JSON pairs are [covered statements, total statements]. File paths may reveal
 private package names. Review before sharing.
 
+If two profiles refer to the same files with different slash conventions,
+opt in to separator normalization:
+
+    python coverwhy.py ../base.out ../head.out --strict-scope --normalize-separators
+
+This compares paths with backslashes replaced by forward slashes in both
+profiles, including in the text and JSON output. Case and drive letters
+remain unchanged; it does not resolve relative paths or rename files.
+Exact matching remains the default because backslashes may be literal
+characters in Unix filenames. If two different paths within either profile
+normalize to the same path, CoverWhy reports an input error (exit 2)
+rather than merging their statement counts.
+
 ## Reading the numbers
 
 One percentage point (pp) is the difference between 40% and 41%.
