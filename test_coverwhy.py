@@ -27,6 +27,41 @@ SUMMARY = [sys.executable, "-I", str(ROOT / "summary.py")]
 
 
 class Coverage(unittest.TestCase):
+    def test_zero_statement_rows(self):
+        profile = (
+            "mode: set\n"
+            "empty/blank.go:1.1,1.7 0 1\n"
+            "live/missed.go:1.1,1.7 2 0\n"
+            "live/covered.go:1.1,1.7 2 1\n"
+            "live/blank.go:1.1,1.7 0 0\n"
+        )
+        report = inspect_profile(parse(profile.splitlines()))
+        self.assertEqual(report["total"], [2, 4])
+        self.assertEqual([(r["file"], r["pct"]) for r in report["files"]], [
+            ("live/missed.go", 0.0), ("live/covered.go", 100.0),
+            ("empty/blank.go", None), ("live/blank.go", None),
+        ])
+        self.assertEqual([(r["package"], r["pct"]) for r in report["packages"]],
+                         [("live", 50.0), ("empty", None)])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            head, page = root / "mixed.out", root / "report.html"
+            head.write_text(profile, encoding="utf-8")
+            text = subprocess.check_output([*CLI, head, "--min-coverage", "50"], text=True)
+            self.assertEqual(text.count("N/A  0/0"), 3)
+            data = subprocess.check_output([*CLI, head, "--json", "--html", page], text=True)
+            self.assertEqual(json.loads(data), report)
+            self.assertEqual(page.read_text(encoding="utf-8").count("N/A</td><td></td>"), 3)
+            env = {**os.environ, "COVER_BASE": "", "COVER_HEAD": str(head),
+                   "COVER_BY_PACKAGE": "true", "GITHUB_STEP_SUMMARY": str(root / "summary"),
+                   "GITHUB_OUTPUT": str(root / "outputs")}
+            subprocess.run(SUMMARY, env=env, check=True)
+            self.assertEqual((root / "summary").read_text(encoding="utf-8").count("0/0 | N/A |"), 3)
+            self.assertIn("after_pct=50.00", (root / "outputs").read_text(encoding="utf-8"))
+            bad = subprocess.run([*CLI, head, "--exclude", "live/*"], capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn("no measurable statements", bad.stderr)
+
     def test_scope(self):
         result = compare(read(BASE), read(HEAD))
         self.assertEqual(set(result.keys()), {"before", "after", "delta_pp", "scope_changed", "files"})
@@ -229,6 +264,69 @@ class Coverage(unittest.TestCase):
             empty.mkdir()
             empty_run = subprocess.run(CLI + [str(empty), str(empty)], capture_output=True, text=True)
             self.assertEqual(empty_run.returncode, 2)
+
+    def test_directory_minimum_checks_new_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, head = Path(tmp, "base"), Path(tmp, "head")
+            base.mkdir()
+            (head / "modules").mkdir(parents=True)
+            for directory in (base, head):
+                (directory / "core.out").write_text("mode: set\ncore.go:1.1,2.2 8 1\n")
+            new = head / "modules" / "new.cov"
+            new.write_text("mode: set\npkg/a.go:1.1,2.2 4 0\n")
+            command = CLI + [str(base), str(head), "--json"]
+            run = subprocess.run(command + ["--min-coverage", "80"], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertIn("modules/new.cov: coverage 0.00% (0/4)", run.stderr)
+            data = json.loads(run.stdout)
+            self.assertEqual(data["head_only_totals"], {"modules/new.cov": [0, 4]})
+            self.assertEqual(list(data["profiles"]), ["core.out"])
+            # Drop-only gating must not fabricate a baseline for an added module.
+            self.assertFalse(evaluate_thresholds(data, max_drop_pp="0"))
+            self.assertFalse(evaluate_thresholds(data, min_coverage="0"))
+
+            # Filtering and exact arithmetic must be identical to a matched profile.
+            new.write_text("mode: set\npkg/a.go:1.1,2.2 2 1\npkg/b.go:1.1,2.2 1 0\n"
+                           "pkg/model.pb.go:1.1,2.2 12 0\n")
+            data = compare_dirs(base, head, exclude=("*.pb.go",))
+            self.assertEqual(data["head_only_totals"]["modules/new.cov"], [2, 3])
+            self.assertFalse(evaluate_thresholds(data, min_coverage="200/3"))
+            self.assertTrue(evaluate_thresholds(data, min_coverage="66.666666666666667"))
+
+    def test_directory_gates_require_applicable_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, head = Path(tmp, "base"), Path(tmp, "head")
+            base.mkdir()
+            head.mkdir()
+            (base / "old.out").write_text("mode: set\nold.go:1.1,2.2 1 1\n")
+            args = CLI + [str(base), str(head)]
+            for flag, message in [("--min-coverage", "candidate profile"),
+                                  ("--max-drop-pp", "matched profile")]:
+                run = subprocess.run(args + [flag, "0"], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn(message, run.stderr)
+            (head / "new.out").write_text("mode: set\nnew.go:1.1,2.2 1 1\n")
+            self.assertEqual(subprocess.run(args + ["--min-coverage", "100"],
+                                            capture_output=True).returncode, 0)
+            self.assertEqual(subprocess.run(args + ["--max-drop-pp", "0"],
+                                            capture_output=True).returncode, 2)
+            self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
+            self.assertEqual(subprocess.run(args + ["--strict-scope"], capture_output=True).returncode, 1)
+
+    def test_directory_rejects_unusable_new_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, head = Path(tmp, "base"), Path(tmp, "head")
+            base.mkdir()
+            head.mkdir()
+            new = head / "new.out"
+            new.write_text("not a coverage profile\n")
+            with self.assertRaisesRegex(ValueError, "new.out: missing or invalid profile mode"):
+                compare_dirs(base, head)
+            new.write_text("mode: set\npkg/a.go:1.1,2.2 1 1\npkg\\a.go:1.1,2.2 1 0\n")
+            with self.assertRaisesRegex(ValueError, "new.out: .*normalization collision"):
+                compare_dirs(base, head, normalize_separators=True)
+            with self.assertRaisesRegex(ValueError, "new.out: no measurable statements"):
+                compare_dirs(base, head, exclude=("*.go",))
 
     def test_html_xss_escaping_and_csp(self):
         evil_path = 'pkg/<img src=x onerror="alert(1)">/a.go'

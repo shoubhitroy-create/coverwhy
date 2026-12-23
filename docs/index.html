@@ -289,6 +289,8 @@ function compare(left,right,opts={}){
   return report;
 }
 
+const fmtPct=pct=>pct===null?"N/A":pct.toFixed(2)+"%";
+
 function inspectProfile(map,opts={}){
   const norm=Boolean(opts.normalizeSeparators);
   const exclude=opts.exclude||[];
@@ -298,13 +300,13 @@ function inspectProfile(map,opts={}){
   const files=[];
   for(const [file,[cov,tot]] of map.entries()){
     covered+=cov;total+=tot;
-    files.push({file,package:packageOf(file),covered:cov,total:tot,pct:100*cov/tot});
+    files.push({file,package:packageOf(file),covered:cov,total:tot,pct:tot?100*cov/tot:null});
   }
   if(!total)throw Error("No measurable statements.");
-  const sortLow=(a,b,k)=>(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
+  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
   files.sort((a,b)=>sortLow(a,b,"file"));
   const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>({
-    package:pkg,covered:cov,total:tot,pct:100*cov/tot
+    package:pkg,covered:cov,total:tot,pct:tot?100*cov/tot:null
   })).sort((a,b)=>sortLow(a,b,"package"));
   return {mode:"single",total:[covered,total],pct:100*covered/total,packages,files};
 }
@@ -337,7 +339,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 
   if(report.mode==="single"){
     const [cov,tot]=report.total;
-    const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td><td class="num">${r.pct.toFixed(2)}%</td><td><div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div></td></tr>`).join("");
+    const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td><td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
       `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
       `<div class="kpi"><small>Total</small><strong>${report.pct.toFixed(2)}%</strong></div>`+
@@ -419,9 +421,11 @@ function renderList(){
     const row=add(list,"div","","file");
     add(row,"code",item[key]);
     if(isSingle){
-      add(row,"div",item.covered+"/"+item.total+" · "+item.pct.toFixed(2)+"%","meta");
-      const bar=add(add(row,"div","","track"),"div","","fill");
-      bar.style.width=item.pct+"%";
+      add(row,"div",item.covered+"/"+item.total+" · "+fmtPct(item.pct),"meta");
+      if(item.pct!==null){
+        const bar=add(add(row,"div","","track"),"div","","fill");
+        bar.style.width=item.pct+"%";
+      }
     }else{
       add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+" · "+pp(item.impact_pp),"meta");
       const bar=add(add(row,"div","","track"),"div","","fill"+(item.impact_pp<0?" neg":""));
@@ -475,6 +479,8 @@ function renderReport(r,label){
 
 function recompute(){
   $("report").hidden=true;
+  // Read controls can change before the current files have loaded or after a read error.
+  if(state.mode==="reading"||state.mode==="read-error")return;
   const opts={
     normalizeSeparators:$("norm").checked,
     exclude:getExcludes(),
@@ -503,8 +509,8 @@ function recompute(){
 let revision=0;
 async function readInput(file,hintEl){
   if(!file){hintEl.textContent="Drop a .out/.cov file or browse";return null;}
-  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
+  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
   return file.text();
 }
 
@@ -518,6 +524,7 @@ async function handleFiles(){
     $("head-hint").textContent="Drop a .out/.cov file or browse";
     recompute();return;
   }
+  state.mode="reading";state.rawBase=null;state.rawHead=null;state.lastReport=null;
   $("err").textContent="Reading profiles…";
   $("report").hidden=true;
   try{
@@ -526,7 +533,7 @@ async function handleFiles(){
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
   }catch(e){
-    if(id===revision){state.lastReport=null;$("err").textContent=e.message;}
+    if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
   }
 }
 

@@ -55,7 +55,7 @@ coverwhy cover.out
 coverwhy cover.out --min-coverage 80 --html report.html
 ```
 
-Lists total coverage, per-package coverage, and per-file coverage sorted lowest first.
+Lists total coverage, per-package coverage, and per-file coverage sorted lowest first. Files and packages with no measurable statements appear last as `0/0`, with coverage shown as `N/A` (`null` in JSON). A profile with no measurable statements at all is rejected.
 
 ### Options
 
@@ -79,9 +79,13 @@ Exit codes: `0` pass, `1` `--strict-scope` or threshold failure, `2` invalid inp
 coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 ```
 
-Scans `*.out` and `*.cov` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, and compares every matched profile independently. See [`examples/multi-module.yml`](examples/multi-module.yml).
+Scans `*.out` and `*.cov` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, and compares every matched profile independently. New candidate profiles are also read and validated: their `[covered, total]` counts appear in JSON under `head_only_totals`.
+
+In directory mode, `--min-coverage` applies to **each candidate profile**, including newly added ones, after exclusions. A new module at 0% fails an 80% minimum even if existing modules pass. `--max-drop-pp` compares only matched profiles: a missing baseline is not 0% coverage. A minimum with no candidate profiles, or a drop limit with no matched profiles, exits 2 (nothing to measure). Without these flags, missing counterparts remain scope notices; use `--strict-scope` if they should fail the check. The [example workflow](examples/multi-module.yml) discovers tracked modules separately in each revision (excluding `vendor` and `testdata`), so adding or removing an entire module appears in the report even without a root `go.mod`.
 
 ## GitHub Action
+
+[Recipe: show Go coverage on a pull request without enforcing a target](docs/recipes/base-vs-pr.md).
 
 [Copy this pull request workflow](examples/pull-request.yml) into `.github/workflows/coverwhy.yml`, or add this step to an existing job that already produces coverage profiles:
 

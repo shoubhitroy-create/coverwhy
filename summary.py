@@ -6,7 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coverwhy import compare, evaluate_thresholds, inspect_profile, read
+from coverwhy import compare, evaluate_thresholds, format_pct, inspect_profile, read
 
 MAX_ROWS = 30
 MAX_PATH = 200
@@ -69,7 +69,7 @@ def _render_single_table(out, rows, key_name, title):
     print("| --- | --- | --- |", file=out)
     for row in rows[:MAX_ROWS]:
         print(
-            f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {row['pct']:.2f}% |",
+            f"| <code>{_cell(row[key_name])}</code> | {row['covered']}/{row['total']} | {format_pct(row['pct'])} |",
             file=out,
         )
 

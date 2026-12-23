@@ -20,16 +20,27 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version-file: candidate/go.mod
+          # Multi-module repos need not have a root go.mod.
+          go-version: 'stable'
           cache: false
       - name: Collect per-module profiles
         run: |
-          set -eu
-          mkdir -p reports/base reports/head
-          for mod in mod-a mod-b; do
-            (cd "baseline/$mod" && go test -coverprofile="../../reports/base/${mod}.out" ./...)
-            (cd "candidate/$mod" && go test -coverprofile="../../reports/head/${mod}.out" ./...)
-          done
+          set -euo pipefail
+          collect() {
+            local checkout=$1 output=$2 manifest rel
+            mkdir -p "$output"
+            # Discover each revision independently, including root and nested modules.
+            # Narrow the pathspecs for a repo with other non-production modules.
+            git -C "$checkout" ls-files -z -- ':(glob)**/go.mod' \
+              ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/testdata/**' |
+              while IFS= read -r -d '' manifest; do
+                rel=${manifest%go.mod}  # empty at the root; otherwise ends in /
+                mkdir -p "$output/$rel"
+                (cd -- "$checkout/$rel" && go test -coverprofile="$output/${rel}cover.out" ./... </dev/null)
+              done
+          }
+          collect baseline "$GITHUB_WORKSPACE/reports/base"
+          collect candidate "$GITHUB_WORKSPACE/reports/head"
       - name: Compare module directories
         run: |
           python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.3.0.zip"

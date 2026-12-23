@@ -2,6 +2,14 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## Unreleased
+
+### Fixed
+- Single-profile reports retain zero-statement files and packages as N/A instead of crashing or showing NaN.
+- The browser no longer displays stale results when a selected profile is rejected or still being read.
+- The multi-module workflow example discovers baseline and candidate modules independently, including repositories without a root module.
+- Directory coverage gates no longer silently pass newly added under-covered profiles or thresholds that have no applicable measurements. JSON includes the statement totals for added profiles.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

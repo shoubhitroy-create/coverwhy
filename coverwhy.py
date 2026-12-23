@@ -161,33 +161,31 @@ def inspect_profile(files, *, normalize_separators=False, exclude=()):
     if exclude:
         files = filter_files(files, exclude)
     covered, total = totals(files)
-    file_rows = []
-    for name, (cov, tot) in files.items():
-        pct = float(100 * Fraction(cov, tot))
-        file_rows.append({
-            "file": name,
-            "package": package_of(name),
-            "covered": cov,
-            "total": tot,
-            "pct": pct,
-        })
-    file_rows.sort(key=lambda r: (Fraction(r["covered"], r["total"]), -(r["total"] - r["covered"]), r["file"]))
-    pkg_rows = []
-    for pkg, (cov, tot) in aggregate_packages(files).items():
-        pct = float(100 * Fraction(cov, tot))
-        pkg_rows.append({
-            "package": pkg,
-            "covered": cov,
-            "total": tot,
-            "pct": pct,
-        })
-    pkg_rows.sort(key=lambda r: (Fraction(r["covered"], r["total"]), -(r["total"] - r["covered"]), r["package"]))
+
+    def ranked_rows(counts, key):
+        rows = []
+        for name, (cov, tot) in counts.items():
+            row = {
+                key: name,
+                "covered": cov,
+                "total": tot,
+                "pct": float(100 * Fraction(cov, tot)) if tot else None,
+            }
+            if key == "file":
+                row["package"] = package_of(name)
+            rows.append(row)
+        # Unmeasurable rows are not failures: list them after measured rows.
+        rows.sort(key=lambda r: (not r["total"],
+                                 Fraction(r["covered"], r["total"]) if r["total"] else 0,
+                                 r["covered"] - r["total"], r[key]))
+        return rows
+
     return {
         "mode": "single",
         "total": [covered, total],
         "pct": float(100 * Fraction(covered, total)),
-        "packages": pkg_rows,
-        "files": file_rows,
+        "packages": ranked_rows(aggregate_packages(files), "package"),
+        "files": ranked_rows(files, "file"),
     }
 
 
@@ -221,6 +219,18 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
             exclude=exclude,
             by_package=by_package,
         )
+    # Added modules have no delta, but their absolute coverage is measurable.
+    head_only_totals = {}
+    for rel in missing_in_base:
+        files = read(head_profiles[rel])
+        try:
+            if normalize_separators:
+                files = _normalize_paths(files, "head")
+            if exclude:
+                files = filter_files(files, exclude)
+            head_only_totals[rel] = list(totals(files))
+        except ValueError as error:
+            raise ValueError(f"{head_profiles[rel]}: {error}") from error
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
@@ -229,6 +239,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         "scope_changed": scope_changed,
         "missing_in_head": missing_in_head,
         "missing_in_base": missing_in_base,
+        "head_only_totals": head_only_totals,
         "profiles": profiles,
     }
 
@@ -248,28 +259,22 @@ def parse_threshold(raw, *, name, maximum=None):
     return value
 
 
-def _check_single_thresholds(pair, min_coverage):
+def _check_single_thresholds(pair, min_coverage, label=""):
+    prefix = f"{label}: " if label else ""
     failures = []
     if min_coverage is not None:
         cov, tot = pair
         pct = Fraction(cov, tot) * 100
         if pct < min_coverage:
             failures.append(
-                f"coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
+                f"{prefix}coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
             )
     return failures
 
 
 def _check_pair_thresholds(report, min_coverage, max_drop_pp, label=""):
     prefix = f"{label}: " if label else ""
-    failures = []
-    if min_coverage is not None:
-        cov, tot = report["after"]
-        pct = Fraction(cov, tot) * 100
-        if pct < min_coverage:
-            failures.append(
-                f"{prefix}coverage {float(pct):.2f}% ({cov}/{tot}) is below minimum {float(min_coverage):.2f}%"
-            )
+    failures = _check_single_thresholds(report["after"], min_coverage, label)
     if max_drop_pp is not None:
         x, n = report["before"]
         y, m = report["after"]
@@ -291,7 +296,19 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
         return _check_single_thresholds(report["total"], min_cov)
     if mode == "directory":
         failures = []
-        for name, sub in report["profiles"].items():
+        matched = report["profiles"]
+        if max_drop is not None and not matched:
+            raise ValueError("--max-drop-pp needs at least one matched profile across the directories")
+        if min_cov is not None:
+            added = report["missing_in_base"]
+            if not matched and not added:
+                raise ValueError("--min-coverage needs at least one candidate profile")
+            for name in added:
+                pair = report.get("head_only_totals", {}).get(name)
+                if pair is None:
+                    raise ValueError(f"{name}: no candidate totals; regenerate the directory report")
+                failures.extend(_check_single_thresholds(pair, min_cov, name))
+        for name, sub in matched.items():
             failures.extend(_check_pair_thresholds(sub, min_cov, max_drop, label=name))
         return failures
     return _check_pair_thresholds(report, min_cov, max_drop)
@@ -302,14 +319,18 @@ def _format_score(pair):
     return f"{a}/{b} ({100 * a / b:.2f}%)"
 
 
+def format_pct(pct):
+    return "N/A" if pct is None else f"{pct:.2f}%"
+
+
 def render_single(report):
     print(f"Total: {_format_score(report['total'])}")
     print("\nPackages:")
     for row in report["packages"]:
-        print(f"{row['pct']:6.2f}%  {row['covered']}/{row['total']}  {row['package']}")
+        print(f"{format_pct(row['pct']):>7}  {row['covered']}/{row['total']}  {row['package']}")
     print("\nFiles:")
     for row in report["files"]:
-        print(f"{row['pct']:6.2f}%  {row['covered']}/{row['total']}  {row['file']}")
+        print(f"{format_pct(row['pct']):>7}  {row['covered']}/{row['total']}  {row['file']}")
 
 
 def render_pair(report, *, by_package=False):
@@ -420,6 +441,12 @@ def _html_delta_table(rows, key_name, heading):
     return "".join(out)
 
 
+def _html_single_coverage(pct):
+    bar = (f'<div class="track"><div class="fill" style="width:{pct:.1f}%"></div></div>'
+           if pct is not None else "")
+    return f'<td class="num">{format_pct(pct)}</td><td>{bar}</td>'
+
+
 def _html_single_section(report):
     cov, tot = report["total"]
     parts = [
@@ -439,8 +466,7 @@ def _html_single_section(report):
             "<tr>"
             f"<td><code>{_html_escape(row['package'])}</code></td>"
             f'<td class="num">{row["covered"]}/{row["total"]}</td>'
-            f'<td class="num">{row["pct"]:.2f}%</td>'
-            f'<td><div class="track"><div class="fill" style="width:{row["pct"]:.1f}%"></div></div></td>'
+            f'{_html_single_coverage(row["pct"])}'
             "</tr>"
         )
     parts.append("</tbody></table></div>")
@@ -454,8 +480,7 @@ def _html_single_section(report):
             "<tr>"
             f"<td><code>{_html_escape(row['file'])}</code></td>"
             f'<td class="num">{row["covered"]}/{row["total"]}</td>'
-            f'<td class="num">{row["pct"]:.2f}%</td>'
-            f'<td><div class="track"><div class="fill" style="width:{row["pct"]:.1f}%"></div></div></td>'
+            f'{_html_single_coverage(row["pct"])}'
             "</tr>"
         )
     parts.append("</tbody></table></div></section>")
