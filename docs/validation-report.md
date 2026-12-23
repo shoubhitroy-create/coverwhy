@@ -16,6 +16,10 @@ Each invocation prints a unique private directory containing its profiles and `r
 
 ---
 
+### Independent follow-up verification (23 Dec 2026)
+
+The corrected harness passed 48 unit tests (one coverage.py-dependent skip in the bare-standard-library environment), both 100,000-item benchmark checks, all three exact Action-output assertions using genuine profiles, the real pluggy rename case, and negative controls for incorrect output, optimized Python, and substituted release code. Neither fresh end-to-end attempt of the amended harness completed all six fixtures: one stopped on MarkupSafe's editable installation, another on gjson's own tests before CoverWhy was invoked (a single standalone rerun passed). The historical table below is not a claim of a new six-of-six pass. Dependency variability remains a limitation.
+
 ## 1. Selected Active Public Repositories (Read-Only Clones)
 
 ### Go (3 repositories)
