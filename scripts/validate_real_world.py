@@ -1,17 +1,18 @@
 """Reproducible real-world integration validation suite for CoverWhy.
 
 Runs against read-only clones of active public Go and Python repositories
-inside a temporary directory (default: /tmp/coverwhy-realworld). Never modifies
+inside a new private run directory. Never modifies
 upstream repositories or posts anything externally.
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
-import resource
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from fractions import Fraction
 from pathlib import Path
@@ -28,7 +29,8 @@ PY_REPOS = [
     ("markupsafe", "https://github.com/pallets/markupsafe", "BSD-3-Clause", "4e111271b1494995708a9e878a10829b5e10c7ba", "src/markupsafe", []),
 ]
 
-DEFAULT_COVERWHY_REF = "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip"
+COVERWHY_URL = "https://github.com/shoubhitroy-create/coverwhy"
+COVERWHY_SHA = "246fec2287dd85f38ba59527ef6613e1137cc4d9"  # v0.4.0
 
 
 def run(cmd, *, cwd=None, env=None, check=True):
@@ -78,22 +80,29 @@ def native_go_pct(profile_path, mod_dir):
     raise RuntimeError("missing total line in go tool cover")
 
 
-def ensure_repo(repos_dir, name, url, pinned_sha=None):
+def new_run_directory(parent):
+    if parent is not None:
+        parent = parent.resolve()
+        parent.mkdir(parents=True, exist_ok=True)
+    # Never reuse or delete caller-owned directories or cached checkouts.
+    return Path(tempfile.mkdtemp(prefix="coverwhy-run-", dir=parent)).resolve()
+
+
+def ensure_repo(repos_dir, name, url, pinned_sha):
     dest = repos_dir / name
-    if not dest.exists():
-        run(["git", "clone", "--depth=1", f"{url}.git", str(dest)])
-    if pinned_sha:
-        current = run(["git", "rev-parse", "HEAD"], cwd=dest).stdout.strip()
-        if current != pinned_sha:
-            run(["git", "fetch", "--depth=1", "origin", pinned_sha], cwd=dest)
-            run(["git", "checkout", "--detach", pinned_sha], cwd=dest)
+    if dest.exists():
+        raise ValueError(f"refusing to reuse existing checkout: {dest}")
+    run(["git", "clone", "--no-checkout", "--depth=1", f"{url}.git", str(dest)])
+    if run(["git", "rev-parse", "HEAD"], cwd=dest).stdout.strip() != pinned_sha:
+        run(["git", "fetch", "--depth=1", "origin", pinned_sha], cwd=dest)
+    run(["git", "checkout", "--detach", pinned_sha], cwd=dest)
     sha = run(["git", "rev-parse", "HEAD"], cwd=dest).stdout.strip()
+    if sha != pinned_sha:
+        raise ValueError(f"{name}: expected {pinned_sha}, got {sha}")
     return dest, sha
 
 
 def copy_worktree(src, dst):
-    if dst.exists():
-        shutil.rmtree(dst)
     shutil.copytree(src, dst, symlinks=True)
 
 
@@ -118,7 +127,7 @@ def prepare_py_venv(venv_dir, work_dir, extra_deps):
     if not venv_dir.exists():
         run([sys.executable, "-m", "venv", str(venv_dir)])
     pip = venv_dir / "bin" / "pip"
-    run([str(pip), "install", "--quiet", "coverage", "pytest"] + extra_deps)
+    run([str(pip), "install", "--quiet", "coverage==7.18.0", "pytest"] + extra_deps)
     # Editable install so coverage maps directly to src/
     res = run([str(pip), "install", "--quiet", "--no-build-isolation", "--no-deps", "-e", str(work_dir)], check=False)
     if res.returncode != 0:
@@ -126,9 +135,67 @@ def prepare_py_venv(venv_dir, work_dir, extra_deps):
     return venv_dir / "bin" / "python"
 
 
-def validate_benchmarks(cv_bin, coverwhy_repo, tmp_dir):
-    sys.path.insert(0, str(coverwhy_repo))
-    import coverwhy
+def coverwhy_command(venv_dir):
+    # Execute the installed console script but ignore the caller's Python environment.
+    return [str(venv_dir / "bin" / "python"), "-I", str(venv_dir / "bin" / "coverwhy")]
+
+
+def validate_rename(result, expected, old_name, new_name):
+    if result.returncode != 1:
+        raise ValueError(f"strict rename: expected exit 1, got {result.returncode}")
+    report = json.loads(result.stdout)
+    changes = {(row["file"], row["scope"]) for row in report["files"]}
+    if not (report["before"] == report["after"] == list(expected)
+            and report["delta_pp"] == 0 and report["scope_changed"] is True
+            and changes == {(old_name, "base-only"), (new_name, "head-only")}):
+        raise ValueError(f"rename was not reported as a scope-only change: {changes}")
+    return report
+
+
+def validate_action_outputs(outputs_path, summary_path, before, after, changed, unit):
+    def pct(counts):
+        return f"{float(100 * Fraction(*counts)):.2f}"
+
+    expected = {
+        "before_pct": pct(before) if before is not None else "",
+        "after_pct": pct(after),
+        "delta": str(float(100 * (Fraction(*after) - Fraction(*before)))) if before is not None else "",
+        "changed": str(changed).lower(),
+        "threshold_failed": "false",
+    }
+    outputs = dict(line.split("=", 1) for line in outputs_path.read_text(encoding="utf-8").splitlines())
+    summary = summary_path.read_text(encoding="utf-8").splitlines()
+    if any(outputs.get(key) != value for key, value in expected.items()):
+        raise ValueError(f"wrong Action outputs: expected {expected}, got {outputs}")
+    def count_line(label, counts):
+        return f"- {label} {counts[0]}/{counts[1]} {unit} ({pct(counts)}%)"
+
+    if before is None:
+        heading = f"## CoverWhy · {pct(after)}% coverage"
+        count_lines = [count_line("Total", after)]
+    else:
+        heading = f"## CoverWhy · {float(expected['delta']):+.3f} percentage points"
+        count_lines = [count_line("Base", before), count_line("Head", after)]
+    if not summary or summary[0] != heading or any(line not in summary for line in count_lines):
+        raise ValueError(f"wrong Action summary: expected {heading!r} and {count_lines}")
+    return outputs
+
+
+def check_benchmark_output(stdout, in_process, before, after, changed_files, changed_packages):
+    delta = float(100 * (Fraction(*after) - Fraction(*before)))
+    for label, result in (("CLI", json.loads(stdout)), ("API", in_process)):
+        if (result["before"] != before or result["after"] != after or result["delta_pp"] != delta
+                or result["scope_changed"] is not False or len(result["files"]) != changed_files
+                or len(result["packages"]) != changed_packages):
+            raise ValueError(f"wrong {label} benchmark result: expected {before} -> {after}, "
+                             f"{delta:+} pp, {changed_files} files and {changed_packages} packages")
+
+
+def validate_benchmarks(cv, coverwhy_repo, tmp_dir):
+    import resource  # Optional suite: Linux/macOS only.
+    spec = importlib.util.spec_from_file_location("benchmark_coverwhy", coverwhy_repo / "coverwhy.py")
+    coverwhy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(coverwhy)
 
     results = {}
 
@@ -160,8 +227,9 @@ def validate_benchmarks(cv_bin, coverwhy_repo, tmp_dir):
     html_text = coverwhy.render_html(rep)
     t_html = time.perf_counter() - t2
     t3 = time.perf_counter()
-    run([str(cv_bin), str(go_base), str(go_head), "--by-package", "--json"])
+    cli = run([*cv, str(go_base), str(go_head), "--by-package", "--json"])
     t_cli = time.perf_counter() - t3
+    check_benchmark_output(cli.stdout, rep, [195000, 300000], [196500, 300000], 500, 250)
     results["go_100k_blocks"] = {
         "files": 5000,
         "blocks": 100000,
@@ -204,8 +272,9 @@ def validate_benchmarks(cv_bin, coverwhy_repo, tmp_dir):
     phtml = coverwhy.render_html(prep)
     t_html = time.perf_counter() - t2
     t3 = time.perf_counter()
-    run([str(cv_bin), str(py_base), str(py_head), "--by-package", "--json"])
+    cli = run([*cv, str(py_base), str(py_head), "--by-package", "--json"])
     t_cli = time.perf_counter() - t3
+    check_benchmark_output(cli.stdout, prep, [70000, 100000], [70200, 100000], 200, 100)
     results["py_100k_lines"] = {
         "files": 2000,
         "lines": 100000,
@@ -218,44 +287,41 @@ def validate_benchmarks(cv_bin, coverwhy_repo, tmp_dir):
         "delta_pp": round(prep["delta_pp"], 4),
     }
 
-    peak_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    results["peak_rss_mb_in_process"] = round(peak_kb / 1024, 1)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    results["peak_rss_mb_in_process"] = round(peak / (1024 ** (2 if sys.platform == "darwin" else 1)), 1)
     return results
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--work-root", type=Path, default=Path("/tmp/coverwhy-realworld"))
-    parser.add_argument("--coverwhy-bin", type=Path, default=None,
-                        help="path to existing coverwhy executable (default: install --coverwhy-ref into a fresh venv)")
-    parser.add_argument("--coverwhy-ref", default=DEFAULT_COVERWHY_REF,
-                        help="pip install spec used when --coverwhy-bin is omitted")
-    parser.add_argument("--output", type=Path, default=None,
-                        help="output JSON path (default: <work-root>/results.json)")
+    parser.add_argument("--work-root", type=Path,
+                        help="parent for a new private run directory (default: system temp)")
+    parser.add_argument("--output", type=Path, help="write results to a new file instead of the run directory")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("validation checks require assertions; do not use Python -O or PYTHONOPTIMIZE")
+    if args.output is not None and args.output.exists():
+        parser.error("--output must name a new file")
 
     for tool in ("git", "go"):
         if shutil.which(tool) is None:
             raise SystemExit(f"Required tool not found on PATH: {tool}")
 
-    coverwhy_repo = Path(__file__).resolve().parent.parent
-    repos_dir = args.work_root / "repos"
-    work_dir = args.work_root / "work"
-    prof_dir = args.work_root / "profiles"
-    for d in (repos_dir, work_dir, prof_dir):
-        d.mkdir(parents=True, exist_ok=True)
-
-    output_path = args.output or (args.work_root / "results.json")
-    if args.coverwhy_bin is None:
-        cw_venv = args.work_root / "coverwhy-venv"
-        if not cw_venv.exists():
-            run([sys.executable, "-m", "venv", str(cw_venv)])
-        run([str(cw_venv / "bin" / "pip"), "install", "--quiet", args.coverwhy_ref])
-        cv_path = cw_venv / "bin" / "coverwhy"
-    else:
-        cv_path = args.coverwhy_bin
-    cv = str(cv_path)
-    report = {"go_baselines": {}, "python_baselines": {}, "scenarios": {}, "action_checks": {}, "failure_matrix": {}, "benchmarks": {}}
+    run_root = new_run_directory(args.work_root)
+    print(f"Validation files: {run_root}", flush=True)
+    repos_dir, work_dir, prof_dir = (run_root / name for name in ("repos", "work", "profiles"))
+    for directory in (repos_dir, work_dir, prof_dir):
+        directory.mkdir()
+    output_path = args.output or (run_root / "results.json")
+    coverwhy_repo, cw_sha = ensure_repo(repos_dir, "coverwhy", COVERWHY_URL, COVERWHY_SHA)
+    cw_venv = run_root / "coverwhy-venv"
+    run([sys.executable, "-m", "venv", str(cw_venv)])
+    run([str(cw_venv / "bin" / "pip"), "install", "--quiet", str(coverwhy_repo)])
+    cv = coverwhy_command(cw_venv)
+    report = {"provenance": {"coverwhy_sha": cw_sha, "python": sys.version.split()[0],
+                             "go": run(["go", "version"]).stdout.strip()},
+              "go_baselines": {}, "python_baselines": {}, "scenarios": {}, "action_checks": {},
+              "failure_matrix": {}, "benchmarks": {}}
 
     # 1. Go baselines
     for name, url, lic, pinned_sha in GO_REPOS:
@@ -265,7 +331,7 @@ def main():
         copy_worktree(repo_path, wdir)
         prof = prof_dir / f"{name}.out"
         (cov, tot, blocks), nat_pct = run_go_tests(wdir, prof)
-        cw = json.loads(run([cv, str(prof), "--json"]).stdout)
+        cw = json.loads(run([*cv, str(prof), "--json"]).stdout)
         assert cw["total"] == [cov, tot], f"{name}: {cw['total']} != {[cov, tot]}"
         assert abs(sum(r["covered"] for r in cw["packages"]) - cov) == 0
         exact_pct = float(Fraction(cov, tot) * 100)
@@ -313,8 +379,8 @@ def main():
     )
     prof_add = prof_dir / "pflag_add.out"
     (ac, at, _), anat = run_go_tests(w_pflag_add, prof_add)
-    cmp_add = json.loads(run([cv, str(pflag_base), str(prof_add), "--by-package", "--json"]).stdout)
-    txt_add = run([cv, str(pflag_base), str(prof_add)]).stdout
+    cmp_add = json.loads(run([*cv, str(pflag_base), str(prof_add), "--by-package", "--json"]).stdout)
+    txt_add = run([*cv, str(pflag_base), str(prof_add)]).stdout
     assert cmp_add["after"] == [ac, at]
     assert abs(sum(f["impact_pp"] for f in cmp_add["files"]) - cmp_add["delta_pp"]) < 1e-10
     report["scenarios"]["go_add_test_pflag"] = {
@@ -328,24 +394,12 @@ def main():
     # Let's check deleting github.com/spf13/pflag/bytes.go? No, tests reference it; instead create a real multi-pkg Go copy of testify where base includes a standalone untested package/file (`http/` or `require/`): check deleting testify's untested subpackage `http`!
     w_testify_del = work_dir / "testify_del"
     copy_worktree(repos_dir / "testify", w_testify_del)
-    # Remove testify/http package in candidate if it exists, otherwise compare filtering!
-    del_target = None
-    for cand in ("http", "mock"):
-        p = w_testify_del / cand
-        if p.is_dir():
-            # verify other packages don't import it
-            res = run(["go", "test", "./..."], cwd=w_testify_del, check=False)
-            if res.returncode == 0:
-                shutil.rmtree(p)
-                if run(["go", "test", "./..."], cwd=w_testify_del, check=False).returncode == 0:
-                    del_target = cand
-                    break
-                copy_worktree(repos_dir / "testify", w_testify_del)
-    assert del_target is not None, "expected a removable testify subpackage"
+    del_target = "http"  # The pinned testify tree includes this standalone package.
+    shutil.rmtree(w_testify_del / del_target)
     prof_testify_del = prof_dir / "testify_del.out"
     (tc, tt, _), tnat = run_go_tests(w_testify_del, prof_testify_del)
-    cmp_tdel = json.loads(run([cv, str(prof_dir / "testify.out"), str(prof_testify_del), "--by-package", "--json"]).stdout)
-    txt_tdel = run([cv, str(prof_dir / "testify.out"), str(prof_testify_del)]).stdout
+    cmp_tdel = json.loads(run([*cv, str(prof_dir / "testify.out"), str(prof_testify_del), "--by-package", "--json"]).stdout)
+    txt_tdel = run([*cv, str(prof_dir / "testify.out"), str(prof_testify_del)]).stdout
     assert cmp_tdel["after"] == [tc, tt]
     assert cmp_tdel["scope_changed"] is True
     report["scenarios"]["go_delete_subpkg_testify"] = {
@@ -358,8 +412,8 @@ def main():
     print(f"[Go delete pkg] testify (-{del_target}): {cmp_tdel['before']} -> {cmp_tdel['after']} ({cmp_tdel['delta_pp']:+.3f} pp)")
 
     # Scenario: Go --exclude real low-coverage file in pflag
-    cmp_excl = json.loads(run([cv, str(pflag_base), str(pflag_base), "--exclude", "*bytes.go", "--json"]).stdout)
-    single_no_bytes = json.loads(run([cv, str(pflag_base), "--exclude", "*bytes.go", "--json"]).stdout)
+    cmp_excl = json.loads(run([*cv, str(pflag_base), str(pflag_base), "--exclude", "*bytes.go", "--json"]).stdout)
+    single_no_bytes = json.loads(run([*cv, str(pflag_base), "--exclude", "*bytes.go", "--json"]).stdout)
     report["scenarios"]["go_exclude_pflag_bytes"] = {
         "full_total": report["go_baselines"]["pflag"]["covered"],
         "full_stmts": report["go_baselines"]["pflag"]["total"],
@@ -375,7 +429,7 @@ def main():
     (w_pflag_ren / "bytes.go").rename(w_pflag_ren / "bytes_renamed.go")
     prof_ren = prof_dir / "pflag_rename.out"
     (rc, rt, _), _ = run_go_tests(w_pflag_ren, prof_ren)
-    ren_run = run([cv, str(pflag_base), str(prof_ren), "--strict-scope", "--json"], check=False)
+    ren_run = run([*cv, str(pflag_base), str(prof_ren), "--strict-scope", "--json"], check=False)
     assert ren_run.returncode == 1
     cmp_ren = json.loads(ren_run.stdout)
     assert cmp_ren["after"] == [rc, rt]
@@ -393,14 +447,12 @@ def main():
     go_mdir_b = prof_dir / "go_mdir_base"
     go_mdir_h = prof_dir / "go_mdir_head"
     for d in (go_mdir_b, go_mdir_h):
-        if d.exists():
-            shutil.rmtree(d)
         d.mkdir()
     shutil.copy(prof_dir / "pflag.out", go_mdir_b / "pflag.out")
     shutil.copy(prof_dir / "gjson.out", go_mdir_b / "gjson.out")
     shutil.copy(prof_dir / "pflag.out", go_mdir_h / "pflag.out")
     shutil.copy(prof_dir / "testify.out", go_mdir_h / "testify.out")
-    mdir_run = run([cv, str(go_mdir_b), str(go_mdir_h), "--min-coverage", "95", "--json"], check=False)
+    mdir_run = run([*cv, str(go_mdir_b), str(go_mdir_h), "--min-coverage", "95", "--json"], check=False)
     assert mdir_run.returncode == 1
     mdir_data = json.loads(mdir_run.stdout)
     assert mdir_data["missing_in_head"] == ["gjson.out"]
@@ -428,14 +480,14 @@ def main():
         copy_worktree(repo_path, wdir)
         rcfile = prof_dir / f"{name}.coveragerc"
         rcfile.write_text(f"[run]\nrelative_files = true\nsource = {src}\n", encoding="utf-8")
-        venv_py = prepare_py_venv(args.work_root / f"venv-{name}", wdir, extra)
+        venv_py = prepare_py_venv(run_root / f"venv-{name}", wdir, extra)
         py_venvs[name] = (venv_py, rcfile)
         line_json = prof_dir / f"{name}.json"
         br_json = prof_dir / f"{name}-branch.json"
         cov, tot, excl, nat = run_py_tests(wdir, venv_py, rcfile, line_json, branch=False)
         bcov, btot, bexcl, bnat = run_py_tests(wdir, venv_py, rcfile, br_json, branch=True)
-        cw = json.loads(run([cv, str(line_json), "--json"]).stdout)
-        bcw = json.loads(run([cv, str(br_json), "--json"]).stdout)
+        cw = json.loads(run([*cv, str(line_json), "--json"]).stdout)
+        bcw = json.loads(run([*cv, str(br_json), "--json"]).stdout)
         assert cw["total"] == [cov, tot] == [nat["covered_lines"], nat["num_statements"]]
         assert cw["excluded_total"] == excl == nat["excluded_lines"]
         assert bcw["total"] == [bcov, btot] == [bnat["covered_lines"], bnat["num_statements"]]
@@ -453,6 +505,8 @@ def main():
             "branch_data_ignored": bcw["branch_data_ignored"],
             "files": len(cw["files"]),
             "exact_match": True,
+            "dependencies": {item["name"]: item["version"] for item in json.loads(
+                run([str(venv_py), "-m", "pip", "list", "--format=json"]).stdout)},
         }
         print(f"[Py baseline] {name} @ {sha[:10]}: lines {cov}/{tot} ({cw['pct']:.2f}%) excl={excl} | branch combined={bnat['percent_covered']:.2f}% vs line={bcw['pct']:.2f}%")
 
@@ -467,8 +521,8 @@ def main():
     run([str(pluggy_py), "-m", "coverage", "run", f"--rcfile={pluggy_rc}", "-m", "pytest", "-q", "testing/test_hookcaller.py"], cwd=w_pluggy_add, env=env_p)
     run([str(pluggy_py), "-m", "coverage", "json", f"--rcfile={pluggy_rc}", "-o", str(prof_pluggy_partial)], cwd=w_pluggy_add, env=env_p)
     pc, pt, _, pnat = independent_py_totals(prof_dir / "pluggy.json")
-    cmp_padd = json.loads(run([cv, str(prof_pluggy_partial), str(prof_dir / "pluggy.json"), "--by-package", "--json"]).stdout)
-    txt_padd = run([cv, str(prof_pluggy_partial), str(prof_dir / "pluggy.json")]).stdout
+    cmp_padd = json.loads(run([*cv, str(prof_pluggy_partial), str(prof_dir / "pluggy.json"), "--by-package", "--json"]).stdout)
+    txt_padd = run([*cv, str(prof_pluggy_partial), str(prof_dir / "pluggy.json")]).stdout
     assert cmp_padd["after"] == [pc, pt]
     assert cmp_padd["delta_pp"] > 0 and cmp_padd["after"][0] > cmp_padd["before"][0]
     report["scenarios"]["py_add_test_pluggy"] = {
@@ -482,9 +536,9 @@ def main():
 
     # Scenario: Python delete untested OS-specific module (platformdirs: remove windows.py or omit it!)
     # Removing windows.py breaks imports in platformdirs/__init__.py, so omit it via --exclude on real profile OR remove unused ios.py if unimported; let's check both!
-    pdir_single = json.loads(run([cv, str(prof_dir / "platformdirs.json"), "--json"]).stdout)
+    pdir_single = json.loads(run([*cv, str(prof_dir / "platformdirs.json"), "--json"]).stdout)
     win_row = next((f for f in pdir_single["files"] if f["file"].endswith("windows.py")), None)
-    pdir_no_win = json.loads(run([cv, str(prof_dir / "platformdirs.json"), "--exclude", "*windows.py", "--json"]).stdout)
+    pdir_no_win = json.loads(run([*cv, str(prof_dir / "platformdirs.json"), "--exclude", "*windows.py", "--json"]).stdout)
     # Also simulate real deleted file in a copy by comparing real platformdirs vs copy omitting *windows.py/*macos.py/*android.py in coverage.py itself!
     plat_py, plat_rc = py_venvs["platformdirs"]
     plat_omit_rc = prof_dir / "platformdirs_omit.coveragerc"
@@ -494,8 +548,8 @@ def main():
     )
     prof_plat_omit = prof_dir / "platformdirs_omit.json"
     run_py_tests(work_dir / "platformdirs", plat_py, plat_omit_rc, prof_plat_omit, branch=False)
-    cmp_pdel = json.loads(run([cv, str(prof_dir / "platformdirs.json"), str(prof_plat_omit), "--by-package", "--json"]).stdout)
-    txt_pdel = run([cv, str(prof_dir / "platformdirs.json"), str(prof_plat_omit)]).stdout
+    cmp_pdel = json.loads(run([*cv, str(prof_dir / "platformdirs.json"), str(prof_plat_omit), "--by-package", "--json"]).stdout)
+    txt_pdel = run([*cv, str(prof_dir / "platformdirs.json"), str(prof_plat_omit)]).stdout
     report["scenarios"]["py_omit_platform_modules_platformdirs"] = {
         "windows_py_before": win_row,
         "exclude_cli_total": pdir_no_win["total"],
@@ -529,7 +583,7 @@ def main():
     run([str(ms_py), "-m", "coverage", "erase", f"--rcfile={ms_rc}"], cwd=w_ms_pragma, env=env_ms)
     run([str(ms_py), "-m", "coverage", "run", f"--rcfile={ms_rc}", "-m", "pytest", "-q"], cwd=w_ms_pragma, env=env_ms)
     run([str(ms_py), "-m", "coverage", "json", f"--rcfile={ms_rc}", "-o", str(prof_ms_pragma)], cwd=w_ms_pragma, env=env_ms)
-    cmp_ms = json.loads(run([cv, str(prof_dir / "markupsafe.json"), str(prof_ms_pragma), "--json"]).stdout)
+    cmp_ms = json.loads(run([*cv, str(prof_dir / "markupsafe.json"), str(prof_ms_pragma), "--json"]).stdout)
     report["scenarios"]["py_pragma_markupsafe"] = {
         "hid_existing_missing_line": pragma_applied,
         "before": cmp_ms["before"], "after": cmp_ms["after"],
@@ -552,8 +606,9 @@ def main():
     run([str(pluggy_py), "-m", "coverage", "erase", f"--rcfile={pluggy_rc}"], cwd=w_pluggy_ren, env=env_pr)
     run([str(pluggy_py), "-m", "coverage", "run", f"--rcfile={pluggy_rc}", "-m", "pytest", "-q"], cwd=w_pluggy_ren, env=env_pr)
     run([str(pluggy_py), "-m", "coverage", "json", f"--rcfile={pluggy_rc}", "-o", str(prof_pren)], cwd=w_pluggy_ren, env=env_pr)
-    pren_run = run([cv, str(prof_dir / "pluggy.json"), str(prof_pren), "--strict-scope", "--json"], check=False)
-    cmp_pren = json.loads(pren_run.stdout)
+    pren_run = run([*cv, str(prof_dir / "pluggy.json"), str(prof_pren), "--strict-scope", "--json"], check=False)
+    expected = independent_py_totals(prof_dir / "pluggy.json")[:2]
+    cmp_pren = validate_rename(pren_run, expected, "src/pluggy/_warnings.py", "src/pluggy/_warnings_renamed.py")
     report["scenarios"]["py_rename_pluggy"] = {
         "before": cmp_pren["before"], "after": cmp_pren["after"],
         "delta_pp": cmp_pren["delta_pp"], "strict_scope_exit": pren_run.returncode,
@@ -572,8 +627,8 @@ def main():
         Path(pflag_base).read_text(encoding="utf-8").replace("github.com/spf13/pflag/", "C:/repo/pflag/"),
         encoding="utf-8",
     )
-    win_exact = run([cv, str(pflag_win_b), str(pflag_win), "--strict-scope", "--json"], check=False)
-    win_norm = run([cv, str(pflag_win_b), str(pflag_win), "--strict-scope", "--normalize-separators", "--json"], check=False)
+    win_exact = run([*cv, str(pflag_win_b), str(pflag_win), "--strict-scope", "--json"], check=False)
+    win_norm = run([*cv, str(pflag_win_b), str(pflag_win), "--strict-scope", "--normalize-separators", "--json"], check=False)
     assert win_exact.returncode == 1 and win_norm.returncode == 0
     report["scenarios"]["cross_platform_windows_pflag"] = {
         "without_normalize_exit": win_exact.returncode,
@@ -585,8 +640,8 @@ def main():
     cov_pf, tot_pf = report["go_baselines"]["pflag"]["covered"], report["go_baselines"]["pflag"]["total"]
     exact_frac = f"{cov_pf * 100}/{tot_pf}"
     above_frac = f"{cov_pf * 100 + 1}/{tot_pf}"
-    t_pass = run([cv, str(pflag_base), "--min-coverage", exact_frac], check=False)
-    t_fail = run([cv, str(pflag_base), "--min-coverage", above_frac], check=False)
+    t_pass = run([*cv, str(pflag_base), "--min-coverage", exact_frac], check=False)
+    t_fail = run([*cv, str(pflag_base), "--min-coverage", above_frac], check=False)
     assert t_pass.returncode == 0 and t_fail.returncode == 1
     report["scenarios"]["exact_threshold_real_pflag"] = {
         "ratio": f"{cov_pf}/{tot_pf}",
@@ -614,9 +669,14 @@ def main():
         }
         r = run([sys.executable, "-I", str(summary_py)], env=env, check=False)
         assert r.returncode == exp_rc, f"{label}: got {r.returncode}, expected {exp_rc}: {r.stderr}"
+        counter = independent_go_totals if env["COVER_FORMAT"] == "go" else independent_py_totals
+        before = counter(env["COVER_BASE"])[:2] if env["COVER_BASE"] else None
+        after = counter(env["COVER_HEAD"])[:2]
+        unit = "statements" if env["COVER_FORMAT"] == "go" else "executable lines"
+        outputs = validate_action_outputs(act_out, act_sum, before, after, label == "py_platformdirs_omit", unit)
         report["action_checks"][label] = {
             "exit_code": r.returncode,
-            "outputs": dict(l.split("=", 1) for l in act_out.read_text(encoding="utf-8").splitlines()),
+            "outputs": outputs,
             "summary_bytes": len(act_sum.read_bytes()),
         }
 
@@ -630,24 +690,26 @@ def main():
     bad_dup = prof_dir / "bad_dup.json"
     bad_dup.write_text('{"meta":{"format":3},"files":{"a.py":{"executed_lines":[1],"missing_lines":[]},"a.py":{"executed_lines":[],"missing_lines":[1]}}}', encoding="utf-8")
     for label, cmd, exp_rc in [
-        ("mixed_go_py", [cv, str(pflag_base), str(prof_dir / "pluggy.json")], 2),
-        ("xml_input", [cv, str(bad_xml)], 2),
-        ("lcov_input", [cv, str(bad_lcov)], 2),
-        ("nan_json", [cv, str(bad_nan)], 2),
-        ("dup_json_key", [cv, str(bad_dup)], 2),
-        ("all_excluded", [cv, str(pflag_base), "--exclude", "*"], 2),
-        ("missing_file", [cv, str(prof_dir / "nope.out")], 2),
-        ("bad_threshold", [cv, str(pflag_base), "--min-coverage", "105"], 2),
+        ("mixed_go_py", [*cv, str(pflag_base), str(prof_dir / "pluggy.json")], 2),
+        ("xml_input", [*cv, str(bad_xml)], 2),
+        ("lcov_input", [*cv, str(bad_lcov)], 2),
+        ("nan_json", [*cv, str(bad_nan)], 2),
+        ("dup_json_key", [*cv, str(bad_dup)], 2),
+        ("all_excluded", [*cv, str(pflag_base), "--exclude", "*"], 2),
+        ("missing_file", [*cv, str(prof_dir / "nope.out")], 2),
+        ("bad_threshold", [*cv, str(pflag_base), "--min-coverage", "105"], 2),
     ]:
         r = run(cmd, check=False)
         assert r.returncode == exp_rc, f"{label}: got {r.returncode}, expected {exp_rc}"
         report["failure_matrix"][label] = {"exit_code": r.returncode, "stderr_line": r.stderr.strip().splitlines()[-1]}
 
     # 8. Large-report performance benchmarks
-    report["benchmarks"] = validate_benchmarks(cv_path, coverwhy_repo, prof_dir)
+    report["benchmarks"] = validate_benchmarks(cv, coverwhy_repo, prof_dir)
     print("[Benchmarks]", json.dumps(report["benchmarks"], indent=2))
 
-    output_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    with output_path.open("x", encoding="utf-8") as out:
+        json.dump(report, out, indent=2)
+        out.write("\n")
     print(f"Saved complete validation results to {output_path}")
 
 

@@ -1,16 +1,18 @@
 # Real-World Integration Validation Report — CoverWhy `v0.4.0`
 
-> **Transparency note:** All tests below were executed locally against **read-only clones** of public open-source repositories copied into `/tmp/coverwhy-realworld/` (and independently re-run into a clean empty `/tmp/coverwhy-repro-clean/` directory). None of the upstream repositories were modified, forked, pushed to, or contacted. **These six local validations are NOT six outside users, external adoption, or endorsements.**
+> **Transparency note:** The historical measurements below were made locally against **read-only clones** of public open-source repositories copied into `/tmp/coverwhy-realworld/` (and independently re-run into a clean empty `/tmp/coverwhy-repro-clean/` directory). None of the upstream repositories were modified, forked, pushed to, or contacted. **These six local validations are NOT six outside users, external adoption, or endorsements.**
 
 ## Test Environment & Reproducibility
 
-- **CoverWhy tested:** `v0.4.0` (commit `246fec2287dd85f38ba59527ef6613e1137cc4d9`), installed cleanly from the published GitHub release archive (`https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip`) into a fresh virtual environment created automatically by the script.
+- **Original run:** the CLI was installed from the v0.4.0 tag archive. The historical in-process benchmark and Action simulation used the harness checkout, not an independently pinned installation; treat those numbers as observations, not proof that every component came from the release.
 - **Toolchains:** `go1.24.3 linux/amd64`, `Python 3.12.16`, `coverage.py 7.18.0`, `pytest`.
-- **Reproduce end-to-end (clones pinned commit SHAs and creates an isolated CoverWhy venv automatically):**
+- **Current reproduction command (Linux/macOS):** the CLI, in-process benchmarks, and Action entry point now all come from the same immutable v0.4.0 commit, `246fec2287dd85f38ba59527ef6613e1137cc4d9`. The harness clones six pinned fixture commits and creates fresh virtual environments. It pins coverage.py 7.18.0 and records the resolved Python test dependencies and Go/Python versions in the output. Other dependency versions are not locked; coverage counts and timings can vary.
 
 ```bash
-python3 scripts/validate_real_world.py --work-root /tmp/coverwhy-realworld
+python3 scripts/validate_real_world.py
 ```
+
+Each invocation prints a unique private directory containing its profiles and `results.json`. Use `--work-root DIR` to choose its **parent**; previous runs are not reused or deleted. Use a credential-free disposable environment: this suite downloads public sources, installs dependencies and executes upstream tests. The folders are not a security sandbox.
 
 ---
 
@@ -95,7 +97,7 @@ Peak resident set size across the in-process benchmark run: **`91.0 MB`**.
 
 ## 5. Actual Defects Found vs Recommendations
 
-- **Actual CoverWhy `v0.4.0` defects found in this suite:** **None.** Every baseline, scenario, exact threshold, Action check, failure case, and 100k-scale benchmark passed without modifying `coverwhy.py`, `summary.py`, or `docs/index.html`.
+- **Actual CoverWhy `v0.4.0` defects found in this suite:** **None reported in the original run.** The tables include observations rather than independent assertions for every value. In particular, the original harness did not gate on the Python rename result, Action outputs/summary, or CLI benchmark counts. The updated harness checks those explicitly; the numbers above are not new benchmark results.
 - **Actual test-harness / documentation observations:**
   - `go tool cover -func` can differ from `go test` and raw coverprofile statement sums (`pflag`: `76.7%` vs `76.64%`).
   - Upstream `platformdirs` tests require `appdirs` + `pytest-mock` to run locally.
