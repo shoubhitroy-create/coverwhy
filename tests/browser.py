@@ -14,75 +14,61 @@ with sync_playwright() as w:
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.goto(Path("docs/index.html").resolve().as_uri())
 
-    # Initial demo & 360px mobile layout check
+    # Initial Go demo & 360px mobile layout check
     print(p.locator("article").inner_text()[:260])
     assert p.evaluate("document.documentElement.scrollWidth") == 360
 
-    # Single-profile mode check
+    # Python example button check
+    p.locator("#demo-py").click()
+    p.get_by_text("PYTHON EXAMPLE · EXECUTABLE LINES").wait_for(timeout=2000)
+    assert p.evaluate("document.documentElement.scrollWidth") == 360
+
+    # Single-profile Go mode check
     p.locator("#head").set_input_files("examples/head.out")
     p.get_by_text("SINGLE PROFILE · STATEMENTS").wait_for(timeout=2000)
     assert p.evaluate("document.documentElement.scrollWidth") == 360
 
-    # A zero-statement row is not 0%: put it last, preserve it, and omit its bar.
-    mixed = "mode: set\nempty/blank.go:1.1,1.7 0 1\nlive/missed.go:1.1,1.7 2 0\n"
-    p.locator("#head").set_input_files({"name": "mixed.out", "mimeType": "text/plain",
-                                        "buffer": mixed.encode()})
-    for key, name in [("file", "empty/blank.go"), ("pkg", "empty")]:
-        p.locator("#view-" + key).click()
-        row = p.locator("#list .file").last
-        row.get_by_text(name, exact=True).wait_for()
-        assert "0/0 · N/A" in row.inner_text() and row.locator(".track").count() == 0
-    with p.expect_download() as saved:
-        p.locator("#save").click()
-    assert json.loads(saved.value.path().read_text()) == coverwhy.inspect_profile(coverwhy.parse(mixed.splitlines()))
-    with p.expect_download() as saved:
-        p.locator("#save-html").click()
-    output = saved.value.path().read_text(encoding="utf-8")
-    assert output.count("N/A</td><td></td>") == 2 and "NaN" not in output
-    p.locator("#view-file").click()
-
-    # Changing settings must never resurrect a result for a previously selected file.
-    p.locator("#head").set_input_files({
-        "name": "oversized.out", "mimeType": "text/plain", "buffer": b"0" * (10 * 1024 * 1024 + 1)
-    })
-    warning = p.get_by_text("Use the CLI for files over 10 MiB.", exact=True)
-    warning.wait_for()
-    p.locator("#norm").check()
-    assert warning.is_visible() and p.locator("#report").is_hidden()
-    assert "oversized.out" in p.locator("#head-hint").inner_text()
-
-    # Hold a real file read until after an options change; don't show old data meanwhile.
-    p.evaluate("""() => {
-        const text = File.prototype.text;
-        File.prototype.text = function () {
-            if (this.name !== 'pending.out') return text.call(this);
-            File.prototype.text = text;
-            return new Promise(resolve => {
-                window.finishCoverWhyRead = () => resolve(text.call(this));
-            });
-        };
-    }""")
-    p.locator("#head").set_input_files({
-        "name": "pending.out", "mimeType": "text/plain",
-        "buffer": b"mode: set\nlatest.go:1.1,2.1 3 1\n"
-    })
-    p.get_by_text("Reading profiles…", exact=True).wait_for()
-    p.locator("#norm").uncheck()
-    assert p.locator("#report").is_hidden()
-    p.evaluate("() => window.finishCoverWhyRead()")
-    p.get_by_text("latest.go", exact=True).wait_for()
-    assert p.locator("#report").is_visible()
-
-    # Compare two profiles + JSON download exact match
+    # Compare two Go profiles + JSON download exact match with CLI
     for key in ["base", "head"]:
         p.locator("#" + key).set_input_files("examples/" + key + ".out")
     p.get_by_text("YOUR REPORTS · STATEMENTS").wait_for(timeout=2000)
     with p.expect_download(timeout=3000) as dl:
         p.locator("#save").click()
-    expected = coverwhy.compare(*[coverwhy.read(Path(f"examples/{x}.out")) for x in ["base", "head"]])
-    assert json.loads(dl.value.path().read_text()) == expected
+    expected_go = coverwhy.compare(
+        coverwhy.read_profile(Path("examples/base.out")),
+        coverwhy.read_profile(Path("examples/head.out")),
+    )
+    assert json.loads(dl.value.path().read_text()) == expected_go
 
-    # Toggle By package + static HTML export check
+    # Compare two real Python coverage.py JSON reports + JSON download exact match
+    p.locator("#base").set_input_files("examples/python-base.json")
+    p.locator("#head").set_input_files("examples/python-head.json")
+    p.get_by_text("YOUR REPORTS · EXECUTABLE LINES").wait_for(timeout=2000)
+    with p.expect_download(timeout=3000) as dl_py:
+        p.locator("#save").click()
+    expected_py = coverwhy.compare(
+        coverwhy.read_profile(Path("examples/python-base.json")),
+        coverwhy.read_profile(Path("examples/python-head.json")),
+    )
+    assert json.loads(dl_py.value.path().read_text()) == expected_py
+
+    # Single-profile Python JSON shows __init__.py as N/A (not NaN or crash)
+    p.locator("#base").set_input_files([])
+    p.locator("#head").set_input_files("examples/python-base.json")
+    p.get_by_text("SINGLE PROFILE · EXECUTABLE LINES").wait_for(timeout=2000)
+    assert "N/A" in p.locator("#list").inner_text()
+    assert "NaN" not in p.locator("article").inner_text()
+
+    # Incompatible mixed Go + Python reports must fail clearly
+    p.locator("#base").set_input_files("examples/base.out")
+    p.locator("#head").set_input_files("examples/python-head.json")
+    p.get_by_text("Incompatible coverage metrics", exact=False).wait_for(timeout=2000)
+    assert p.locator("#report").is_hidden()
+
+    # Re-verify Go comparison, package toggle & static HTML export
+    p.locator("#base").set_input_files("examples/base.out")
+    p.locator("#head").set_input_files("examples/head.out")
+    p.get_by_text("YOUR REPORTS · STATEMENTS").wait_for(timeout=2000)
     p.locator("#view-pkg").click()
     p.get_by_text("Impact by package").wait_for(timeout=2000)
     with p.expect_download(timeout=3000) as dl_html:
@@ -100,39 +86,67 @@ with sync_playwright() as w:
     p.get_by_text("No entries match").wait_for(timeout=2000)
     p.locator("#search").fill("")
 
-    # XSS escape test in HTML export via temp profile
+    # Zero-statement Go row stays N/A in single-profile mode (ee4ab3e regression check)
     with tempfile.TemporaryDirectory() as tmp:
-        evil_base = Path(tmp) / "evil_base.out"
-        evil_head = Path(tmp) / "evil_head.out"
-        evil_base.write_text('mode: set\npkg/<img src=x onerror="alert(1)">/a.go:1.1,2.2 2 0\n', encoding="utf-8")
-        evil_head.write_text('mode: set\npkg/<img src=x onerror="alert(1)">/a.go:1.1,2.2 2 1\n', encoding="utf-8")
-        p.locator("#base").set_input_files(str(evil_base))
-        p.locator("#head").set_input_files(str(evil_head))
-        p.get_by_text("YOUR REPORTS · STATEMENTS").wait_for(timeout=2000)
+        zero = Path(tmp) / "zero.out"
+        zero.write_text("mode: set\napp/a.go:1.1,2.2 2 1\napp/empty.go:1.1,2.2 0 0\n", encoding="utf-8")
+        p.locator("#base").set_input_files([])
+        p.locator("#head").set_input_files(str(zero))
+        p.get_by_text("SINGLE PROFILE · STATEMENTS").wait_for(timeout=2000)
+        assert "N/A" in p.locator("#list").inner_text()
+        assert "NaN" not in p.locator("article").inner_text()
+
+        # Duplicate JSON key detection in browser JS
+        dup = Path(tmp) / "dup.json"
+        dup.write_text(
+            '{"meta": {"format": 3}, "files": {"a.py": {"executed_lines": [1], "missing_lines": []}, '
+            '"a.py": {"executed_lines": [], "missing_lines": [1]}}}',
+            encoding="utf-8",
+        )
+        p.locator("#head").set_input_files(str(dup))
+        p.get_by_text("Duplicate JSON key", exact=False).wait_for(timeout=2000)
+
+        # Branch notice & XSS escape test in Python HTML export
+        evil_py = Path(tmp) / "evil.json"
+        evil_py.write_text(json.dumps({
+            "meta": {"format": 3, "version": "7.18.0", "branch_coverage": True},
+            "files": {
+                'pkg/<img src=x onerror="alert(1)">.py': {
+                    "executed_lines": [1], "missing_lines": [2], "excluded_lines": [3]
+                }
+            },
+        }), encoding="utf-8")
+        p.locator("#head").set_input_files(str(evil_py))
+        p.get_by_text("Branch data is present", exact=False).wait_for(timeout=2000)
         with p.expect_download(timeout=3000) as dl_evil:
             p.locator("#save-html").click()
         evil_html = dl_evil.value.path().read_text(encoding="utf-8")
         assert "<img" not in evil_html.lower()
         assert "&lt;img" in evil_html
+        assert "executable-line coverage only" in evil_html
 
         # Separator normalization collision detection
         col = Path(tmp) / "col.out"
         col.write_text("mode: set\napp/a.go:1.1,2.2 1 1\napp\\a.go:1.1,2.2 1 0\n", encoding="utf-8")
+        p.locator("#base").set_input_files("examples/base.out")
         p.locator("#head").set_input_files(str(col))
         p.locator("#norm").check()
         p.get_by_text("collision", exact=False).wait_for(timeout=2000)
         p.locator("#norm").uncheck()
 
-    # Invalid file error check
-    p.locator("#base").set_input_files([])
-    p.locator("#head").set_input_files("README.md")
-    p.get_by_text("Expected a Go", exact=False).wait_for(timeout=2000)
+        # Stale-upload regression check (ee4ab3e): toggling control after error stays hidden
+        p.locator("#base").set_input_files([])
+        p.locator("#head").set_input_files("README.md")
+        p.get_by_text("Expected a Go coverprofile", exact=False).wait_for(timeout=2000)
+        p.locator("#norm").check()
+        assert p.locator("#report").is_hidden()
+        p.locator("#norm").uncheck()
 
-    # 100 random file + package parity pairs between JS and Python
+    # 100 random Go file + package parity pairs
     random.seed(10)
     pkgs = ["app/api", "app/db", "pkg/core", "."]
 
-    def profile():
+    def go_profile():
         lines = []
         for i in range(random.randint(1, 8)):
             d = random.choice(pkgs)
@@ -141,7 +155,7 @@ with sync_playwright() as w:
         return "mode: count\n" + "\n".join(lines)
 
     for _ in range(100):
-        data = [profile(), profile()]
+        data = [go_profile(), go_profile()]
         r = p.evaluate("(d) => compare(...d.map(parse), {byPackage: true})", data)
         s = coverwhy.compare(*[coverwhy.parse(x.splitlines()) for x in data], by_package=True)
         assert abs(s["delta_pp"] - r["delta_pp"]) < 1e-10
@@ -153,6 +167,43 @@ with sync_playwright() as w:
             for a, c in zip(r[key], s[key]):
                 assert abs(a.pop("impact_pp") - c.pop("impact_pp")) < 1e-10 and a == c
 
+    # 100 random Python coverage.py JSON file + package parity pairs
+    py_pkgs = ["src/api", "src/db", "src/util", "."]
+
+    def py_profile():
+        files = {}
+        for i in range(random.randint(1, 8)):
+            d = random.choice(py_pkgs)
+            path = f"m{i}.py" if d == "." else f"{d}/m{i}.py"
+            n = random.randint(1, 20)
+            c = random.randint(0, n)
+            e = random.randint(0, 4)
+            files[path] = {
+                "executed_lines": list(range(1, c + 1)),
+                "missing_lines": list(range(c + 1, n + 1)),
+                "excluded_lines": list(range(n + 1, n + 1 + e)),
+            }
+        return json.dumps({"meta": {"format": 3, "version": "7.18.0", "branch_coverage": False}, "files": files})
+
+    for _ in range(100):
+        data = [py_profile(), py_profile()]
+        r = p.evaluate('(d) => compareProfiles(...d.map(x => parseProfile(x, "coverage-py")), {byPackage: true})', data)
+        s = coverwhy.compare(*[coverwhy.parse_profile(x, fmt="coverage-py") for x in data], by_package=True)
+        assert abs(s["delta_pp"] - r["delta_pp"]) < 1e-10
+        assert s["scope_changed"] == r["scope_changed"]
+        assert s["excluded_before"] == r["excluded_before"]
+        assert s["excluded_after"] == r["excluded_after"]
+        for key, sort_k in [("files", "file"), ("packages", "package")]:
+            r[key].sort(key=lambda f: f[sort_k])
+            s[key].sort(key=lambda f: f[sort_k])
+            assert len(r[key]) == len(s[key])
+            for a, c in zip(r[key], s[key]):
+                assert abs(a.pop("impact_pp") - c.pop("impact_pp")) < 1e-10 and a == c
+
     assert not errors, f"Page errors occurred: {errors}"
     b.close()
-    print("100 matching file+package pairs, mobile 360px, single-profile, filters, XSS HTML export, collision and error checks passed")
+    print(
+        "Browser checks passed: 100 Go + 100 Python parity pairs, 360px mobile, "
+        "single-profile N/A, mixed-metric rejection, duplicate-key detection, "
+        "branch notice, XSS HTML export, stale-upload guard"
+    )

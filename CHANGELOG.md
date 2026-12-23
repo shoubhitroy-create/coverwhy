@@ -4,6 +4,12 @@ All notable changes to CoverWhy are documented in this file.
 
 ## Unreleased
 
+### Added
+- Python `coverage.py` JSON support (`--format auto|go|coverage-py`, CLI, shared library, GitHub Action, and offline browser UI) using executable-line coverage with explicit unit labeling and excluded-line tracking.
+- Reject incompatible comparisons between Go statement profiles and Python executable-line JSON reports.
+- Real `coverage.py 7.18.0` example fixtures (`examples/python-base.json`, `examples/python-head.json`) and a safe `pull_request` workflow (`examples/python-pull-request.yml`).
+- Strict JSON validation: reject duplicate JSON keys, malformed/overlapping line lists, unsupported format versions, and `summary`/`totals` mismatches against line arrays.
+
 ### Fixed
 - Single-profile reports retain zero-statement files and packages as N/A instead of crashing or showing NaN.
 - The browser no longer displays stale results when a selected profile is rejected or still being read.
