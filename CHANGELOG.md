@@ -14,7 +14,8 @@ All notable changes to CoverWhy are documented in this file.
 - Directory mode skips unrelated valid JSON files (e.g. `package.json`) with warnings on `stderr` while still failing on malformed coverage reports or missing expected profiles.
 - Exact threshold failures display sufficient decimal precision to show why a check failed (e.g. `79.996%` vs `80.000%` for `19999/25000`).
 - Closed stdout pipes (`BrokenPipeError`) no longer emit tracebacks and preserve exact coverage/scope exit codes.
-- All four cached-baseline workflow examples pass GitHub context values through `env:` instead of raw shell interpolation, clean `.coverwhy-baseline` before cache restore, hash `go.sum`/Python lockfiles when present, and pin `coverage`/`pytest` versions consistently.
+- All four cached-baseline workflow examples pass GitHub context values through `env:` instead of raw shell interpolation, clean `.coverwhy-baseline` before cache restore, hash `go.sum`/Python lockfiles when present, pin `coverage`/`pytest` versions consistently, isolate candidate venv in `$RUNNER_TEMP/head-venv`, and pin to merged PR #7 commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec`.
+- Final `baseline.py` audit hardening: refuse cross-origin pagination `Link` URLs, strip `Authorization` on cross-origin direct `archive_download_url` fetches, require server-side `created_at` when `max_age_days` is enabled, and reject non-regular Unix zip member modes (e.g. FIFOs/devices) in addition to symlinks.
 
 ### Limitations
 - `--diff` supports Python `coverage.py` JSON only (Go block/statement profiles are rejected with exit `2`) and measures executable-line coverage only.

@@ -3,7 +3,7 @@
 # commit on main so PRs do not need to rerun the full baseline test suite.
 #
 # All GitHub context expressions are passed through env: to prevent shell injection.
-# Replace <COVERWHY_COMMIT_SHA> with the reviewed CoverWhy commit SHA containing baseline.py.
+# Pinned to merged PR #7 commit b2ebc74b6dec2207cf8a2832799b47e2697eaeec (contains baseline.py + security fixes).
 name: Save Go coverage baseline
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/b2ebc74b6dec2207cf8a2832799b47e2697eaeec.zip"
       - name: Run Go tests and generate native coverprofile
         id: tests
         run: |
