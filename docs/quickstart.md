@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Note:** For immutable builds, resolve `@v0.4.0` to its full 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.4.0^{}` (or `v0.4.0`). (For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)
+> **Note:** For immutable builds, resolve `@v0.5.0` to its full 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}` (or `v0.5.0`). (For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)
 
 ---
 
@@ -42,7 +42,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@v0.4.0
+        uses: shoubhitroy-create/coverwhy@v0.5.0
         with:
           base: base.out
           head: head.out
@@ -111,7 +111,7 @@ jobs:
           .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
           .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@v0.4.0
+        uses: shoubhitroy-create/coverwhy@v0.5.0
         with:
           base: base.json
           head: head.json
@@ -134,7 +134,7 @@ jobs:
 Drop this single step after your existing test step (works for both Go and Python):
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.4.0
+- uses: shoubhitroy-create/coverwhy@v0.5.0
   with:
     head: coverage.json   # or cover.out (auto-detected)
     by-package: 'true'

@@ -43,7 +43,7 @@ jobs:
           collect candidate "$GITHUB_WORKSPACE/reports/head"
       - name: Compare module directories
         run: |
-          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip"
+          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.0.zip"
           coverwhy reports/base reports/head --by-package --strict-scope --html coverage-report.html
       - uses: actions/upload-artifact@v4
         if: always()

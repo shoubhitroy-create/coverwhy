@@ -41,7 +41,7 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.0.zip
 coverwhy --version
 ```
 
@@ -149,9 +149,10 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 
 - **Go PR recipe:** [`examples/pull-request.yml`](examples/pull-request.yml)
 - **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](examples/python-pull-request.yml)
+- **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.4.0
+- uses: shoubhitroy-create/coverwhy@v0.5.0
   id: coverage
   with:
     base: base.json
@@ -165,7 +166,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(For immutable builds, resolve `@v0.4.0` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.4.0^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(For immutable builds, resolve `@v0.5.0` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

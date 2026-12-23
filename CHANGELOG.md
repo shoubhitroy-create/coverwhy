@@ -2,6 +2,25 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- Optional source-aware Python coverage diff (`pydiff.py`, `--diff PATCH`, `--source-root DIR`) distinguishing changed covered/missed/excluded/unmapped lines, existing mapped newly covered/lost/exclusion transitions, deleted lines, Git renames/copies, line shifts, and AST multiline continuations while withholding percentages whenever any changed line is unmapped.
+- Optional cached-baseline manifest & verifier (`baseline.py`, `coverwhy-baseline` CLI) with immutable SHA-256 manifests, exact commit/tree/repo/branch/format/unit/metric/config-hash verification, cross-origin redirect auth stripping, zip-slip/cumulative zip-bomb/duplicate-member/symlink-overwrite guards, fork-origin `head_repository_id` checks, server timestamp freshness checks, pagination limits, and copyable SHA-pinned Go/Python workflows (`examples/cached-baseline-*.yml`, `docs/cached-baseline.md`).
+- Reproducible six-repository real-world local validation harness and report (`scripts/validate_real_world.py`, `docs/validation-report.md`; pinned to `v0.4.0` baseline commit `246fec22`).
+
+### Fixed
+- Count-only verdicts (`explain_delta` / `explainDelta`) now report NET counts and warn that line/statement identity is unknown without source/diff data.
+- Directory mode skips unrelated valid JSON files (e.g. `package.json`) with warnings on `stderr` while still failing on malformed coverage reports or missing expected profiles.
+- Exact threshold failures display sufficient decimal precision to show why a check failed (e.g. `79.996%` vs `80.000%` for `19999/25000`).
+- Closed stdout pipes (`BrokenPipeError`) no longer emit tracebacks and preserve exact coverage/scope exit codes.
+- All four cached-baseline workflow examples pass GitHub context values through `env:` instead of raw shell interpolation, clean `.coverwhy-baseline` before cache restore, hash `go.sum`/Python lockfiles when present, and pin `coverage`/`pytest` versions consistently.
+
+### Limitations
+- `--diff` supports Python `coverage.py` JSON only (Go block/statement profiles are rejected with exit `2`) and measures executable-line coverage only.
+- `--min-coverage` / `--max-drop-pp` gate overall coverage, not changed-line coverage.
+- Live GitHub Actions execution of the cached-baseline workflow pair on an external fork PR has not yet been performed (verified locally and via mocked HTTP API tests).
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
