@@ -6,7 +6,7 @@ import re
 import tokenize
 from fractions import Fraction
 from pathlib import Path
-from typing import Dict, FrozenSet, List, NamedTuple, Optional, Tuple
+from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Optional, Tuple
 
 from coverwhy import (
     FORMAT_CHOICES,
@@ -462,6 +462,116 @@ class _LineMapper:
         return None
 
 
+def _file_headers(lines: List[str], idx: int) -> Tuple[Optional[str], Optional[str]]:
+    old_path = _parse_header_path(lines[idx][4:], "a/")
+    if idx + 1 >= len(lines) or not lines[idx + 1].startswith("+++ "):
+        raise ValueError(f"missing '+++' header after '{lines[idx]}' on line {idx + 2}")
+    return old_path, _parse_header_path(lines[idx + 1][4:], "b/")
+
+
+def _git_status(paths: Tuple[str, str], headers: Optional[Tuple[Optional[str], Optional[str]]],
+                metadata: Dict[str, str]) -> str:
+    """Check every representation of the paths before accepting a status."""
+    git_old, git_new = paths
+    old, new = headers if headers is not None else paths
+    if (old is not None and old != git_old) or (new is not None and new != git_new):
+        raise ValueError("contradictory diff --git and ---/+++ file paths")
+    statuses = {key.split()[0] for key in metadata}
+    if len(statuses) > 1:
+        raise ValueError("conflicting creation/deletion/rename/copy metadata")
+    status = next(iter(statuses), "")
+    if status in ("rename", "copy"):
+        if (metadata.get(status + " from"), metadata.get(status + " to")) != paths:
+            raise ValueError(f"incomplete or contradictory {status} paths")
+    if headers is not None and (
+        (status == "new" and old is not None) or (status == "deleted" and new is not None)
+        or (status in ("rename", "copy") and (old is None or new is None))
+    ):
+        raise ValueError("conflicting file status and ---/+++ file headers")
+    return status
+
+
+def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
+    """Return one file, its copy flag (also for binary copies), and the next index."""
+    line = lines[idx]
+    headers = None
+    paths = None
+    metadata: Dict[str, str] = {}
+    binary = False
+    hunks: List[Hunk] = []
+    if line.startswith("diff --git "):
+        paths = _parse_diff_git_header(line[len("diff --git "):])
+        idx += 1
+    elif line.startswith("--- "):
+        headers = _file_headers(lines, idx)
+        idx += 2
+    else:
+        raise ValueError(f"malformed diff on line {idx + 1}: expected 'diff --git' or '--- ', got {line!r}")
+
+    while idx < len(lines) and not lines[idx].startswith("diff --git "):
+        cur = lines[idx]
+        if cur.startswith("@@ "):
+            if binary:
+                raise ValueError(f"unexpected hunk in binary diff entry on line {idx + 1}")
+            if headers is None:
+                raise ValueError(f"hunk without '---'/'+++' headers on line {idx + 1}")
+            hunk, idx = _parse_hunk(lines, idx)
+            hunks.append(hunk)
+            continue
+        if cur.startswith("--- "):
+            if paths is None:
+                break
+            if headers is not None:
+                raise ValueError("duplicate ---/+++ file headers in Git diff entry")
+            headers = _file_headers(lines, idx)
+            idx += 2
+            continue
+        if not cur.strip():
+            idx += 1
+            continue
+        if paths is None:
+            raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
+        if cur.startswith(("new file mode ", "deleted file mode ")):
+            metadata[cur.split()[0]] = cur
+        elif cur.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            action, side, value = cur.split(" ", 2)
+            metadata[f"{action} {side}"] = _unescape_git_path(value) if value.startswith('"') else value
+        elif cur.startswith("Binary files ") and cur.endswith(" differ"):
+            binary = True
+        elif cur == "GIT binary patch":
+            binary = True
+            idx += 1
+            while idx < len(lines) and not lines[idx].startswith("diff --git "):
+                idx += 1
+            break
+        elif not cur.startswith(("old mode ", "new mode ", "index ", "similarity index ", "dissimilarity index ")):
+            raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
+        idx += 1
+
+    action = _git_status(paths, headers, metadata) if paths is not None else ""
+    pair = headers if headers is not None else paths
+    assert pair is not None
+    old, new = pair
+    if action == "new":
+        old = None
+    if action == "deleted":
+        new = None
+    if old is None and new is None:
+        raise ValueError("diff entry has neither old nor new path")
+
+    if binary:
+        status = "binary"
+    elif old is None:
+        status = "added"
+    elif new is None:
+        status = "deleted"
+    elif action in ("rename", "copy"):
+        status = "renamed" if action == "rename" else "copied"
+    else:
+        status = "modified" if hunks else "mode-only"
+    return DiffFile(old, new, status, binary, tuple(hunks)), action == "copy", idx
+
+
 def parse_git_diff(text: str) -> List[DiffFile]:
     """Parse and strictly validate a Git unified diff (including empty diffs, renames, copies, and binary files)."""
     if not isinstance(text, str):
@@ -483,145 +593,8 @@ def parse_git_diff(text: str) -> List[DiffFile]:
             idx += 1
             continue
 
-        old_path: Optional[str] = None
-        new_path: Optional[str] = None
-        is_new = False
-        is_deleted = False
-        is_rename = False
-        is_copy = False
-        is_binary = False
-        rename_from: Optional[str] = None
-        rename_to: Optional[str] = None
-        copy_from: Optional[str] = None
-        copy_to: Optional[str] = None
-        saw_minus = False
-        saw_plus = False
-        hunks: List[Hunk] = []
-
-        if line.startswith("diff --git "):
-            git_old, git_new = _parse_diff_git_header(line[len("diff --git ") :])
-            old_path, new_path = git_old, git_new
-            idx += 1
-            while idx < total_lines and not lines[idx].startswith("diff --git "):
-                cur = lines[idx]
-                if cur.startswith("new file mode "):
-                    is_new = True
-                    idx += 1
-                elif cur.startswith("deleted file mode "):
-                    is_deleted = True
-                    idx += 1
-                elif cur.startswith("rename from "):
-                    is_rename = True
-                    rename_from = _unescape_git_path(cur[len("rename from ") :]) if cur[len("rename from ") :].startswith('"') else cur[len("rename from ") :]
-                    idx += 1
-                elif cur.startswith("rename to "):
-                    is_rename = True
-                    rename_to = _unescape_git_path(cur[len("rename to ") :]) if cur[len("rename to ") :].startswith('"') else cur[len("rename to ") :]
-                    idx += 1
-                elif cur.startswith("copy from "):
-                    is_copy = True
-                    copy_from = _unescape_git_path(cur[len("copy from ") :]) if cur[len("copy from ") :].startswith('"') else cur[len("copy from ") :]
-                    idx += 1
-                elif cur.startswith("copy to "):
-                    is_copy = True
-                    copy_to = _unescape_git_path(cur[len("copy to ") :]) if cur[len("copy to ") :].startswith('"') else cur[len("copy to ") :]
-                    idx += 1
-                elif cur.startswith(("old mode ", "new mode ", "index ", "similarity index ", "dissimilarity index ")):
-                    idx += 1
-                elif cur.startswith("Binary files ") and cur.endswith(" differ"):
-                    is_binary = True
-                    idx += 1
-                elif cur == "GIT binary patch":
-                    is_binary = True
-                    idx += 1
-                    while idx < total_lines and not lines[idx].startswith("diff --git "):
-                        idx += 1
-                elif cur.startswith("--- "):
-                    if saw_minus or saw_plus:
-                        raise ValueError("duplicate ---/+++ file headers in Git diff entry")
-                    old_path = _parse_header_path(cur[4:], "a/")
-                    saw_minus = True
-                    idx += 1
-                    if idx >= total_lines or not lines[idx].startswith("+++ "):
-                        raise ValueError(f"missing '+++' header after '{cur}' on line {idx + 1}")
-                    new_path = _parse_header_path(lines[idx][4:], "b/")
-                    saw_plus = True
-                    idx += 1
-                elif cur.startswith("@@ "):
-                    if is_binary:
-                        raise ValueError(f"unexpected hunk in binary diff entry on line {idx + 1}")
-                    if not (saw_minus and saw_plus):
-                        raise ValueError(f"hunk without '---'/'+++' headers on line {idx + 1}")
-                    hunk, idx = _parse_hunk(lines, idx)
-                    hunks.append(hunk)
-                elif not cur.strip():
-                    idx += 1
-                else:
-                    raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
-            # Git may use /dev/null on one side of the unified headers for an
-            # add/delete. Otherwise all representations must identify the same file.
-            if ((old_path is not None and old_path != git_old) or
-                    (new_path is not None and new_path != git_new)):
-                raise ValueError("contradictory diff --git and ---/+++ file paths")
-            if sum((is_new, is_deleted, is_rename, is_copy)) > 1:
-                raise ValueError("conflicting creation/deletion/rename/copy metadata")
-            if is_rename and (rename_from, rename_to) != (git_old, git_new):
-                raise ValueError("incomplete or contradictory rename paths")
-            if is_copy and (copy_from, copy_to) != (git_old, git_new):
-                raise ValueError("incomplete or contradictory copy paths")
-            if saw_minus and ((is_new and old_path is not None) or
-                              (is_deleted and new_path is not None) or
-                              ((is_rename or is_copy) and (old_path is None or new_path is None))):
-                raise ValueError("conflicting file status and ---/+++ file headers")
-        elif line.startswith("--- "):
-            old_path = _parse_header_path(line[4:], "a/")
-            saw_minus = True
-            idx += 1
-            if idx >= total_lines or not lines[idx].startswith("+++ "):
-                raise ValueError(f"missing '+++' header after '{line}' on line {idx + 1}")
-            new_path = _parse_header_path(lines[idx][4:], "b/")
-            saw_plus = True
-            idx += 1
-            while idx < total_lines and not lines[idx].startswith(("diff --git ", "--- ")):
-                cur = lines[idx]
-                if cur.startswith("@@ "):
-                    hunk, idx = _parse_hunk(lines, idx)
-                    hunks.append(hunk)
-                elif not cur.strip():
-                    idx += 1
-                else:
-                    raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
-        else:
-            raise ValueError(f"malformed diff on line {idx + 1}: expected 'diff --git' or '--- ', got {line!r}")
-
-        if is_rename:
-            old_path = rename_from if rename_from is not None else old_path
-            new_path = rename_to if rename_to is not None else new_path
-        if is_copy:
-            old_path = copy_from if copy_from is not None else old_path
-            new_path = copy_to if copy_to is not None else new_path
-        if is_new:
-            old_path = None
-        if is_deleted:
-            new_path = None
-        if old_path is None and new_path is None:
-            raise ValueError("diff entry has neither old nor new path")
-
-        if is_binary:
-            status = "binary"
-        elif is_new or old_path is None:
-            status = "added"
-        elif is_deleted or new_path is None:
-            status = "deleted"
-        elif is_rename:
-            status = "renamed"
-        elif is_copy:
-            status = "copied"
-        elif not hunks:
-            status = "mode-only"
-        else:
-            status = "modified"
-
+        entry, is_copy, idx = _parse_diff_entry(lines, idx)
+        old_path, new_path, status, _, hunks = entry
         if new_path is not None:
             if new_path in seen_new_paths:
                 raise ValueError(f"duplicate diff entry for target path {new_path!r}")
@@ -633,21 +606,13 @@ def parse_git_diff(text: str) -> List[DiffFile]:
 
         label = new_path or old_path or "<unknown>"
         if hunks:
-            _validate_hunks_and_build_mapper(tuple(hunks), label)
+            _validate_hunks_and_build_mapper(hunks, label)
             if status == "added" and any(h.old_count != 0 for h in hunks):
                 raise ValueError(f"{label}: added file hunk must have old line count 0")
             if status == "deleted" and any(h.new_count != 0 for h in hunks):
                 raise ValueError(f"{label}: deleted file hunk must have new line count 0")
 
-        entries.append(
-            DiffFile(
-                old_path=old_path,
-                new_path=new_path,
-                status=status,
-                is_binary=is_binary,
-                hunks=tuple(hunks),
-            )
-        )
+        entries.append(entry)
 
     return entries
 
@@ -852,6 +817,215 @@ def _compare_existing_lines(
     return newly_covered, lost_coverage, newly_excluded, no_longer_excluded
 
 
+def _candidate_source(
+    root: Path, new_key: str, hunks: Tuple[Hunk, ...], h_fl: FileLines,
+    added_lines: List[Tuple[int, str]], source_warnings: List[str],
+) -> Optional[str]:
+    """Read the candidate and reject inconsistent patch or coverage coordinates."""
+    src_path = _safe_source_file(root, new_key)
+    if src_path is None:
+        source_warnings.append(f"{new_key}: source file not found under --source-root")
+        return None
+    try:
+        with tokenize.open(str(src_path)) as stream:
+            src_text = stream.read()
+    except (OSError, UnicodeError, SyntaxError) as exc:
+        source_warnings.append(f"{new_key}: could not read source for multiline mapping ({exc})")
+        return None
+    known_lines = h_fl.executed | h_fl.missing | h_fl.excluded
+    source_lines = src_text.split("\n")
+    if source_lines[-1] == "":
+        source_lines.pop()
+    for hunk in hunks:
+        head_text = list(hunk.added_lines) + [(new, text) for _, new, text in hunk.context_lines]
+        for ln, text in head_text:
+            if ln > len(source_lines) or source_lines[ln - 1] != text:
+                raise ValueError(f"{new_key}:{ln}: --source-root does not match patch head; use the candidate revision")
+    if known_lines and max(known_lines) > len(source_lines):
+        raise ValueError(f"{new_key}: head coverage extends past the end of --source-root file; check the candidate revision")
+    # A directly measured line can still contradict this revision.
+    # Never mistake a '#' or blank inside a multiline string for a comment.
+    if Path(new_key).suffix.lower() in (".py", ".pyw"):
+        suspect = {ln for ln, text in added_lines
+                   if (ln in h_fl.executed or ln in h_fl.missing)
+                   and (not text.strip() or text.lstrip().startswith("#"))}
+        if suspect:
+            conflict = suspect.intersection(_non_code_lines(src_text))
+            if conflict:
+                raise ValueError(f"{new_key}:{min(conflict)}: head coverage measures a non-code "
+                                 "line; check the candidate revision")
+    return src_text
+
+
+def _added_lines(
+    hunks: Tuple[Hunk, ...], head: Optional[FileLines], new_key: Optional[str],
+    root: Optional[Path], warnings: List[str],
+) -> dict:
+    """Resolve direct measurements first, then conservative multiline mappings."""
+    added = [line for hunk in hunks for line in hunk.added_lines]
+    result: dict = {
+        "changed_covered": [], "changed_missed": [], "changed_excluded": [],
+        "changed_unmapped": [], "changed_skipped_non_code": [], "multiline_mappings": [],
+    }
+    if not added:
+        return result
+    source = None
+    if root is not None and new_key is not None and head is not None:
+        source = _candidate_source(root, new_key, hunks, head, added, warnings)
+    unresolved = []
+    for ln, content in added:
+        status = _classify_line(ln, head) if head is not None else None
+        if status is None:
+            unresolved.append((ln, content))
+        else:
+            result["changed_" + status].append(ln)
+
+    ast_map: Dict[int, int] = {}
+    non_code: FrozenSet[int] = frozenset()
+    if unresolved and source is not None and head is not None:
+        try:
+            ast_map, non_code = map_multiline_statements(
+                source, [ln for ln, _ in unresolved], head.executed | head.missing | head.excluded,
+                covered_lines=head.executed,
+            )
+        except SyntaxError as exc:
+            warnings.append(f"{new_key}: could not parse source for multiline mapping ({exc})")
+    for ln, content in unresolved:
+        if ln in non_code or not content.strip():
+            result["changed_skipped_non_code"].append(ln)
+        elif ln in ast_map and head is not None:
+            target = ast_map[ln]
+            status = _classify_line(target, head)
+            result["multiline_mappings"].append({"line": ln, "mapped_to": target, "status": status})
+            result["changed_" + (status or "unmapped")].append(ln)
+        else:
+            result["changed_unmapped"].append(ln)
+    for key in ("changed_covered", "changed_missed", "changed_excluded", "changed_unmapped"):
+        result[key].sort()
+    return result
+
+
+def _deleted_lines(hunks: Tuple[Hunk, ...], base: Optional[FileLines], status: str) -> dict:
+    result: dict = {"deleted_covered": [], "deleted_missed": [], "deleted_excluded": []}
+    if base is None or status == "copied":
+        return result
+    deleted = [ln for hunk in hunks for ln, _ in hunk.deleted_lines]
+    if status == "deleted" and not deleted:
+        return {
+            "deleted_covered": sorted(base.executed),
+            "deleted_missed": sorted(base.missing),
+            "deleted_excluded": sorted(base.excluded),
+        }
+    for ln in deleted:
+        classification = _classify_line(ln, base)
+        if classification:
+            result["deleted_" + classification].append(ln)
+    return result
+
+
+def _file_row(
+    path: Optional[str], old_path: Optional[str], status: str,
+    base: Optional[FileLines], head: Optional[FileLines], warnings: List[str],
+    root: Optional[Path], *, entry: Optional[DiffFile] = None,
+) -> Optional[dict]:
+    """Use one schema for patched files, mode changes and files outside the patch."""
+    hunks = entry.hunks if entry is not None else ()
+    existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
+    if base is not None and head is not None and status != "copied":
+        mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
+        existing = _compare_existing_lines(base, head, mapper)
+    if status in ("unchanged", "mode-only") and not any(existing):
+        return None
+    return {
+        "file": path,
+        "old_path": old_path,
+        "status": status,
+        "in_diff": entry is not None,
+        "in_base": base is not None,
+        "in_head": head is not None,
+        "before": [len(base.executed), len(base.executed) + len(base.missing)] if base else [0, 0],
+        "after": [len(head.executed), len(head.executed) + len(head.missing)] if head else [0, 0],
+        "excluded_before": len(base.excluded) if base else 0,
+        "excluded_after": len(head.excluded) if head else 0,
+        **_added_lines(hunks, head, path, root, warnings),
+        "existing_newly_covered": existing[0],
+        "existing_lost_coverage": existing[1],
+        "newly_excluded": existing[2],
+        "no_longer_excluded": existing[3],
+        **_deleted_lines(hunks, base, status),
+    }
+
+
+def _summarize_rows(rows: List[dict]) -> dict:
+    changed = (
+        "changed_covered", "changed_missed", "changed_excluded", "changed_unmapped",
+        "changed_skipped_non_code",
+    )
+    existing = (
+        "existing_newly_covered", "existing_lost_coverage",
+        "newly_excluded", "no_longer_excluded", "deleted_covered", "deleted_missed", "deleted_excluded",
+    )
+    totals = {field: sum(len(row[field]) for row in rows) for field in changed + existing}
+    measured = totals["changed_covered"] + totals["changed_missed"]
+    pct = None
+    if measured and not totals["changed_unmapped"]:
+        pct = float(100 * Fraction(totals["changed_covered"], measured))
+    return {
+        **{key: totals[key] for key in changed},
+        "changed_line_coverage_pct": pct,
+        **{key: totals[key] for key in existing},
+    }
+
+
+def _scope_changed(base_files: Dict[str, FileLines], head_files: Dict[str, FileLines],
+                   renamed_files: List[dict]) -> bool:
+    # Renames preserve measured scope only when the corresponding report on
+    # each side actually contains that file. A Git rename is not a measurement.
+    unrenamed_base = set(base_files)
+    unrenamed_head = set(head_files)
+    one_sided_rename = False
+    for rename in renamed_files:
+        old, new = rename["old_path"], rename["new_path"]
+        if old in base_files and new in head_files:
+            unrenamed_base.remove(old)
+            unrenamed_head.remove(new)
+        elif (old in base_files) != (new in head_files):
+            one_sided_rename = True
+    return one_sided_rename or unrenamed_base != unrenamed_head
+
+
+def _normalized_entries(
+    diff_files: List[DiffFile], normalize_separators: bool, exclude_tuple: Tuple[str, ...],
+) -> Iterator[Tuple[DiffFile, Optional[str], Optional[str]]]:
+    diff_targets = set()
+    diff_source_spelling: Dict[str, Optional[str]] = {}
+    for df in diff_files:
+        old_key = _norm_key(df.old_path, normalize_separators) if df.old_path is not None else None
+        new_key = _norm_key(df.new_path, normalize_separators) if df.new_path is not None else None
+        display_path = new_key if new_key is not None else old_key
+
+        # parse_git_diff checks raw duplicates. Recheck after applying the same
+        # path normalization used to look up the coverage: aliases are ambiguous.
+        if new_key is not None:
+            if new_key in diff_targets:
+                raise ValueError(f"duplicate normalized diff target path {new_key!r}")
+            diff_targets.add(new_key)
+        if old_key is not None:
+            # Git can name the same source repeatedly when making copies,
+            # including binary copies whose status is just "binary".
+            if old_key in diff_source_spelling and diff_source_spelling[old_key] != df.old_path:
+                raise ValueError(f"duplicate normalized diff source path {old_key!r}")
+            diff_source_spelling[old_key] = df.old_path
+
+        # Skip excluded diff paths if they match --exclude consistently
+        if exclude_tuple and display_path is not None:
+            from coverwhy import _matches_any
+
+            if _matches_any(display_path, exclude_tuple):
+                continue
+        yield df, old_key, new_key
+
+
 def compare_python_diff(
     base: PythonLineProfile,
     head: PythonLineProfile,
@@ -891,260 +1065,31 @@ def compare_python_diff(
     diff_code_files = 0
     matched_diff_code_files = 0
 
-    tot_cc = tot_cm = tot_ce = tot_cu = tot_skip = 0
-    tot_enc = tot_elc = tot_ne = tot_nle = 0
-    tot_dc = tot_dm = tot_de = 0
-
-    diff_targets = set()
-    diff_source_spelling: Dict[str, Optional[str]] = {}
-    for df in diff_files:
-        old_key = _norm_key(df.old_path, normalize_separators) if df.old_path is not None else None
-        new_key = _norm_key(df.new_path, normalize_separators) if df.new_path is not None else None
+    for df, old_key, new_key in _normalized_entries(diff_files, normalize_separators, exclude_tuple):
         display_path = new_key if new_key is not None else old_key
-
-        # parse_git_diff checks raw duplicates. Recheck after applying the same
-        # path normalization used to look up the coverage: aliases are ambiguous.
-        if new_key is not None:
-            if new_key in diff_targets:
-                raise ValueError(f"duplicate normalized diff target path {new_key!r}")
-            diff_targets.add(new_key)
-        if old_key is not None:
-            # Git can name the same source repeatedly when making copies,
-            # including binary copies whose status is just "binary".
-            if old_key in diff_source_spelling and diff_source_spelling[old_key] != df.old_path:
-                raise ValueError(f"duplicate normalized diff source path {old_key!r}")
-            diff_source_spelling[old_key] = df.old_path
-
-        # Skip excluded diff paths if they match --exclude consistently
-        if exclude_tuple and display_path is not None:
-            from coverwhy import _matches_any
-
-            if _matches_any(display_path, exclude_tuple):
-                continue
-
-        if df.status in ("binary", "mode-only"):
-            if old_key in base_files:
-                handled_base_keys.add(old_key)
-            if new_key in head_files:
-                handled_head_keys.add(new_key)
-            if df.status == "mode-only" and old_key is not None and new_key is not None and old_key == new_key:
-                # Mode-only change still can have unchanged-code coverage swaps!
-                b_fl = base_files.get(old_key)
-                h_fl = head_files.get(new_key)
-                if b_fl is not None and h_fl is not None:
-                    ident = _LineMapper([], 1, 0)
-                    enc, elc, ne, nle = _compare_existing_lines(b_fl, h_fl, ident)
-                    if enc or elc or ne or nle:
-                        file_rows.append({
-                            "file": new_key,
-                            "old_path": old_key,
-                            "status": "mode-only",
-                            "in_diff": True,
-                            "in_base": True,
-                            "in_head": True,
-                            "before": [len(b_fl.executed), len(b_fl.executed) + len(b_fl.missing)],
-                            "after": [len(h_fl.executed), len(h_fl.executed) + len(h_fl.missing)],
-                            "excluded_before": len(b_fl.excluded),
-                            "excluded_after": len(h_fl.excluded),
-                            "changed_covered": [],
-                            "changed_missed": [],
-                            "changed_excluded": [],
-                            "changed_unmapped": [],
-                            "changed_skipped_non_code": [],
-                            "multiline_mappings": [],
-                            "existing_newly_covered": enc,
-                            "existing_lost_coverage": elc,
-                            "newly_excluded": ne,
-                            "no_longer_excluded": nle,
-                            "deleted_covered": [],
-                            "deleted_missed": [],
-                            "deleted_excluded": [],
-                        })
-                        tot_enc += len(enc)
-                        tot_elc += len(elc)
-                        tot_ne += len(ne)
-                        tot_nle += len(nle)
-            continue
-
-        diff_code_files += 1
         b_fl = base_files.get(old_key) if old_key is not None else None
         h_fl = head_files.get(new_key) if new_key is not None else None
-
-        if df.status == "renamed" and old_key is not None and new_key is not None:
-            renamed_files.append({"old_path": old_key, "new_path": new_key})
-
-        # A copy introduces a destination; its source still has its own history.
+        # A copy introduces a destination. The source keeps its own history.
         if b_fl is not None and old_key is not None and df.status != "copied":
             handled_base_keys.add(old_key)
         if h_fl is not None and new_key is not None:
             handled_head_keys.add(new_key)
-
-        has_match = (b_fl is not None) or (h_fl is not None)
-        if has_match:
-            matched_diff_code_files += 1
-        elif display_path is not None:
-            unmatched_diff_files.append(display_path)
-
-        cc: List[int] = []
-        cm: List[int] = []
-        ce: List[int] = []
-        cu: List[int] = []
-        skip_non_code: List[int] = []
-        ml_maps: List[dict] = []
-
-        added_lines = [(ln, content) for h in df.hunks for ln, content in h.added_lines]
-        deleted_lines = [ln for h in df.hunks for ln, _ in h.deleted_lines]
-
-        # Classify added lines
-        if added_lines:
-            if h_fl is None:
-                # Never fabricate 100% or drop unmatched added lines!
-                for ln, content in added_lines:
-                    if not content.strip():
-                        skip_non_code.append(ln)
-                    else:
-                        cu.append(ln)
-            else:
-                known_lines = h_fl.executed | h_fl.missing | h_fl.excluded
-                src_text = None
-                if source_root_path is not None and new_key is not None:
-                    src_path = _safe_source_file(source_root_path, new_key)
-                    if src_path is None:
-                        source_warnings.append(f"{new_key}: source file not found under --source-root")
-                    else:
-                        try:
-                            # Respect Python's encoding declaration and normalize CRLF.
-                            with tokenize.open(str(src_path)) as stream:
-                                src_text = stream.read()
-                        except (OSError, UnicodeError, SyntaxError) as exc:
-                            source_warnings.append(f"{new_key}: could not read source for multiline mapping ({exc})")
-                    if src_text is not None:
-                        source_lines = src_text.split("\n")
-                        if source_lines[-1] == "":
-                            source_lines.pop()
-                        for hunk in df.hunks:
-                            head_text = list(hunk.added_lines) + [(new, text) for _, new, text in hunk.context_lines]
-                            for ln, text in head_text:
-                                if ln > len(source_lines) or source_lines[ln - 1] != text:
-                                    raise ValueError(f"{new_key}:{ln}: --source-root does not match patch head; use the candidate revision")
-                        if known_lines and max(known_lines) > len(source_lines):
-                            raise ValueError(f"{new_key}: head coverage extends past the end of --source-root file; check the candidate revision")
-                        # A directly measured line can still contradict this revision.
-                        # Never mistake a '#' or blank inside a multiline string for a comment.
-                        if Path(new_key).suffix.lower() in (".py", ".pyw"):
-                            suspect = {ln for ln, text in added_lines
-                                       if (ln in h_fl.executed or ln in h_fl.missing)
-                                       and (not text.strip() or text.lstrip().startswith("#"))}
-                            if suspect:
-                                conflict = suspect.intersection(_non_code_lines(src_text))
-                                if conflict:
-                                    raise ValueError(f"{new_key}:{min(conflict)}: head coverage measures a non-code "
-                                                     "line; check the candidate revision")
-                unresolved: List[Tuple[int, str]] = []
-                for ln, content in added_lines:
-                    cls = _classify_line(ln, h_fl)
-                    if cls == "covered":
-                        cc.append(ln)
-                    elif cls == "missed":
-                        cm.append(ln)
-                    elif cls == "excluded":
-                        ce.append(ln)
-                    else:
-                        unresolved.append((ln, content))
-
-                if unresolved:
-                    ast_map: Dict[int, int] = {}
-                    non_code: FrozenSet[int] = frozenset()
-                    if src_text is not None:
-                        try:
-                            ast_map, non_code = map_multiline_statements(
-                                src_text, [ln for ln, _ in unresolved], known_lines, covered_lines=h_fl.executed,
-                            )
-                        except SyntaxError as exc:
-                            source_warnings.append(f"{new_key}: could not parse source for multiline mapping ({exc})")
-
-                    for ln, content in unresolved:
-                        if ln in non_code or not content.strip():
-                            skip_non_code.append(ln)
-                        elif ln in ast_map:
-                            target_ln = ast_map[ln]
-                            target_status = _classify_line(target_ln, h_fl)
-                            ml_maps.append({"line": ln, "mapped_to": target_ln, "status": target_status})
-                            if target_status == "covered":
-                                cc.append(ln)
-                            elif target_status == "missed":
-                                cm.append(ln)
-                            elif target_status == "excluded":
-                                ce.append(ln)
-                            else:
-                                cu.append(ln)
-                        else:
-                            cu.append(ln)
-
-        # Classify deleted lines (explicit diff deletions or deleted file entries)
-        dc: List[int] = []
-        dm: List[int] = []
-        de: List[int] = []
-        if b_fl is not None and df.status != "copied":
-            if df.status == "deleted" and not deleted_lines:
-                dc = sorted(b_fl.executed)
-                dm = sorted(b_fl.missing)
-                de = sorted(b_fl.excluded)
-            else:
-                for ln in deleted_lines:
-                    cls = _classify_line(ln, b_fl)
-                    if cls == "covered":
-                        dc.append(ln)
-                    elif cls == "missed":
-                        dm.append(ln)
-                    elif cls == "excluded":
-                        de.append(ln)
-
-        # Classify unchanged mapped existing lines (catches swaps, shifts, renames, pragma shifts)
-        enc, elc, ne, nle = [], [], [], []
-        if b_fl is not None and h_fl is not None and df.status != "copied":
-            mapper = _validate_hunks_and_build_mapper(df.hunks, display_path or "<file>") if df.hunks else _LineMapper([], 1, 0)
-            enc, elc, ne, nle = _compare_existing_lines(b_fl, h_fl, mapper)
-
-        row = {
-            "file": display_path,
-            "old_path": old_key,
-            "status": df.status,
-            "in_diff": True,
-            "in_base": b_fl is not None,
-            "in_head": h_fl is not None,
-            "before": [len(b_fl.executed), len(b_fl.executed) + len(b_fl.missing)] if b_fl is not None else [0, 0],
-            "after": [len(h_fl.executed), len(h_fl.executed) + len(h_fl.missing)] if h_fl is not None else [0, 0],
-            "excluded_before": len(b_fl.excluded) if b_fl is not None else 0,
-            "excluded_after": len(h_fl.excluded) if h_fl is not None else 0,
-            "changed_covered": sorted(cc),
-            "changed_missed": sorted(cm),
-            "changed_excluded": sorted(ce),
-            "changed_unmapped": sorted(cu),
-            "changed_skipped_non_code": sorted(skip_non_code),
-            "multiline_mappings": sorted(ml_maps, key=lambda r: r["line"]),
-            "existing_newly_covered": enc,
-            "existing_lost_coverage": elc,
-            "newly_excluded": ne,
-            "no_longer_excluded": nle,
-            "deleted_covered": sorted(dc),
-            "deleted_missed": sorted(dm),
-            "deleted_excluded": sorted(de),
-        }
-        file_rows.append(row)
-
-        tot_cc += len(cc)
-        tot_cm += len(cm)
-        tot_ce += len(ce)
-        tot_cu += len(cu)
-        tot_skip += len(skip_non_code)
-        tot_enc += len(enc)
-        tot_elc += len(elc)
-        tot_ne += len(ne)
-        tot_nle += len(nle)
-        tot_dc += len(dc)
-        tot_dm += len(dm)
-        tot_de += len(de)
+        if df.status == "binary":
+            continue
+        if df.status == "mode-only":
+            if old_key != new_key:
+                continue
+        else:
+            diff_code_files += 1
+            if df.status == "renamed" and old_key is not None and new_key is not None:
+                renamed_files.append({"old_path": old_key, "new_path": new_key})
+            if b_fl is not None or h_fl is not None:
+                matched_diff_code_files += 1
+            elif display_path is not None:
+                unmatched_diff_files.append(display_path)
+        row = _file_row(display_path, old_key, df.status, b_fl, h_fl, source_warnings, source_root_path, entry=df)
+        if row is not None:
+            file_rows.append(row)
 
     # Check all remaining files NOT in diff (catches unchanged-code swaps even on empty diffs!)
     remaining_keys = sorted((base_files.keys() - handled_base_keys) | (head_files.keys() - handled_head_keys))
@@ -1153,67 +1098,12 @@ def compare_python_diff(
         in_h = key in head_files and key not in handled_head_keys
         b_fl = base_files[key] if in_b else None
         h_fl = head_files[key] if in_h else None
-        if in_b and in_h:
-            assert b_fl is not None and h_fl is not None
-            enc, elc, ne, nle = _compare_existing_lines(b_fl, h_fl, _LineMapper([], 1, 0))
-            if not (enc or elc or ne or nle):
-                continue
-            status = "unchanged"
-        elif in_b:
-            status = "base-only"
-            enc = elc = ne = nle = []
-        else:
-            status = "head-only"
-            enc = elc = ne = nle = []
-        file_rows.append({
-            "file": key,
-            "old_path": key if in_b else None,
-            "status": status,
-            "in_diff": False,
-            "in_base": in_b,
-            "in_head": in_h,
-            "before": [len(b_fl.executed), len(b_fl.executed) + len(b_fl.missing)] if b_fl is not None else [0, 0],
-            "after": [len(h_fl.executed), len(h_fl.executed) + len(h_fl.missing)] if h_fl is not None else [0, 0],
-            "excluded_before": len(b_fl.excluded) if b_fl is not None else 0,
-            "excluded_after": len(h_fl.excluded) if h_fl is not None else 0,
-            "changed_covered": [],
-            "changed_missed": [],
-            "changed_excluded": [],
-            "changed_unmapped": [],
-            "changed_skipped_non_code": [],
-            "multiline_mappings": [],
-            "existing_newly_covered": enc,
-            "existing_lost_coverage": elc,
-            "newly_excluded": ne,
-            "no_longer_excluded": nle,
-            "deleted_covered": [],
-            "deleted_missed": [],
-            "deleted_excluded": [],
-        })
-        tot_enc += len(enc)
-        tot_elc += len(elc)
-        tot_ne += len(ne)
-        tot_nle += len(nle)
+        status = "unchanged" if in_b and in_h else ("base-only" if in_b else "head-only")
+        row = _file_row(key, key if in_b else None, status, b_fl, h_fl, source_warnings, source_root_path)
+        if row is not None:
+            file_rows.append(row)
 
-    # Never report unmapped changed code (or zero mapped changed lines) as 100% covered!
-    changed_measured = tot_cc + tot_cm
-    changed_pct: Optional[float] = float(100 * Fraction(tot_cc, changed_measured)) if changed_measured and not tot_cu else None
     disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0)
-
-    # Renames preserve measured scope only when the corresponding report on
-    # each side actually contains that file. A Git rename is not a measurement.
-    unrenamed_base = set(base_files)
-    unrenamed_head = set(head_files)
-    one_sided_rename = False
-    for rename in renamed_files:
-        old, new = rename["old_path"], rename["new_path"]
-        if old in base_files and new in head_files:
-            unrenamed_base.remove(old)
-            unrenamed_head.remove(new)
-        elif (old in base_files) != (new in head_files):
-            one_sided_rename = True
-    scope_changed = one_sided_rename or unrenamed_base != unrenamed_head
-
     report = {
         "mode": "python-diff",
         "format": "coverage-py",
@@ -1221,26 +1111,12 @@ def compare_python_diff(
         "before": [x, n],
         "after": [y, m],
         "delta_pp": delta_pp,
-        "scope_changed": scope_changed,
+        "scope_changed": _scope_changed(base_files, head_files, renamed_files),
         "excluded_before": eb,
         "excluded_after": ea,
         "source_aware": source_root_path is not None,
         "disjoint_paths": disjoint_paths,
-        "summary": {
-            "changed_covered": tot_cc,
-            "changed_missed": tot_cm,
-            "changed_excluded": tot_ce,
-            "changed_unmapped": tot_cu,
-            "changed_skipped_non_code": tot_skip,
-            "changed_line_coverage_pct": changed_pct,
-            "existing_newly_covered": tot_enc,
-            "existing_lost_coverage": tot_elc,
-            "newly_excluded": tot_ne,
-            "no_longer_excluded": tot_nle,
-            "deleted_covered": tot_dc,
-            "deleted_missed": tot_dm,
-            "deleted_excluded": tot_de,
-        },
+        "summary": _summarize_rows(file_rows),
         "renamed_files": renamed_files,
         "unmatched_diff_files": unmatched_diff_files,
         "source_warnings": source_warnings,
