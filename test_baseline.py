@@ -531,6 +531,7 @@ class BaselineTests(unittest.TestCase):
                         return 200, {
                             "artifacts": [{
                                 "id": 444, "name": art_name, "expired": False,
+                                "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
                                 "archive_download_url": f"{srv.api_base}/download/444",
                                 "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                             }]
@@ -706,6 +707,90 @@ class BaselineTests(unittest.TestCase):
                     api_base=srv.api_base, allow_insecure_http=True,
                 )
             self.assertEqual((res_null_br["verified"], res_null_br["status"]), (False, "mismatch"))
+
+            # 9. Missing server-side created_at is rejected when max_age_days is set
+            def listing_missing_created(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {
+                        "artifacts": [{
+                            "id": 990, "name": art_name, "expired": False,
+                            "archive_download_url": f"{srv.api_base}/download/990",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                        }]
+                    }
+                return 302, srv.blob_url
+
+            with _MockGitHubServer(listing_missing_created, valid_zip) as srv:
+                res_no_ts = baseline.fetch_github_artifact(
+                    repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                    expected_config_hash=cfg_hash, expected_branch="main", dest_dir=t / "dl_nots",
+                    max_age_days=14, api_base=srv.api_base, allow_insecure_http=True,
+                )
+            self.assertEqual((res_no_ts["verified"], res_no_ts["status"]), (False, "corrupt"))
+            self.assertIn("created_at", "; ".join(res_no_ts["reasons"]))
+
+            # 10. Cross-origin pagination Link URL is refused before sending Authorization token
+            import io
+            seen_urls = []
+            class _FakeResp(io.BytesIO):
+                def __init__(self, data, headers=None):
+                    super().__init__(data)
+                    self.headers = headers or {}
+                def __enter__(self):
+                    return self
+                def __exit__(self, *exc):
+                    return False
+
+            def fake_opener_xorigin_page(req, timeout=30):
+                seen_urls.append((req.full_url, req.get_header("Authorization")))
+                return _FakeResp(
+                    b'{"artifacts": []}',
+                    headers={"Link": '<https://evil.example/steal?page=2>; rel="next"'},
+                )
+
+            res_xpage = baseline.fetch_github_artifact(
+                repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                expected_config_hash=cfg_hash, dest_dir=t / "dl_xpage",
+                token="secret-tok", api_base="https://api.github.com", opener=fake_opener_xorigin_page,
+            )
+            self.assertEqual((res_xpage["verified"], res_xpage["status"]), (False, "corrupt"))
+            self.assertEqual(len(seen_urls), 1)
+            self.assertNotIn("evil.example", seen_urls[0][0])
+
+            # 11. Cross-origin direct archive_download_url strips Authorization header
+            now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            dl_auth_seen = []
+            def fake_opener_xorigin_dl(req, timeout=30):
+                if "/actions/artifacts?" in req.full_url:
+                    body = json.dumps({
+                        "artifacts": [{
+                            "id": 991, "name": art_name, "expired": False, "created_at": now_iso,
+                            "archive_download_url": "https://blobs.example/bundle.zip",
+                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                        }]
+                    }).encode("utf-8")
+                    return _FakeResp(body)
+                dl_auth_seen.append(req.get_header("Authorization"))
+                return _FakeResp(valid_zip)
+
+            res_xdl = baseline.fetch_github_artifact(
+                repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                expected_config_hash=cfg_hash, expected_branch="main", dest_dir=t / "dl_xdl",
+                token="secret-tok", api_base="https://api.github.com", opener=fake_opener_xorigin_dl,
+            )
+            self.assertTrue(res_xdl["verified"], res_xdl)
+            self.assertEqual(dl_auth_seen, [None])
+
+            # 12. Non-regular Unix FIFO entry in zip archive rejected
+            fifo_zip_path = t / "fifo.zip"
+            with zipfile.ZipFile(fifo_zip_path, "w") as zf:
+                zf.writestr("manifest.json", (bundle_dir / "manifest.json").read_bytes())
+                info = zipfile.ZipInfo("evil.fifo")
+                info.external_attr = (stat.S_IFIFO | 0o644) << 16
+                zf.writestr(info, b"")
+            with self.assertRaises(baseline.BaselineError) as ctx:
+                baseline._safe_extract_bundle_zip(fifo_zip_path, t / "fifo_out")
+            self.assertEqual(ctx.exception.status, "corrupt")
 
     def test_copyable_workflows_security_invariants(self):
         workflows = [

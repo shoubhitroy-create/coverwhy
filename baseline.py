@@ -699,10 +699,13 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
             for info in infos:
                 if info.is_dir():
                     continue
-                # Reject symlinks stored in zip unix external_attr
+                # Reject symlinks and other special file types stored in zip unix external_attr
                 mode = info.external_attr >> 16
                 if stat.S_ISLNK(mode):
                     raise BaselineError("corrupt", f"artifact archive contains symlink entry: {info.filename!r}")
+                file_type = stat.S_IFMT(mode)
+                if file_type != 0 and file_type != stat.S_IFREG:
+                    raise BaselineError("corrupt", f"artifact archive contains non-regular entry: {info.filename!r}")
                 name = info.filename
                 if name.startswith("/") or name.startswith("\\") or "\\" in name or ".." in Path(name).parts:
                     raise BaselineError("corrupt", f"artifact archive contains unsafe path: {name!r}")
@@ -817,6 +820,8 @@ def fetch_github_artifact(
         parsed_next = urllib.parse.urlparse(next_url)
         if parsed_next.scheme not in (("https", "http") if allow_insecure_http else ("https",)):
             return fail("corrupt", f"disallowed pagination URL scheme {parsed_next.scheme!r}")
+        if parsed_next.netloc.lower() != parsed_base.netloc.lower():
+            return fail("corrupt", f"refusing cross-origin pagination URL host {parsed_next.netloc!r}")
         try:
             req = urllib.request.Request(next_url, headers=headers)
             with open_fn(req, timeout=30) as resp:
@@ -905,7 +910,9 @@ def fetch_github_artifact(
 
     # Verify GitHub's server-side artifact timestamp against max_age_days (cannot be spoofed inside zip)
     current_dt = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    if max_age_days is not None and isinstance(chosen.get("created_at"), str):
+    if max_age_days is not None:
+        if not isinstance(chosen.get("created_at"), str):
+            return fail("corrupt", "GitHub artifact missing server-side created_at timestamp")
         try:
             srv_created = _parse_iso_utc(chosen["created_at"])
         except BaselineError as exc:
@@ -925,6 +932,9 @@ def fetch_github_artifact(
     dl_parsed = urllib.parse.urlparse(download_url)
     if dl_parsed.scheme not in (("https", "http") if allow_insecure_http else ("https",)):
         return fail("corrupt", f"disallowed artifact download scheme {dl_parsed.scheme!r}")
+    dl_headers = dict(headers)
+    if dl_parsed.netloc.lower() != parsed_base.netloc.lower():
+        dl_headers.pop("Authorization", None)
 
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".coverwhy-baseline-", dir=str(dest_dir.parent)))
@@ -932,7 +942,7 @@ def fetch_github_artifact(
     extract_dir = staging / "bundle"
     try:
         try:
-            dl_req = urllib.request.Request(download_url, headers=headers)
+            dl_req = urllib.request.Request(download_url, headers=dl_headers)
             with open_fn(dl_req, timeout=60) as resp, zip_path.open("wb") as out:
                 copied = 0
                 while True:

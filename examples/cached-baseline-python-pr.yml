@@ -136,11 +136,11 @@ jobs:
         run: |
           set -euo pipefail
           printf '[run]\nrelative_files = true\n' > .coverwhy.coveragerc
-          python -m venv .venv
-          .venv/bin/pip install --quiet "coverage==${COVERAGE_VERSION}" "pytest==${PYTEST_VERSION}"
-          .venv/bin/pip install --quiet .
-          .venv/bin/coverage run --rcfile=.coverwhy.coveragerc -m pytest
-          .venv/bin/coverage json --rcfile=.coverwhy.coveragerc -o ../head.json
+          python -m venv "$RUNNER_TEMP/head-venv"
+          "$RUNNER_TEMP/head-venv/bin/pip" install --quiet "coverage==${COVERAGE_VERSION}" "pytest==${PYTEST_VERSION}"
+          "$RUNNER_TEMP/head-venv/bin/pip" install --quiet .
+          "$RUNNER_TEMP/head-venv/bin/coverage" run --rcfile=.coverwhy.coveragerc -m pytest
+          "$RUNNER_TEMP/head-venv/bin/coverage" json --rcfile=.coverwhy.coveragerc -o ../head.json
       - name: Explain Python coverage change
         uses: shoubhitroy-create/coverwhy@<COVERWHY_COMMIT_SHA>
         with:
