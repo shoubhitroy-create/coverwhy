@@ -3,6 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Offline Go coverprofile and Python coverage.py JSON diff tool. Explain why coverage changed by file and package, spot deleted untested files, and enforce exact thresholds with zero uploads.">
+<meta property="og:title" content="CoverWhy · Go & Python coverage comparison">
+<meta property="og:description" content="Did coverage improve, or did an untested file drop out? Offline browser UI, CLI, and GitHub Action with zero runtime dependencies.">
+<meta property="og:type" content="website">
 <title>CoverWhy · Go &amp; Python coverage comparison</title>
 <style>
 *{box-sizing:border-box}
@@ -304,6 +308,19 @@ function checkSummaryCount(summary,field,expected,label){
   }
 }
 
+const COV_PY_VER_RE=/^(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc|\.dev)\d*)?(?:\.[a-zA-Z0-9]+|\+[a-zA-Z0-9._-]+)?$/;
+function isLegacyCoveragePyVersion(meta){
+  if(typeof meta.version!=="string")return false;
+  const m=COV_PY_VER_RE.exec(meta.version.trim());
+  if(!m)return false;
+  const major=Number(m[1]),minor=Number(m[2]),patch=Number(m[3]||"0"),pre=m[4]||"";
+  if(major<7)return true;
+  if(major>7)return false;
+  if(minor<13)return true;
+  if(minor>13)return false;
+  return patch<1||(patch===1&&Boolean(pre));
+}
+
 function parseCoveragePyJson(text){
   const stripped=text.replace(/^\uFEFF/,"");
   if(!stripped.trim())throw Error("Empty JSON report.");
@@ -325,6 +342,7 @@ function parseCoveragePyJson(text){
     if(typeof meta.branch_coverage!=="boolean")throw Error("meta.branch_coverage must be a boolean.");
     branchDataPresent=meta.branch_coverage;
   }
+  const legacy=isLegacyCoveragePyVersion(meta);
   const rawFiles=data.files;
   if(!isPlainObj(rawFiles))throw Error("Missing or invalid 'files' object in coverage.py JSON.");
   const fileEntries=Object.entries(rawFiles);
@@ -343,25 +361,39 @@ function parseCoveragePyJson(text){
     for(const ln of execLines){
       if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and missing_lines.");
     }
-    let exclCount=0;
-    if(Object.prototype.hasOwnProperty.call(entry,"excluded_lines")){
-      const exclLines=validateLineList(entry.excluded_lines,"excluded_lines",filePath);
+    const hasExcl=Object.prototype.hasOwnProperty.call(entry,"excluded_lines");
+    let exclLines=new Set(), exclCount=0;
+    if(hasExcl){
+      exclLines=validateLineList(entry.excluded_lines,"excluded_lines",filePath);
       for(const ln of exclLines){
-        if(execLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and excluded_lines.");
         if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both missing_lines and excluded_lines.");
+        if(!legacy&&execLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and excluded_lines.");
       }
       exclCount=exclLines.size;
     }else{
       allHaveExcluded=false;
     }
-    const cov=execLines.size, miss=missLines.size, tot=cov+miss;
-    if(Object.prototype.hasOwnProperty.call(entry,"summary")&&entry.summary!==null){
-      if(!isPlainObj(entry.summary))throw Error(JSON.stringify(filePath)+": summary must be an object.");
-      checkSummaryCount(entry.summary,"covered_lines",cov,JSON.stringify(filePath));
+    let effExecSize=execLines.size;
+    if(legacy&&hasExcl){
+      for(const ln of exclLines){if(execLines.has(ln))effExecSize--;}
+    }
+    const hasSummary=Object.prototype.hasOwnProperty.call(entry,"summary")&&entry.summary!==null;
+    if(hasSummary&&!isPlainObj(entry.summary))throw Error(JSON.stringify(filePath)+": summary must be an object.");
+    let cov;
+    if(legacy&&hasSummary&&Object.prototype.hasOwnProperty.call(entry.summary,"covered_lines")){
+      const rawCov=entry.summary.covered_lines;
+      if(!isNonNegInt(rawCov)||rawCov>effExecSize)
+        throw Error(JSON.stringify(filePath)+": summary.covered_lines ("+JSON.stringify(rawCov)+") does not match line data (0.."+effExecSize+").");
+      cov=rawCov;
+    }else{
+      cov=effExecSize;
+    }
+    const miss=missLines.size, tot=cov+miss;
+    if(hasSummary){
+      if(!legacy)checkSummaryCount(entry.summary,"covered_lines",cov,JSON.stringify(filePath));
       checkSummaryCount(entry.summary,"num_statements",tot,JSON.stringify(filePath));
       checkSummaryCount(entry.summary,"missing_lines",miss,JSON.stringify(filePath));
-      if(Object.prototype.hasOwnProperty.call(entry,"excluded_lines"))
-        checkSummaryCount(entry.summary,"excluded_lines",exclCount,JSON.stringify(filePath));
+      if(hasExcl)checkSummaryCount(entry.summary,"excluded_lines",exclCount,JSON.stringify(filePath));
     }
     files.set(filePath,[cov,tot]);
     excluded.set(filePath,exclCount);

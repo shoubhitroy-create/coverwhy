@@ -5,20 +5,23 @@ All notable changes to CoverWhy are documented in this file.
 ## [0.5.1] - 2026-12-23
 
 ### Added
-- Reproducible `spf13/cast` technical case study ([`docs/case-studies/spf13-cast.md`](docs/case-studies/spf13-cast.md)) and 5-minute tester onboarding guide ([`docs/onboarding.md`](docs/onboarding.md)).
-- SHA-pinned TestPyPI and PyPI Trusted Publishing (OIDC) workflow (`.github/workflows/publish-pypi.yml`, `pypa/gh-action-pypi-publish@v1.14.3`).
+- Three reproducible technical case studies: [`docs/case-studies/spf13-cast.md`](docs/case-studies/spf13-cast.md), [`docs/case-studies/go-opentype.md`](docs/case-studies/go-opentype.md), and [`docs/case-studies/python-coverage-compatibility.md`](docs/case-studies/python-coverage-compatibility.md).
+- Onboarding & adoption docs: [`docs/onboarding.md`](docs/onboarding.md), [`docs/troubleshooting.md`](docs/troubleshooting.md), [`docs/tester-program.md`](docs/tester-program.md), and [`docs/adoption-tracker.md`](docs/adoption-tracker.md).
+- SHA-pinned TestPyPI and PyPI Trusted Publishing (OIDC) workflow (`.github/workflows/publish-pypi.yml`, `pypa/gh-action-pypi-publish@v1.14.3`), hardened to restrict production publishes to non-draft/non-prerelease `refs/tags/v*` tags, verify tag==version match and `--no-deps` wheel install, drop unnecessary permissions on publish jobs, and enforce timeouts.
 - Structured GitHub bug report template (`.github/ISSUE_TEMPLATE/bug_report.yml`, PR #10).
-- Python `3.13` and `3.14` package classifiers in `pyproject.toml`.
+- Python `3.13` and `3.14` package classifiers in `pyproject.toml`, and CSP-safe SEO/Open Graph `<meta>` tags in `docs/index.html`.
 
 ### Changed & Fixed
+- **Fixed `coverage.py < 7.13.1` JSON compatibility** (`coverwhy.py`, `pydiff.py`, `docs/index.html`) — `coverage.py < 7.13.1` (fixed upstream in `coveragepy/coveragepy#2105`) did not intersect `analysis.executed` with `statements` before emitting JSON, so excluded lines and non-statement lines (module docstrings, PEP 649 bare annotations) could appear in `executed_lines` while omitted from `summary.covered_lines`. Gated strictly on `meta.version < 7.13.1` (including `7.13.1` pre-releases), CoverWhy now strips `excluded_lines`, validates `0 <= summary.covered_lines <= len(executed - excluded)`, enforces `num_statements`, `missing_lines`, `excluded_lines`, and `totals`, and keeps strict rejection for `>= 7.13.1` and unversioned reports. Verified exact match on the full 509-file `cj81499/advent-of-code` JSON report (`11,249 / 11,819 = 95.18%`, `excluded = 1,155`). `pydiff.py` reuses the shared helpers, preserves exact totals via `covered_counts`, and emits an explicit `source_warnings` entry when non-statement lines cannot be separated.
 - Compact per-file packed-key Go parser and streaming `read_profile()` (`coverwhy.py`, PR #10): reduced 1,000,000-block Go CLI peak RSS from `531.62 MB` to **`92.18 MB` (-82.7%)** and wall time from `15.53 s` to **`10.66 s` (1.46x faster)** with exact output parity.
 - Renamed GitHub Action metadata `name:` from `CoverWhy` to **`CoverWhy Coverage Diff`** (`action.yml`) to avoid colliding with the existing GitHub user account `coverwhy` on GitHub Marketplace.
 - Rejected underscore numeric literals (e.g., `80_0`) in `parse_threshold()` and fixed negative sign formatting in `_fixed_decimal()` (PR #10).
 - Added `_LyingZipInfo` spoofed-header cumulative zip-bomb regression test in `test_baseline.py` (**9/9 = 100%** mutations killed, PR #10).
 - Converted relative `README.md` links to absolute GitHub URLs for clean PyPI rendering.
 
-### Known Limitation Discovered (v0.5.1)
-- Real-world testing against `cj81499/advent-of-code` (`coverage.py 7.12.0`, Python `3.15.2`, `branch_coverage: true`) revealed that `coverage.py` can emit module docstrings and executed `def ...: # pragma: no cover` headers inside `executed_lines` while excluding them from `summary.covered_lines`. CoverWhy rejects these cleanly with exit `2` rather than miscounting; support is queued for a follow-up PR.
+### Known Limitations
+- `--diff` supports Python `coverage.py` JSON only (executable lines only; branch data is flagged, not merged). On `coverage.py < 7.13.1` reports with non-statement lines in `executed_lines`, `pydiff` uses `summary.covered_lines` for totals and emits a warning recommending `coverage.py >= 7.13.1` for exact per-line attribution.
+- Live GitHub Actions execution of the cached-baseline workflow pair on an external fork PR has not yet been performed.
 
 ## [0.5.0] - 2026-12-23
 

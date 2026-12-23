@@ -144,6 +144,82 @@ def _decode_json(text):
     return data
 
 
+_COVERAGE_PY_VER_RE = re.compile(
+    r"^(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc|\.dev)\d*)?(?:\.[a-zA-Z0-9]+|\+[a-zA-Z0-9._-]+)?$"
+)
+
+
+def _is_legacy_coverage_py_version(meta):
+    """Return True iff meta.version parses as coverage.py < 7.13.1 (pre coveragepy#2105)."""
+    ver = meta.get("version")
+    if not isinstance(ver, str):
+        return False
+    match = _COVERAGE_PY_VER_RE.fullmatch(ver.strip())
+    if not match:
+        return False
+    major, minor, patch_s, pre = match.groups()
+    triple = (int(major), int(minor), int(patch_s or 0))
+    return triple < (7, 13, 1) or (triple == (7, 13, 1) and bool(pre))
+
+
+def _resolve_coverage_py_entry(file_path, entry, legacy):
+    if not isinstance(file_path, str) or not file_path or not file_path.isprintable():
+        raise ValueError(f"invalid file path {file_path!r} in coverage.py JSON")
+    if not isinstance(entry, dict):
+        raise ValueError(f"{file_path!r}: file entry must be an object")
+    if "executed_lines" not in entry or "missing_lines" not in entry:
+        raise ValueError(f"{file_path!r}: missing 'executed_lines' or 'missing_lines'")
+    exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path)
+    miss_lines = _validate_line_list(entry["missing_lines"], "missing_lines", file_path)
+    overlap = exec_lines & miss_lines
+    if overlap:
+        sample = min(overlap)
+        raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and missing_lines")
+
+    has_excl = "excluded_lines" in entry
+    excl_lines = set()
+    if has_excl:
+        excl_lines = _validate_line_list(entry["excluded_lines"], "excluded_lines", file_path)
+        if excl_lines & miss_lines:
+            sample = min(excl_lines & miss_lines)
+            raise ValueError(f"{file_path!r}: line {sample} appears in both missing_lines and excluded_lines")
+        if not legacy and (excl_lines & exec_lines):
+            sample = min(excl_lines & exec_lines)
+            raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and excluded_lines")
+
+    # coverage.py < 7.13.1 (fixed in coveragepy#2105) did not intersect analysis.executed
+    # with statements before writing JSON; excluded lines and non-statement lines (e.g.
+    # module docstrings or PEP 649 annotations) could appear in executed_lines while
+    # summary.covered_lines reflected len(statements & executed).
+    eff_exec = exec_lines - excl_lines if legacy else exec_lines
+    miss = len(miss_lines)
+    excl_count = len(excl_lines)
+    summary = entry.get("summary")
+    if summary is not None and not isinstance(summary, dict):
+        raise ValueError(f"{file_path!r}: summary must be an object")
+
+    if legacy and summary is not None and "covered_lines" in summary:
+        raw_cov = summary["covered_lines"]
+        if not _is_int(raw_cov) or raw_cov < 0 or raw_cov > len(eff_exec):
+            raise ValueError(
+                f"{file_path!r}: summary.covered_lines ({raw_cov!r}) does not match line data (0..{len(eff_exec)})"
+            )
+        cov = raw_cov
+    else:
+        cov = len(eff_exec)
+    tot = cov + miss
+
+    if summary is not None:
+        if not legacy:
+            _check_summary_count(summary, "covered_lines", cov, repr(file_path))
+        _check_summary_count(summary, "num_statements", tot, repr(file_path))
+        _check_summary_count(summary, "missing_lines", miss, repr(file_path))
+        if has_excl:
+            _check_summary_count(summary, "excluded_lines", excl_count, repr(file_path))
+
+    return eff_exec, miss_lines, excl_lines, has_excl, cov, miss, tot, excl_count
+
+
 def _parse_python_data(data):
     if not isinstance(data, dict):
         raise ValueError("coverage.py JSON root must be an object")
@@ -164,6 +240,8 @@ def _parse_python_data(data):
             raise ValueError("meta.branch_coverage must be a boolean")
         branch_data_present = meta["branch_coverage"]
 
+    legacy = _is_legacy_coverage_py_version(meta)
+
     raw_files = data.get("files")
     if not isinstance(raw_files, dict):
         raise ValueError("missing or invalid 'files' object in coverage.py JSON")
@@ -179,46 +257,11 @@ def _parse_python_data(data):
     total_excluded = 0
 
     for file_path, entry in raw_files.items():
-        if not isinstance(file_path, str) or not file_path or not file_path.isprintable():
-            raise ValueError(f"invalid file path {file_path!r} in coverage.py JSON")
-        if not isinstance(entry, dict):
-            raise ValueError(f"{file_path!r}: file entry must be an object")
-        if "executed_lines" not in entry or "missing_lines" not in entry:
-            raise ValueError(f"{file_path!r}: missing 'executed_lines' or 'missing_lines'")
-        exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path)
-        miss_lines = _validate_line_list(entry["missing_lines"], "missing_lines", file_path)
-        overlap = exec_lines & miss_lines
-        if overlap:
-            sample = min(overlap)
-            raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and missing_lines")
-
-        if "excluded_lines" in entry:
-            excl_lines = _validate_line_list(entry["excluded_lines"], "excluded_lines", file_path)
-            if excl_lines & exec_lines:
-                sample = min(excl_lines & exec_lines)
-                raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and excluded_lines")
-            if excl_lines & miss_lines:
-                sample = min(excl_lines & miss_lines)
-                raise ValueError(f"{file_path!r}: line {sample} appears in both missing_lines and excluded_lines")
-            excl_count = len(excl_lines)
-        else:
+        _eff, _miss_set, _excl_set, has_excl, cov, miss, tot, excl_count = _resolve_coverage_py_entry(
+            file_path, entry, legacy
+        )
+        if not has_excl:
             all_have_excluded = False
-            excl_count = 0
-
-        cov = len(exec_lines)
-        miss = len(miss_lines)
-        tot = cov + miss
-
-        summary = entry.get("summary")
-        if summary is not None:
-            if not isinstance(summary, dict):
-                raise ValueError(f"{file_path!r}: summary must be an object")
-            _check_summary_count(summary, "covered_lines", cov, repr(file_path))
-            _check_summary_count(summary, "num_statements", tot, repr(file_path))
-            _check_summary_count(summary, "missing_lines", miss, repr(file_path))
-            if "excluded_lines" in entry:
-                _check_summary_count(summary, "excluded_lines", excl_count, repr(file_path))
-
         files[file_path] = (cov, tot)
         excluded_map[file_path] = excl_count
         total_covered += cov

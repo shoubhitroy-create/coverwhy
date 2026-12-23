@@ -14,12 +14,14 @@ on:
           - testpypi
           - pypi
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -28,21 +30,37 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build sdist and wheel and verify metadata
+        env:
+          GITHUB_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           python -m pip install --upgrade build twine
           python -m build
           twine check --strict dist/*
+          python -m venv "$RUNNER_TEMP/verify-venv"
+          "$RUNNER_TEMP/verify-venv/bin/pip" install --no-deps --no-cache-dir dist/*.whl
+          version_out="$("$RUNNER_TEMP/verify-venv/bin/coverwhy" --version)"
+          echo "Built version: $version_out"
+          "$RUNNER_TEMP/verify-venv/bin/coverwhy-baseline" --help > /dev/null
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            expected="${GITHUB_REF#refs/tags/v}"
+            if [[ "$version_out" != "coverwhy $expected" ]]; then
+              echo "::error::Tag $GITHUB_REF does not match built version '$version_out'"
+              exit 1
+            fi
+          fi
       - name: Upload built distributions
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-package-distributions
           path: dist/
+          retention-days: 7
 
   publish-testpypi:
     if: github.event_name == 'workflow_dispatch' && inputs.repository == 'testpypi'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: testpypi
       url: https://test.pypi.org/p/coverwhy
@@ -59,9 +77,14 @@ jobs:
           repository-url: https://test.pypi.org/legacy/
 
   publish-pypi:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.repository == 'pypi')
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && (
+        (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
+        (github.event_name == 'workflow_dispatch' && inputs.repository == 'pypi')
+      )
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/p/coverwhy

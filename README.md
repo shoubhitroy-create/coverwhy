@@ -2,17 +2,24 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**`spf13/cast` Case Study**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) · [Tests](https://github.com/shoubhitroy-create/coverwhy/actions/workflows/tests.yml) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**Troubleshooting & FAQ**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/troubleshooting.md) · [**Tester Program**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/tester-program.md) · [**Case Studies**](https://github.com/shoubhitroy-create/coverwhy/tree/main/docs/case-studies) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
 
 Compare two coverage profiles by file and package — or inspect a single profile — with zero runtime dependencies and no external services.
 
 Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
-- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
+- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, including `coverage.py < 7.13.1` `executed_lines` overlap/non-statement compatibility and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
 
 Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
 The included Go example jumps from **40% to 80%** with zero extra statements covered (10 uncovered statements disappeared). The included real `coverage.py` Python example jumps from **35.71% to 83.33%** with zero extra lines executed (8 uncovered lines in `app/db.py` disappeared).
+
+## Case studies (local read-only reproductions)
+- [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
+- [**`go-opentype/opentype`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/go-opentype.md) — `go test` printed **`100.0%`** while `8,468 / 8,470` (`99.976%`) statements were covered; CoverWhy `--min-coverage 100` exits `1`.
+- [**`coverage.py < 7.13.1` compatibility (`cj81499/advent-of-code`)**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/python-coverage-compatibility.md) — real-world root-cause fix matching `coveragepy/coveragepy#2105` across CLI, `pydiff`, and browser.
+
+*(See [`docs/adoption-tracker.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/adoption-tracker.md) for the transparent distinction between local validations and genuine external adoption.)*
 
 ## Why CoverWhy exists
 
@@ -22,7 +29,7 @@ Aggregate coverage deltas hide real causes:
 - **Excluded lines (`# pragma: no cover`)** — Python JSON comparisons track `excluded_lines` counts per file/package so reviewers see when uncovered lines were excluded rather than tested.
 - **Generated files skew totals** ([`golang/go#77306`](https://github.com/golang/go/issues/77306)) — filter them consistently with `--exclude`.
 - **Multi-module repositories silently drop profiles** ([`golang/go#59480`](https://github.com/golang/go/issues/59480)) — compare directories directly with `coverwhy base_dir/ head_dir/` to flag missing reports and show totals for newly added modules.
-- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys, non-standard `NaN`/`Infinity` constants, and duplicate/overlapping line lists.
+- **Duplicate/split cover blocks** ([`golang/go#80974`](https://github.com/golang/go/issues/80974)) — Go exact `(file, start, end)` ranges are deduplicated; Python JSON rejects duplicate object keys, non-standard `NaN`/`Infinity` constants, and impossible line overlaps (`executed & missing`, `missing & excluded`, and `executed & excluded` on `coverage.py >= 7.13.1` or unversioned reports).
 
 ## Browser (offline, zero upload)
 

@@ -16,9 +16,10 @@ from coverwhy import (
     _html_escape,
     _html_shell,
     _is_int,
+    _is_legacy_coverage_py_version,
     _reject_duplicate_json_keys,
     _reject_json_constant,
-    _validate_line_list,
+    _resolve_coverage_py_entry,
     detect_format,
     filter_files,
     format_pct,
@@ -55,9 +56,11 @@ class FileLines(NamedTuple):
 class PythonLineProfile(NamedTuple):
     files: Dict[str, FileLines]
     branch_data_present: bool = False
+    covered_counts: Optional[Dict[str, int]] = None
 
     def to_profile(self) -> Profile:
-        counts = {p: (len(fl.executed), len(fl.executed) + len(fl.missing)) for p, fl in self.files.items()}
+        cc = self.covered_counts or {}
+        counts = {p: (cc.get(p, len(fl.executed)), cc.get(p, len(fl.executed)) + len(fl.missing)) for p, fl in self.files.items()}
         excl = {p: len(fl.excluded) for p, fl in self.files.items()}
         return Profile(
             files=counts,
@@ -120,6 +123,8 @@ def parse_coverage_py_lines(text: str) -> PythonLineProfile:
             raise ValueError("meta.branch_coverage must be a boolean")
         branch_data_present = meta["branch_coverage"]
 
+    legacy = _is_legacy_coverage_py_version(meta)
+
     raw_files = data.get("files")
     if not isinstance(raw_files, dict):
         raise ValueError("missing or invalid 'files' object in coverage.py JSON")
@@ -127,6 +132,7 @@ def parse_coverage_py_lines(text: str) -> PythonLineProfile:
         raise ValueError("no measurable executable lines")
 
     parsed: Dict[str, FileLines] = {}
+    covered_counts: Dict[str, int] = {}
     all_have_excluded = True
     total_covered = 0
     total_statements = 0
@@ -134,51 +140,18 @@ def parse_coverage_py_lines(text: str) -> PythonLineProfile:
     total_excluded = 0
 
     for file_path, entry in raw_files.items():
-        if not isinstance(file_path, str) or not file_path or not file_path.isprintable():
-            raise ValueError(f"invalid file path {file_path!r} in coverage.py JSON")
-        if not isinstance(entry, dict):
-            raise ValueError(f"{file_path!r}: file entry must be an object")
-        if "executed_lines" not in entry or "missing_lines" not in entry:
-            raise ValueError(f"{file_path!r}: missing 'executed_lines' or 'missing_lines'")
-        exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path)
-        miss_lines = _validate_line_list(entry["missing_lines"], "missing_lines", file_path)
-        overlap = exec_lines & miss_lines
-        if overlap:
-            sample = min(overlap)
-            raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and missing_lines")
-
-        if "excluded_lines" in entry:
-            excl_lines = _validate_line_list(entry["excluded_lines"], "excluded_lines", file_path)
-            if excl_lines & exec_lines:
-                sample = min(excl_lines & exec_lines)
-                raise ValueError(f"{file_path!r}: line {sample} appears in both executed_lines and excluded_lines")
-            if excl_lines & miss_lines:
-                sample = min(excl_lines & miss_lines)
-                raise ValueError(f"{file_path!r}: line {sample} appears in both missing_lines and excluded_lines")
-        else:
+        eff_exec, miss_lines, excl_lines, has_excl, cov, miss, tot, excl_count = _resolve_coverage_py_entry(
+            file_path, entry, legacy
+        )
+        if not has_excl:
             all_have_excluded = False
-            excl_lines = set()
-
-        cov = len(exec_lines)
-        miss = len(miss_lines)
-        tot = cov + miss
-        excl_count = len(excl_lines)
-
-        summary = entry.get("summary")
-        if summary is not None:
-            if not isinstance(summary, dict):
-                raise ValueError(f"{file_path!r}: summary must be an object")
-            _check_summary_count(summary, "covered_lines", cov, repr(file_path))
-            _check_summary_count(summary, "num_statements", tot, repr(file_path))
-            _check_summary_count(summary, "missing_lines", miss, repr(file_path))
-            if "excluded_lines" in entry:
-                _check_summary_count(summary, "excluded_lines", excl_count, repr(file_path))
-
         parsed[file_path] = FileLines(
-            executed=frozenset(exec_lines),
+            executed=frozenset(eff_exec),
             missing=frozenset(miss_lines),
             excluded=frozenset(excl_lines),
         )
+        if cov != len(eff_exec):
+            covered_counts[file_path] = cov
         total_covered += cov
         total_statements += tot
         total_missing += miss
@@ -197,7 +170,11 @@ def parse_coverage_py_lines(text: str) -> PythonLineProfile:
     if total_statements <= 0:
         raise ValueError("no measurable executable lines")
 
-    return PythonLineProfile(files=parsed, branch_data_present=branch_data_present)
+    return PythonLineProfile(
+        files=parsed,
+        branch_data_present=branch_data_present,
+        covered_counts=covered_counts or None,
+    )
 
 
 def read_python_line_profile(path: Path, fmt: str = "auto") -> PythonLineProfile:
@@ -1039,10 +1016,16 @@ def compare_python_diff(
     base_files = _normalize_line_profile(base, "base", normalize_separators, tuple(exclude))
     head_files = _normalize_line_profile(head, "head", normalize_separators, tuple(exclude))
 
-    x = sum(len(fl.executed) for fl in base_files.values())
-    n = sum(len(fl.executed) + len(fl.missing) for fl in base_files.values())
-    y = sum(len(fl.executed) for fl in head_files.values())
-    m = sum(len(fl.executed) + len(fl.missing) for fl in head_files.values())
+    base_cc = (
+        {k.replace("\\", "/") if normalize_separators else k: v for k, v in (base.covered_counts or {}).items()}
+    )
+    head_cc = (
+        {k.replace("\\", "/") if normalize_separators else k: v for k, v in (head.covered_counts or {}).items()}
+    )
+    x = sum(base_cc.get(k, len(fl.executed)) for k, fl in base_files.items())
+    n = sum(base_cc.get(k, len(fl.executed)) + len(fl.missing) for k, fl in base_files.items())
+    y = sum(head_cc.get(k, len(fl.executed)) for k, fl in head_files.items())
+    m = sum(head_cc.get(k, len(fl.executed)) + len(fl.missing) for k, fl in head_files.items())
     eb = sum(len(fl.excluded) for fl in base_files.values())
     ea = sum(len(fl.excluded) for fl in head_files.values())
     if not n or not m:
@@ -1122,6 +1105,16 @@ def compare_python_diff(
         "source_warnings": source_warnings,
         "files": file_rows,
     }
+    if base.covered_counts or head.covered_counts:
+        side_parts = []
+        if base.covered_counts:
+            side_parts.append(f"base ({len(base.covered_counts)} file(s))")
+        if head.covered_counts:
+            side_parts.append(f"head ({len(head.covered_counts)} file(s))")
+        source_warnings.append(
+            f"coverage.py < 7.13.1 reported non-statement lines inside executed_lines in {', '.join(side_parts)}; "
+            "totals use summary.covered_lines, while per-line attribution cannot separate those non-statement lines without upgrading to coverage.py >= 7.13.1."
+        )
     if base.branch_data_present or head.branch_data_present:
         report["branch_data_ignored"] = True
     return report

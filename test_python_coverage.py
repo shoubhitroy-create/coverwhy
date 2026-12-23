@@ -512,6 +512,78 @@ class PythonCoverageSupport(unittest.TestCase):
             self.assertIn("svc-new.json  1/4 (25.00%)", run.stdout)
             self.assertIn("1/4 (25.00%)", html_out.read_text(encoding="utf-8"))
 
+    def test_legacy_coverage_py_overlap_and_non_statement_lines(self):
+        from pydiff import compare_python_diff, parse_coverage_py_lines, parse_git_diff
+
+        # Mirrors real coverage.py 7.12.0 JSON (coveragepy#2105):
+        # - line 1 is a module docstring reported in executed_lines but omitted from summary.covered_lines
+        # - line 10 is `if __name__ == "__main__":` reported in both executed_lines and excluded_lines
+        def payload(version, *, exec_lines=None, miss_lines=None, excl_lines=None, covered=None, num_stmts=None):
+            ex = [1, 2, 3, 10] if exec_lines is None else exec_lines
+            ms = [4] if miss_lines is None else miss_lines
+            xc = [10] if excl_lines is None else excl_lines
+            cov = 2 if covered is None else covered
+            tot = 3 if num_stmts is None else num_stmts
+            return json.dumps({
+                "meta": {"format": 3, "version": version, "branch_coverage": True},
+                "files": {
+                    "src/mod.py": {
+                        "executed_lines": ex,
+                        "missing_lines": ms,
+                        "excluded_lines": xc,
+                        "summary": {
+                            "covered_lines": cov,
+                            "num_statements": tot,
+                            "missing_lines": len(ms),
+                            "excluded_lines": len(xc),
+                        },
+                    }
+                },
+                "totals": {
+                    "covered_lines": cov,
+                    "num_statements": tot,
+                    "missing_lines": len(ms),
+                    "excluded_lines": len(xc),
+                },
+            })
+
+        # Legacy versions (< 7.13.1, including pre-releases of 7.13.1) are accepted and match summary counts
+        for ver in ("6.5.0", "7.12.0", "7.13.0", "7.13.1a1"):
+            with self.subTest(version=ver):
+                p = parse_coverage_py_json(payload(ver))
+                self.assertEqual(p.files["src/mod.py"], (2, 3))
+                self.assertEqual(p.excluded["src/mod.py"], 1)
+                self.assertTrue(p.branch_data_present)
+
+        # Fixed (>= 7.13.1) and missing/unparseable versions remain strictly rejected
+        for ver in ("7.13.1", "7.13.1.post1", "7.18.0", "not-a-version"):
+            with self.subTest(rejected_version=ver):
+                with self.assertRaisesRegex(ValueError, "executed_lines and excluded_lines"):
+                    parse_coverage_py_json(payload(ver))
+
+        # Legacy mode still rejects impossible overlaps and invalid summary bounds
+        invalid_legacy = [
+            payload("7.12.0", exec_lines=[1, 2, 4], miss_lines=[4], excl_lines=[]),  # executed & missing
+            payload("7.12.0", exec_lines=[1, 2], miss_lines=[4], excl_lines=[4]),     # missing & excluded
+            payload("7.12.0", covered=4, num_stmts=5),                                # covered > len(exec - excl)=3
+            payload("7.12.0", covered=-1, num_stmts=0),                               # negative covered_lines
+            payload("7.12.0", covered=True, num_stmts=2),                             # bool covered_lines
+            payload("7.12.0", covered=2, num_stmts=4),                                # num_statements != cov + miss
+        ]
+        for raw in invalid_legacy:
+            with self.subTest(invalid_legacy=raw[:80]):
+                with self.assertRaises(ValueError):
+                    parse_coverage_py_json(raw)
+
+        # pydiff preserves exact excluded stripping, covered_counts totals, and emits warning
+        plp = parse_coverage_py_lines(payload("7.12.0"))
+        self.assertNotIn(10, plp.files["src/mod.py"].executed)
+        self.assertEqual(plp.to_profile().files["src/mod.py"], (2, 3))
+        diff_report = compare_python_diff(plp, plp, parse_git_diff(""))
+        self.assertEqual(diff_report["before"], [2, 3])
+        self.assertEqual(diff_report["after"], [2, 3])
+        self.assertTrue(any("coverage.py < 7.13.1" in w for w in diff_report["source_warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
