@@ -1,10 +1,8 @@
-# CoverWhy v0.4.0 — Draft Release Notes (Hold for Review)
-
-**Status:** Draft prepared on `feat/python-coverage-json` — **not merged or published yet**.
-
-## Highlights
+# CoverWhy v0.4.0
 
 CoverWhy now explains **both Go coverprofiles and Python `coverage.py` JSON reports** with zero runtime dependencies, zero external services, and strict metric-unit honesty.
+
+## Highlights
 
 ### Python `coverage.py` JSON Support (Executable Lines)
 - Added `--format {auto,go,coverage-py}` across CLI, shared library (`Profile`, `parse_go`, `parse_coverage_py_json`, `read_profile`), GitHub Action (`format` input), and offline browser UI.
@@ -28,7 +26,7 @@ CoverWhy now explains **both Go coverprofiles and Python `coverage.py` JSON repo
 - Directory `--min-coverage` checks newly added candidate modules and fails cleanly when no applicable profiles exist.
 
 ### Adoption & Docs
-- **5-minute GitHub Action Quickstart:** `docs/quickstart.md` (Go & Python, SHA-pinned, `contents: read`, fork-PR safe).
+- **5-minute GitHub Action Quickstart:** `docs/quickstart.md` (Go & Python, `contents: read`, fork-PR safe).
 - **Offline Local Integration Guide:** `docs/integration-guide.md` (worktrees, `relative_files = true`, troubleshooting).
 - **Real `coverage.py 7.18.0` fixtures & workflow:** `examples/python-base.json`, `examples/python-head.json`, `examples/python-pull-request.yml`.
 
@@ -36,8 +34,3 @@ CoverWhy now explains **both Go coverprofiles and Python `coverage.py` JSON repo
 - Python support measures **executable-line coverage only** in v1 (branch coverage is flagged, not scored).
 - Directory comparison is CLI-only (GitHub Action accepts individual report files).
 - No JavaScript/Java/XML/LCOV formats yet.
-
-## Post-Merge Steps (After Approval)
-1. Merge `review/coverage-correctness-20261223` and `feat/python-coverage-json` into `main`.
-2. Replace `<V0_4_0_COMMIT_SHA>` / `<COMMIT_SHA>` placeholders in `docs/quickstart.md`, `examples/python-pull-request.yml`, and `README.md` with the final `main` commit SHA (or tag `@v0.4.0`).
-3. Tag & publish `v0.4.0` on GitHub.

@@ -2,7 +2,7 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [0.4.0] - Pending review (not yet published)
+## [0.4.0] - 2026-12-23
 
 ### Added
 - Python `coverage.py` JSON support (`--format auto|go|coverage-py`, CLI, shared library, GitHub Action, and offline browser UI) using executable-line coverage with explicit unit labeling and excluded-line tracking.

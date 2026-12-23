@@ -49,7 +49,7 @@ jobs:
           .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
           .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
       - name: Explain the difference in the run summary
-        uses: shoubhitroy-create/coverwhy@<COMMIT_SHA>
+        uses: shoubhitroy-create/coverwhy@v0.4.0
         with:
           base: base.json
           head: head.json

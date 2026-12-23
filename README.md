@@ -41,8 +41,7 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-# or from GitHub (v0.3.0 is Go-only; use this branch/release commit for Python support):
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.3.0.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.4.0.zip
 coverwhy --version
 ```
 
@@ -128,7 +127,7 @@ Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly
 - **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](examples/python-pull-request.yml)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@<COMMIT_SHA>
+- uses: shoubhitroy-create/coverwhy@v0.4.0
   id: coverage
   with:
     base: base.json
@@ -142,7 +141,7 @@ Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly
     max-drop-pp: '1.0'
 ```
 
-*(For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`. Replace `<COMMIT_SHA>` with a reviewed commit/release SHA that includes Python support.)*
+*(For immutable builds, resolve `@v0.4.0` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.4.0^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
