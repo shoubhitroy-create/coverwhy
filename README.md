@@ -212,4 +212,4 @@ python3 -m unittest -v
 PYTHONPATH=. python3 tests/browser.py
 ```
 
-See [CONTRIBUTING.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md) for guidelines.
+- [Contributing](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md) · [Architecture](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/ARCHITECTURE.md) · [Roadmap](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/ROADMAP.md) · [Maintainer Learning Guide](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/LEARNING_GUIDE.md) · [Security Policy](https://github.com/shoubhitroy-create/coverwhy/blob/main/SECURITY.md) · [Code of Conduct](https://github.com/shoubhitroy-create/coverwhy/blob/main/CODE_OF_CONDUCT.md)

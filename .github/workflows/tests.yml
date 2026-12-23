@@ -3,22 +3,71 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run unit tests
-        run: python3 -m unittest -v
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests (stdlib only)
+        run: python -m unittest -v
+      - name: Install coverage and run full suite
+        run: |
+          python -m pip install --quiet coverage
+          python -m unittest -v
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - name: Check Python 3.9 syntax compatibility
         run: |
-          python3 -c '
+          python -c '
           import ast, pathlib
           for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py"):
               ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
           print("Python 3.9 AST check passed")
           '
+      - name: Check local markdown links
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          link_re = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)")
+          bad = []
+          for md in sorted(pathlib.Path(".").rglob("*.md")):
+              if ".git" in md.parts:
+                  continue
+              text = md.read_text(encoding="utf-8")
+              for target in link_re.findall(text):
+                  if target.startswith(("http://", "https://", "mailto:")):
+                      continue
+                  resolved = (md.parent / target).resolve()
+                  if not resolved.exists():
+                      bad.append(f"{md}: broken relative link -> {target}")
+          if bad:
+              print("\n".join(bad), file=sys.stderr)
+              sys.exit(1)
+          print("Markdown relative link check passed")
+          PY
+      - name: Run ruff and mypy
+        run: |
+          python -m pip install --quiet ruff mypy
+          ruff check --select=F,B,W coverwhy.py pydiff.py baseline.py summary.py
+          mypy --ignore-missing-imports coverwhy.py pydiff.py baseline.py summary.py
       - name: Go multi-package and multi-module smoke test
         run: |
           set -eu
@@ -38,16 +87,16 @@ jobs:
           printf 'package c\nimport "testing"\nfunc TestC1(t *testing.T) { C1() }\n' > mod2/pkg/c/c_test.go
           (cd mod2 && go test -coverprofile=../smoke/base/mod2.out ./...)
 
-          python3 coverwhy.py smoke/base/mod1.out smoke/head/mod1.out --by-package --json > report.json
-          python3 -c '
+          python coverwhy.py smoke/base/mod1.out smoke/head/mod1.out --by-package --json > report.json
+          python -c '
           import json
           r = json.load(open("report.json"))
           assert r["before"] == [2, 4] and r["after"] == [3, 4] and r["delta_pp"] == 25.0
           assert abs(sum(p["impact_pp"] for p in r["packages"]) - r["delta_pp"]) < 1e-12
           '
-          python3 coverwhy.py smoke/head/mod1.out --min-coverage 75 --html single.html
-          python3 coverwhy.py smoke/base smoke/head --by-package --json > dir.json
-          python3 -c '
+          python coverwhy.py smoke/head/mod1.out --min-coverage 75 --html single.html
+          python coverwhy.py smoke/base smoke/head --by-package --json > dir.json
+          python -c '
           import json
           r = json.load(open("dir.json"))
           assert r["scope_changed"] is True
@@ -113,18 +162,19 @@ jobs:
           test "$DELTA" = ""
           test "$AFTER_PCT" = 75.00
           test "$FAILED" = false
-      - name: Test installed command, wheel build, and real coverage.py generation
+      - name: Test installed command, sdist/wheel build, twine check, and real coverage.py
         run: |
-          python3 -m venv /tmp/coverwhy-env
-          /tmp/coverwhy-env/bin/pip install .
+          python -m venv /tmp/coverwhy-env
+          /tmp/coverwhy-env/bin/pip install --quiet . build twine
           /tmp/coverwhy-env/bin/coverwhy --version
           /tmp/coverwhy-env/bin/coverwhy-baseline --help > /dev/null
           /tmp/coverwhy-env/bin/coverwhy examples/base.out examples/head.out
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
-          /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .
-          /tmp/coverwhy-env/bin/pip install coverage
+          /tmp/coverwhy-env/bin/python -m build --outdir /tmp/coverwhy-dist
+          /tmp/coverwhy-env/bin/twine check --strict /tmp/coverwhy-dist/*
+          /tmp/coverwhy-env/bin/pip install --quiet coverage
           /tmp/coverwhy-env/bin/python -m unittest -v
       - name: Compare browser and CLI results
         run: |
-          /tmp/coverwhy-env/bin/pip install playwright==1.56.0
+          /tmp/coverwhy-env/bin/pip install --quiet playwright==1.56.0
           PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser.py
