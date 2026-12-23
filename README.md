@@ -102,10 +102,10 @@ coverwhy base.json head.json --diff pr.patch --source-root . --json
 ```
 
 What `--diff` distinguishes:
-- **Changed lines:** `changed_covered`, `changed_missed`, `changed_excluded`, and `changed_unmapped` (never counted as covered; `changed_line_coverage_pct` is `null` / `N/A` when no changed lines map to coverage data — never faked as `100%`).
+- **Changed lines:** `changed_covered`, `changed_missed`, `changed_excluded`, and `changed_unmapped` (never counted as covered; `changed_line_coverage_pct` is `null` / `N/A` when any changed line is unmapped or no changed lines map to coverage data — never faked as `100%`).
 - **Existing mapped lines:** `existing_newly_covered`, `existing_lost_coverage`, `newly_excluded`, and `no_longer_excluded` across unchanged code, line-number shifts, and Git renames (`-M`).
 - **Deleted lines:** `deleted_covered`, `deleted_missed`, and `deleted_excluded`.
-- **Multiline continuations:** `coverage.py` records multiline statements only at their start line. Without `--source-root`, non-start added lines stay `changed_unmapped`. With `--source-root DIR` (path-traversal guarded), CoverWhy uses Python's `ast` and `tokenize` modules to map continuation lines to their enclosing statement start line and records each mapping in `multiline_mappings`.
+- **Multiline continuations:** `coverage.py` can report a multiline statement at a single line. Without `--source-root`, non-start added lines stay `changed_unmapped`. With `--source-root DIR` (path-traversal guarded), CoverWhy checks that supplied head source matches patch context and additions, uses Python's `ast` and `tokenize` to map safe continuations to their enclosing statement start, and records each inference in `multiline_mappings`. Reaching a statement does not prove a continuation expression was evaluated (e.g. short-circuit operands); such lines remain unmapped. A mismatch is an input error. The coverage JSON does not authenticate revisions: generate both reports and diff from the stated base/head commits.
 
 **Python v1 scope & limitations:**
 - Measures **executable-line coverage only** (`executed_lines` / (`executed_lines` + `missing_lines`)). `excluded_lines` (e.g. `# pragma: no cover`) are excluded from the denominator and reported separately so shifts are visible.

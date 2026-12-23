@@ -461,7 +461,8 @@ def parse_git_diff(text: str) -> List[DiffFile]:
     cleaned = text.lstrip("\ufeff")
     if not cleaned.strip():
         return []
-    lines = cleaned.splitlines()
+    # Git uses LF, not form feeds or Unicode paragraph separators, to end a line.
+    lines = cleaned.replace("\r\n", "\n").split("\n")
     entries: List[DiffFile] = []
     seen_new_paths = set()
     seen_old_non_copy = set()
@@ -490,7 +491,8 @@ def parse_git_diff(text: str) -> List[DiffFile]:
         hunks: List[Hunk] = []
 
         if line.startswith("diff --git "):
-            old_path, new_path = _parse_diff_git_header(line[len("diff --git ") :])
+            git_old, git_new = _parse_diff_git_header(line[len("diff --git ") :])
+            old_path, new_path = git_old, git_new
             idx += 1
             while idx < total_lines and not lines[idx].startswith("diff --git "):
                 cur = lines[idx]
@@ -527,6 +529,8 @@ def parse_git_diff(text: str) -> List[DiffFile]:
                     while idx < total_lines and not lines[idx].startswith("diff --git "):
                         idx += 1
                 elif cur.startswith("--- "):
+                    if saw_minus or saw_plus:
+                        raise ValueError("duplicate ---/+++ file headers in Git diff entry")
                     old_path = _parse_header_path(cur[4:], "a/")
                     saw_minus = True
                     idx += 1
@@ -546,6 +550,21 @@ def parse_git_diff(text: str) -> List[DiffFile]:
                     idx += 1
                 else:
                     raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
+            # Git may use /dev/null on one side of the unified headers for an
+            # add/delete. Otherwise all representations must identify the same file.
+            if ((old_path is not None and old_path != git_old) or
+                    (new_path is not None and new_path != git_new)):
+                raise ValueError("contradictory diff --git and ---/+++ file paths")
+            if sum((is_new, is_deleted, is_rename, is_copy)) > 1:
+                raise ValueError("conflicting creation/deletion/rename/copy metadata")
+            if is_rename and (rename_from, rename_to) != (git_old, git_new):
+                raise ValueError("incomplete or contradictory rename paths")
+            if is_copy and (copy_from, copy_to) != (git_old, git_new):
+                raise ValueError("incomplete or contradictory copy paths")
+            if saw_minus and ((is_new and old_path is not None) or
+                              (is_deleted and new_path is not None) or
+                              ((is_rename or is_copy) and (old_path is None or new_path is None))):
+                raise ValueError("conflicting file status and ---/+++ file headers")
         elif line.startswith("--- "):
             old_path = _parse_header_path(line[4:], "a/")
             saw_minus = True
@@ -714,16 +733,39 @@ def _non_code_lines(source_text: str) -> FrozenSet[int]:
 def _first_body_lineno(stmt: ast.stmt) -> Optional[int]:
     body = getattr(stmt, "body", None)
     if body:
-        return body[0].lineno
+        first = body[0]
+        # A nested definition starts executing at its first decorator, not its def.
+        return min([first.lineno] + [d.lineno for d in getattr(first, "decorator_list", ())])
     if hasattr(stmt, "cases") and stmt.cases:
         return stmt.cases[0].pattern.lineno
     return None
+
+
+def _covered_continuation_is_syntax(stmt: ast.stmt, line: int) -> bool:
+    # Reaching a statement does not mean all of its expressions ran: a prior
+    # call can raise, boolean operands short-circuit, generators run later.
+    # Only inherit positive coverage for syntax with no independent evaluation.
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        args = stmt.args
+        if args.defaults or any(default is not None for default in args.kw_defaults):
+            return False
+        params = [arg for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg] if arg is not None]
+        return (not any(arg.annotation for arg in params)
+                and stmt.returns is None
+                and not getattr(stmt, "type_params", ())
+                and any(arg.lineno == line for arg in params))
+    if isinstance(stmt, (ast.Assign, ast.Expr, ast.Return)):
+        value = stmt.value
+        return isinstance(value, ast.Constant) and value.end_lineno is not None and value.lineno <= line <= value.end_lineno
+    return False
 
 
 def map_multiline_statements(
     source_text: str,
     target_lines: List[int],
     known_lines: FrozenSet[int],
+    *,
+    covered_lines: Optional[FrozenSet[int]] = None,
 ) -> Tuple[Dict[int, int], FrozenSet[int]]:
     """Map unmapped added lines to enclosing coverage.py statement start lines via Python AST.
 
@@ -734,8 +776,10 @@ def map_multiline_statements(
     if not target_lines:
         return {}, non_code
     tree = ast.parse(source_text)
-    candidates: List[Tuple[int, int, int]] = []  # (span, -lineno, lineno)
-    stmts: List[Tuple[int, int, int, bool]] = []  # (start, end, lineno, is_header_only)
+    # Callers without statuses must use the conservative positive-coverage rule.
+    if covered_lines is None:
+        covered_lines = known_lines
+    stmts: List[Tuple[int, int, ast.stmt]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.stmt):
             start = getattr(node, "lineno", None)
@@ -747,21 +791,20 @@ def map_multiline_statements(
                 if first_body is not None:
                     header_end = first_body - 1
                     if header_end >= start:
-                        stmts.append((start, header_end, start, True))
+                        stmts.append((start, header_end, node))
                     continue
-            stmts.append((start, end, start, False))
+            stmts.append((start, end, node))
 
     mapping: Dict[int, int] = {}
     for ln in target_lines:
         if ln in non_code or ln in known_lines:
             continue
-        candidates.clear()
-        for start, end, stmt_ln, _ in stmts:
-            if start <= ln <= end:
-                candidates.append((end - start, -stmt_ln, stmt_ln))
-        if candidates:
-            candidates.sort()
-            mapping[ln] = candidates[0][2]
+        candidates = (item for item in stmts if item[0] <= ln <= item[1])
+        owner = min(candidates, key=lambda item: (item[1] - item[0], -item[0]), default=None)
+        if owner is not None:
+            start, _, stmt = owner
+            if start not in covered_lines or _covered_continuation_is_syntax(stmt, ln):
+                mapping[ln] = start
     return mapping, non_code
 
 
@@ -825,6 +868,8 @@ def compare_python_diff(
     m = sum(len(fl.executed) + len(fl.missing) for fl in head_files.values())
     eb = sum(len(fl.excluded) for fl in base_files.values())
     ea = sum(len(fl.excluded) for fl in head_files.values())
+    if not n or not m:
+        raise ValueError("no measurable executable lines after exclusions in " + ("base" if not n else "head") + " profile")
     delta_pp = float(100 * (Fraction(y, m) - Fraction(x, n)))
 
     source_root_path = Path(source_root) if source_root is not None else None
@@ -847,10 +892,25 @@ def compare_python_diff(
     tot_enc = tot_elc = tot_ne = tot_nle = 0
     tot_dc = tot_dm = tot_de = 0
 
+    diff_targets = set()
+    diff_source_spelling: Dict[str, Optional[str]] = {}
     for df in diff_files:
         old_key = _norm_key(df.old_path, normalize_separators) if df.old_path is not None else None
         new_key = _norm_key(df.new_path, normalize_separators) if df.new_path is not None else None
         display_path = new_key if new_key is not None else old_key
+
+        # parse_git_diff checks raw duplicates. Recheck after applying the same
+        # path normalization used to look up the coverage: aliases are ambiguous.
+        if new_key is not None:
+            if new_key in diff_targets:
+                raise ValueError(f"duplicate normalized diff target path {new_key!r}")
+            diff_targets.add(new_key)
+        if old_key is not None:
+            # Git can name the same source repeatedly when making copies,
+            # including binary copies whose status is just "binary".
+            if old_key in diff_source_spelling and diff_source_spelling[old_key] != df.old_path:
+                raise ValueError(f"duplicate normalized diff source path {old_key!r}")
+            diff_source_spelling[old_key] = df.old_path
 
         # Skip excluded diff paths if they match --exclude consistently
         if exclude_tuple and display_path is not None:
@@ -910,7 +970,8 @@ def compare_python_diff(
         if df.status == "renamed" and old_key is not None and new_key is not None:
             renamed_files.append({"old_path": old_key, "new_path": new_key})
 
-        if b_fl is not None and old_key is not None:
+        # A copy introduces a destination; its source still has its own history.
+        if b_fl is not None and old_key is not None and df.status != "copied":
             handled_base_keys.add(old_key)
         if h_fl is not None and new_key is not None:
             handled_head_keys.add(new_key)
@@ -942,6 +1003,29 @@ def compare_python_diff(
                         cu.append(ln)
             else:
                 known_lines = h_fl.executed | h_fl.missing | h_fl.excluded
+                src_text = None
+                if source_root_path is not None and new_key is not None:
+                    src_path = _safe_source_file(source_root_path, new_key)
+                    if src_path is None:
+                        source_warnings.append(f"{new_key}: source file not found under --source-root")
+                    else:
+                        try:
+                            # Respect Python's encoding declaration and normalize CRLF.
+                            with tokenize.open(str(src_path)) as stream:
+                                src_text = stream.read()
+                        except (OSError, UnicodeError, SyntaxError) as exc:
+                            source_warnings.append(f"{new_key}: could not read source for multiline mapping ({exc})")
+                    if src_text is not None:
+                        source_lines = src_text.split("\n")
+                        if source_lines[-1] == "":
+                            source_lines.pop()
+                        for hunk in df.hunks:
+                            head_text = list(hunk.added_lines) + [(new, text) for _, new, text in hunk.context_lines]
+                            for ln, text in head_text:
+                                if ln > len(source_lines) or source_lines[ln - 1] != text:
+                                    raise ValueError(f"{new_key}:{ln}: --source-root does not match patch head; use the candidate revision")
+                        if known_lines and max(known_lines) > len(source_lines):
+                            raise ValueError(f"{new_key}: head coverage extends past the end of --source-root file; check the candidate revision")
                 unresolved: List[Tuple[int, str]] = []
                 for ln, content in added_lines:
                     cls = _classify_line(ln, h_fl)
@@ -957,20 +1041,13 @@ def compare_python_diff(
                 if unresolved:
                     ast_map: Dict[int, int] = {}
                     non_code: FrozenSet[int] = frozenset()
-                    if source_root_path is not None and new_key is not None:
-                        src_path = _safe_source_file(source_root_path, new_key)
-                        if src_path is not None:
-                            try:
-                                src_text = src_path.read_text(encoding="utf-8-sig")
-                                ast_map, non_code = map_multiline_statements(
-                                    src_text,
-                                    [ln for ln, _ in unresolved],
-                                    known_lines,
-                                )
-                            except (OSError, UnicodeDecodeError, SyntaxError) as exc:
-                                source_warnings.append(f"{new_key}: could not parse source for multiline mapping ({exc})")
-                        else:
-                            source_warnings.append(f"{new_key}: source file not found under --source-root")
+                    if src_text is not None:
+                        try:
+                            ast_map, non_code = map_multiline_statements(
+                                src_text, [ln for ln, _ in unresolved], known_lines, covered_lines=h_fl.executed,
+                            )
+                        except SyntaxError as exc:
+                            source_warnings.append(f"{new_key}: could not parse source for multiline mapping ({exc})")
 
                     for ln, content in unresolved:
                         if ln in non_code or not content.strip():
@@ -994,7 +1071,7 @@ def compare_python_diff(
         dc: List[int] = []
         dm: List[int] = []
         de: List[int] = []
-        if b_fl is not None:
+        if b_fl is not None and df.status != "copied":
             if df.status == "deleted" and not deleted_lines:
                 dc = sorted(b_fl.executed)
                 dm = sorted(b_fl.missing)
@@ -1106,13 +1183,22 @@ def compare_python_diff(
 
     # Never report unmapped changed code (or zero mapped changed lines) as 100% covered!
     changed_measured = tot_cc + tot_cm
-    changed_pct: Optional[float] = float(100 * Fraction(tot_cc, changed_measured)) if changed_measured > 0 else None
+    changed_pct: Optional[float] = float(100 * Fraction(tot_cc, changed_measured)) if changed_measured and not tot_cu else None
     disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0)
 
-    # Compare scope considering handled renames cleanly (unrenamed additions/removals still flip scope_changed).
-    unrenamed_base = base_files.keys() - {r["old_path"] for r in renamed_files}
-    unrenamed_head = head_files.keys() - {r["new_path"] for r in renamed_files}
-    scope_changed = base_files.keys() != head_files.keys() if not renamed_files else (unrenamed_base != unrenamed_head)
+    # Renames preserve measured scope only when the corresponding report on
+    # each side actually contains that file. A Git rename is not a measurement.
+    unrenamed_base = set(base_files)
+    unrenamed_head = set(head_files)
+    one_sided_rename = False
+    for rename in renamed_files:
+        old, new = rename["old_path"], rename["new_path"]
+        if old in base_files and new in head_files:
+            unrenamed_base.remove(old)
+            unrenamed_head.remove(new)
+        elif (old in base_files) != (new in head_files):
+            one_sided_rename = True
+    scope_changed = one_sided_rename or unrenamed_base != unrenamed_head
 
     report = {
         "mode": "python-diff",

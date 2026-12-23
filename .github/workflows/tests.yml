@@ -122,7 +122,7 @@ jobs:
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/pip wheel --no-deps --wheel-dir /tmp/coverwhy-wheels .
           /tmp/coverwhy-env/bin/pip install coverage
-          /tmp/coverwhy-env/bin/python -m unittest -v test_python_coverage
+          /tmp/coverwhy-env/bin/python -m unittest -v
       - name: Compare browser and CLI results
         run: |
           /tmp/coverwhy-env/bin/pip install playwright==1.56.0
