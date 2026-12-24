@@ -69,7 +69,7 @@ git -C /tmp/cast-case archive cf50f91a5363030896c001046adcbb3808ed36e8 | tar -x 
 (cd /tmp/cast-base && CGO_ENABLED=0 go test -coverprofile=/tmp/cast-base.out ./...)
 (cd /tmp/cast-head && CGO_ENABLED=0 go test -coverprofile=/tmp/cast-head.out ./...)
 
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
+python3 -m pip install coverwhy==0.6.0
 
 coverwhy /tmp/cast-base.out /tmp/cast-head.out --by-package
 coverwhy /tmp/cast-base.out /tmp/cast-head.out --exclude '*zz_generated.go' --exclude '*_string.go' --by-package
