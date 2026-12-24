@@ -888,6 +888,10 @@ class BaselineTests(unittest.TestCase):
                 self.assertTrue(uses_lines)
                 for line in uses_lines:
                     self.assertRegex(line, sha_pin, f"unpinned action in {wf.name}: {line}")
+                if wf.name.endswith("-save.yml"):
+                    if re.search(r"path:\s+\.[^/\s]+", code_text):
+                        self.assertIn("include-hidden-files: true", code_text,
+                                      f"hidden directory upload in {wf.name} must set include-hidden-files: true")
                 if wf.name.endswith("-pr.yml"):
                     # Clean restore directory and trusted baseline verification must precede PR head checkout
                     idx_clean = code_text.index("rm -rf .coverwhy-baseline")

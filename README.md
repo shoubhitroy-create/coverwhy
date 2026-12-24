@@ -48,9 +48,10 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip
 coverwhy --version
 ```
+*(Latest published release tag is [`v0.5.0`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.5.0) until `v0.5.1` is tagged; the commit archive above includes the `coverage.py < 7.13.1` fix and `summary.py` exit-code-2 standardization. Rollback: `pip uninstall coverwhy`.)*
 
 ## CLI usage
 
@@ -161,7 +162,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.5.1
+- uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
   id: coverage
   with:
     base: base.json
@@ -175,7 +176,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(For immutable builds, resolve `@v0.5.1` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.1^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(Pinned to verified `main` commit `980b9d4` while `v0.5.1` awaits tagging; latest published tag is `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
