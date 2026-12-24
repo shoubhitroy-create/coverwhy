@@ -129,6 +129,7 @@ What `--diff` distinguishes:
 | `--format {auto,go,coverage-py}` | Input format (default: `auto`) |
 | `--json` | Emit machine-readable JSON (`compare()` on plain Go dicts preserves exact v0.3.0 keys `before`, `after`, `delta_pp`, `scope_changed`, `files`) |
 | `--by-package` | Include weighted per-package/directory deltas (`packages` key in JSON) whose `impact_pp` sums exactly to `delta_pp` (count-only mode) |
+| `--show-unchanged` | Include files (and packages with `--by-package`) whose measured, covered and excluded counts are unchanged, as zero-impact rows after nonzero-impact rows. Applies to count-only pair/directory comparisons; empty files retain 0/0 counts. Equal counts do not establish line identity. |
 | `--exclude GLOB` | Exclude matching files before scoring (repeatable, e.g. `--exclude '*.pb.go' --exclude 'tests/*'`) |
 | `--normalize-separators` | Compare `\` and `/` as equivalent (fails exit 2 on collisions within either profile) |
 | `--strict-scope` | Exit 1 when file lists (or directory profile lists) differ |
