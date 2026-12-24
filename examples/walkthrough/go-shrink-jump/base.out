@@ -1,0 +1,10 @@
+mode: set
+example.com/walkthrough/calc.go:3.24,5.2 1 1
+example.com/walkthrough/calc.go:7.31,8.11 1 0
+example.com/walkthrough/calc.go:8.11,10.3 1 0
+example.com/walkthrough/calc.go:11.2,11.10 1 0
+example.com/walkthrough/legacy.go:3.50,4.16 1 0
+example.com/walkthrough/legacy.go:4.16,6.3 1 0
+example.com/walkthrough/legacy.go:7.2,7.16 1 0
+example.com/walkthrough/legacy.go:7.16,9.3 1 0
+example.com/walkthrough/legacy.go:10.2,10.26 1 0
