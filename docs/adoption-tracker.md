@@ -2,44 +2,47 @@
 
 > **Strict accounting rules:**
 > - **Independent adoption** covers **only** the four top-row categories below (verified independent trial, verified external installation, real external workflow integration, and verified repeated usage).
-> - Local validations, demos, prospects, downloads, stars, forks, unanswered outreach, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
+> - Local validations, demos, prospects, downloads, stars, forks, unanswered outreach, our own cross-fork smoke tests, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
 > - Every entry links to verifiable public evidence (or notes voluntary private confirmation without exposing confidential data).
 
-**Snapshot date:** `2026-12-24`
+**Snapshot date:** `2026-12-24` (CoverWhy **`v0.6.0`** live on [PyPI](https://pypi.org/project/coverwhy/0.6.0/) & [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.0); `main` @ `2a6704b` after merging PR `#28`).
 
-## External Adoption (Target: 3 Independent Projects Repeatedly Using CoverWhy)
+## External Adoption (Targets: 5 Independent Trials / 2 Voluntary Repeat Users)
 
 | Adoption Category | Verified Count | Evidence |
 | --- | ---: | --- |
 | Verified independent trials | `0` | None yet |
-| Verified external installations | `0` | Pending PyPI publication & independent tester reports |
+| Verified external installations | `0` | `v0.6.0` published on PyPI `2026-12-24`; awaiting independent tester reports |
 | Real external workflow integrations | `0` | Will record workflow URL, commit SHA, and green CI run |
-| Verified repeated external usage | `0` | Requires repeat real-world usage over time |
+| Verified repeated external usage | `0` | Requires voluntary repeat real-world usage over time |
 
 ## Non-Adoption Context (Tracked Separately — Do Not Count as Adoption)
 
 | Category | Verified Count | Notes |
 | --- | ---: | --- |
-| Stars / Forks (public snapshot) | `2` / `1` | Snapshot `2026-12-24` |
+| Stars / Forks (public snapshot) | `2` / `3` | Snapshot `2026-12-24` |
 | External contributors (merged) | `1` | [`@limeefun`](https://github.com/shoubhitroy-create/coverwhy/pull/2) (`--normalize-separators`, merged) |
-| Active external contributor work | `2` | [`@bhumika-231206`](https://github.com/shoubhitroy-create/coverwhy/pull/18) (`--show-unchanged`, PR open, CI green); [`@tanishq-byte`](https://github.com/shoubhitroy-create/coverwhy/issues/14) (accepted issue `#14`, `--by-package` with `--diff`) |
+| Active external contributor work | `2` | [`@bhumika-231206`](https://github.com/shoubhitroy-create/coverwhy/pull/18) (`--show-unchanged`, PR open, CI green — excluded from `v0.6.0`); [`@tanishq-byte`](https://github.com/shoubhitroy-create/coverwhy/issues/14) (accepted issue `#14`, `--by-package` with `--diff` — untouched) |
 | Local repository validations | `31` | 16 Go + 15 Python local read-only validation suite (**not** external users) |
-| Deep two-revision prospect demos (local) | `5` | `snok/django-auth-adfs`, `rmoralespp/jsonl-diff`, `ITISFoundation/itis-sumo`, `mocachain/moca` (`./server/...`), `sapelyuk/ai-sdlc-factory` (`apps/worker`) — verified locally on pinned commits (**not** external users) |
-| Qualified prospects (live rechecked) | `18` | Focused outreach drafts capped at the top 5 above |
-| Outreach messages actually sent | `0` | Drafts held for maintainer review and approval |
+| Deep local prospect demos | `7` | `octomation/go-service` (`1bd29d3 -> ef33a49`, partial packages), `wopox1337/go-rehlds-downloader` (`5f68262`, single-profile), `snok/django-auth-adfs`, `rmoralespp/jsonl-diff`, `ITISFoundation/itis-sumo`, `mocachain/moca` (`./server/...`), `sapelyuk/ai-sdlc-factory` (`apps/worker`) — verified locally (**not** external users) |
+| Outreach messages actually sent | `0` | VM GitHub App token returned `Resource not accessible by integration` on `addComment` & `createDiscussion`; drafts handed to owner to post manually |
 | Meaningful developer replies (adoption) | `0` | None yet |
 | Bug reports from external users | `0` | Issue `#1` (`@limeefun`) resolved via PR `#2` |
-| Isolated smoke-test repo (own account) | `1` | [`coverwhy-baseline-smoke`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke): same-repo PR cache/artifact/REST verify passed ([`51570121989`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51570121989), [`51578088723`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51578088723)); external cross-fork PR still unverified (issue `#16`) |
+| Technical verification smoke repo | `1` | [`coverwhy-baseline-smoke`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke): external cross-fork PR `#3` passed ([`51631519162`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51631519162), `pull_request`, read-only permissions, `id=1509982514` vs `1510406013`, schema v2) — **technical verification only, NOT adoption** |
 
-## Outreach Log (Approval Required — Zero Sent)
+## Outreach & Launch Log (`0` Actually Sent)
 
-| Date | Destination | Status | Evidence / Link |
+| Date | Destination | Status | Evidence / Reason Not Sent |
 | --- | --- | --- | --- |
-| — | `snok/django-auth-adfs#349` | `DRAFT READY` (not sent) | `3fd34c7 -> d18c2e4` verified locally |
-| — | `rmoralespp/jsonl-diff#93` | `DRAFT READY` (not sent) | `027e041 -> d15cfa7` verified locally |
-| — | `ITISFoundation/itis-sumo#38` | `DRAFT READY` (not sent) | `91fecc5 -> 1693c80` + unit vs combined verified locally |
-| — | `mocachain/moca#192` | `DRAFT READY` (not sent) | `5e009a9 -> ce16474` (`./server/...`) verified locally |
-| — | `sapelyuk/ai-sdlc-factory#111` | `DRAFT READY` (not sent) | `cab8b23 -> 30564fb` (`apps/worker`) verified locally |
+| — | [`octomation/go-service#929`](https://github.com/octomation/go-service/issues/929) | `BLOCKED — OWNER POST` | Token returned `403 Resource not accessible by integration (addComment)`; real `1bd29d3 -> ef33a49` demo ready |
+| — | [`wopox1337/go-rehlds-downloader#35`](https://github.com/wopox1337/go-rehlds-downloader/issues/35) | `BLOCKED — OWNER POST` | Same token restriction; real `5f68262` (`4226/5567 = 75.91%`) single-profile breakdown ready |
+| — | CoverWhy GitHub Discussions (`Announcements`) | `BLOCKED — OWNER POST` | Token lacks `discussions: write` (`FORBIDDEN`); copy-paste thread ready |
+| — | [Go Forum `Releases`](https://forum.golangbridge.org/c/releases/6) | `BLOCKED — OWNER POST` | Requires owner's authenticated forum account; copy-paste post ready |
+| — | [`stelfin/stelfin#114`](https://github.com/stelfin/stelfin/issues/114) | `RESERVE / SHORTLIST` | Opened `2026-12-19`, unassigned, token-free Go coverage on PRs (not contacted) |
+| — | [`ITISFoundation/itis-sumo#38`](https://github.com/ITISFoundation/itis-sumo/issues/38) | `SHORTLIST` | Python pure line coverage, Codecov commented out (not contacted) |
+| — | [`rmoralespp/jsonl-diff#93`](https://github.com/rmoralespp/jsonl-diff/issues/93) | `SHORTLIST` | Python, updated `2026-12-23`, `branch = true` caveat (not contacted) |
+| — | [`mocachain/moca#192`](https://github.com/mocachain/moca/issues/192) | `DEPRIORITIZED` | Primarily needs a Codecov upload decision rather than coverage-delta analysis |
+| — | [`snok/django-auth-adfs#349`](https://github.com/snok/django-auth-adfs/issues/349) | `LOW RECENCY` | Older thread (`2025-03-20`); not in first batch |
 
 ## Upstream Contributions (Separate from CoverWhy Adoption)
 
