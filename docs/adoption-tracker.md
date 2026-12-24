@@ -2,10 +2,10 @@
 
 > **Strict accounting rules:**
 > - **Independent adoption** covers **only** the four top-row categories below (verified independent trial, verified external installation, real external workflow integration, and verified repeated usage).
-> - Local validations, demos, prospects, downloads, stars, forks, unanswered outreach, our own cross-fork smoke tests, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
+> - Local validations, demos, prospects, downloads, stars, forks, **sent outreach / forum posts**, unanswered threads, our own cross-fork smoke tests, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
 > - Every entry links to verifiable public evidence (or notes voluntary private confirmation without exposing confidential data).
 
-**Snapshot date:** `2026-12-24` (CoverWhy **`v0.6.0`** live on [PyPI](https://pypi.org/project/coverwhy/0.6.0/) & [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.0); `main` @ `2a6704b` after merging PR `#28`).
+**Snapshot date:** `2026-12-24` (CoverWhy **`v0.6.0`** live on [PyPI](https://pypi.org/project/coverwhy/0.6.0/) & [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.0); `main` @ `689e569`).
 
 ## External Adoption (Targets: 5 Independent Trials / 2 Voluntary Repeat Users)
 
@@ -25,19 +25,20 @@
 | Active external contributor work | `2` | [`@bhumika-231206`](https://github.com/shoubhitroy-create/coverwhy/pull/18) (`--show-unchanged`, PR open, CI green — excluded from `v0.6.0`); [`@tanishq-byte`](https://github.com/shoubhitroy-create/coverwhy/issues/14) (accepted issue `#14`, `--by-package` with `--diff` — untouched) |
 | Local repository validations | `31` | 16 Go + 15 Python local read-only validation suite (**not** external users) |
 | Deep local prospect demos | `7` | `octomation/go-service` (`1bd29d3 -> ef33a49`, partial packages), `wopox1337/go-rehlds-downloader` (`5f68262`, single-profile), `snok/django-auth-adfs`, `rmoralespp/jsonl-diff`, `ITISFoundation/itis-sumo`, `mocachain/moca` (`./server/...`), `sapelyuk/ai-sdlc-factory` (`apps/worker`) — verified locally (**not** external users) |
-| Outreach messages actually sent | `0` | VM GitHub App token returned `Resource not accessible by integration` on `addComment` & `createDiscussion`; drafts handed to owner to post manually |
-| Meaningful developer replies (adoption) | `0` | None yet |
+| Targeted invitations sent (live verified) | `2` | `octomation/go-service#929` & `wopox1337/go-rehlds-downloader#35` (**no repeat invitations**) |
+| Launch posts (live verified / pending) | `1` live · `1` awaiting mod | CoverWhy Discussion `#30` verified live; Go Forum `Releases` submitted, awaiting moderation |
+| Meaningful developer replies (adoption) | `0` | Checked `2026-12-24T20:39Z` — `0` replies on `#929`, `#35`, and Discussion `#30` |
 | Bug reports from external users | `0` | Issue `#1` (`@limeefun`) resolved via PR `#2` |
 | Technical verification smoke repo | `1` | [`coverwhy-baseline-smoke`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke): external cross-fork PR `#3` passed ([`51631519162`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51631519162), `pull_request`, read-only permissions, `id=1509982514` vs `1510406013`, schema v2) — **technical verification only, NOT adoption** |
 
-## Outreach & Launch Log (`0` Actually Sent)
+## Outreach & Launch Log (`2026-12-24`)
 
-| Date | Destination | Status | Evidence / Reason Not Sent |
+| Date (UTC) | Destination | Status | Evidence / Link |
 | --- | --- | --- | --- |
-| — | [`octomation/go-service#929`](https://github.com/octomation/go-service/issues/929) | `BLOCKED — OWNER POST` | Token returned `403 Resource not accessible by integration (addComment)`; real `1bd29d3 -> ef33a49` demo ready |
-| — | [`wopox1337/go-rehlds-downloader#35`](https://github.com/wopox1337/go-rehlds-downloader/issues/35) | `BLOCKED — OWNER POST` | Same token restriction; real `5f68262` (`4226/5567 = 75.91%`) single-profile breakdown ready |
-| — | CoverWhy GitHub Discussions (`Announcements`) | `BLOCKED — OWNER POST` | Token lacks `discussions: write` (`FORBIDDEN`); copy-paste thread ready |
-| — | [Go Forum `Releases`](https://forum.golangbridge.org/c/releases/6) | `BLOCKED — OWNER POST` | Requires owner's authenticated forum account; copy-paste post ready |
+| `2026-12-24T20:32Z` | [`octomation/go-service#929`](https://github.com/octomation/go-service/issues/929) | `SENT — VERIFIED LIVE` (`0` replies) | [Comment `8045533345`](https://github.com/octomation/go-service/issues/929#issuecomment-8045533345) (do not follow up repeatedly) |
+| `2026-12-24T20:32Z` | [`wopox1337/go-rehlds-downloader#35`](https://github.com/wopox1337/go-rehlds-downloader/issues/35) | `SENT — VERIFIED LIVE` (`0` replies) | [Comment `8045547777`](https://github.com/wopox1337/go-rehlds-downloader/issues/35#issuecomment-8045547777) (do not follow up repeatedly) |
+| `2026-12-24T20:33Z` | CoverWhy GitHub Discussions (`Announcements`) | `PUBLISHED — VERIFIED LIVE` (`0` replies) | [Discussion `#30`](https://github.com/shoubhitroy-create/coverwhy/discussions/30) (*"CoverWhy v0.6.0 is live — feedback and trial thread"*) |
+| `2026-12-24` | [Go Forum `Releases`](https://forum.golangbridge.org/c/releases/6) | `SUBMITTED — AWAITING MODERATION` | Owner-reported submission; not yet publicly verified |
 | — | [`stelfin/stelfin#114`](https://github.com/stelfin/stelfin/issues/114) | `RESERVE / SHORTLIST` | Opened `2026-12-19`, unassigned, token-free Go coverage on PRs (not contacted) |
 | — | [`ITISFoundation/itis-sumo#38`](https://github.com/ITISFoundation/itis-sumo/issues/38) | `SHORTLIST` | Python pure line coverage, Codecov commented out (not contacted) |
 | — | [`rmoralespp/jsonl-diff#93`](https://github.com/rmoralespp/jsonl-diff/issues/93) | `SHORTLIST` | Python, updated `2026-12-23`, `branch = true` caveat (not contacted) |
