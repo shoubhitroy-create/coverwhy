@@ -91,8 +91,8 @@ A practical, repo-grounded programme to understand, debug, review, and explain e
     A PR diffed against a stale commit silently hides real regressions or invents fake gains. Exact 40-char commit-SHA keys + manifest binding guarantee provenance.
 26. **How does CoverWhy prevent XSS in HTML reports and `GITHUB_STEP_SUMMARY`?**
     Every profile-derived string passes through `html.escape(str(value), quote=True)` (`coverwhy.py:900-901`) / `_cell()` (`summary.py:39-41`, stripping `\r`/`\n` and escaping `|`), `docs/index.html` uses `textContent` DOM builders (`lines 187-193`), and HTML exports enforce CSP `default-src 'none'`.
-27. **What subtle exit-code mismatch currently exists in `summary.py`?**
-    `summary.py` raises `SystemExit("<msg>")` on invalid input (`lines 29,119,121,171`), exiting `1` instead of `2` like `coverwhy.py:1217` and `baseline.py:1224`.
+27. **How are exit codes standardized across `coverwhy.py`, `baseline.py`, and `summary.py`?**
+    All three CLIs reserve exit `0` for pass (or verified/fallback), exit `1` for policy/threshold/`--strict-scope` failures, and exit `2` for invalid input, incompatible formats, or `OSError` (`coverwhy.py:1217`, `baseline.py:1224`, and `summary.py`'s `_fail()`).
 
 ### Testing, Tradeoffs & Engineering Judgement (28–30)
 28. **Why is mutation testing stronger than line coverage alone?**
