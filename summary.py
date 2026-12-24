@@ -26,7 +26,7 @@ def _parse_bool(name, default="false"):
     if raw == "":
         raw = default
     if raw not in ("true", "false"):
-        raise SystemExit(f"{name} must be true or false")
+        raise ValueError(f"{name} must be true or false")
     return raw == "true"
 
 
@@ -46,11 +46,17 @@ def _pct_str(pair):
     return f"{float(Fraction(cov, tot) * 100):.2f}"
 
 
+def _fail(message):
+    print(message, file=sys.stderr)
+    return 2
+
+
 def _write_outputs(pairs):
     output_path = os.environ["GITHUB_OUTPUT"]
     with open(output_path, "a", encoding="utf-8") as out:
         for key, value in pairs:
-            print(f"{key}={value}", file=out)
+            clean = str(value).replace("\r", " ").replace("\n", " ")
+            print(f"{key}={clean}", file=out)
 
 
 def _render_delta_table(out, rows, key_name, title, include_excl=False):
@@ -105,9 +111,12 @@ def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
 
 
 def main():
-    strict = _parse_bool("COVER_STRICT")
-    normalize = _parse_bool("COVER_NORMALIZE")
-    by_package = _parse_bool("COVER_BY_PACKAGE")
+    try:
+        strict = _parse_bool("COVER_STRICT")
+        normalize = _parse_bool("COVER_NORMALIZE")
+        by_package = _parse_bool("COVER_BY_PACKAGE")
+    except ValueError as exc:
+        return _fail(str(exc))
     excludes = _parse_excludes(os.environ.get("COVER_EXCLUDE", ""))
     base_raw = os.environ.get("COVER_BASE", "").strip()
     head_raw = os.environ.get("COVER_HEAD", "").strip()
@@ -116,9 +125,9 @@ def main():
     max_drop_raw = os.environ.get("COVER_MAX_DROP_PP", "").strip() or None
 
     if fmt not in FORMAT_CHOICES:
-        raise SystemExit(f"COVER_FORMAT must be one of {', '.join(FORMAT_CHOICES)}")
+        return _fail(f"COVER_FORMAT must be one of {', '.join(FORMAT_CHOICES)}")
     if not head_raw:
-        raise SystemExit("head input is required")
+        return _fail("head input is required")
 
     try:
         if not base_raw:
@@ -168,7 +177,7 @@ def main():
         )
         failures = evaluate_thresholds(report, min_coverage=min_cov_raw, max_drop_pp=max_drop_raw)
     except (ValueError, OSError) as exc:
-        raise SystemExit(f"Cannot compare coverage: {exc}") from exc
+        return _fail(f"Cannot compare coverage: {exc}")
 
     delta = report["delta_pp"]
     changed = str(report["scope_changed"]).lower()

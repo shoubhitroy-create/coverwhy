@@ -476,6 +476,48 @@ class Coverage(unittest.TestCase):
             # Path truncated to 200 chars before escaping.
             self.assertNotIn("x" * 210, md)
 
+    def test_summary_action_exits_2_on_invalid_inputs_and_strips_output_newlines(self):
+        import summary
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "output"
+            gh_sum = Path(tmp) / "summary.md"
+            base_env = {
+                **os.environ,
+                "COVER_BASE": "",
+                "COVER_HEAD": str(HEAD),
+                "COVER_FORMAT": "auto",
+                "COVER_STRICT": "false",
+                "COVER_NORMALIZE": "false",
+                "COVER_BY_PACKAGE": "false",
+                "GITHUB_OUTPUT": str(gh_out),
+                "GITHUB_STEP_SUMMARY": str(gh_sum),
+            }
+            cases = [
+                ({"COVER_STRICT": "maybe"}, "COVER_STRICT must be true or false"),
+                ({"COVER_FORMAT": "lcov"}, "COVER_FORMAT must be one of"),
+                ({"COVER_HEAD": ""}, "head input is required"),
+                ({"COVER_HEAD": str(Path(tmp) / "missing.out")}, "Cannot compare coverage:"),
+            ]
+            for overrides, expected_err in cases:
+                with self.subTest(overrides=overrides):
+                    run = subprocess.run(
+                        SUMMARY, env={**base_env, **overrides}, capture_output=True, text=True,
+                    )
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    self.assertIn(expected_err, run.stderr)
+
+            old_out = os.environ.get("GITHUB_OUTPUT")
+            os.environ["GITHUB_OUTPUT"] = str(gh_out)
+            try:
+                summary._write_outputs([("delta", "1.0\r\nevil=injected")])
+            finally:
+                if old_out is None:
+                    os.environ.pop("GITHUB_OUTPUT", None)
+                else:
+                    os.environ["GITHUB_OUTPUT"] = old_out
+            self.assertEqual(gh_out.read_text(encoding="utf-8").splitlines(), ["delta=1.0  evil=injected"])
+
 
 if __name__ == "__main__":
     unittest.main()
