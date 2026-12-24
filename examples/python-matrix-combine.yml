@@ -1,0 +1,144 @@
+# Copy to .github/workflows/coverwhy-python-matrix.yml in a Python repository.
+# Runs a read-only matrix test suite, combines shards with coverage.py,
+# fails loudly if any expected shard is missing (do NOT silently report partial
+# coverage), and posts an advisory CoverWhy job summary comparing base vs PR.
+#
+# Permissions: strictly read-only. Uses `pull_request` (never
+# `pull_request_target`) so untrusted fork code never runs with write tokens
+# or repository secrets.
+name: Python Matrix Coverage Summary (Advisory)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure (${{ matrix.side }} / py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout base commit
+        if: matrix.side == 'base'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Checkout PR head commit
+        if: matrix.side == 'head'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run tests with parallel coverage shard
+        env:
+          SIDE: ${{ matrix.side }}
+          PY_VER: ${{ matrix.python-version }}
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          .venv/bin/pip install --quiet coverage pytest
+          .venv/bin/pip install --quiet .
+          printf '[run]\nrelative_files = true\nparallel = true\n' > "$RUNNER_TEMP/matrix.coveragerc"
+          mkdir -p shards
+          COVERAGE_FILE="shards/.coverage.${SIDE}-py${PY_VER}" \
+            .venv/bin/coverage run --rcfile="$RUNNER_TEMP/matrix.coveragerc" -m pytest
+          # Require exactly one shard file so empty/aborted runs fail immediately.
+          ls -la shards/
+          test -n "$(find shards -maxdepth 1 -name '.coverage.*' -print -quit)"
+
+      - name: Upload coverage shard (hidden .coverage.* file)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-shard-${{ matrix.side }}-py${{ matrix.python-version }}
+          path: shards/.coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  summarize:
+    name: Combine Shards & Explain Delta
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR head commit (for source paths/config)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Download all coverage shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-shard-*
+          path: all-shards
+
+      - name: Verify every expected shard arrived and combine
+        run: |
+          set -euo pipefail
+          EXPECTED_PY_VERSIONS=("3.11" "3.12")
+          for side in base head; do
+            mkdir -p "combine-${side}"
+            found=0
+            for ver in "${EXPECTED_PY_VERSIONS[@]}"; do
+              shard_dir="all-shards/coverage-shard-${side}-py${ver}"
+              if [[ ! -d "$shard_dir" ]]; then
+                echo "::error::Missing shard directory: $shard_dir"
+                exit 1
+              fi
+              shopt -s dotglob nullglob
+              files=("$shard_dir"/.coverage.*)
+              shopt -u dotglob nullglob
+              if [[ ${#files[@]} -eq 0 ]]; then
+                echo "::error::No .coverage.* data file in $shard_dir"
+                exit 1
+              fi
+              cp "${files[@]}" "combine-${side}/"
+              found=$((found + 1))
+            done
+            if [[ "$found" -ne "${#EXPECTED_PY_VERSIONS[@]}" ]]; then
+              echo "::error::Expected ${#EXPECTED_PY_VERSIONS[@]} shards for ${side}, found ${found}"
+              exit 1
+            fi
+          done
+
+          python -m venv "$RUNNER_TEMP/cov-venv"
+          "$RUNNER_TEMP/cov-venv/bin/pip" install --quiet coverage
+          printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/combine.coveragerc"
+
+          for side in base head; do
+            COVERAGE_FILE="combine-${side}/.coverage" \
+              "$RUNNER_TEMP/cov-venv/bin/coverage" combine --rcfile="$RUNNER_TEMP/combine.coveragerc" "combine-${side}"
+            COVERAGE_FILE="combine-${side}/.coverage" \
+              "$RUNNER_TEMP/cov-venv/bin/coverage" json --rcfile="$RUNNER_TEMP/combine.coveragerc" -o "${side}.json"
+          done
+
+      - name: Explain coverage delta in job summary (advisory)
+        # Pinned to a real reviewed commit SHA on main. Do NOT set min-coverage
+        # or max-drop-pp until you have observed real PR diffs and want gating.
+        uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
+        with:
+          base: base.json
+          head: head.json
+          format: coverage-py
+          by-package: 'true'

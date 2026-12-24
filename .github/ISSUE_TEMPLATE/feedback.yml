@@ -1,0 +1,56 @@
+name: Trial feedback
+description: Share optional feedback after trying CoverWhy on a real Go or Python project
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying CoverWhy! Honest criticism — including "I stayed with native tooling" or "this broke on my repo" — helps make the tool more useful.
+        **Privacy:** never paste tokens, secrets, or confidential source code. Share only sanitized snippets or public links.
+  - type: input
+    id: version
+    attributes:
+      label: CoverWhy version or commit SHA
+      placeholder: "e.g., 0.5.0 or 980b9d4fbe83786b241580693df8a34ea61cb485"
+    validations:
+      required: true
+  - type: input
+    id: toolchain
+    attributes:
+      label: Language, OS, and coverage tool versions
+      placeholder: "e.g., Linux, Python 3.12 + coverage 7.12 (or Go 1.24)"
+    validations:
+      required: true
+  - type: dropdown
+    id: match_native
+    attributes:
+      label: Did CoverWhy's counts match your native coverage tool?
+      options:
+        - Yes — exact match
+        - No — counts or percentages differed (please describe below)
+        - I hit an error before getting output
+        - Not sure / did not compare
+    validations:
+      required: true
+  - type: textarea
+    id: command_and_repro
+    attributes:
+      label: Command and sanitized report/reproduction (optional)
+      description: Paste the exact command and, if helpful, a public repo/commit link or small sanitized report snippet.
+  - type: textarea
+    id: friction
+    attributes:
+      label: What was confusing, broken, or missing?
+      description: Installation errors, unclear wording, missing flags, docs gaps, or false assumptions.
+    validations:
+      required: true
+  - type: dropdown
+    id: recurring
+    attributes:
+      label: Would you run CoverWhy again on this project?
+      options:
+        - Yes — in CI or locally on future PRs
+        - Maybe — after the issue above is fixed
+        - No — native tooling or another tool fits better
+    validations:
+      required: true

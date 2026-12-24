@@ -1,0 +1,11 @@
+diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -5,5 +5,5 @@
+ 
+ 
+ def normalize_tag(tag):
+-    cleaned = tag.strip().lower()
+-    return cleaned or "default"
++    raw = tag.strip()
++    return raw.lower() or "default"
