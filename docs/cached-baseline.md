@@ -20,7 +20,7 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |
 | **Python** (`executable-line-coverage`) | [`examples/cached-baseline-python-save.yml`](../examples/cached-baseline-python-save.yml) | [`examples/cached-baseline-python-pr.yml`](../examples/cached-baseline-python-pr.yml) |
 
-The example workflows are pinned to merged PR #7 commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` (an immutable commit on `main` containing `baseline.py` and all security hardening fixes). You may also resolve `@v0.5.0^{}` with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}` once tagged.
+The example workflows are pinned to merged PR #7 commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` (historical schema-v1 implementation, not the final hardened candidate). Update both save and PR workflow CoverWhy pins together to the same reviewed schema-v2 commit before using the changes below.
 
 The save workflows upload exactly `manifest.json` and `report.out` (Go) or
 `report.json` (Python). The pinned
@@ -39,13 +39,34 @@ replace it with the entire hidden directory. The common root is
 - **Minimal token scope (`permissions: contents: read`):** On GitHub Actions, fork PRs can restore caches created on the default branch (`main`) with read-only `contents: read` and no secrets. Fork PRs cannot write to `main`'s cache scope.
 - **No `restore-keys:` prefix fallback and no `"latest"` lookup:** Prefix fallback silently serves a stale commit's coverage profile. CoverWhy uses exact-key lookup only:
   ```text
-  coverwhy-baseline-v1-<format>-<metric>-<config_hash[:12]>-<40-char-commit-sha>
+  coverwhy-baseline-v2-<format>-<metric>-<full-64-char-config-hash>-<40-char-commit-sha>
   ```
 - **Trusted base checkout first:** The PR workflows check out `github.event.pull_request.base.sha` and compute `config_hash` + restore + verify the baseline **before** checking out the untrusted PR head.
-- **Manifest & archive hardening:** Strict RFC 8259 JSON (rejects `NaN`/`Infinity` and duplicate keys), rejects symlinks and path traversal (`..` / absolute paths / zip-slip), enforces size caps (`50 MiB` report / archive, `256 KiB` manifest), checks SHA-256 and byte length, re-parses the coverage report to confirm format/unit agreement, and strips `Authorization` headers across cross-origin redirects during REST artifact downloads.
+- **Manifest & archive hardening:** Only the exact two root entries (`manifest.json` and the format-specific report) are accepted, with no extra files, directories, or metadata entries; extraction is staged. Strict RFC 8259 JSON (rejects `NaN`/`Infinity` and duplicate keys), rejects symlinks and path traversal (`..` / absolute paths / zip-slip), enforces size caps (`50 MiB` report / archive, `256 KiB` manifest), checks SHA-256 and byte length, re-parses the coverage report to confirm format/unit agreement, and strips `Authorization` headers across cross-origin redirects during REST artifact downloads.
 - **REST artifact option (`fetch-artifact`):** Teams that need 30–90 day retention (beyond `actions/cache`'s 7-day idle eviction) can use `coverwhy-baseline fetch-artifact` with `permissions: { contents: read, actions: read }`. It filters strictly by exact artifact name, `expired == false`, `workflow_run.head_sha == expected_commit`, `head_branch`, `head_repository_id == repository_id`, and the manifest’s `run_id` matching the server-provided positive integer `workflow_run.id`. The save templates already populate `--run-id`; manually created artifacts without it must be regenerated (ordinary local manifest verification is unchanged). The artifact listing does not supply a run-attempt number, so this is run identity, not an attestation of a particular attempt or a cryptographic signature. If a fork PR or restricted org token receives HTTP `401`/`403`, it reports `status: "permission_denied"` and triggers explicit fallback (or fails in strict mode).
 
 ---
+
+## Config identity migration (schema v2)
+
+The v1 hash collapsed quoted or escaped whitespace, which could treat different
+test command arguments as identical. v2 preserves exact toolchain and extra
+values, and exact commands containing quotes, expansions, escapes, operators,
+newlines or non-ASCII text. Only simple ASCII bare-word commands normalize
+spaces/tabs between words. Config-file contents, declared exclusions and sorted
+extra keys remain deterministic. Full SHA-256 config hashes identify cache
+keys and artifact names; artifact names are now
+`coverwhy-baseline-v2-<format>-<full-64-char-config-hash>-<40-char-commit-sha>`.
+
+Update both producer and consumer pins together, regenerate a trusted baseline,
+and use normal exact-base fallback (or strict failure) until a v2 bundle exists.
+Legacy v1 manifests are rejected even when no expected config hash is supplied.
+Do not rename old artifacts or change their schema field to bypass validation.
+These are declared config identities, not proof of the precise execution
+environment. Include applicable toolchain, lockfiles, installed dependency and
+nonsecret environment identity as inputs when required; never include secrets.
+The historical example pins still use v1 until coordinated release preparation
+updates them.
 
 ## Verification statuses & fallback behavior
 

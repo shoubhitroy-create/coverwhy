@@ -90,7 +90,7 @@ jobs:
             "$REPO_DIR/examples/walkthrough/go-shrink-jump/head.out" | grep -F "1/9 (11.11%) -> 1/4 (25.00%)"
           "$BIN/coverwhy" "$REPO_DIR/examples/walkthrough/python-excluded-jump/base.json" \
             "$REPO_DIR/examples/walkthrough/python-excluded-jump/head.json" | grep -F "8/11 (72.73%) -> 6/6 (100.00%)"
-          "$BIN/coverwhy" --show-unchanged \
+          "$BIN/coverwhy" \
             "$REPO_DIR/examples/walkthrough/python-swapped-lines/base.json" \
             "$REPO_DIR/examples/walkthrough/python-swapped-lines/head.json" | grep -F "6/7 (85.71%) -> 6/7 (85.71%)"
           "$BIN/coverwhy" \

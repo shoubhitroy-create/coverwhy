@@ -13,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -25,7 +26,7 @@ from coverwhy import (  # noqa: E402
     read_profile,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_REPORT_BYTES = 50 * 1024 * 1024
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
@@ -52,6 +53,10 @@ SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# Only normalize separators in a demonstrably simple ASCII shell command.
+# Quotes, escapes, expansions, operators, newlines and non-ASCII text may affect
+# execution. Preserve such commands verbatim rather than guessing semantics.
+SIMPLE_COMMAND_RE = re.compile(r"[ \t]*[A-Za-z0-9_./:=+%,@-]+(?:[ \t]+[A-Za-z0-9_./:=+%,@-]+)*[ \t]*")
 
 
 class BaselineError(ValueError):
@@ -139,7 +144,7 @@ def _load_strict_json(path: Path, max_bytes: int = MAX_MANIFEST_BYTES) -> Dict[s
             object_pairs_hook=_reject_duplicate_json_keys,
             parse_constant=_reject_json_constant,
         )
-    except (json.JSONDecodeError, ValueError) as exc:
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise BaselineError("corrupt", f"invalid manifest JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise BaselineError("corrupt", "manifest root must be a JSON object")
@@ -157,7 +162,7 @@ def _parse_kv_pairs(items: Sequence[str]) -> Dict[str, str]:
             raise ValueError(f"empty key in --extra entry {item!r}")
         if key in out:
             raise ValueError(f"duplicate --extra key {key!r}")
-        out[key] = val.strip()
+        out[key] = val
     return out
 
 
@@ -174,12 +179,11 @@ def compute_config_hash(
     """Compute a deterministic SHA-256 fingerprint over language, metric, toolchain, and test config."""
     if fmt not in FORMAT_TO_METRIC:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(ALLOWED_FORMATS)}")
-    tc = " ".join(toolchain.split())
-    cmd = " ".join(test_command.split())
-    if not tc:
+    if not toolchain.strip():
         raise ValueError("toolchain must not be empty")
-    if not cmd:
+    if not test_command.strip():
         raise ValueError("test_command must not be empty")
+    cmd = " ".join(test_command.split()) if SIMPLE_COMMAND_RE.fullmatch(test_command) else test_command
 
     root_resolved = config_root.resolve() if config_root is not None else None
     file_entries: List[Dict[str, Any]] = []
@@ -212,7 +216,7 @@ def compute_config_hash(
         "format": fmt,
         "unit": UNITS[fmt],
         "metric": FORMAT_TO_METRIC[fmt],
-        "toolchain": tc,
+        "toolchain": toolchain,
         "test_command": cmd,
         "config_files": file_entries,
         "exclude": sorted({p for p in exclude if p}),
@@ -229,7 +233,7 @@ def build_cache_key(fmt: str, config_hash: str, commit_sha: str) -> str:
         raise ValueError(f"config_hash must be a 64-char hex SHA-256, got {config_hash!r}")
     sha = _validate_commit_sha(commit_sha)
     metric = FORMAT_TO_METRIC[fmt]
-    return f"coverwhy-baseline-v{SCHEMA_VERSION}-{fmt}-{metric}-{config_hash[:12]}-{sha}"
+    return f"coverwhy-baseline-v{SCHEMA_VERSION}-{fmt}-{metric}-{config_hash}-{sha}"
 
 
 def build_artifact_name(fmt: str, config_hash: str, commit_sha: str) -> str:
@@ -238,7 +242,7 @@ def build_artifact_name(fmt: str, config_hash: str, commit_sha: str) -> str:
     if not SHA256_RE.fullmatch(config_hash):
         raise ValueError(f"config_hash must be a 64-char hex SHA-256, got {config_hash!r}")
     sha = _validate_commit_sha(commit_sha)
-    return f"coverwhy-baseline-{fmt}-{config_hash[:12]}-{sha}"
+    return f"coverwhy-baseline-v{SCHEMA_VERSION}-{fmt}-{config_hash}-{sha}"
 
 
 def _git_output(args: Sequence[str], cwd: Path) -> str:
@@ -418,7 +422,11 @@ def _require_str(manifest: Dict[str, Any], key: str) -> str:
 def _validate_manifest_schema(manifest: Dict[str, Any]) -> None:
     sv = manifest.get("schema_version")
     if type(sv) is not int or sv != SCHEMA_VERSION:
-        raise BaselineError("corrupt", f"unsupported manifest schema_version {sv!r} (expected {SCHEMA_VERSION})")
+        raise BaselineError(
+            "corrupt",
+            f"unsupported manifest schema_version {sv!r} (expected {SCHEMA_VERSION}); "
+            "regenerate the baseline with a compatible producer",
+        )
     for key in (
         "repository",
         "commit_sha",
@@ -682,63 +690,83 @@ class _SafeCrossOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
-    if dest_dir.exists() and any(dest_dir.iterdir()):
-        raise BaselineError("corrupt", f"extraction destination directory must be empty: {dest_dir}")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest_resolved = dest_dir.resolve()
-    total_uncompressed = 0
+    """Extract only a flat manifest/report pair, without exposing a partial bundle."""
+    if dest_dir.is_symlink() or (dest_dir.exists() and (
+        not dest_dir.is_dir() or any(dest_dir.iterdir())
+    )):
+        raise BaselineError("corrupt", f"extraction destination must be an empty regular directory: {dest_dir}")
+    allowed_reports = {f"report{ext}" for ext in FORMAT_TO_EXT.values()}
+    allowed_names = allowed_reports | {"manifest.json"}
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
     total_copied = 0
-    seen_names = set()
     try:
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            infos = zf.infolist()
-            if not infos:
-                raise BaselineError("corrupt", "artifact archive is empty")
-            if len(infos) > MAX_ARCHIVE_ENTRIES:
-                raise BaselineError("corrupt", f"artifact archive has too many entries ({len(infos)})")
-            for info in infos:
-                if info.is_dir():
-                    continue
-                # Reject symlinks and other special file types stored in zip unix external_attr
-                mode = info.external_attr >> 16
-                if stat.S_ISLNK(mode):
-                    raise BaselineError("corrupt", f"artifact archive contains symlink entry: {info.filename!r}")
-                file_type = stat.S_IFMT(mode)
-                if file_type != 0 and file_type != stat.S_IFREG:
-                    raise BaselineError("corrupt", f"artifact archive contains non-regular entry: {info.filename!r}")
-                name = info.filename
-                if name.startswith("/") or name.startswith("\\") or "\\" in name or ".." in Path(name).parts:
-                    raise BaselineError("corrupt", f"artifact archive contains unsafe path: {name!r}")
-                rel_parts = Path(name).parts
-                if len(rel_parts) != 1 or not SAFE_FILENAME_RE.fullmatch(rel_parts[0]):
-                    raise BaselineError("corrupt", f"artifact archive contains unexpected nested/unsafe entry: {name!r}")
-                if rel_parts[0] in seen_names:
-                    raise BaselineError("corrupt", f"artifact archive contains duplicate entry: {rel_parts[0]!r}")
-                seen_names.add(rel_parts[0])
-                total_uncompressed += info.file_size
-                if total_uncompressed > MAX_ARCHIVE_BYTES:
-                    raise BaselineError("corrupt", f"artifact archive exceeds maximum uncompressed size ({MAX_ARCHIVE_BYTES})")
-                target = (dest_resolved / rel_parts[0]).resolve()
-                try:
-                    target.relative_to(dest_resolved)
-                except ValueError as exc:
-                    raise BaselineError("corrupt", f"artifact archive entry escapes destination: {name!r}") from exc
-                with zf.open(info, "r") as src, target.open("wb") as dst:
-                    while True:
-                        chunk = src.read(65536)
-                        if not chunk:
-                            break
-                        total_copied += len(chunk)
-                        if total_copied > MAX_ARCHIVE_BYTES:
-                            raise BaselineError("corrupt", "artifact archive expanded beyond size limit")
-                        dst.write(chunk)
-    except zipfile.BadZipFile as exc:
+        if zip_path.stat().st_size > MAX_ARCHIVE_BYTES:
+            raise BaselineError("corrupt", f"artifact archive exceeds maximum size ({MAX_ARCHIVE_BYTES})")
+        with tempfile.TemporaryDirectory(prefix=".coverwhy-extract-", dir=str(dest_dir.parent)) as tmp:
+            staged = Path(tmp) / "bundle"
+            staged.mkdir()
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                infos = zf.infolist()
+                if not infos or len(infos) > MAX_ARCHIVE_ENTRIES:
+                    raise BaselineError("corrupt", f"artifact archive has invalid entry count ({len(infos)})")
+                seen_names = set()
+                total_uncompressed = 0
+                for info in infos:
+                    name = info.filename
+                    # Compare raw, exact names: no normalization of paths, NULs,
+                    # directory records, metadata files, or platform separators.
+                    if info.orig_filename != name or name not in allowed_names:
+                        raise BaselineError("corrupt", f"artifact archive contains unexpected entry: {name!r}")
+                    mode = info.external_attr >> 16
+                    if info.is_dir() or info.external_attr & 0x10 or stat.S_IFMT(mode) not in (0, stat.S_IFREG):
+                        raise BaselineError("corrupt", f"artifact archive contains non-regular entry: {name!r}")
+                    if info.flag_bits & 1:
+                        raise BaselineError("corrupt", f"artifact archive contains encrypted entry: {name!r}")
+                    if name in seen_names:
+                        raise BaselineError("corrupt", f"artifact archive contains duplicate entry: {name!r}")
+                    seen_names.add(name)
+                    limit = MAX_MANIFEST_BYTES if name == "manifest.json" else MAX_REPORT_BYTES
+                    if info.file_size > limit:
+                        raise BaselineError("corrupt", f"artifact entry exceeds maximum size ({limit}): {name!r}")
+                    total_uncompressed += info.file_size
+                    if total_uncompressed > MAX_ARCHIVE_BYTES:
+                        raise BaselineError("corrupt", f"artifact archive exceeds maximum uncompressed size ({MAX_ARCHIVE_BYTES})")
+                if len(seen_names) > 2:
+                    raise BaselineError("corrupt", "artifact archive must contain exactly one manifest and one report")
+                if "manifest.json" not in seen_names or not (seen_names & allowed_reports):
+                    raise BaselineError("missing", "artifact archive is missing manifest.json or its report")
+                for info in infos:
+                    name = info.filename
+                    limit = MAX_MANIFEST_BYTES if name == "manifest.json" else MAX_REPORT_BYTES
+                    member_copied = 0
+                    with zf.open(info, "r") as src, (staged / name).open("xb") as dst:
+                        while True:
+                            chunk = src.read(65536)
+                            if not chunk:
+                                break
+                            total_copied += len(chunk)
+                            member_copied += len(chunk)
+                            if total_copied > MAX_ARCHIVE_BYTES or member_copied > limit:
+                                raise BaselineError("corrupt", "artifact archive expanded beyond size limit")
+                            dst.write(chunk)
+            manifest = _load_strict_json(staged / "manifest.json")
+            _validate_manifest_schema(manifest)
+            expected_name = f"report{FORMAT_TO_EXT[manifest['format']]}"
+            if manifest["report_file"] != expected_name or seen_names != {"manifest.json", expected_name}:
+                raise BaselineError("corrupt", "artifact report filename does not match manifest format")
+            # A locally staged pair is not yet trusted. fetch_github_artifact
+            # verifies report bytes, actual format and expected run/config/repo/
+            # revision/freshness before replacing its public destination.
+            if dest_dir.is_symlink():
+                raise BaselineError("corrupt", "extraction destination must not be a symlink")
+            if dest_dir.exists():
+                dest_dir.rmdir()  # only an empty directory; works on Windows too
+            os.replace(staged, dest_dir)
+    except BaselineError:
+        raise
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, ValueError, zlib.error) as exc:
         raise BaselineError("corrupt", f"invalid artifact zip archive: {exc}") from exc
-
-    manifest_path = dest_dir / "manifest.json"
-    if not manifest_path.is_file():
-        raise BaselineError("corrupt", "artifact archive does not contain manifest.json")
-    return manifest_path
+    return dest_dir / "manifest.json"
 
 
 def _parse_next_link(header_val: Optional[str]) -> Optional[str]:
@@ -1005,9 +1033,9 @@ def fetch_github_artifact(
             return result
 
         # Atomically replace dest_dir with verified clean bundle (never leaving stale files).
+        if dest_dir.is_symlink() or (dest_dir.exists() and not dest_dir.is_dir()):
+            return fail("corrupt", f"destination path must be a regular directory: {dest_dir}")
         if dest_dir.exists():
-            if dest_dir.is_symlink() or not dest_dir.is_dir():
-                return fail("corrupt", f"destination path must be a regular directory: {dest_dir}")
             shutil.rmtree(dest_dir)
         os.replace(extract_dir, dest_dir)
         result["report_path"] = str(dest_dir / result["manifest"]["report_file"])

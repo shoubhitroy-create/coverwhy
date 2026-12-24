@@ -4,10 +4,15 @@ All notable changes to CoverWhy are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Optional `coverwhy-tests` CLI/API for comparing compatible JUnit XML test reports without coverage. Verified with pytest, Node's built-in JUnit reporter, Maven Surefire and the Go JUnit exporter; see [test-health documentation](docs/test-health.md). No test-health browser, Jest/Vitest, Gradle or .NET compatibility claim.
+
 ### Fixed
 - Cached-baseline save templates explicitly upload only the manifest and coverage report, including files under the hidden bundle directory (issue #16).
 - REST artifact fetching now requires the manifest run ID to match GitHub’s workflow-run ID; missing or malformed provenance fails closed.
 - Source-aware Python diff preserves exact legacy coverage.py counts and withholds ambiguous executed-line identities instead of reporting false 100% changed-line coverage.
+- REST archives must contain exactly the manifest and format-specific report; malformed, extra, unsafe and wrong-format bundles are rejected without promoting unverified data.
+- Cached-baseline config identity schema v2 preserves meaningful whitespace and uses full config hashes. Old v1 bundles require regeneration using matching producer/consumer pins; existing coverage CLI/API are unchanged.
 
 ## [0.5.1] - 2026-12-23
 

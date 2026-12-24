@@ -462,7 +462,7 @@ def _aggregate_excluded(excluded):
     return packages
 
 
-def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_excl=None, *, show_unchanged=False):
+def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_excl=None):
     rows = []
     for name in sorted(base.keys() | head.keys()):
         a, b = base.get(name, (0, 0))
@@ -470,7 +470,7 @@ def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_e
         eb = base_excl.get(name, 0) if base_excl is not None else 0
         eh = head_excl.get(name, 0) if head_excl is not None else 0
         status = "head-only" if name not in base else "base-only" if name not in head else "both"
-        if not show_unchanged and status == "both" and (a, b) == (c, d) and eb == eh:
+        if status == "both" and (a, b) == (c, d) and eb == eh:
             continue
         impact = 100 * ((c - a) - rate * (d - b)) / total_head
         row = {
@@ -488,11 +488,8 @@ def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_e
     return rows
 
 
-def compare(base, head, *, normalize_separators=False, exclude=(), by_package=False, show_unchanged=False):
-    """Compare two Go file dicts or two compatible Profile objects.
-
-    Include equal-count rows as zero-impact entries when show_unchanged is true.
-    """
+def compare(base, head, *, normalize_separators=False, exclude=(), by_package=False):
+    """Compare two Go file dicts or two compatible Profile objects."""
     base_p = _as_profile(base)
     head_p = _as_profile(head)
     _check_compatible_profiles(base_p, head_p)
@@ -509,7 +506,6 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
         base_files, head_files, rate, m, "file",
         base_excl=base_excl if include_excl else None,
         head_excl=head_excl if include_excl else None,
-        show_unchanged=show_unchanged,
     )
     report = {
         "before": [x, n],
@@ -533,7 +529,6 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
             base_pkgs, head_pkgs, rate, m, "package",
             base_excl=_aggregate_excluded(base_excl) if include_excl else None,
             head_excl=_aggregate_excluded(head_excl) if include_excl else None,
-            show_unchanged=show_unchanged,
         )
     return report
 
@@ -638,8 +633,7 @@ def _directory_profile(path, fmt):
         raise ValueError(f"{path}: {error}") from error
 
 
-def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False,
-                 fmt="auto", show_unchanged=False):
+def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False, fmt="auto"):
     base_profiles = _scan_profiles(base_dir)
     head_profiles = _scan_profiles(head_dir)
     missing_in_head = []
@@ -663,8 +657,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
                 raise ValueError(f"{head_profiles[rel]}: {error}") from error
         else:
             profiles[rel] = compare(
-                base, head, normalize_separators=normalize_separators, exclude=exclude, by_package=by_package,
-                show_unchanged=show_unchanged,
+                base, head, normalize_separators=normalize_separators, exclude=exclude, by_package=by_package
             )
     if not (profiles or missing_in_head or missing_in_base):
         raise ValueError("no coverage profiles (*.out, *.cov, *.json) found in either directory")
@@ -1114,8 +1107,6 @@ def _argument_parser():
                         help="compare backslashes and forward slashes as equivalent")
     parser.add_argument("--by-package", action="store_true",
                         help="include weighted per-package/directory deltas")
-    parser.add_argument("--show-unchanged", action="store_true",
-                        help="include equal-count files and packages in count-based comparisons")
     parser.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                         help="exclude files matching glob pattern (repeatable)")
     parser.add_argument("--min-coverage", metavar="PCT",
@@ -1159,11 +1150,6 @@ def _python_diff_report(args):
 
 
 def _build_report(args):
-    if args.show_unchanged:
-        if args.head is None:
-            raise ValueError("--show-unchanged requires both base and head profiles")
-        if args.diff is not None:
-            raise ValueError("--show-unchanged is not supported with --diff")
     if args.source_root is not None and args.diff is None:
         raise ValueError("--source-root requires --diff")
     if args.diff is not None:
@@ -1190,7 +1176,6 @@ def _build_report(args):
             exclude=args.exclude,
             by_package=args.by_package,
             fmt=args.fmt,
-            show_unchanged=args.show_unchanged,
         )
     return compare(
         read_profile(args.base, fmt=args.fmt),
@@ -1198,7 +1183,6 @@ def _build_report(args):
         normalize_separators=args.normalize_separators,
         exclude=args.exclude,
         by_package=args.by_package,
-        show_unchanged=args.show_unchanged,
     )
 
 
