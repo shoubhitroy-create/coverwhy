@@ -2,6 +2,11 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Source-aware Python diff preserves exact legacy coverage.py counts and withholds ambiguous executed-line identities instead of reporting false 100% changed-line coverage.
+
 ## [0.5.1] - 2026-12-23
 
 ### Added
