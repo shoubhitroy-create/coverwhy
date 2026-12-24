@@ -7,6 +7,7 @@ on:
       - 'baseline.py'
       - 'coverwhy.py'
       - 'test_baseline.py'
+      - 'pyproject.toml'
 permissions:
   contents: read
   actions: read

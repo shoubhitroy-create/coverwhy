@@ -5,6 +5,7 @@ on:
     branches:
       - qa/release-scale-candidate-*
       - qa/final-gate-*
+      - qa/final-engineering-release-*
   pull_request:
   workflow_dispatch:
 

@@ -8,6 +8,8 @@ on:
       - tests/testhealth_public.py
       - .github/workflows/test-health.yml
       - pyproject.toml
+      - baseline.py
+      - coverwhy.py
   pull_request:
     paths:
       - testhealth.py
@@ -16,6 +18,8 @@ on:
       - tests/testhealth_public.py
       - .github/workflows/test-health.yml
       - pyproject.toml
+      - baseline.py
+      - coverwhy.py
 permissions:
   contents: read
 jobs:
