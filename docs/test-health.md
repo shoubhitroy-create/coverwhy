@@ -97,6 +97,13 @@ claiming compatibility. Jest, Vitest, Gradle and .NET exporters have not
 been established by these fixtures. Native .NET TRX is not JUnit XML.
 Do not equate parsing similar synthetic XML with testing a producer.
 
+Optional public-project validation uses `python tests/testhealth_public.py pflag`
+(or `gjson`, `pluggy`). It fetches only the fixed parent/head commits listed in
+that script, runs in disposable secret-free jobs with a reduced environment,
+and compares report outcome counts with native test-event or terminal counts.
+Consult job outcomes: a failed project is not a compatibility pass. These
+are compatibility demonstrations, not independent users.
+
 Primary reference documentation:
 [pytest JUnit settings](https://docs.pytest.org/en/stable/reference/reference.html#confval-junit_family),
 [Node test reporters](https://nodejs.org/api/test.html#test-reporters),

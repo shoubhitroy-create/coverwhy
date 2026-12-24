@@ -5,6 +5,7 @@ on:
       - testhealth.py
       - test_testhealth.py
       - tests/testhealth_native.py
+      - tests/testhealth_public.py
       - .github/workflows/test-health.yml
       - pyproject.toml
   pull_request:
@@ -12,6 +13,7 @@ on:
       - testhealth.py
       - test_testhealth.py
       - tests/testhealth_native.py
+      - tests/testhealth_public.py
       - .github/workflows/test-health.yml
       - pyproject.toml
 permissions:
@@ -63,7 +65,7 @@ jobs:
       - run: python -m unittest -v test_testhealth
       - run: |
           python -m pip install build twine ruff mypy
-          ruff check --select=F,B,W testhealth.py test_testhealth.py tests/testhealth_native.py
+          ruff check --select=F,B,W testhealth.py test_testhealth.py tests/testhealth_native.py tests/testhealth_public.py tests/testhealth_benchmark.py
           mypy --ignore-missing-imports testhealth.py
           python -m build
           twine check --strict dist/*
@@ -79,3 +81,25 @@ jobs:
           set -e
           test "$status" = 1
           python -c 'import json, os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "testhealth.json"))); assert r["change_counts"]["regression"]==1'
+  public-projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [pflag, gjson, pluggy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: matrix.project != 'pluggy'
+        run: |
+          go version
+          go install github.com/jstemmer/go-junit-report/v2@v2.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - env:
+          PROJECT: ${{ matrix.project }}
+        run: python tests/testhealth_public.py "$PROJECT"

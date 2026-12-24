@@ -367,7 +367,8 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
               for key, value in (("baseline_revision", base_revision), ("candidate_revision", head_revision),
                                  ("scope_label", scope_label))}
     left, right = _group(base), _group(head)
-    changes, timings = [], []
+    changes: list[dict] = []
+    timings: list[dict] = []
     counts: Counter[str] = Counter()
     matched = timing_measured = timing_unknown = 0
     for key in sorted(left.keys() | right.keys()):
