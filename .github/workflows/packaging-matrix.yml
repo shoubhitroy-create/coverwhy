@@ -125,8 +125,8 @@ jobs:
             COVER_FORMAT="go" \
             COVER_BY_PACKAGE="true" \
             "$PY" -I "$REPO_DIR/summary.py"
-          grep -F "delta=40.000" "$OUT_FILE"
-          grep -F "+40.000 pp" "$SUM_FILE"
+          grep -F "delta=40.0" "$OUT_FILE"
+          grep -F "+40.000 percentage points" "$SUM_FILE"
 
           # Uninstall & reinstall from sdist
           "$BIN/pip" uninstall -y --quiet coverwhy
