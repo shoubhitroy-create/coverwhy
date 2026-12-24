@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Note:** Examples below pin to verified `main` commit `980b9d4fbe83786b241580693df8a34ea61cb485` (includes the `coverage.py < 7.13.1` fix and `summary.py` exit-code-2 standardization) while `v0.6.0` awaits release. Latest published release tag is `v0.5.0` (`3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`). To roll back, delete the workflow file — nothing else in your repo is modified. (For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)
+> **Note:** Examples below pin to immutable release `v0.6.0` commit `506a73622a030311cc070c101f8298998ffa1fb4`. To roll back, delete the workflow file — nothing else in your repo is modified. (For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)
 
 ---
 
@@ -42,7 +42,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
+        uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4
         with:
           base: base.out
           head: head.out
@@ -111,7 +111,7 @@ jobs:
           .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
           .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
+        uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4
         with:
           base: base.json
           head: head.json
@@ -134,7 +134,7 @@ jobs:
 Drop this single step after your existing test step (works for both Go and Python):
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
+- uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4
   with:
     head: coverage.json   # or cover.out (auto-detected)
     by-package: 'true'
