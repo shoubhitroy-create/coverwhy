@@ -81,5 +81,6 @@ jobs:
         with:
           name: ${{ steps.manifest.outputs.artifact_name }}
           path: .coverwhy-baseline/
+          include-hidden-files: true
           retention-days: 30
           if-no-files-found: error
