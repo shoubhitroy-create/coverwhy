@@ -1,0 +1,525 @@
+"""Compare two local JUnit-style reports without requiring coverage data.
+
+Strict, bounded interchange subset. XML does not establish run completeness,
+configuration equality, retries, or source-level test identity.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+from typing import NoReturn, Optional, Union
+from xml.parsers import expat
+
+MAX_BYTES = 32 * 1024 * 1024
+MAX_DEPTH = 32
+MAX_ELEMENTS = 500_000
+MAX_CASES = 100_000
+MAX_IDENTITY = 2048
+SCALE = 10**12
+STATUSES = ("passed", "failure", "error", "skipped", "unknown")
+COUNT_FIELDS = {"tests": None, "failures": "failure", "errors": "error", "skipped": "skipped"}
+OUTCOMES = {"failure", "error", "skipped"}
+OPAQUE = {"properties", "system-out", "system-err"}
+# Explicitly unclassified retry dialects; never infer a final result.
+RETRY = {"rerunFailure", "rerunError", "flakyFailure", "flakyError"}
+NUMBER = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{1,12})?|\.[0-9]{1,12})\Z")
+
+Suite = tuple[tuple[str, str, str], ...]
+Identity = tuple[Suite, str, str, str]
+
+
+class ReportError(ValueError):
+    """A report could not safely be interpreted."""
+
+
+def _number(value: str, label: str) -> int:
+    """Exact fixed-point seconds (or percent), no float/exponent overflow."""
+    if not NUMBER.fullmatch(value):
+        raise ReportError(f"{label} must be a nonnegative decimal (up to 12 fractional digits)")
+    whole, _, fraction = value.partition(".")
+    return int(whole or "0") * SCALE + int(fraction.ljust(12, "0") or "0")
+
+
+def _decimal(value: int) -> str:
+    sign = "-" if value < 0 else ""
+    whole, fraction = divmod(abs(value), SCALE)
+    return sign + str(whole) + (("." + f"{fraction:012d}".rstrip("0")) if fraction else "")
+
+
+def _pct(delta: int, before: int) -> Optional[str]:
+    if not before:
+        return None
+    # Display to 3 decimal places (half-up); policy uses exact integer ratios.
+    rounded = (abs(delta) * 200_000 + before) // (2 * before)
+    return ("-" if delta < 0 and rounded else "") + f"{rounded // 1000}.{rounded % 1000:03d}"
+
+
+def _identity_text(value: str, label: str) -> str:
+    if len(value) > MAX_IDENTITY or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in value):
+        raise ReportError(f"{label} contains control characters or exceeds the identity limit")
+    return value
+
+
+def _root(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = _identity_text(value, "file root")
+    if not value.startswith("/") or value == "/" or any(p in ("", ".", "..") for p in value[1:].split("/")):
+        raise ReportError("file root must be a canonical absolute POSIX path (no trailing slash)")
+    return value
+
+
+@dataclass(frozen=True)
+class Case:
+    identity: Identity
+    status: str
+    duration: Optional[int]
+    identifiable: bool
+
+
+@dataclass(frozen=True)
+class Report:
+    cases: tuple[Case, ...]
+    aggregate_checks: int
+    suite_count: int
+
+
+@dataclass
+class _Frame:
+    kind: str
+    suites: Suite = ()
+    declared: dict[str, int] = field(default_factory=dict)
+    counts: Counter[str] = field(default_factory=Counter)
+    identity: Optional[Identity] = None
+    status: Optional[str] = None
+    explicit: Optional[str] = None
+    duration: Optional[int] = None
+    retry: bool = False
+    attribute_outcomes: tuple[str, ...] = ()
+    opaque: bool = False
+    identifiable: bool = True
+
+
+class _Reader:
+    """Expat event parser: retain bounded records, not a text/DOM tree."""
+
+    def __init__(self, file_root: Optional[str]):
+        self.root = _root(file_root)
+        self.stack: list[_Frame] = []
+        self.cases: list[Case] = []
+        self.paths: dict[str, str] = {}
+        self.elements = 0
+        self.suites = 0
+        self.aggregate_checks = 0
+        self.parser = expat.ParserCreate()
+        self.parser.StartElementHandler = self.start
+        self.parser.EndElementHandler = self.end
+        self.parser.StartDoctypeDeclHandler = self.forbidden
+        self.parser.EntityDeclHandler = self.forbidden
+        self.parser.ExternalEntityRefHandler = self.forbidden
+        self.parser.SkippedEntityHandler = self.forbidden
+        self.parser.ProcessingInstructionHandler = self.forbidden
+        self.parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+        self.parser.CharacterDataHandler = self.data
+
+    @staticmethod
+    def forbidden(*_args: object) -> NoReturn:
+        raise ReportError("DTD, custom entities, and processing instructions are not supported")
+
+    def data(self, data: str) -> None:
+        if self.stack and not self.stack[-1].opaque and data.strip():
+            raise ReportError("unexpected text in report structure")
+
+    def file(self, value: str) -> str:
+        value = _identity_text(value, "testcase file")
+        normalized = value
+        if self.root and value.startswith(self.root + "/"):
+            normalized = value[len(self.root) + 1:]
+            if any(part in ("", ".", "..") for part in normalized.split("/")):
+                raise ReportError("file path under declared root is not canonical")
+        old = self.paths.setdefault(normalized, value)
+        if old != value:
+            raise ReportError("distinct file paths collide after explicit root mapping")
+        return normalized
+
+    @staticmethod
+    def counts(attrs: dict[str, str]) -> dict[str, int]:
+        result = {}
+        for key in COUNT_FIELDS:
+            if key in attrs:
+                value = attrs[key]
+                if not re.fullmatch(r"[0-9]{1,6}", value) or int(value) > MAX_CASES:
+                    raise ReportError(f"invalid aggregate {key} count")
+                result[key] = int(value)
+        if "time" in attrs:
+            _number(attrs["time"], "suite time")
+        return result
+
+    def start(self, name: str, attrs: dict[str, str]) -> None:
+        self.elements += 1
+        if self.elements > MAX_ELEMENTS or len(self.stack) >= MAX_DEPTH:
+            raise ReportError("XML element/depth limit exceeded")
+        parent = self.stack[-1] if self.stack else None
+        if parent is not None and parent.opaque:
+            self.stack.append(_Frame(name, opaque=True))
+            return
+        if attrs.get('xmlns'):
+            raise ReportError('namespaced JUnit structures are unsupported')
+        if parent is None:
+            if name not in ("testsuites", "testsuite"):
+                raise ReportError("expected an unnamespaced testsuites or testsuite root (not TRX)")
+        elif parent.kind == "testcase":
+            if name in OUTCOMES:
+                if parent.status is not None:
+                    raise ReportError("testcase has multiple outcome elements")
+                parent.status = name
+                self.stack.append(_Frame(name, opaque=True))
+                return
+            if name in RETRY:
+                parent.retry = True
+                self.stack.append(_Frame(name, opaque=True))
+                return
+            if name not in OPAQUE:
+                raise ReportError("unsupported testcase child element")
+        elif name not in ("testsuite", "testcase") and name not in OPAQUE:
+            raise ReportError("unsupported report structure")
+
+        if name in OPAQUE:
+            self.stack.append(_Frame(name, opaque=True))
+            return
+        if name in ("testsuite", "testsuites"):
+            if parent and parent.kind not in ("testsuite", "testsuites"):
+                raise ReportError("invalid suite nesting")
+            if name == "testsuites" and parent:
+                raise ReportError("nested testsuites container is unsupported")
+            suites = parent.suites if parent else ()
+            suite_name = _identity_text(attrs.get("name", ""), "suite name")
+            package = _identity_text(attrs.get("package", ""), "suite package")
+            if name == "testsuite" or suite_name or package:
+                suites += ((name, suite_name, package),)
+            if name == "testsuite":
+                self.suites += 1
+            self.stack.append(_Frame(name, suites, self.counts(attrs)))
+            return
+        if name != "testcase" or parent is None or parent.kind not in ("testsuite", "testsuites"):
+            raise ReportError("testcase must belong to a suite or root container")
+        if len(self.cases) >= MAX_CASES:
+            raise ReportError("testcase count limit exceeded")
+        case_name = _identity_text(attrs.get("name", ""), "testcase name")
+        if not case_name.strip():
+            raise ReportError("testcase name is required")
+        classname = _identity_text(attrs.get("classname", ""), "classname")
+        file = self.file(attrs.get("file", ""))
+        identifiable = bool(classname.strip() or file.strip()) and all(
+            suite_name.strip() or package.strip() for _, suite_name, package in parent.suites
+        )
+        explicit = attrs.get("status")
+        if "result" in attrs:
+            raise ReportError("unsupported explicit testcase result attribute")
+        if explicit is not None:
+            if explicit == "failed":
+                explicit = "failure"
+            if explicit not in STATUSES:
+                raise ReportError("unsupported explicit testcase status")
+        duration = _number(attrs["time"], "testcase time") if "time" in attrs else None
+        self.stack.append(_Frame(
+            name, identity=(parent.suites, classname, file, case_name),
+            explicit=explicit, duration=duration, identifiable=identifiable,
+            attribute_outcomes=tuple(outcome for outcome in sorted(OUTCOMES) if outcome in attrs)
+        ))
+
+    def end(self, _name: str) -> None:
+        frame = self.stack.pop()
+        if frame.opaque:
+            return
+        if frame.kind == "testcase":
+            status = frame.status or "passed"
+            if frame.explicit is not None and frame.explicit != status:
+                # An explicit "unknown" is not evidence of success.
+                if frame.explicit == "unknown" and frame.status is None:
+                    status = "unknown"
+                else:
+                    raise ReportError("explicit testcase status conflicts with outcome elements")
+            if any(outcome != frame.status for outcome in frame.attribute_outcomes):
+                raise ReportError("testcase outcome attribute lacks matching outcome element")
+            if frame.retry:
+                status = "unknown"
+            assert frame.identity is not None
+            self.cases.append(Case(frame.identity, status, frame.duration, frame.identifiable))
+            self.stack[-1].counts[status] += 1
+            return
+        total = sum(frame.counts.values())
+        for attr, expected in frame.declared.items():
+            status_key = COUNT_FIELDS[attr]
+            actual = total if status_key is None else frame.counts[status_key]
+            if status_key is not None and frame.counts["unknown"]:
+                # Unknown outcomes can account for a declared count, but cannot
+                # establish it. Reject impossible ranges; don't count as checked.
+                if not actual <= expected <= actual + frame.counts["unknown"]:
+                    raise ReportError(f"aggregate {attr} inconsistent with testcase records")
+            else:
+                if expected != actual:
+                    raise ReportError(f"aggregate {attr} inconsistent with testcase records")
+                self.aggregate_checks += 1
+        if sum(frame.declared.get(k, 0) for k in ("failures", "errors", "skipped")) > total:
+            raise ReportError("aggregate non-passing counts exceed testcase count")
+        if self.stack:
+            self.stack[-1].counts.update(frame.counts)
+
+
+def read_report(path: Union[str, Path], *, file_root: Optional[str] = None) -> Report:
+    """Parse a local file; never open paths referenced by report content."""
+    source = Path(path)
+    if not source.is_file():
+        raise ReportError("report is missing or is not a regular file")
+    reader = _Reader(file_root)
+    size = 0
+    try:
+        with source.open("rb") as f:
+            # Check the actual file descriptor as well as the path.
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise ReportError("report is not a regular file")
+            while True:
+                chunk = f.read(65536)
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise ReportError("report byte limit exceeded")
+                reader.parser.Parse(chunk, not chunk)
+                if not chunk:
+                    break
+    except (expat.ExpatError, LookupError, UnicodeError) as exc:
+        raise ReportError("malformed or unsupported XML encoding/structure") from exc
+    return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites)
+
+
+@dataclass(frozen=True)
+class TimingPolicy:
+    min_base: int = SCALE // 10
+    min_change: int = SCALE // 10
+    change_pct: int = 50 * SCALE
+
+    def __post_init__(self) -> None:
+        for value in (self.min_base, self.min_change, self.change_pct):
+            if type(value) is not int or not 0 <= value <= 10**22 - 1:
+                raise ReportError("timing policy requires bounded nonnegative fixed-point integers")
+
+
+def _key_json(key: Identity) -> dict:
+    suites, classname, file, name = key
+    return {
+        "suite": [{"kind": kind, "name": label, "package": package} for kind, label, package in suites],
+        "classname": classname or None, "file": file or None, "name": name
+    }
+
+
+def _case_json(case: Case) -> dict:
+    return {"status": case.status, "duration_seconds": None if case.duration is None else _decimal(case.duration)}
+
+
+def _report_json(report: Report) -> dict:
+    counts = Counter(case.status for case in report.cases)
+    return {"records": len(report.cases), "outcomes": {s: counts[s] for s in STATUSES},
+            "aggregate_checks": report.aggregate_checks, "suite_count": report.suite_count}
+
+
+def _group(report: Report) -> dict[Identity, list[Case]]:
+    groups: dict[Identity, list[Case]] = defaultdict(list)
+    for case in report.cases:
+        groups[case.identity].append(case)
+    return groups
+
+
+def _transition(before: str, after: str) -> str:
+    if before == "unknown" or after == "unknown":
+        return "unknown_outcome"
+    if before == after:
+        return "persistent_failure" if before in ("failure", "error") else "unchanged"
+    if before == "passed" and after in ("failure", "error"):
+        return "regression"
+    if before in ("failure", "error") and after == "passed":
+        return "recovered"
+    if after == "skipped":
+        return "newly_skipped"
+    if before == "skipped":
+        return "resumed"
+    return "failure_kind_changed"
+
+
+def compare_reports(base: Report, head: Report, *, comparable: bool = False,
+                    comparable_timing: bool = False, timing: TimingPolicy = TimingPolicy(),
+                    base_revision: Optional[str] = None, head_revision: Optional[str] = None,
+                    scope_label: Optional[str] = None) -> dict:
+    """Compare exact report identities; completeness is a caller assertion only."""
+    if comparable_timing and not comparable:
+        raise ReportError("comparable timing requires explicit comparable report scope")
+    labels = {key: (_identity_text(value, key) if value is not None else None)
+              for key, value in (("baseline_revision", base_revision), ("candidate_revision", head_revision),
+                                 ("scope_label", scope_label))}
+    left, right = _group(base), _group(head)
+    changes, timings = [], []
+    counts: Counter[str] = Counter()
+    matched = timing_measured = timing_unknown = 0
+    for key in sorted(left.keys() | right.keys()):
+        b, h = left.get(key, []), right.get(key, [])
+        identity = _key_json(key)
+        if len(b) > 1 or len(h) > 1 or any(not c.identifiable for c in b + h):
+            counts["ambiguous_identity"] += 1
+            # Order independent, preserve outcome/duration multiplicity.
+            def records(items: list[Case]) -> list[dict]:
+                return [_case_json(c) for c in sorted(items, key=lambda c: (c.status, c.duration is not None, c.duration or 0))]
+            changes.append({"identity": identity, "category": "ambiguous_identity",
+                            "base_records": records(b), "head_records": records(h)})
+            continue
+        if not b or not h:
+            category = "baseline_only" if b else "candidate_only"
+            counts[category] += 1
+            changes.append({"identity": identity, "category": category,
+                            "base": _case_json(b[0]) if b else None,
+                            "head": _case_json(h[0]) if h else None})
+            continue
+        matched += 1
+        x, y = b[0], h[0]
+        category = _transition(x.status, y.status)
+        counts[category] += 1
+        if category != "unchanged":
+            changes.append({"identity": identity, "category": category, "base": _case_json(x), "head": _case_json(y)})
+        if x.status != "passed" or y.status != "passed":
+            continue
+        if x.duration is None or y.duration is None:
+            timing_unknown += 1
+            continue
+        timing_measured += 1
+        delta = y.duration - x.duration
+        if (delta and x.duration > 0 and x.duration >= timing.min_base
+                and abs(delta) >= timing.min_change
+                and abs(delta) * 100 * SCALE >= x.duration * timing.change_pct):
+            timings.append({"identity": identity, "category": "slower" if delta > 0 else "faster",
+                            "base_seconds": _decimal(x.duration), "head_seconds": _decimal(y.duration),
+                            "delta_seconds": _decimal(delta), "change_pct": _pct(delta, x.duration)})
+    reasons = []
+    if not comparable:
+        reasons.append("comparable completed run scope not asserted")
+    if not base.cases or not head.cases:
+        reasons.append("one or both reports contain zero testcase records")
+    if not matched:
+        reasons.append("no unambiguous matched identities")
+    if counts["ambiguous_identity"]:
+        reasons.append("ambiguous test identities")
+    if any(c.status == "unknown" for c in base.cases + head.cases):
+        reasons.append("unknown testcase outcomes")
+    return {
+        "schema_version": 1, "format": "junit-xml", "caller_labels": labels,
+        "scope": {"comparable_asserted": comparable, "timing_comparable_asserted": comparable_timing,
+                  "gate_uncertainty": reasons, "matched_identities": matched},
+        "baseline": _report_json(base), "candidate": _report_json(head),
+        "change_counts": {k: counts[k] for k in (
+            "regression", "recovered", "newly_skipped", "resumed", "persistent_failure",
+            "failure_kind_changed", "baseline_only", "candidate_only", "ambiguous_identity",
+            "unknown_outcome", "unchanged")},
+        "changes": changes,
+        "timing": {"policy": {"min_base_seconds": _decimal(timing.min_base),
+                              "min_change_seconds": _decimal(timing.min_change),
+                              "min_change_pct": _decimal(timing.change_pct)},
+                   "matched_passing_with_durations": timing_measured,
+                   "matched_passing_missing_duration": timing_unknown,
+                   "changes": timings}
+    }
+
+
+def gate_result(report: dict, *, fail_on_regression: bool = False,
+                fail_on_skip: bool = False, fail_on_slowdown: bool = False) -> tuple[int, list[str]]:
+    if not (fail_on_regression or fail_on_skip or fail_on_slowdown):
+        return 0, ["advisory only; not a passing-test verdict"]
+    reasons = list(report["scope"]["gate_uncertainty"])
+    if fail_on_slowdown:
+        if not report["scope"]["timing_comparable_asserted"]:
+            reasons.append("comparable timing not asserted")
+        if report["timing"]["matched_passing_missing_duration"]:
+            reasons.append("missing durations for matched passing tests")
+        if not report["timing"]["matched_passing_with_durations"]:
+            reasons.append("no measured matched passing tests")
+    if reasons:
+        return 2, reasons
+    violations = []
+    if fail_on_regression and report["change_counts"]["regression"]:
+        violations.append("previously passing test regressed")
+    if fail_on_skip and report["change_counts"]["newly_skipped"]:
+        violations.append("test newly skipped")
+    if fail_on_slowdown and any(row["category"] == "slower" for row in report["timing"]["changes"]):
+        violations.append("reported duration increase exceeded policy")
+    return (1, violations) if violations else (0, ["selected gates satisfied; not a passing-test verdict"])
+
+
+def _render(report: dict, code: int, messages: list[str]) -> str:
+    lines = ["JUnit test-health comparison (reported records; not source-level identity)"]
+    for label in ("baseline", "candidate"):
+        r = report[label]
+        lines.append(f"{label}: {r['records']} records; " + ", ".join(f"{k} {v}" for k, v in r["outcomes"].items()))
+    lines.append("Matched identities: " + str(report["scope"]["matched_identities"]))
+    lines += [f"  {k}: {v}" for k, v in report["change_counts"].items() if v]
+    lines.append("Baseline/candidate-only means observed in one report, not proven source removal/addition.")
+    lines += ["Uncertainty: " + r for r in report["scope"]["gate_uncertainty"]]
+    for row in report["changes"]:
+        # JSON escapes control characters (including bidi/ANSI) for terminal display.
+        lines.append(f"{row['category']}: " + json.dumps(row, ensure_ascii=True, sort_keys=True))
+    lines.append("Timing: single reported observations; no statistical or causal claim." +
+                 ("" if report["scope"]["timing_comparable_asserted"] else " Timing comparability unverified."))
+    lines.append(f"Matched passing durations: {report['timing']['matched_passing_with_durations']}; "
+                 f"missing: {report['timing']['matched_passing_missing_duration']}")
+    for row in report["timing"]["changes"]:
+        lines.append("  " + json.dumps(row, ensure_ascii=True, sort_keys=True))
+    lines += [f"Decision ({code}): {m}" for m in messages]
+    return "\n".join(lines)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline")
+    parser.add_argument("candidate")
+    parser.add_argument("--json", action="store_true", help="emit versioned JSON")
+    parser.add_argument("--comparable", action="store_true", help="assert both runs completed with matching collection/configuration")
+    parser.add_argument("--comparable-timing", action="store_true", help="also assert comparable timing method and environment")
+    parser.add_argument("--base-file-root", help="explicit absolute POSIX prefix to strip from baseline testcase files")
+    parser.add_argument("--head-file-root", help="explicit absolute POSIX prefix to strip from candidate testcase files")
+    parser.add_argument("--base-revision", help="optional caller-supplied baseline revision label")
+    parser.add_argument("--head-revision", help="optional caller-supplied candidate revision label")
+    parser.add_argument("--scope-label", help="optional caller-supplied common scope label (not proof)")
+    parser.add_argument("--fail-on-regression", action="store_true", help="gate pass to failure/error")
+    parser.add_argument("--fail-on-skip", action="store_true", help="gate known non-skipped to skipped")
+    parser.add_argument("--fail-on-slowdown", action="store_true", help="gate matched passing reported timing increases")
+    parser.add_argument("--min-base-seconds", default="0.1")
+    parser.add_argument("--min-change-seconds", default="0.1")
+    parser.add_argument("--change-pct", default="50")
+    args = parser.parse_args(argv)
+    try:
+        policy = TimingPolicy(_number(args.min_base_seconds, "minimum baseline duration"),
+                              _number(args.min_change_seconds, "minimum duration change"),
+                              _number(args.change_pct, "percentage change"))
+        base = read_report(args.baseline, file_root=args.base_file_root)
+        head = read_report(args.candidate, file_root=args.head_file_root)
+        result = compare_reports(base, head, comparable=args.comparable,
+                                 comparable_timing=args.comparable_timing, timing=policy, base_revision=args.base_revision,
+                                 head_revision=args.head_revision, scope_label=args.scope_label)
+        code, messages = gate_result(result, fail_on_regression=args.fail_on_regression,
+                                     fail_on_skip=args.fail_on_skip, fail_on_slowdown=args.fail_on_slowdown)
+        result["decision"] = {"exit_code": code, "messages": messages}
+        print(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json else _render(result, code, messages), flush=True)
+        return code
+    except BrokenPipeError:
+        # Avoid a second flush traceback; I/O failure is not a green gate.
+        return 2
+    except (OSError, ReportError) as exc:
+        # OSError can contain private/untrusted paths. Avoid echoing them.
+        print("coverwhy-tests: " + (str(exc) if isinstance(exc, ReportError) else "unable to read local report"), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

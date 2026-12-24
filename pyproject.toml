@@ -35,6 +35,7 @@ Changelog = "https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.
 [project.scripts]
 coverwhy = "coverwhy:main"
 coverwhy-baseline = "baseline:main"
+coverwhy-tests = "testhealth:main"
 
 [tool.setuptools]
-py-modules = ["coverwhy", "pydiff", "baseline"]
+py-modules = ["coverwhy", "pydiff", "baseline", "testhealth"]
