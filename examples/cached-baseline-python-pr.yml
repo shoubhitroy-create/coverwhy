@@ -10,7 +10,8 @@
 # Keep COVERAGE_VERSION and PYTEST_VERSION aligned with coverwhy-python-baseline.yml
 # so base, fallback, and PR candidate are measured with identical tool versions.
 #
-# Pinned to merged PR #7 commit b2ebc74b6dec2207cf8a2832799b47e2697eaeec (contains baseline.py + security fixes).
+# Schema v2 (CoverWhy 0.6.0+). Replace <COVERWHY_COMMIT_SHA> with the exact resolved 40-char commit SHA
+# of v0.6.0 (or a reviewed schema-v2 commit) consistently in BOTH save and PR workflows.
 name: Explain Python coverage (cached baseline)
 on: pull_request
 permissions:
@@ -38,7 +39,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/b2ebc74b6dec2207cf8a2832799b47e2697eaeec.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
       - name: Prepare baseline venv and relative-paths config
         run: |
           set -euo pipefail
@@ -142,7 +143,7 @@ jobs:
           "$RUNNER_TEMP/head-venv/bin/coverage" run --rcfile=.coverwhy.coveragerc -m pytest
           "$RUNNER_TEMP/head-venv/bin/coverage" json --rcfile=.coverwhy.coveragerc -o ../head.json
       - name: Explain Python coverage change
-        uses: shoubhitroy-create/coverwhy@b2ebc74b6dec2207cf8a2832799b47e2697eaeec
+        uses: shoubhitroy-create/coverwhy@<COVERWHY_COMMIT_SHA>
         with:
           base: ${{ steps.base_path.outputs.path }}
           head: head.json

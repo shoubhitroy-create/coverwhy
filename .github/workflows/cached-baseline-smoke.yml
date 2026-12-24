@@ -1,0 +1,148 @@
+name: Cached baseline smoke
+on:
+  push:
+    paths:
+      - '.github/workflows/cached-baseline-smoke.yml'
+      - 'examples/cached-baseline-*.yml'
+      - 'baseline.py'
+      - 'coverwhy.py'
+      - 'test_baseline.py'
+      - 'pyproject.toml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  round-trip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: go
+            report: report.out
+          - format: coverage-py
+            report: report.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        if: matrix.format == 'go'
+        with:
+          go-version: '1.24.3'
+          cache: false
+      - name: Generate real Go baseline
+        if: matrix.format == 'go'
+        run: |
+          set -euo pipefail
+          mkdir fixture
+          cd fixture
+          printf 'module example.org/fixture\n\ngo 1.24\n' > go.mod
+          printf 'package fixture\nfunc A() int { return 1 }\nfunc B() int { return 2 }\n' > app.go
+          printf 'package fixture\nimport "testing"\nfunc TestA(t *testing.T) { if A() != 1 { t.Fatal("A") } }\n' > app_test.go
+          go test -coverprofile=../native.out ./...
+          go tool cover -func=../native.out | grep -E 'total:.*50\.0%'
+          echo "TOOLCHAIN=$(go env GOVERSION)" >> "$GITHUB_ENV"
+          echo "NATIVE_REPORT=native.out" >> "$GITHUB_ENV"
+      - name: Generate real Python baseline
+        if: matrix.format == 'coverage-py'
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet coverage==7.18.0
+          mkdir fixture
+          cd fixture
+          printf 'def a():\n    return 1\n\ndef b():\n    return 2\n' > app.py
+          printf 'from app import a\nassert a() == 1\n' > check.py
+          python -m coverage run --include='*/app.py' check.py
+          python -m coverage json -o ../native.json
+          python -c 'import json; t=json.load(open("../native.json"))["totals"]; assert (t["covered_lines"],t["num_statements"]) == (3,4), t'
+          echo "TOOLCHAIN=$(python -c 'import platform,coverage; print("python"+platform.python_version()+"+coverage"+coverage.__version__)')" >> "$GITHUB_ENV"
+          echo "NATIVE_REPORT=native.json" >> "$GITHUB_ENV"
+      - name: Create verified bundle
+        id: manifest
+        env:
+          FORMAT: ${{ matrix.format }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          python baseline.py create --report "$NATIVE_REPORT" \
+            --bundle-dir .coverwhy-baseline --format "$FORMAT" \
+            --commit-sha "$SHA" --git-dir . --repository "$REPO" \
+            --branch "$BRANCH" --workflow "$WORKFLOW" --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" --toolchain "$TOOLCHAIN" \
+            --test-command "native smoke fixture" --extra "smoke-run=$RUN_ID-$RUN_ATTEMPT" \
+            --test-status passed
+          # Intentional non-secret decoy: the explicit upload must exclude it.
+          printf 'not part of bundle\n' > .coverwhy-baseline/.decoy
+          echo "tree_sha=$(git rev-parse "$SHA^{tree}")" >> "$GITHUB_OUTPUT"
+      - name: Upload baseline (same allowlist as the save templates)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.manifest.outputs.artifact_name }}
+          include-hidden-files: true
+          path: |
+            .coverwhy-baseline/manifest.json
+            .coverwhy-baseline/${{ matrix.report }}
+          retention-days: 30
+          if-no-files-found: error
+      - name: Restore deliberately missing key
+        id: miss
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: restored-cache
+          key: ${{ steps.manifest.outputs.cache_key }}-missing
+      - name: Assert cache miss
+        env:
+          CACHE_HIT: ${{ steps.miss.outputs.cache-hit }}
+        run: |
+          test "$CACHE_HIT" != true
+          test ! -e restored-cache/manifest.json
+      - name: Save exact cache
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .coverwhy-baseline
+          key: ${{ steps.manifest.outputs.cache_key }}
+      - name: Remove original bundle
+        run: rm -rf .coverwhy-baseline
+      - name: Restore exact cache
+        id: hit
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .coverwhy-baseline
+          key: ${{ steps.manifest.outputs.cache_key }}
+      - name: Verify cache hit and REST download
+        env:
+          CACHE_HIT: ${{ steps.hit.outputs.cache-hit }}
+          FORMAT: ${{ matrix.format }}
+          REPORT: ${{ matrix.report }}
+          SHA: ${{ github.sha }}
+          TREE_SHA: ${{ steps.manifest.outputs.tree_sha }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          WORKFLOW: ${{ github.workflow }}
+          CONFIG_HASH: ${{ steps.manifest.outputs.config_hash }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CACHE_HIT" = true
+          python baseline.py verify --manifest .coverwhy-baseline/manifest.json \
+            --expected-commit "$SHA" --expected-tree "$TREE_SHA" --expected-repo "$REPO" \
+            --expected-format "$FORMAT" --expected-config-hash "$CONFIG_HASH" \
+            --expected-branch "$BRANCH" --expected-workflow "$WORKFLOW"
+          python baseline.py fetch-artifact --repository "$REPO" \
+            --expected-commit "$SHA" --expected-tree "$TREE_SHA" \
+            --expected-format "$FORMAT" --expected-config-hash "$CONFIG_HASH" \
+            --expected-branch "$BRANCH" --expected-workflow "$WORKFLOW" \
+            --dest-dir restored-artifact
+          cmp ".coverwhy-baseline/$REPORT" "restored-artifact/$REPORT"
+          cmp .coverwhy-baseline/manifest.json restored-artifact/manifest.json
+          python -c 'import os,pathlib; assert {p.name for p in pathlib.Path("restored-artifact").iterdir()} == {"manifest.json",os.environ["REPORT"]}'

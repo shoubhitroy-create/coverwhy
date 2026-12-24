@@ -8,17 +8,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: baseline
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.sha }}
           path: candidate
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: candidate/go.mod
           cache: false
@@ -26,7 +27,7 @@ jobs:
         run: go test -coverprofile=../base.out ./...
       - working-directory: candidate
         run: go test -coverprofile=../head.out ./...
-      - uses: shoubhitroy-create/coverwhy@v0.5.1
+      - uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
         with:
           base: base.out
           head: head.out

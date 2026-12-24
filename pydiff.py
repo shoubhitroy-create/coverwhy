@@ -837,6 +837,7 @@ def _candidate_source(
 def _added_lines(
     hunks: Tuple[Hunk, ...], head: Optional[FileLines], new_key: Optional[str],
     root: Optional[Path], warnings: List[str],
+    *, uncertain_executed: FrozenSet[int] = frozenset(),
 ) -> dict:
     """Resolve direct measurements first, then conservative multiline mappings."""
     added = [line for hunk in hunks for line in hunk.added_lines]
@@ -851,6 +852,11 @@ def _added_lines(
         source = _candidate_source(root, new_key, hunks, head, added, warnings)
     unresolved = []
     for ln, content in added:
+        if ln in uncertain_executed:
+            # Old coverage.py reports can include non-statements in this set.
+            # Neither direct membership nor AST mapping restores their identity.
+            result["changed_unmapped"].append(ln)
+            continue
         status = _classify_line(ln, head) if head is not None else None
         if status is None:
             unresolved.append((ln, content))
@@ -872,6 +878,9 @@ def _added_lines(
             result["changed_skipped_non_code"].append(ln)
         elif ln in ast_map and head is not None:
             target = ast_map[ln]
+            if target in uncertain_executed:
+                result["changed_unmapped"].append(ln)
+                continue
             status = _classify_line(target, head)
             result["multiline_mappings"].append({"line": ln, "mapped_to": target, "status": status})
             result["changed_" + (status or "unmapped")].append(ln)
@@ -904,15 +913,32 @@ def _file_row(
     path: Optional[str], old_path: Optional[str], status: str,
     base: Optional[FileLines], head: Optional[FileLines], warnings: List[str],
     root: Optional[Path], *, entry: Optional[DiffFile] = None,
+    base_covered_count: Optional[int] = None, head_covered_count: Optional[int] = None,
 ) -> Optional[dict]:
     """Use one schema for patched files, mode changes and files outside the patch."""
     hunks = entry.hunks if entry is not None else ()
+    # A legacy summary can give the exact count without identifying which
+    # executed lines are statements. Preserve totals, but never credit those
+    # ambiguous lines in changed, existing, or deleted identity metrics.
+    base_identity = base
+    head_identity = head
+    if base is not None and base_covered_count is not None:
+        base_identity = base._replace(executed=frozenset())
+    if head is not None and head_covered_count is not None:
+        head_identity = head._replace(executed=frozenset())
+    before_covered = (base_covered_count if base_covered_count is not None
+                      else len(base.executed) if base else 0)
+    after_covered = (head_covered_count if head_covered_count is not None
+                     else len(head.executed) if head else 0)
+    before = [before_covered, before_covered + (len(base.missing) if base else 0)]
+    after = [after_covered, after_covered + (len(head.missing) if head else 0)]
     existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
-    if base is not None and head is not None and status != "copied":
+    if base_identity is not None and head_identity is not None and status != "copied":
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
-        existing = _compare_existing_lines(base, head, mapper)
+        existing = _compare_existing_lines(base_identity, head_identity, mapper)
     if status in ("unchanged", "mode-only") and not any(existing):
-        return None
+        if before == after or (base_covered_count is None and head_covered_count is None):
+            return None
     return {
         "file": path,
         "old_path": old_path,
@@ -920,16 +946,19 @@ def _file_row(
         "in_diff": entry is not None,
         "in_base": base is not None,
         "in_head": head is not None,
-        "before": [len(base.executed), len(base.executed) + len(base.missing)] if base else [0, 0],
-        "after": [len(head.executed), len(head.executed) + len(head.missing)] if head else [0, 0],
+        "before": before,
+        "after": after,
         "excluded_before": len(base.excluded) if base else 0,
         "excluded_after": len(head.excluded) if head else 0,
-        **_added_lines(hunks, head, path, root, warnings),
+        **_added_lines(
+            hunks, head, path, root, warnings,
+            uncertain_executed=head.executed if head is not None and head_covered_count is not None else frozenset(),
+        ),
         "existing_newly_covered": existing[0],
         "existing_lost_coverage": existing[1],
         "newly_excluded": existing[2],
         "no_longer_excluded": existing[3],
-        **_deleted_lines(hunks, base, status),
+        **_deleted_lines(hunks, base_identity, status),
     }
 
 
@@ -1017,10 +1046,10 @@ def compare_python_diff(
     head_files = _normalize_line_profile(head, "head", normalize_separators, tuple(exclude))
 
     base_cc = (
-        {k.replace("\\", "/") if normalize_separators else k: v for k, v in (base.covered_counts or {}).items()}
+        {_norm_key(k, normalize_separators): v for k, v in (base.covered_counts or {}).items()}
     )
     head_cc = (
-        {k.replace("\\", "/") if normalize_separators else k: v for k, v in (head.covered_counts or {}).items()}
+        {_norm_key(k, normalize_separators): v for k, v in (head.covered_counts or {}).items()}
     )
     x = sum(base_cc.get(k, len(fl.executed)) for k, fl in base_files.items())
     n = sum(base_cc.get(k, len(fl.executed)) + len(fl.missing) for k, fl in base_files.items())
@@ -1070,7 +1099,11 @@ def compare_python_diff(
                 matched_diff_code_files += 1
             elif display_path is not None:
                 unmatched_diff_files.append(display_path)
-        row = _file_row(display_path, old_key, df.status, b_fl, h_fl, source_warnings, source_root_path, entry=df)
+        row = _file_row(
+            display_path, old_key, df.status, b_fl, h_fl, source_warnings, source_root_path, entry=df,
+            base_covered_count=base_cc.get(old_key) if b_fl is not None and old_key is not None else None,
+            head_covered_count=head_cc.get(new_key) if h_fl is not None and new_key is not None else None,
+        )
         if row is not None:
             file_rows.append(row)
 
@@ -1082,7 +1115,11 @@ def compare_python_diff(
         b_fl = base_files[key] if in_b else None
         h_fl = head_files[key] if in_h else None
         status = "unchanged" if in_b and in_h else ("base-only" if in_b else "head-only")
-        row = _file_row(key, key if in_b else None, status, b_fl, h_fl, source_warnings, source_root_path)
+        row = _file_row(
+            key, key if in_b else None, status, b_fl, h_fl, source_warnings, source_root_path,
+            base_covered_count=base_cc.get(key) if in_b else None,
+            head_covered_count=head_cc.get(key) if in_h else None,
+        )
         if row is not None:
             file_rows.append(row)
 
@@ -1113,7 +1150,7 @@ def compare_python_diff(
             side_parts.append(f"head ({len(head.covered_counts)} file(s))")
         source_warnings.append(
             f"coverage.py < 7.13.1 reported non-statement lines inside executed_lines in {', '.join(side_parts)}; "
-            "totals use summary.covered_lines, while per-line attribution cannot separate those non-statement lines without upgrading to coverage.py >= 7.13.1."
+            "totals use summary.covered_lines. Ambiguous executed line identities are not credited in changed, existing or deleted line metrics; upgrade to coverage.py >= 7.13.1 and regenerate both reports."
         )
     if base.branch_data_present or head.branch_data_present:
         report["branch_data_ignored"] = True
@@ -1160,7 +1197,7 @@ def render_python_diff(report: dict) -> None:
         print("Warning: diff paths do not match any file in the coverage reports; changed-line coverage is N/A (not 100%).")
     elif s["changed_unmapped"] > 0:
         print(
-            f"Warning: {s['changed_unmapped']} changed line(s) are unmapped (not in coverage.py JSON line sets); "
+            f"Warning: {s['changed_unmapped']} changed line(s) are unmapped (no unambiguous statement identity); "
             "they are not counted as covered."
         )
     print(

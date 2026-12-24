@@ -1,24 +1,45 @@
 # Adoption & Evidence Tracker
 
-> **Strict accounting rules:** Local tests are **never** counted as external users. Unanswered outreach is **never** counted as adoption. Downloads and stars are **not** counted as recurring usage. Every entry links to verifiable public evidence (or notes voluntary private confirmation without exposing confidential data).
+> **Strict accounting rules:**
+> - **Independent adoption** covers **only** the four top-row categories below (verified independent trial, verified external installation, real external workflow integration, and verified repeated usage).
+> - Local validations, demos, prospects, downloads, stars, forks, unanswered outreach, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
+> - Every entry links to verifiable public evidence (or notes voluntary private confirmation without exposing confidential data).
 
 **Snapshot date:** `2026-12-24`
 
-## Summary Counts
+## External Adoption (Target: 3 Independent Projects Repeatedly Using CoverWhy)
+
+| Adoption Category | Verified Count | Evidence |
+| --- | ---: | --- |
+| Verified independent trials | `0` | None yet |
+| Verified external installations | `0` | Pending PyPI publication & independent tester reports |
+| Real external workflow integrations | `0` | Will record workflow URL, commit SHA, and green CI run |
+| Verified repeated external usage | `0` | Requires repeat real-world usage over time |
+
+## Non-Adoption Context (Tracked Separately — Do Not Count as Adoption)
 
 | Category | Verified Count | Notes |
 | --- | ---: | --- |
 | Stars / Forks (public snapshot) | `2` / `1` | Snapshot `2026-12-24` |
-| External contributors | `1` | [`@limeefun`](https://github.com/shoubhitroy-create/coverwhy/pull/2) (`--normalize-separators`, merged) |
-| Local repository validations | `31` (+`5` adoption demos) | 16 Go + 15 Python validation suite, plus 5 local demo runs (`jsonl-diff`, `django-auth-adfs`, `itis-sumo`, `vaxadium`, `proteusllp-actuarial-library`) — **not** external users |
-| Qualified adoption prospects (live verified) | `18` | 3 Phase 5 (`pytest-coverage-comment#185`, `axondeepseg#943`, `advent-of-code#962` unblocked on `main` pending `v0.5.1` tag) + 15 expansion batch |
-| Outreach messages actually sent | `0` | Drafts prepared; external posting blocked on maintainer browser action (GitHub App token cannot post cross-repo) |
-| Meaningful developer replies | `0` | Track only substantive human responses |
-| Independent testers | `0` | Seeking first genuine evaluations |
-| Verified external installations | `0` | Pending PyPI publication & independent tester reports |
-| External repositories integrating CoverWhy | `0` | Will record workflow URL, commit SHA, and green CI run |
-| Recurring external usage | `0` | Requires repeat real-world usage over time |
-| Bug reports from external users | `0` | Issue #1 (`@limeefun`) resolved via PR #2 |
+| External contributors (merged) | `1` | [`@limeefun`](https://github.com/shoubhitroy-create/coverwhy/pull/2) (`--normalize-separators`, merged) |
+| Active external contributor work | `2` | [`@bhumika-231206`](https://github.com/shoubhitroy-create/coverwhy/pull/18) (`--show-unchanged`, PR open, CI green); [`@tanishq-byte`](https://github.com/shoubhitroy-create/coverwhy/issues/14) (accepted issue `#14`, `--by-package` with `--diff`) |
+| Local repository validations | `31` | 16 Go + 15 Python local read-only validation suite (**not** external users) |
+| Deep two-revision prospect demos (local) | `5` | `snok/django-auth-adfs`, `rmoralespp/jsonl-diff`, `ITISFoundation/itis-sumo`, `mocachain/moca` (`./server/...`), `sapelyuk/ai-sdlc-factory` (`apps/worker`) — verified locally on pinned commits (**not** external users) |
+| Qualified prospects (live rechecked) | `18` | Focused outreach drafts capped at the top 5 above |
+| Outreach messages actually sent | `0` | Drafts held for maintainer review and approval |
+| Meaningful developer replies (adoption) | `0` | None yet |
+| Bug reports from external users | `0` | Issue `#1` (`@limeefun`) resolved via PR `#2` |
+| Isolated smoke-test repo (own account) | `1` | [`coverwhy-baseline-smoke`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke): same-repo PR cache/artifact/REST verify passed ([`51570121989`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51570121989), [`51578088723`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51578088723)); external cross-fork PR still unverified (issue `#16`) |
+
+## Outreach Log (Approval Required — Zero Sent)
+
+| Date | Destination | Status | Evidence / Link |
+| --- | --- | --- | --- |
+| — | `snok/django-auth-adfs#349` | `DRAFT READY` (not sent) | `3fd34c7 -> d18c2e4` verified locally |
+| — | `rmoralespp/jsonl-diff#93` | `DRAFT READY` (not sent) | `027e041 -> d15cfa7` verified locally |
+| — | `ITISFoundation/itis-sumo#38` | `DRAFT READY` (not sent) | `91fecc5 -> 1693c80` + unit vs combined verified locally |
+| — | `mocachain/moca#192` | `DRAFT READY` (not sent) | `5e009a9 -> ce16474` (`./server/...`) verified locally |
+| — | `sapelyuk/ai-sdlc-factory#111` | `DRAFT READY` (not sent) | `cab8b23 -> 30564fb` (`apps/worker`) verified locally |
 
 ## Upstream Contributions (Separate from CoverWhy Adoption)
 
@@ -42,11 +63,3 @@
 | [`go-git/go-git#1838`](https://github.com/go-git/go-git/issues/1838) | `PREPARED LOCALLY` (not submitted) | SHA-1 submodules inside SHA-256 superprojects; verified against real `git --object-format=sha256` fixture under `-race` (`SubmoduleAdd` API out of scope) |
 | [`coveragepy/coveragepy#2137`](https://github.com/coveragepy/coveragepy/issues/2137) | `PREPARED LOCALLY` (not submitted) | Guard `coverage/pth_file.py` with `not sys.flags.isolated`; 5 new cases pass (`ctrace`/`sysmon`); confirm design with `@nedbat` first |
 | [`coveragepy/coveragepy#1093`](https://github.com/coveragepy/coveragepy/issues/1093) | `PREPARED LOCALLY` (not submitted) | Resolve relative `COVERAGE_PROCESS_START` paths against rcfile dir; 4/4 mutations killed; confirm design scope with `@nedbat` first |
-
-## Outreach Log
-
-*(Populated only when a message is actually posted publicly.)*
-
-| Date | Destination | Status | Link |
-| --- | --- | --- | --- |
-| — | — | — | — |
