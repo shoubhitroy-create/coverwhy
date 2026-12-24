@@ -4,21 +4,20 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-### `command not found: coverwhy` / package not found on PyPI
-- **Why:** CoverWhy is not yet published on PyPI or TestPyPI (both currently return 404). Install from a pinned GitHub commit archive or release instead.
-- **Fix (Unix / macOS):**
+### `command not found: coverwhy`
+- **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
+- **Fix (Unix / macOS — live on PyPI):**
   ```bash
-  python3 -m venv .venv
-  .venv/bin/pip install "https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip"
+  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.0
   .venv/bin/coverwhy --version
+  # Or isolated one-off/global CLI:
+  pipx install coverwhy   # or: uvx coverwhy --version
   ```
 - **Fix (Windows PowerShell):**
   ```powershell
-  py -3 -m venv .venv
-  .\.venv\Scripts\pip.exe install "https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip"
+  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.0
   .\.venv\Scripts\coverwhy.exe --version
   ```
-- **Note:** `pipx install coverwhy` and `uvx coverwhy` will only work **after** production PyPI publication is complete. For now, pass the GitHub archive URL directly (or wait for the PyPI release announcement).
 
 ### Wrong version printed by `coverwhy --version`
 - **Why:** An older editable install or global copy is earlier on `PATH`.
@@ -59,7 +58,7 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ### `line N appears in both executed_lines and ...` (exit `2`)
 - `executed_lines` and `missing_lines` can never legitimately overlap (a malformed report).
-- On `coverage.py < 7.13.1` with `branch_coverage: true`, `excluded_lines` can occasionally overlap `executed_lines` — fixed on `main` (included in `0.6.0`; `0.5.1` was never tagged). See the [Python compatibility case study](case-studies/python-coverage-compatibility.md).
+- On `coverage.py < 7.13.1` with `branch_coverage: true`, `excluded_lines` can occasionally overlap `executed_lines` — fixed in CoverWhy `0.6.0` (on PyPI). See the [Python compatibility case study](case-studies/python-coverage-compatibility.md).
 
 ### `XML coverage reports are not supported` / `LCOV reports are not supported`
 - CoverWhy supports Go coverprofiles (`.out`, `.cov`) and Python `coverage.py` JSON (`.json`).

@@ -20,7 +20,7 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |
 | **Python** (`executable-line-coverage`) | [`examples/cached-baseline-python-save.yml`](../examples/cached-baseline-python-save.yml) | [`examples/cached-baseline-python-pr.yml`](../examples/cached-baseline-python-pr.yml) |
 
-The four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and placeholder `<COVERWHY_COMMIT_SHA>`. Replace `<COVERWHY_COMMIT_SHA>` with the exact resolved 40-character commit SHA of `v0.6.0` (once tagged on `main`) consistently in both producer and consumer workflows. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
+All four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and are pinned consistently to immutable `v0.6.0` commit SHA `506a73622a030311cc070c101f8298998ffa1fb4`. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
 
 The save workflows upload exactly `manifest.json` and `report.out` (Go) or
 `report.json` (Python). The pinned
@@ -98,7 +98,7 @@ All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.6.0`);
    - **Verified live on GitHub-hosted runners (zero secrets, same-repo PR):** In disposable repo [`shoubhitroy-create/coverwhy-baseline-smoke`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke):
      - Save run [`51570121989`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51570121989) reproduced the `No files were found` failure on both `upload-artifact@v4.6.2` and `@v7.0.2` without `include-hidden-files: true`, then succeeded with `include-hidden-files: true` for both Go and Python bundles and saved both to `actions/cache`.
      - PR verify run [`51578088723`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51578088723) (PR `#1`, `permissions: { contents: read, actions: read }`, zero secrets) restored and verified both cached baselines, fetched both artifacts via `coverwhy-baseline fetch-artifact` using default `GITHUB_TOKEN`, and verified the exact Go (`1/2 -> 2/2, +50.0 pp`) and Python deltas.
-   - **Still unverified:** Execution on an **external cross-fork PR** from an independent GitHub account (tracked in issue `#16`). Local Go/Python fixtures, mocked two-port HTTP API tests, and static YAML security checks pass.
+   - **External cross-fork technical verification (`coverwhy-baseline-smoke` PR `#3`, run [`51631519162`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51631519162)):** `pull_request` event, read-only `Actions`/`Contents`/`Metadata` permissions, differing repo IDs (`1509982514` vs `1510406013`), schema-v2 cache hit, deliberate miss fallback, REST `fetch-artifact`, schema-v1 rejection, and corrupt-report rejection all passed. *(Technical verification only — not external adoption.)*
 
 ---
 

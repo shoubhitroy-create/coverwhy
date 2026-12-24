@@ -16,12 +16,12 @@ Everything runs locally — no uploads, no tokens, no third-party services.
 
 ```bash
 python3 -m venv /tmp/coverwhy-try
-/tmp/coverwhy-try/bin/pip install --quiet https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip
+/tmp/coverwhy-try/bin/pip install --quiet coverwhy==0.6.0
 /tmp/coverwhy-try/bin/coverwhy --version
-# Expected: coverwhy 0.5.1 (0.6.0 once v0.6.0 is tagged)
+# Expected: coverwhy 0.6.0
 ```
 
-*(Latest published release tag is `v0.5.0` — `https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.0.zip` — until `v0.6.0` is tagged. The pinned commit above includes the `coverage.py < 7.13.1` fix and `summary.py` exit-code-2 standardization. Prefer not to install? Download `coverwhy.py` and run `python3 coverwhy.py` directly. Rollback/cleanup: `rm -rf /tmp/coverwhy-try`, or remove the single workflow file if testing in CI.)*
+*(Live on [PyPI](https://pypi.org/project/coverwhy/0.6.0/) and [`v0.6.0`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.0) — also available via `pipx install coverwhy` or `uvx coverwhy`. Rollback/cleanup: `rm -rf /tmp/coverwhy-try`, or remove the single workflow file if testing in CI.)*
 
 ## Minutes 3–4 — Run on your own repository
 
