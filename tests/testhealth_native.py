@@ -155,6 +155,15 @@ def check(producer):
         assert any(row["category"] == "slower" and row["identity"]["name"].lower() in ("slow", "test_slow", "testslow")
                    for row in r["timing"]["changes"]), r["timing"]
         assert th.gate_result(r, fail_on_regression=True)[0] == 1
+        report_path = "target/surefire-reports/TEST-demo.HealthTest.xml" if producer == "java" else "result.xml"
+        args = [sys.executable, str(ROOT / "testhealth.py"), str(root / "base" / report_path),
+                str(root / "head" / report_path), "--json", "--comparable", "--comparable-timing",
+                "--fail-on-regression"]
+        if producer == "node":
+            args += ["--base-file-root", str(root / "base"), "--head-file-root", str(root / "head")]
+        cli = json.loads(run(args, root, (1,)))
+        assert cli.pop("decision")["exit_code"] == 1
+        assert cli == r, "native CLI/API report mismatch"
         print(f"Native {producer} report and independent expected-result checks passed.")
 
 

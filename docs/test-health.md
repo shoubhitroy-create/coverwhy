@@ -80,7 +80,7 @@ testcase children are supported. Pass means no outcome child; one
 agree with the child; recognized rerun/flaky child tags mark the record
 unknown. Unsupported structures or outcome attributes are rejected.
 Counts for tests/failures/errors/skipped are checked where present against
-descendant records; totals do not establish run completeness.
+descendant records; nonzero disabled aggregates are unsupported. Totals do not establish run completeness.
 Producer-specific retries, suite errors without testcase records,
 multi-file report merging, TRX, XML namespaces and alternate time units
 are intentionally not supported.

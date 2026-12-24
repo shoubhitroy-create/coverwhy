@@ -126,7 +126,8 @@ class TestHealth(unittest.TestCase):
         self.assertEqual(len(r.cases), 2)
         self.assertEqual(r.aggregate_checks, 6)
         for x in (suite([case("a")], tests=2), suite([case("a")], failures=1),
-                  suite([case("a")], tests="-1"), suite([case("a")], tests="1.0")):
+                  suite([case("a")], tests="-1"), suite([case("a")], tests="1.0"), suite([case("a")], disabled=1),
+                  suite([case("a"), '<testcase name="u" classname="C" status="unknown"/>'], failures=1, errors=1)):
             with self.subTest(xml=x), self.assertRaises(th.ReportError):
                 self.parse(x)
 
@@ -148,7 +149,7 @@ class TestHealth(unittest.TestCase):
         r = self.compare(good, empty, comparable=True)
         self.assertEqual(r["candidate"]["records"], 0)
         self.assertEqual(th.gate_result(r, fail_on_regression=True)[0], 2)
-        for x in ("", "<testsuite>", "<TestRun/>", "<testsuites>bad text</testsuites>"):
+        for x in ("", "<testsuite>", "<TestRun/>", '<testsuites xmlns="urn:other"/>', "<testsuites>bad text</testsuites>"):
             with self.subTest(x=x), self.assertRaises(th.ReportError):
                 self.parse(x)
         with self.assertRaises(th.ReportError):

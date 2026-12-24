@@ -158,6 +158,8 @@ class _Reader:
                 if not re.fullmatch(r"[0-9]{1,6}", value) or int(value) > MAX_CASES:
                     raise ReportError(f"invalid aggregate {key} count")
                 result[key] = int(value)
+        if "disabled" in attrs and not re.fullmatch(r"0{1,6}", attrs["disabled"]):
+            raise ReportError("nonzero or invalid disabled aggregate is unsupported")
         if "time" in attrs:
             _number(attrs["time"], "suite time")
         return result
@@ -268,8 +270,10 @@ class _Reader:
                 if expected != actual:
                     raise ReportError(f"aggregate {attr} inconsistent with testcase records")
                 self.aggregate_checks += 1
-        if sum(frame.declared.get(k, 0) for k in ("failures", "errors", "skipped")) > total:
-            raise ReportError("aggregate non-passing counts exceed testcase count")
+        additional = sum(max(0, frame.declared.get(k, 0) - frame.counts[status])
+                         for k, status in (("failures", "failure"), ("errors", "error"), ("skipped", "skipped")))
+        if additional > frame.counts["unknown"]:
+            raise ReportError("aggregate non-passing counts require more unknown records than exist")
         if self.stack:
             self.stack[-1].counts.update(frame.counts)
 
@@ -513,7 +517,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json else _render(result, code, messages), flush=True)
         return code
     except BrokenPipeError:
-        # Avoid a second flush traceback; I/O failure is not a green gate.
+        # Avoid a second flush traceback from interpreter shutdown.
+        try:
+            with open(os.devnull, "w", encoding="utf-8") as sink:
+                os.dup2(sink.fileno(), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
         return 2
     except (OSError, ReportError) as exc:
         # OSError can contain private/untrusted paths. Avoid echoing them.
