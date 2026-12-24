@@ -8,9 +8,10 @@ CoverWhy is looking for honest technical feedback from Go and Python developers 
 2. **Install in a disposable virtualenv (Python 3.9+, zero dependencies):**
    ```bash
    python3 -m venv /tmp/cw-test
-   /tmp/cw-test/bin/pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
+   /tmp/cw-test/bin/pip install https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip
    /tmp/cw-test/bin/coverwhy --version
    ```
+   *(Uses verified `main` commit `980b9d4` while `v0.5.1` awaits tagging; latest published tag is `v0.5.0`.)*
 3. **Run on one real pair of commits (or one profile):**
    - **Go:** `go test -coverprofile=/tmp/base.out ./...` and `head.out`, then `/tmp/cw-test/bin/coverwhy /tmp/base.out /tmp/head.out --by-package`
    - **Python:** `coverage run -m pytest && coverage json -o /tmp/base.json` (with `relative_files = true`) and `head.json`, then `/tmp/cw-test/bin/coverwhy /tmp/base.json /tmp/head.json --by-package`

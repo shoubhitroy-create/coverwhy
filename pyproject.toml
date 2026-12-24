@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverwhy"
-version = "0.5.1"
+version = "0.6.0"
 description = "Explain Go and Python coverage changes by file and package with zero runtime dependencies"
 requires-python = ">=3.9"
 readme = "README.md"
@@ -35,6 +35,7 @@ Changelog = "https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.
 [project.scripts]
 coverwhy = "coverwhy:main"
 coverwhy-baseline = "baseline:main"
+coverwhy-tests = "testhealth:main"
 
 [tool.setuptools]
-py-modules = ["coverwhy", "pydiff", "baseline"]
+py-modules = ["coverwhy", "pydiff", "baseline", "testhealth"]

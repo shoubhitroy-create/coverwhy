@@ -1,0 +1,109 @@
+name: JUnit test health
+on:
+  push:
+    paths:
+      - testhealth.py
+      - test_testhealth.py
+      - tests/testhealth_native.py
+      - tests/testhealth_public.py
+      - .github/workflows/test-health.yml
+      - pyproject.toml
+      - baseline.py
+      - coverwhy.py
+  pull_request:
+    paths:
+      - testhealth.py
+      - test_testhealth.py
+      - tests/testhealth_native.py
+      - tests/testhealth_public.py
+      - .github/workflows/test-health.yml
+      - pyproject.toml
+      - baseline.py
+      - coverwhy.py
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        producer: [python, node, java, go]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: matrix.producer == 'python'
+        run: |
+          python -m pip install pytest==8.3.4
+          python -m pytest --version
+      - if: matrix.producer == 'node'
+        run: node --version
+      - if: matrix.producer == 'java'
+        run: |
+          java -version
+          mvn --version
+      - if: matrix.producer == 'go'
+        run: |
+          go version
+          go install github.com/jstemmer/go-junit-report/v2@v2.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Generate actual JUnit XML and verify independent expected outcomes
+        env:
+          PRODUCER: ${{ matrix.producer }}
+        run: python tests/testhealth_native.py "$PRODUCER"
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - run: python -m unittest -v test_testhealth
+      - run: |
+          python -m pip install build twine ruff mypy
+          ruff check --select=F,B,W testhealth.py test_testhealth.py tests/testhealth_native.py tests/testhealth_public.py tests/testhealth_benchmark.py
+          mypy --ignore-missing-imports testhealth.py
+          python -m build
+          twine check --strict dist/*
+          python -m venv "$RUNNER_TEMP/testhealth-wheel"
+          "$RUNNER_TEMP/testhealth-wheel/bin/pip" install --no-deps dist/*.whl
+          "$RUNNER_TEMP/testhealth-wheel/bin/coverwhy" --version
+          "$RUNNER_TEMP/testhealth-wheel/bin/coverwhy-baseline" --help > /dev/null
+          printf '<testsuite name="demo"><testcase classname="C" name="t"/></testsuite>' > "$RUNNER_TEMP/b.xml"
+          printf '<testsuite name="demo"><testcase classname="C" name="t"><error/></testcase></testsuite>' > "$RUNNER_TEMP/h.xml"
+          set +e
+          "$RUNNER_TEMP/testhealth-wheel/bin/coverwhy-tests" "$RUNNER_TEMP/b.xml" "$RUNNER_TEMP/h.xml" --comparable --fail-on-regression --json > "$RUNNER_TEMP/testhealth.json"
+          status=$?
+          set -e
+          test "$status" = 1
+          python -c 'import json, os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "testhealth.json"))); assert r["change_counts"]["regression"]==1'
+  public-projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [pflag, gjson, pluggy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: matrix.project != 'pluggy'
+        run: |
+          go version
+          go install github.com/jstemmer/go-junit-report/v2@v2.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - env:
+          PROJECT: ${{ matrix.project }}
+        run: python tests/testhealth_public.py "$PROJECT"

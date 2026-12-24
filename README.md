@@ -8,7 +8,8 @@ Compare two coverage profiles by file and package — or inspect a single profil
 
 Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
-- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, including `coverage.py < 7.13.1` `executed_lines` overlap/non-statement compatibility and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(v1 measures executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
+- **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, including `coverage.py < 7.13.1` `executed_lines` overlap/non-statement compatibility and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
+- **Optional `coverwhy-tests` CLI/API for JUnit XML** (new in `0.6.0`, CLI-only — **no browser test-health UI**) — compares reported test outcomes and single-run durations between revisions without coverage data. Verified with `pytest`, Node's built-in JUnit reporter, Maven Surefire, and `go-junit-report`; see [`docs/test-health.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-health.md). *(Jest/Vitest, Gradle, and `.NET TRX` are not verified.)*
 
 Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
@@ -48,9 +49,10 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 python3 -m pip install .
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.5.1.zip
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/980b9d4fbe83786b241580693df8a34ea61cb485.zip
 coverwhy --version
 ```
+*(Latest published release tag is [`v0.5.0`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.5.0) until `v0.6.0` is tagged and published; `0.5.1` was never tagged. PyPI publication via Trusted Publishing is pending owner setup — install from the verified GitHub archive above until live. Rollback: `pip uninstall coverwhy`.)*
 
 ## CLI usage
 
@@ -112,6 +114,7 @@ What `--diff` distinguishes:
 - **Changed lines:** `changed_covered`, `changed_missed`, `changed_excluded`, and `changed_unmapped` (never counted as covered; `changed_line_coverage_pct` is `null` / `N/A` when any changed line is unmapped or no changed lines map to coverage data — never faked as `100%`).
 - **Existing mapped lines:** `existing_newly_covered`, `existing_lost_coverage`, `newly_excluded`, and `no_longer_excluded` across unchanged code, line-number shifts, and Git renames (`-M`).
 - **Deleted lines:** `deleted_covered`, `deleted_missed`, and `deleted_excluded`.
+- **Legacy report identity:** If coverage.py < 7.13.1 reports more executed lines than its exact covered-statement count, the counts remain exact but those executed line identities are ambiguous. They are not credited in changed, existing, or deleted line metrics; regenerate both reports with coverage.py >= 7.13.1 for precise identities.
 - **Multiline continuations:** `coverage.py` can report a multiline statement at a single line. Without `--source-root`, non-start added lines stay `changed_unmapped`. With `--source-root DIR` (path-traversal guarded), CoverWhy checks that supplied head source matches patch context and additions, uses Python's `ast` and `tokenize` to map safe continuations to their enclosing statement start, and records each inference in `multiline_mappings`. Reaching a statement does not prove a continuation expression was evaluated (e.g. short-circuit operands); such lines remain unmapped. A mismatch is an input error. The coverage JSON does not authenticate revisions: generate both reports and diff from the stated base/head commits.
 
 **Python v1 scope & limitations:**
@@ -159,7 +162,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@v0.5.1
+- uses: shoubhitroy-create/coverwhy@980b9d4fbe83786b241580693df8a34ea61cb485
   id: coverage
   with:
     base: base.json
@@ -173,7 +176,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(For immutable builds, resolve `@v0.5.1` to its 40-character commit SHA with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.1^{}`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(Pinned to verified `main` commit `980b9d4` until `v0.6.0` is tagged; latest published tag is `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. After `v0.6.0` is tagged, pin to its resolved 40-char commit SHA. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

@@ -3,7 +3,8 @@
 # commit on main so PRs do not need to rerun the full baseline test suite.
 #
 # All GitHub context expressions are passed through env: to prevent shell injection.
-# Pinned to merged PR #7 commit b2ebc74b6dec2207cf8a2832799b47e2697eaeec (contains baseline.py + security fixes).
+# Schema v2 (CoverWhy 0.6.0+). Replace <COVERWHY_COMMIT_SHA> with the exact resolved 40-char commit SHA
+# of v0.6.0 (or a reviewed schema-v2 commit) consistently in BOTH save and PR workflows.
 name: Save Go coverage baseline
 on:
   push:
@@ -30,7 +31,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/b2ebc74b6dec2207cf8a2832799b47e2697eaeec.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/<COVERWHY_COMMIT_SHA>.zip"
       - name: Run Go tests and generate native coverprofile
         id: tests
         run: |
@@ -80,6 +81,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.manifest.outputs.artifact_name }}
-          path: .coverwhy-baseline/
+          # v4.4+ excludes files in hidden directories by default.
+          # Opt in only for these two files, never the whole directory.
+          include-hidden-files: true
+          path: |
+            .coverwhy-baseline/manifest.json
+            .coverwhy-baseline/report.out
           retention-days: 30
           if-no-files-found: error

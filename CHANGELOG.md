@@ -2,7 +2,24 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [0.5.1] - 2026-12-23
+## [0.6.0] - 2026-12-24
+
+*(Minor release per `CONTRIBUTING.md` because `coverwhy-tests` adds a new optional CLI/API and cached-baseline config identity moves from schema v1 to schema v2. Note: `0.5.1` was never tagged as a GitHub release; the previous published tag is `v0.5.0`.)*
+
+### Added
+- Optional **`coverwhy-tests` CLI/API** (`testhealth.py`) for comparing compatible JUnit XML test reports independently of coverage. Verified with `pytest`, Node's built-in JUnit reporter, Maven Surefire, and `go-junit-report`; see [`docs/test-health.md`](docs/test-health.md). **No browser test-health UI** and no Jest/Vitest, Gradle, or .NET TRX compatibility claim.
+- Real two-revision walkthrough fixtures and generator (`examples/walkthrough/`), parallel Python matrix combine recipe (`examples/python-matrix-combine.yml`), privacy-safe trial feedback template (`.github/ISSUE_TEMPLATE/feedback.yml`), expanded troubleshooting/rollback guide (`docs/troubleshooting.md`), and Linux & Windows packaging matrix CI (`.github/workflows/packaging-matrix.yml`).
+- Seeded differential coverage accounting and real Git edit tests (`test_differential_properties.py`).
+
+### Fixed & Changed
+- **Breaking (cached-baseline only): config identity schema v2** (`baseline.py`, `docs/cached-baseline.md`). Legacy v1 hashes collapsed quoted/escaped whitespace and truncated config hashes; v2 preserves meaningful whitespace and uses full 64-character SHA-256 config hashes in both cache keys and artifact names (`coverwhy-baseline-v2-<format>-<full-64-char-config-hash>-<40-char-commit-sha>`). **Migration:** update producer and consumer pins together to `v0.6.0` (or the same reviewed schema-v2 commit) and regenerate trusted baselines; legacy v1 manifests are rejected even without an expected config hash. Coverage CLI/API (`coverwhy`) is unchanged.
+- **Strict two-file archive extraction & upload** (`baseline.py`, `examples/cached-baseline-*-save.yml`, issue `#16`). Save templates upload only `manifest.json` and `report.{out,json}` with `include-hidden-files: true`. REST `fetch-artifact` rejects unexpected extra entries, malformed manifests, mismatched report names, unsafe/symlink/duplicate entries, and archives exceeding `50 MiB` before promoting to `dest_dir`.
+- **REST artifact run-ID provenance binding** (`baseline.py`). Downloaded artifacts must have `manifest.run_id` matching GitHub's positive integer `workflow_run.id` and `head_repository_id == repository_id`; missing or malformed provenance fails closed.
+- **Legacy `coverage.py` line-identity safety** (`pydiff.py`). Preserves exact legacy `coverage.py < 7.13.1` totals and withholds ambiguous executed-line identities instead of reporting false 100% changed-line coverage.
+- **SHA-pinned legacy Go example workflows** (`examples/multi-module.yml`, `examples/pull-request.yml`). Zero unpinned third-party actions remain across `.github/workflows/*.yml` and `examples/*.yml`.
+- **Note on external contributions:** PR `#18` (`--show-unchanged`, by `@bhumika-231206`) is **excluded** from `0.6.0` pending her own review and owner approval.
+
+### Included from untagged 0.5.1 preparation (since `v0.5.0`)
 
 ### Added
 - Three reproducible technical case studies: [`docs/case-studies/spf13-cast.md`](docs/case-studies/spf13-cast.md), [`docs/case-studies/go-opentype.md`](docs/case-studies/go-opentype.md), and [`docs/case-studies/python-coverage-compatibility.md`](docs/case-studies/python-coverage-compatibility.md).
