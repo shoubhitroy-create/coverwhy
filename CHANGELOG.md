@@ -7,6 +7,7 @@ All notable changes to CoverWhy are documented in this file.
 ### Fixed
 - Cached-baseline save templates explicitly upload only the manifest and coverage report, including files under the hidden bundle directory (issue #16).
 - REST artifact fetching now requires the manifest run ID to match GitHub’s workflow-run ID; missing or malformed provenance fails closed.
+- Source-aware Python diff preserves exact legacy coverage.py counts and withholds ambiguous executed-line identities instead of reporting false 100% changed-line coverage.
 
 ## [0.5.1] - 2026-12-23
 
