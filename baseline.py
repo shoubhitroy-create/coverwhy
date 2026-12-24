@@ -876,6 +876,10 @@ def fetch_github_artifact(
         if not isinstance(wr, dict):
             saw_wrong_provenance = True
             continue
+        wr_id = wr.get("id")
+        if type(wr_id) is not int or wr_id <= 0:
+            saw_wrong_provenance = True
+            continue
         wr_sha = wr.get("head_sha")
         wr_branch = wr.get("head_branch")
         wr_repo_id = wr.get("repository_id")
@@ -988,6 +992,16 @@ def fetch_github_artifact(
         result["artifact_name"] = artifact_name
         result["artifact_id"] = chosen.get("id")
         if not result["verified"]:
+            return result
+        # A valid self-consistent manifest can still have been copied from a
+        # different run. Bind it to GitHub's authoritative artifact metadata.
+        if result["manifest"].get("run_id") != str(chosen["workflow_run"]["id"]):
+            result.update(
+                verified=False,
+                status="mismatch",
+                reasons=["manifest.run_id does not match GitHub artifact workflow_run.id"],
+                report_path=None,
+            )
             return result
 
         # Atomically replace dest_dir with verified clean bundle (never leaving stale files).

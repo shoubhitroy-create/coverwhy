@@ -43,7 +43,7 @@ replace it with the entire hidden directory. The common root is
   ```
 - **Trusted base checkout first:** The PR workflows check out `github.event.pull_request.base.sha` and compute `config_hash` + restore + verify the baseline **before** checking out the untrusted PR head.
 - **Manifest & archive hardening:** Strict RFC 8259 JSON (rejects `NaN`/`Infinity` and duplicate keys), rejects symlinks and path traversal (`..` / absolute paths / zip-slip), enforces size caps (`50 MiB` report / archive, `256 KiB` manifest), checks SHA-256 and byte length, re-parses the coverage report to confirm format/unit agreement, and strips `Authorization` headers across cross-origin redirects during REST artifact downloads.
-- **REST artifact option (`fetch-artifact`):** Teams that need 30–90 day retention (beyond `actions/cache`'s 7-day idle eviction) can use `coverwhy-baseline fetch-artifact` with `permissions: { contents: read, actions: read }`. It filters strictly by exact artifact name, `expired == false`, `workflow_run.head_sha == expected_commit`, `head_branch`, and `head_repository_id == repository_id`. If a fork PR or restricted org token receives HTTP `401`/`403`, it reports `status: "permission_denied"` and triggers explicit fallback (or fails in strict mode).
+- **REST artifact option (`fetch-artifact`):** Teams that need 30–90 day retention (beyond `actions/cache`'s 7-day idle eviction) can use `coverwhy-baseline fetch-artifact` with `permissions: { contents: read, actions: read }`. It filters strictly by exact artifact name, `expired == false`, `workflow_run.head_sha == expected_commit`, `head_branch`, `head_repository_id == repository_id`, and the manifest’s `run_id` matching the server-provided positive integer `workflow_run.id`. The save templates already populate `--run-id`; manually created artifacts without it must be regenerated (ordinary local manifest verification is unchanged). The artifact listing does not supply a run-attempt number, so this is run identity, not an attestation of a particular attempt or a cryptographic signature. If a fork PR or restricted org token receives HTTP `401`/`403`, it reports `status: "permission_denied"` and triggers explicit fallback (or fails in strict mode).
 
 ---
 
@@ -76,6 +76,28 @@ replace it with the entire hidden directory. The common root is
 8. **Live fork-PR cache test:** The save/restore/verify workflow pair is verified with local Go/Python fixtures, mocked two-port GitHub HTTP API tests, and static YAML security checks; live GitHub Actions execution on an external fork PR should be verified when adopting in a target repository.
 
 ---
+
+## Hosted smoke evidence and remaining fork test
+
+On 2026-12-24, the [hosted cached-baseline smoke run](https://github.com/shoubhitroy-create/coverwhy/actions/runs/51559364765) at commit `6d8b56fc8f8bb6f83af675e724cbc56f3c5c92bc` passed both jobs:
+
+- [Go](https://github.com/shoubhitroy-create/coverwhy/actions/runs/51559364765/job/159350478205): native statement coverage 1/2 (50%), exact cache miss and hit, REST upload/download and verification (artifact ID `17756024103`, 907 bytes).
+- [Python](https://github.com/shoubhitroy-create/coverwhy/actions/runs/51559364765/job/159350477769): native executable line coverage 3/4 (75%), exact cache miss and hit, REST upload/download and verification (artifact ID `17757735326`, 1,236 bytes).
+
+Both verified archives contained only the manifest and report and had 30-day retention. These are **same-repository, same-run** checks using real GitHub-hosted infrastructure, not a cross-fork or a run of the four copyable workflow files. Issue #16 remains open.
+
+To finish issue #16, use a disposable public fixture repository under an authorized
+account and an independently authorized account's fork. Copy the save and PR
+workflow pairs into the fixture repository, keeping `pull_request` and
+`persist-credentials: false`. Run the main save job first; open a same-repo PR
+and a fork PR against its exact base SHA. Record run URLs, verified statuses, cache
+hit/miss, and the resulting coverage counts. To test fallback without deleting
+anything, advance the base to a new commit with no saved baseline (or disable the
+save workflow for that commit). In a separate test variant, use `fetch-artifact`
+with `actions: read` and `github.token` only in the trusted retrieval step;
+verify before checking out the candidate. Check missing, stale, wrong-config
+and permission-denied results invoke exact-base measurement, and a failing
+native test stops the comparison. Never grant write tokens or secrets to fork code.
 
 ## Reproduce locally
 

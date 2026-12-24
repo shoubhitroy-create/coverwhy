@@ -441,7 +441,7 @@ class BaselineTests(unittest.TestCase):
                                 "expired": False,
                                 "created_at": "2026-12-23T12:00:00Z",
                                 "archive_download_url": f"{srv.api_base}/download/999",
-                                "workflow_run": {"head_sha": COMMIT_B, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                                "workflow_run": {"id": 42, "head_sha": COMMIT_B, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                             },
                             {
                                 "id": 111,
@@ -449,7 +449,7 @@ class BaselineTests(unittest.TestCase):
                                 "expired": False,
                                 "created_at": "2026-12-22T12:00:00Z",
                                 "archive_download_url": f"{srv.api_base}/download/111",
-                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                                "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                             },
                         ]
                     }
@@ -492,7 +492,7 @@ class BaselineTests(unittest.TestCase):
                             "expired": False,
                             "created_at": "2026-12-23T01:00:00Z",
                             "archive_download_url": f"{srv.api_base}/download/222",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 9999},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 9999},
                         }]
                     }
                 return 302, srv.blob_url
@@ -510,7 +510,7 @@ class BaselineTests(unittest.TestCase):
                 return 200, {
                     "artifacts": [{
                         "id": 333, "name": art_name, "expired": True,
-                        "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                        "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                     }]
                 }
 
@@ -533,7 +533,7 @@ class BaselineTests(unittest.TestCase):
                                 "id": 444, "name": art_name, "expired": False,
                                 "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
                                 "archive_download_url": f"{srv.api_base}/download/444",
-                                "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                                "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                             }]
                         }
                     return 302, srv.blob_url
@@ -546,6 +546,41 @@ class BaselineTests(unittest.TestCase):
                             api_base=srv.api_base, allow_insecure_http=True,
                         )
                     self.assertEqual((res_bad["verified"], res_bad["status"]), (False, "corrupt"))
+
+    def test_fetch_artifact_requires_manifest_run_identity(self):
+        """A bundle copied from a different successful run is not this artifact's provenance."""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            bundle, manifest = self._create_sample_bundle(t)
+            payload = _make_bundle_zip(bundle)
+            now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+            for run_id, expected in ((42, "ok"), (43, "mismatch"), (None, "mismatch"),
+                                     (True, "mismatch"), ("42", "mismatch")):
+                with self.subTest(run_id=run_id):
+                    def listing(path, auth):
+                        if "/actions/artifacts?" in path:
+                            run = {"head_sha": COMMIT_A, "head_branch": "main",
+                                   "repository_id": 100, "head_repository_id": 100}
+                            if run_id is not None:
+                                run["id"] = run_id
+                            return 200, {"artifacts": [{
+                                "id": 111, "name": manifest["artifact_name"],
+                                "expired": False, "created_at": now_iso,
+                                "archive_download_url": f"{srv.api_base}/download/111",
+                                "workflow_run": run,
+                            }]}
+                        return 302, srv.blob_url
+
+                    dest = t / f"result-{run_id!r}"
+                    with _MockGitHubServer(listing, payload) as srv:
+                        result = baseline.fetch_github_artifact(
+                            repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                            expected_config_hash=manifest["config_hash"], expected_branch="main",
+                            dest_dir=dest, api_base=srv.api_base, allow_insecure_http=True,
+                        )
+                    self.assertEqual(result["status"], expected)
+                    self.assertEqual(result["verified"], expected == "ok")
+                    self.assertEqual(dest.exists(), expected == "ok")
 
     def test_adversarial_pr7_audit_regressions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -585,7 +620,7 @@ class BaselineTests(unittest.TestCase):
                             "id": 555, "name": art_name, "expired": False,
                             "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
                             "archive_download_url": f"{srv.api_base}/download/555",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                         }]
                     }
                 return 302, srv.blob_url
@@ -699,7 +734,7 @@ class BaselineTests(unittest.TestCase):
                         "artifacts": [{
                             "id": 777, "name": art_name, "expired": False, "created_at": old_srv_ts,
                             "archive_download_url": f"{srv.api_base}/download/777",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                         }]
                     }
                 return 302, srv.blob_url
@@ -719,7 +754,7 @@ class BaselineTests(unittest.TestCase):
                         "artifacts": [{
                             "id": 888, "name": art_name, "expired": False,
                             "archive_download_url": f"{srv.api_base}/download/888",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": None, "repository_id": 100, "head_repository_id": 100},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": None, "repository_id": 100, "head_repository_id": 100},
                         }]
                     }
                 return 302, srv.blob_url
@@ -739,7 +774,7 @@ class BaselineTests(unittest.TestCase):
                         "artifacts": [{
                             "id": 990, "name": art_name, "expired": False,
                             "archive_download_url": f"{srv.api_base}/download/990",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                         }]
                     }
                 return 302, srv.blob_url
@@ -790,7 +825,7 @@ class BaselineTests(unittest.TestCase):
                         "artifacts": [{
                             "id": 991, "name": art_name, "expired": False, "created_at": now_iso,
                             "archive_download_url": "https://blobs.example/bundle.zip",
-                            "workflow_run": {"head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
+                            "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main", "repository_id": 100, "head_repository_id": 100},
                         }]
                     }).encode("utf-8")
                     return _FakeResp(body)
