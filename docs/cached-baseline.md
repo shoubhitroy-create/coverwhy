@@ -22,6 +22,15 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 
 The example workflows are pinned to merged PR #7 commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` (an immutable commit on `main` containing `baseline.py` and all security hardening fixes). You may also resolve `@v0.5.0^{}` with `git ls-remote --tags https://github.com/shoubhitroy-create/coverwhy.git v0.5.0^{}` once tagged.
 
+The save workflows upload exactly `manifest.json` and `report.out` (Go) or
+`report.json` (Python). The pinned
+[upload-artifact v4.6.2](https://github.com/actions/upload-artifact/tree/ea165f8d65b6e75b540449e92b4886f43607fa02#uploading-hidden-files)
+ignores files inside dot-prefixed directories by default. The templates opt in
+with `include-hidden-files: true` and an explicit two-file allowlist; do not
+replace it with the entire hidden directory. The common root is
+`.coverwhy-baseline`, so the downloaded ZIP contains the two files at its root.
+
+
 ---
 
 ## Security & fork-PR model

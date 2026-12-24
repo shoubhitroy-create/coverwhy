@@ -863,6 +863,64 @@ class BaselineTests(unittest.TestCase):
                     self.assertLess(idx_verify, idx_head_checkout)
                     self.assertIn("if: steps.verify.outputs.verified != 'true'", code_text)
 
+    def test_save_workflows_upload_only_the_two_bundle_files(self):
+        """Pin upload-artifact v4's hidden-directory and archive-root contract."""
+        for language, report, fmt, filename in (
+            ("go", GO_BASE, "go", "report.out"),
+            ("python", PY_BASE, "coverage-py", "report.json"),
+        ):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as tmp:
+                # Read the actual copyable template, not a duplicate YAML fixture.
+                workflow = ROOT / f"examples/cached-baseline-{language}-save.yml"
+                upload = workflow.read_text(encoding="utf-8").split(
+                    "uses: actions/upload-artifact@", 1
+                )[1]
+                # upload-artifact >=4.4 ignores files under dot directories by default.
+                self.assertRegex(upload, r"(?m)^ {10}include-hidden-files: true$")
+                paths = re.search(r"(?m)^ {10}path: \|\n((?: {12}[^\n]+\n)+)", upload)
+                self.assertIsNotNone(paths, "upload paths must be an explicit file allowlist")
+                selected = paths.group(1).split()
+                self.assertEqual(
+                    set(selected),
+                    {".coverwhy-baseline/manifest.json", f".coverwhy-baseline/{filename}"},
+                )
+                self.assertEqual(len(selected), 2)
+                self.assertIn("if-no-files-found: error", upload)
+
+                # Exercise the intended flat archive layout with a real created bundle.
+                # This models the documented common-root rule, not a hosted Actions run.
+                workspace = Path(tmp)
+                bundle = workspace / ".coverwhy-baseline"
+                manifest = baseline.create_baseline_manifest(
+                    report_path=report,
+                    manifest_path=bundle / "manifest.json",
+                    commit_sha=COMMIT_A,
+                    tree_sha=TREE_A,
+                    repository=REPO,
+                    fmt=fmt,
+                    toolchain="fixture",
+                    test_command="fixture",
+                    copy_report_to_dir=bundle,
+                )
+                (bundle / ".unrelated-secret").write_text("not for upload", encoding="utf-8")
+                archive = workspace / "artifact.zip"
+                with zipfile.ZipFile(archive, "w") as zf:
+                    for path in selected:
+                        source = workspace / path
+                        zf.write(source, arcname=source.relative_to(bundle).as_posix())
+                with zipfile.ZipFile(archive) as zf:
+                    self.assertEqual(set(zf.namelist()), {"manifest.json", filename})
+                extracted = baseline._safe_extract_bundle_zip(archive, workspace / "restored")
+                result = baseline.verify_baseline(
+                    manifest_path=extracted,
+                    expected_commit=COMMIT_A,
+                    expected_tree=TREE_A,
+                    expected_repo=REPO,
+                    expected_format=fmt,
+                    expected_config_hash=manifest["config_hash"],
+                )
+                self.assertTrue(result["verified"], result)
+
     @unittest.skipUnless(HAS_GO, "go toolchain not installed")
     def test_real_go_cached_baseline_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:

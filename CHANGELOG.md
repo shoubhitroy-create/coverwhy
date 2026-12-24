@@ -2,6 +2,11 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Cached-baseline save templates explicitly upload only the manifest and coverage report, including files under the hidden bundle directory (issue #16).
+
 ## [0.5.1] - 2026-12-23
 
 ### Added
