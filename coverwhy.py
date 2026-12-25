@@ -1129,6 +1129,13 @@ def render_html(report):
     return _html_shell("CoverWhy · Coverage Diff", "<h1>CoverWhy · Coverage Diff</h1>" + _html_pair_section(report))
 
 
+def _with_html_diagnosis(content, diagnosis):
+    import diagnose
+
+    block = f'<p class="notice" style="white-space:pre-wrap">{_html_escape(diagnose.render_text(diagnosis))}</p>'
+    return content.replace("<body><main>", "<body><main>" + block, 1)
+
+
 def _argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
@@ -1235,7 +1242,13 @@ def _add_diagnosis(args, report):
     if args.tests:
         import testhealth
 
-        base, head = (testhealth.read_report(path) for path in args.tests)
+        reports = []
+        for path in args.tests:
+            try:
+                reports.append(testhealth.read_report(path))
+            except ValueError as error:
+                raise ValueError(f"{path}: {error}") from error
+        base, head = reports
         test_report = testhealth.compare_reports(base, head)
         report["test_health"] = test_report
     report["diagnosis"] = diagnose.diagnose(report, test_report)
@@ -1274,6 +1287,8 @@ def main(argv=None):
                 content = pydiff.render_python_diff_html(report)
             else:
                 content = render_html(report)
+                if "diagnosis" in report:
+                    content = _with_html_diagnosis(content, report["diagnosis"])
             args.html.write_text(content, encoding="utf-8")
     except (ValueError, OSError) as error:
         parser.error(str(error))
