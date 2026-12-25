@@ -7,8 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (
-    coverage_gaps, FORMAT_CHOICES,
+    FORMAT_CHOICES,
+    _printable,
     compare,
+    coverage_gaps,
     evaluate_thresholds,
     explain_delta,
     format_pct,
@@ -41,9 +43,10 @@ def _cell(value):
     truncated = str(value)[:MAX_PATH].replace("\r", " ").replace("\n", " ")
     escaped = html.escape(truncated, quote=True)
     # Entities keep report-supplied text from becoming Markdown links, images or emphasis.
-    for char in "|[]`*~":
+    for char in "\\|[]`*_~":
         escaped = escaped.replace(char, f"&#{ord(char)};")
-    return escaped
+    # GitHub links bare addresses on its own.
+    return escaped.replace("://", "&#58;//").replace("www.", "www&#46;")
 
 
 def _pct_str(pair):
@@ -52,7 +55,7 @@ def _pct_str(pair):
 
 
 def _fail(message):
-    print(message, file=sys.stderr)
+    print(_printable(message), file=sys.stderr)
     return 2
 
 
@@ -116,6 +119,13 @@ def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
 
 
 def main():
+    try:
+        return _run()
+    except OverflowError:
+        return _fail("Cannot compare coverage: report counts are too large")
+
+
+def _run():
     try:
         strict = _parse_bool("COVER_STRICT")
         normalize = _parse_bool("COVER_NORMALIZE")

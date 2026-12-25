@@ -30,6 +30,11 @@ class SecurityRegressions(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
+    def put_bytes(self, name, data):
+        path = self.tmp / name
+        path.write_bytes(data)
+        return path
+
     def run_py(self, script, *args, **kwargs):
         return subprocess.run([sys.executable, "-B", str(ROOT / script), *map(str, args)],
                               capture_output=True, text=True, cwd=self.tmp, **kwargs)
@@ -43,6 +48,24 @@ class SecurityRegressions(unittest.TestCase):
         except subprocess.TimeoutExpired:
             self.fail("parsing did not finish in 10 seconds")
         self.assertEqual(result.returncode, 2)
+
+    def test_prefixed_namespace_does_not_multiply_memory(self):
+        names = "".join(f"<p:a{i}/>" for i in range(20_000))
+        attributes = " ".join(f'p:a{i}=""' for i in range(2_000))
+        good = ('<packages><package><classes><class filename="a"><lines><line number="1" hits="1"/>'
+                "</lines></class></classes></package></packages></coverage>")
+        for encoding in ("utf-8", "utf-16"):
+            for text in (f'<coverage xmlns:p="{"u" * 100_000}" {attributes}>{good}',
+                         f"<coverage xmlns:p='{'u' * 257}'>{names}{good}"):
+                tracemalloc.start()
+                try:
+                    with self.assertRaisesRegex(ValueError, "namespace"):
+                        coverwhy.read_profile(self.put_bytes("n.xml", text.encode(encoding)))
+                    self.assertLess(tracemalloc.get_traced_memory()[1], 45_000_000)  # one 32 MiB read buffer, not a copy per name
+                finally:
+                    tracemalloc.stop()
+        ok = f'<coverage xmlns:p="{"u" * 256}">{names}{good}'
+        self.assertEqual(coverwhy.read_profile(self.put_bytes("n.xml", ok.encode())).files, {"a": (1, 1)})
 
     def test_oversized_lcov_is_not_read_whole(self):
         path = self.put("big.info", "SF:a\n" + "DA:1,1\n" * 700_000)

@@ -1,4 +1,5 @@
 """Incomplete reports must not pass a gate silently, and LCOV must be recognised by content."""
+import json
 import os
 import subprocess
 import sys
@@ -131,6 +132,15 @@ class Gates(Case):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(expected, summary.read_text(encoding="utf-8"))
+
+    def test_runner_commands_in_names_are_neutralised_in_logs(self):
+        name = "##[set-output name=x;]1"
+        base, head = self.put("b.info", lcov(1, files=(name,))), self.put("h.info", lcov(0, files=(name,)))
+        for flags in ((), ("--explain",), ("--by-package",), ("--json",)):
+            result = self.run_cli(base, head, *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("##[", result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["files"][0]["file"], name)
 
     def test_legacy_console_encoding_does_not_crash(self):
         base = self.put("b.info", lcov(1, files=("src/\u65e5\u672c.js",)))

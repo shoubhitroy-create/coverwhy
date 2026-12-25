@@ -1,7 +1,9 @@
 """Explain Go and Python (coverage.py JSON) coverage changes without checking out source trees."""
 import argparse
+import contextlib
 import fnmatch
 import html
+import io
 import json
 import os
 import re
@@ -1109,7 +1111,9 @@ def render_pair(report, *, by_package=False):
 
 
 def _printable(name):
-    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(name))
+    """Report text for a log line: no control characters and no "##[" runner command."""
+    text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(name))
+    return text.replace("##[", "#\\x23[")
 
 
 def render_directory(report, *, by_package=False):
@@ -1473,6 +1477,15 @@ def _add_diagnosis(args, report):
 
 
 def _print_report(args, report):
+    # GitHub's log reader obeys "##[command]" anywhere in a line, and names come from the reports.
+    # The JSON escape decodes to the same text.
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        _write_report(args, report)
+    sys.stdout.write(buffer.getvalue().replace("##[", "#\\u0023[" if args.json else "#\\x23["))
+
+
+def _write_report(args, report):
     if not args.json and "diagnosis" in report:
         import diagnose
 
@@ -1533,6 +1546,14 @@ def _escape_unprintable_output():
 
 def main(argv=None):
     _escape_unprintable_output()
+    try:
+        return _run(argv)
+    except OverflowError:
+        print("coverwhy: error: report counts are too large to compare", file=sys.stderr)
+        return 2
+
+
+def _run(argv):
     parser = _argument_parser()
     args = parser.parse_args(argv)
     try:

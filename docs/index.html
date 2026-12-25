@@ -746,6 +746,7 @@ function parseCobertura(bytes){
   if(bytes.length>MAX_REPORT_BYTES)xmlFail("report exceeds the "+MAX_REPORT_BYTES+"-byte limit");
   let text=decodeXml(bytes);
   if(!text.trim())xmlFail("report is empty");
+  if(/[ \t\r\n]xmlns(?::[^\s=]*)?[ \t\r\n]*=[ \t\r\n]*(?:"[^"]{257}|'[^']{257})/.test(text))xmlFail("XML namespace exceeds 256 characters");
   text=stripDoctype(text);
   const doc=new DOMParser().parseFromString(text,"application/xml");
   if(doc.getElementsByTagNameNS("http://www.w3.org/1999/xhtml","parsererror").length||
@@ -813,7 +814,7 @@ function parseCobertura(bytes){
   }
   const rate=root.getAttribute("line-rate");
   if(rate!==null){
-    const m=/^([0-9]{0,10})(?:\.([0-9]{0,30}))?(?:[eE](-?[0-9]{1,2}))?$/.exec(rate);
+    const m=/^([0-9]{0,10})(?:\.([0-9]{0,30}))?(?:[eE]([+-]?[0-9]{1,2}))?$/.exec(rate);
     let off=!m||!/^\.?[0-9]/.test(rate);
     if(!off){
       const frac=m[2]||"", shift=BigInt(Number(m[3]||0)-frac.length);

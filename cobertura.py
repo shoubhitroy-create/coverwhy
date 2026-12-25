@@ -32,13 +32,14 @@ MAX_ELEMENTS = 2_000_000
 MAX_FILES = 100_000
 MAX_LINE = 10_000_000
 MAX_PATH = 4096
+MAX_NAMESPACE = 256
 
 # Producers round or truncate line-rate to as few as four decimals.
 _RATE_TOLERANCE = Fraction(1, 10_000)
 _ENCODINGS = {"utf-8", "utf-16", "utf-16le", "utf-16be", "us-ascii", "iso-8859-1", "windows-1252"}
 _UNSAFE_AMP = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)")
 _DIGITS = re.compile(r"[0-9]{1,20}\Z")
-_RATE = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{0,30})?|\.[0-9]{1,30})(?:[eE]-?[0-9]{1,2})?\Z")
+_RATE = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{0,30})?|\.[0-9]{1,30})(?:[eE][+-]?[0-9]{1,2})?\Z")
 
 _CHILDREN = {
     "coverage": {"sources", "packages"},
@@ -57,6 +58,17 @@ _STRUCTURAL = {"packages", "package", "classes", "class", "methods", "method", "
 
 def _fail(message: str) -> NoReturn:
     raise ValueError(f"Cobertura XML: {message}")
+
+
+# Expat copies a namespace URI into every name that uses it, before any handler can object.
+_LONG_NAMESPACE = r"""\sxmlns(?::[^\s=]*)?\s*=\s*(?:"[^"]{%d}|'[^']{%d})""" % (MAX_NAMESPACE + 1, MAX_NAMESPACE + 1)
+
+
+def _has_long_namespace(data: bytes) -> bool:
+    codec = _codec(data)
+    if codec.startswith("utf-16"):
+        return re.search(_LONG_NAMESPACE, data.decode(codec, "replace"), re.ASCII) is not None
+    return re.search(_LONG_NAMESPACE.encode("ascii"), data) is not None
 
 
 def _codec(data: bytes) -> str:
@@ -180,7 +192,7 @@ class _Reader:
 
     def start_namespace(self, _prefix: Optional[str], uri: Optional[str]) -> None:
         # Expat copies the URI into every element name, so a long one is quadratic work.
-        if uri and len(uri) > MAX_PATH:
+        if uri and len(uri) > MAX_NAMESPACE:
             _fail("XML namespace exceeds the length limit")
 
     def parse(self) -> None:
@@ -222,6 +234,8 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
         _fail(f"report exceeds the {MAX_BYTES}-byte limit")
     if not data.strip():
         _fail("report is empty")
+    if _has_long_namespace(data):
+        _fail(f"XML namespace exceeds {MAX_NAMESPACE} characters")
     reader = _Reader(data)
     reader.parse()
     if not reader.has_packages:
