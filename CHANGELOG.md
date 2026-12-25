@@ -14,7 +14,7 @@ Not tagged or published.
 
 ### Changed
 - Reports larger than 32 MiB are rejected for the new formats, and `coverwhy-tests` rejects reports whose repeated suite and test names exceed 32 MiB in total.
-- Directory comparisons that contain Go or coverage.py reports are unchanged; LCOV and Cobertura files beside them are named in a warning and compared only with `--format`.
+- When both directories contain Go or coverage.py reports, they are compared as before; LCOV and Cobertura files beside them are counted in a warning and compared only with `--format`. If only one directory has such reports and the other has LCOV or Cobertura files, the comparison exits 2 and asks for `--format`.
 - `coverwhy-tests` counts a test with `<failure>` or `<error>` plus only `rerunFailure`/`rerunError` children as failing instead of unknown.
 - Unreadable folders stop a directory comparison (exit 2), and symlinked folders are named in a warning. Both were ignored silently.
 - Deeply nested JSON is reported as an input error instead of a traceback.

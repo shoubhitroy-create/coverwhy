@@ -102,8 +102,8 @@ def parse_lcov(text):
                 merged[key] = merged.get(key, False) or hit
             actual = {"LF": len(section), "LH": sum(section.values())}
             if summary.get("LF", 0) > records:
-                if len(incomplete) < 5:
-                    incomplete.append(f"{path}: LF declares {summary['LF']} lines but only {records} DA records are present")
+                incomplete.append((path, f"{path}: LF declares {summary['LF']} lines but only {records} "
+                                         "DA records are present"))
             for field, claimed in summary.items():
                 if claimed != actual[field]:
                     note(

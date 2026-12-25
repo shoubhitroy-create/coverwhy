@@ -123,10 +123,11 @@ class ClosedGateDefects(Case):
         """In v0.6.3: no; its coverage.py totals mismatch exits 2. Here only a stdout Note."""
         base = self.put("b.info", lcov(a=(9, 10)))
         head = self.put("h.info", "SF:a.js\nDA:1,1\nLF:10\nLH:1\nend_of_record\n")
-        self.assertNotEqual(self.cli(base, head, *DROP, "--min-coverage", "50").returncode, 0)
+        self.assertEqual(self.cli(base, head, *DROP, "--min-coverage", "50").returncode, 1)
+        # Real .NET reports inflate lines-valid, so Cobertura warns instead of failing.
         base = self.put("b.xml", cobertura())
         head = self.put("h.xml", cobertura(count=1, root='<coverage lines-valid="10" lines-covered="1">'))
-        self.assertNotEqual(self.cli(base, head, *DROP, "--min-coverage", "50").returncode, 0)
+        self.assertIn("disagrees with its line records", self.cli(base, head, *DROP, "--min-coverage", "50").stderr)
 
     def test_diff_mode_warns_when_a_file_is_missing_in_head(self):
         """In v0.6.3: yes. Pair mode warns now, --diff neither warns nor lists b.py."""

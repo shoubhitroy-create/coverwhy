@@ -61,13 +61,17 @@ Cases **b** and **c**, without `--tests`:
 
 > Coverage decreased. Fewer lines are covered (803 -> 404).
 
-Cases **b** and **c**, with `--tests`:
+Case **b**, with `--tests`:
 
 > Coverage decreased. Fewer lines are covered (803 -> 404). 35 tests from the older report are not in the newer one.
 
-With `--tests` the headline is still the same, but the facts differ: **b** has 34 test records and 0 skipped, **c** has 37 records and 3 skipped.
+Case **c**, with `--tests`:
+
+> Coverage decreased. Fewer lines are covered (803 -> 404). The newer run has 3 more skipped test records. 35 tests from the older report are not in the newer one.
+
+**b** has 34 test records and 0 skipped; **c** has 37 records and 3 skipped.
 
 ## What CoverWhy cannot conclude
 
-- In **b**, that a shard is missing. Without `--tests` it cannot tell this from a real loss, and it does not suggest checking the shards.
+- In **b**, that a shard is missing. Without `--tests` it cannot tell this from a real loss. Because some files lost all their covered lines, it suggests checking that every shard ran.
 - Even with `--tests`, whether 35 absent tests were deleted, renamed or never reported. Deleting shard B's test files would give the same two reports as losing the shard. Only the CI artifact list can settle that.

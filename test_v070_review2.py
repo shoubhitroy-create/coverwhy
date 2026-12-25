@@ -94,7 +94,6 @@ class SameAsV063(Helpers):
         os.chdir(here)
         self.assertGreater(compared, 150)
 
-    @unittest.expectedFailure
     def test_unrelated_xml_does_not_stop_a_one_sided_comparison(self):
         """v0.6.3 exits 0 here. JUnit XML beside a report makes a new or emptied folder exit 2, and the
         message says the other directory has LCOV/XML files although it has none."""
@@ -142,22 +141,19 @@ class ContractTable(Helpers):
         (self.tmp / "head/c.json").unlink()
         self.assertEqual(self.gate(*DROP).returncode, 2)
 
-    @unittest.expectedFailure
-    def test_go_profile_cut_between_lines_is_an_input_error(self):
-        """The table says a truncated head report exits 2. Go and v0.6.3 pass; it is undetectable, so
-        the row (or the "cannot be detected" rows) must say so."""
+    def test_go_profile_cut_between_lines_is_documented_as_undetectable(self):
         full = "mode: set\nf.go:1.1,2.2 1 1\nf.go:3.1,4.2 1 0\n"
-        self.assertEqual(self.pair(full, "\n".join(full.split("\n")[:2]) + "\n", *DROP).returncode, 2)
+        self.assertEqual(self.pair(full, "\n".join(full.split("\n")[:2]) + "\n", *DROP).returncode, 0)
+        self.assertIn("or a Go profile cut between two lines | Cannot be detected",
+                      (ROOT / "docs/design/v0.7.0-contract.md").read_text(encoding="utf-8"))
 
-    @unittest.expectedFailure
-    def test_repeated_records_do_not_hide_missing_lines(self):
-        """The table says declaring more lines than listed fails. Method and class copies are added up,
-        so half of a report may be missing: lines-valid=10, five distinct lines, 100%, exit 0."""
+    def test_repeated_cobertura_records_do_not_hide_missing_lines(self):
+        """lines-valid=10 with five distinct lines in both method and class form still warns."""
         lines = "".join(f'<line number="{i}" hits="1"/>' for i in range(1, 6))
         head = ('<coverage lines-valid="10" lines-covered="1"><packages><package><classes><class filename="a.js">'
                 f'<methods><method><lines>{lines}</lines></method></methods><lines>{lines}</lines>'
                 "</class></classes></package></packages></coverage>")
-        self.assertEqual(self.pair(cobertura(), head, *DROP).returncode, 1)
+        self.assertIn("disagrees with its line records", self.pair(cobertura(), head, *DROP).stderr)
 
     def test_coverage_py_summary_mismatch_is_exit_2(self):
         """Not exit 1 as the table's "own summary" row says; still loud, as in v0.6.3."""
@@ -196,14 +192,12 @@ class IncompleteGate(Helpers):
         self.dirs({"o.info": good}, {"o.info": good, "n.info": broken})
         self.assertEqual(self.gate("--min-coverage", "0").returncode, 1)
 
-    @unittest.expectedFailure
     def test_excluded_file_does_not_fail_the_gate(self):
         """False positive: gen.js is excluded from measurement but still fails the threshold."""
         text = lcov(a=(9, 10)) + self.INCOMPLETE
         result = self.pair(text, text, "--exclude", "gen.js", *DROP)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    @unittest.expectedFailure
     def test_real_dotnet_report_with_inflated_lines_valid(self):
         """False positive on a real published report: ReportGenerator's Cobertura_dotnettest_old.xml
         (sha256 48493cb93657efd5..., named in the producers README) declares 14183 lines and holds
@@ -224,7 +218,6 @@ class Warnings(Helpers):
         self.assertNotIn("\n::error::", result.stderr)
         self.assertNotIn("\x1b", result.stderr)
 
-    @unittest.expectedFailure
     def test_diff_mode_warns_about_an_emptied_file(self):
         """Pair mode warns; --diff neither warns nor lists b.py."""
         self.put("p.diff", PATCH)
@@ -278,25 +271,22 @@ class Retries(Helpers):
             "<flakyError/>", "<rerunFailure/>", "<skipped/><rerunFailure/>"),
             ["failure", "error", "unknown", "unknown", "unknown", "unknown"])
 
-    @unittest.expectedFailure
     def test_guide_describes_the_rerun_rule(self):
         """docs/test-health.md still says every recognized rerun tag makes the record unknown."""
         text = re.sub(r"\s+", " ", (ROOT / "docs/test-health.md").read_text(encoding="utf-8"))
-        self.assertNotIn("recognized rerun/flaky child tags mark the record unknown", text)
+        self.assertIn("mark the record unknown, unless a `failure` or `error` child comes only with", text)
 
 
 class DocumentClaims(unittest.TestCase):
     def read(self, name):
         return re.sub(r"\s+", " ", (ROOT / name).read_text(encoding="utf-8"))
 
-    @unittest.expectedFailure
     def test_flutter_report_count(self):
         """formats.md says 5 parsed Flutter reports; the evidence lists 5 not copied plus 1 copied."""
         rows = [x for x in (ROOT / "tests/fixtures/lcov/dart/README.md").read_text(encoding="utf-8").split("\n")
                 if re.match(r"\| \S+/\S+ (\| [0-9a-f]{40}|\(Dart\))", x) and "(Dart)" not in x]
         self.assertIn(f"({len(rows) + 1} public reports)", self.read("docs/formats.md"))
 
-    @unittest.expectedFailure
     def test_changelog_directory_claim(self):
         """"unchanged" is untrue when only one directory has them: 0/1 in v0.6.3, exit 2 now."""
         self.assertNotIn("Directory comparisons that contain Go or coverage.py reports are unchanged;",

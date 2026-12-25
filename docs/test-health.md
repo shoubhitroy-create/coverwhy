@@ -78,7 +78,8 @@ JUnit-style XML is a family of conventions, not one schema. Unnamespaced
 testcase children are supported. Pass means no outcome child; one
 `failure`, `error` or `skipped` child overrides it. Explicit status must
 agree with the child; recognized rerun/flaky child tags mark the record
-unknown. Unsupported structures or outcome attributes are rejected.
+unknown, unless a `failure` or `error` child comes only with `rerunFailure`/`rerunError`: then every
+attempt failed and the record counts as failing. Unsupported structures or outcome attributes are rejected.
 Counts for tests/failures/errors/skipped are checked where present against
 descendant records; nonzero disabled aggregates are unsupported. Totals do not establish run completeness.
 Producer-specific retries, suite errors without testcase records,

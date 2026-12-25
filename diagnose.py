@@ -167,6 +167,9 @@ def _read_tests(test_report: dict):
     if counts["newly_skipped"]:
         n = counts["newly_skipped"]
         sentences.append(f"{_tests(n)} {'is' if n == 1 else 'are'} newly skipped.")
+    elif skipped_up:
+        n = after["skipped"] - before["skipped"]
+        sentences.append(f"The newer run has {n} more skipped test record{'' if n == 1 else 's'}.")
     if counts["newly_skipped"] or skipped_up:
         checks.append("Confirm the additional skipped tests are intended.")
     if counts["ambiguous_identity"]:
@@ -248,6 +251,9 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
     if base_only or head_only:
         checks.append("Check whether files listed on one side only were added, removed, renamed "
                       "or left out of a run.")
+    if any(r["after"][0] == 0 for r in lower):
+        checks.append("Some files had covered code before and have none now. "
+                      "Check that every CI shard and test ran.")
     if lower or y < x:
         checks.append(f"Review the files with fewer covered {unit} in the list below.")
     if report.get("notes"):

@@ -13,7 +13,7 @@ producer is inferred. Expected counts came from separate scripts or hand counts,
 | Vitest, Jest, c8 | LCOV | Ran |
 | gcc with lcov 2.0 and 2.3.1, clang `llvm-cov`, `cargo-llvm-cov`, coverage.py | LCOV | Ran |
 | Dart 2.17.6 with package:coverage 1.6.0 | LCOV | Ran |
-| Flutter `flutter test --coverage` | LCOV | **Parsed only** (5 public reports). The Flutter SDK could not be downloaded in our test environment |
+| Flutter `flutter test --coverage` | LCOV | **Parsed only** (6 public reports). The Flutter SDK could not be downloaded in our test environment |
 | Dart 3.x | LCOV | Source of package:coverage read only |
 | coverage.py, gcovr, Jest, nyc, Vitest, PHPUnit | Cobertura | Ran |
 | Coverlet 10.1.1 and 6.0.4 | Cobertura | Ran, compiled from the official source tags. The **NuGet packages** and real xunit or MSTest runs are not verified |

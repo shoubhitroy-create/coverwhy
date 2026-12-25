@@ -373,6 +373,7 @@ function diagnose(report){
     checks.push("Check whether the test runner or coverage tool changed version between the runs; that can change what is counted.");
   }
   if(baseOnly.length||headOnly.length)checks.push("Check whether files listed on one side only were added, removed, renamed or left out of a run.");
+  if(lower.some(r=>r.after[0]===0))checks.push("Some files had covered code before and have none now. Check that every CI shard and test ran.");
   if(lower.length||y<x)checks.push("Review the files with fewer covered "+unit+" in the list below.");
   if(report.notes&&report.notes.length){
     facts.push("Report consistency notes: "+report.notes.length+".");

@@ -40,8 +40,8 @@ class Profile(NamedTuple):
     excluded: Dict[str, int]
     branch_data_present: bool = False
     notes: Tuple[str, ...] = ()
-    # Why line records appear to be missing from the report, by its own summary.
-    incomplete: Tuple[str, ...] = ()
+    # (file, reason) where line records are missing by the report's own summary.
+    incomplete: Tuple[Tuple[str, str], ...] = ()
 
 
 def _reject_duplicate_json_keys(pairs):
@@ -508,6 +508,12 @@ def _prepare_profile(profile, side, *, normalize_separators=False, exclude=()):
     return files, excluded, (cov, tot)
 
 
+def _incomplete_reasons(profile, files):
+    """Reasons for the files that are still part of the comparison."""
+    return [reason for name, reason in profile.incomplete
+            if name in files or name.replace("\\", "/") in files][:5]
+
+
 def aggregate_packages(files):
     packages = {}
     for name, (covered, total) in files.items():
@@ -588,7 +594,8 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
     notes = [f"base: {n}" for n in base_p.notes] + [f"head: {n}" for n in head_p.notes]
     if notes:
         report["notes"] = notes
-    incomplete = {side: list(p.incomplete) for side, p in (("base", base_p), ("head", head_p)) if p.incomplete}
+    incomplete = {side: reasons for side, reasons in (("base", _incomplete_reasons(base_p, base_files)),
+                                                      ("head", _incomplete_reasons(head_p, head_files))) if reasons}
     if incomplete:
         report["incomplete"] = incomplete
     if by_package:
@@ -649,8 +656,9 @@ def inspect_profile(files, *, normalize_separators=False, exclude=()):
             report["branch_data_ignored"] = True
         if profile.notes:
             report["notes"] = list(profile.notes)
-        if profile.incomplete:
-            report["incomplete"] = {"head": list(profile.incomplete)}
+        reasons = _incomplete_reasons(profile, prepared)
+        if reasons:
+            report["incomplete"] = {"head": reasons}
     return report
 
 
@@ -768,18 +776,23 @@ def _select_reports(base_profiles, head_profiles, fmt):
     """
     suffixes = _FORMAT_SUFFIXES.get(fmt, NATIVE_SUFFIXES)
     if fmt == "auto":
-        others = [p for side in (base_profiles, head_profiles) for p in side.values()
-                  if p.suffix.lower() not in NATIVE_SUFFIXES]
-        if not others:
+        others = [[p for p in side.values() if p.suffix.lower() not in NATIVE_SUFFIXES]
+                  for side in (base_profiles, head_profiles)]
+        if not any(others):
             return base_profiles, head_profiles
         native = _has_native_report(base_profiles), _has_native_report(head_profiles)
         if not any(native):
             return base_profiles, head_profiles
-        if not all(native):
+        # JUnit and other XML is not a coverage report and never changes the choice.
+        found = [[p for p in side if (_is_cobertura_candidate if p.suffix.lower() == ".xml" else _is_lcov_candidate)(p)]
+                 for side in others]
+        if any(found[side] and not native[side] for side in (0, 1)):
             raise ValueError("one directory has Go or coverage.py reports and the other has only LCOV/XML files; "
                              "pass --format to choose which reports to compare")
-        print(f"Warning: {len(others)} LCOV/XML file(s) beside Go or coverage.py reports were not compared; "
-              "run again with --format lcov or --format cobertura to compare them", file=sys.stderr)
+        count = len(found[0]) + len(found[1])
+        if count:
+            print(f"Warning: {count} LCOV/XML file(s) beside Go or coverage.py reports were not compared; "
+                  "run again with --format lcov or --format cobertura to compare them", file=sys.stderr)
     return tuple({rel: p for rel, p in side.items() if p.suffix.lower() in suffixes}
                  for side in (base_profiles, head_profiles))
 
@@ -831,12 +844,12 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         elif base is None:
             missing_in_base.append(rel)
             try:
-                _, _, pair = _prepare_profile(
+                added_files, _, pair = _prepare_profile(
                     head, "head", normalize_separators=normalize_separators, exclude=exclude
                 )
                 head_only_totals[rel] = list(pair)
-                if head.incomplete:
-                    incomplete_added[rel] = list(head.incomplete)
+                if _incomplete_reasons(head, added_files):
+                    incomplete_added[rel] = _incomplete_reasons(head, added_files)
             except ValueError as error:
                 raise ValueError(f"{head_profiles[rel]}: {error}") from error
         else:
@@ -911,7 +924,7 @@ def _check_single_thresholds(pair, min_coverage, label=""):
 def _check_incomplete(report, label="", sides=("base", "head")):
     prefix = f"{label}: " if label else ""
     return [f"{prefix}{side} report is incomplete: {reason}"
-            for side in sides for reason in report.get("incomplete", {}).get(side, ())[:5]]
+            for side in sides for reason in report.get("incomplete", {}).get(side, ())]
 
 
 def _check_pair_thresholds(report, min_coverage, max_drop_pp, label=""):
@@ -1463,12 +1476,18 @@ def coverage_gaps(report):
     hint = ("A missing CI shard or partial report can cause this. "
             "Use --strict-scope to fail when file or report lists differ.")
     gone = emptied = 0
+    noted = False
     for part in report["profiles"].values() if report.get("mode") == "directory" else (report,):
         for row in part.get("files", ()):
             if "base-only" in (row.get("scope"), row.get("status")):
                 gone += 1
             elif row.get("scope") == "both" and row["before"][1] and not row["after"][1]:
                 emptied += 1
+        emptied += len(part.get("unmeasured_in_head", ()))
+        noted = noted or bool(part.get("notes"))
+    if noted:
+        messages.append("used a report whose own summary disagrees with its line records, or that has other "
+                        "consistency notes. Read the Note lines before relying on the result.")
     if gone:
         messages.append(f"did not cover {gone} file(s) that are only in the base report. {hint}")
     if emptied:

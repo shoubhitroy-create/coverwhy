@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 from fractions import Fraction
-from typing import NoReturn, Optional, Tuple
+from typing import NoReturn, Optional
 from xml.parsers import expat
 
 import coverwhy
@@ -86,7 +86,6 @@ class _Reader:
         self.class_lines: dict[int, bool] = {}
         self.method_lines: dict[int, bool] = {}
         self.branches = False
-        self.records = 0  # every <line>, repeats included
 
     def xml_decl(self, _version: str, encoding: Optional[str], _standalone: int) -> None:
         if encoding and encoding.lower() not in _ENCODINGS:
@@ -159,7 +158,6 @@ class _Reader:
             self.branches = True
         # stack ends: class|method, lines, line
         target = self.class_lines if self.stack[-3] == "class" else self.method_lines
-        self.records += 1
         key = int(number)
         target[key] = target.get(key, False) or int(hits) > 0
 
@@ -239,10 +237,6 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
         if shared:
             notes.append(f"{reader.sources} <source> roots and {shared} filename(s) in several classes: "
                          "classes were merged by filename, though they could be different files")
-    declared = reader.root.get("lines-valid", "")
-    incomplete: Tuple[str, ...] = ()
-    if _DIGITS.match(declared) and int(declared) > reader.records:
-        incomplete = (f"lines-valid declares {int(declared)} lines but only {reader.records} line records are present",)
     return coverwhy.Profile(
         files=files,
         format="cobertura",
@@ -250,5 +244,4 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
         excluded={},
         branch_data_present=reader.branches,
         notes=tuple(notes),
-        incomplete=incomplete,
     )
