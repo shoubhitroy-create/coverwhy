@@ -2,7 +2,9 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [Unreleased]
+## [0.6.4]
+
+*(Patch release: directory-comparison threshold correctness. Coverage formats, cached-baseline schema v2 and the `coverwhy-tests` interface are unchanged.)*
 
 ### Fixed
 - Directory comparisons with `--max-drop-pp` or `--min-coverage` now fail when a file that is a coverage report in base is no longer one in head (for example `{}`). Previously it was listed as missing and the threshold passed with only a skip warning.

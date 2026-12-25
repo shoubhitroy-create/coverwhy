@@ -5,13 +5,13 @@ CoverWhy is looking for honest technical feedback from Go and Python developers 
 ## 5-Minute Testing Procedure
 
 1. **Try the offline demo (no install):** open [https://shoubhitroy-create.github.io/coverwhy/](https://shoubhitroy-create.github.io/coverwhy/) and click one misleading example (*deleted file* or *`# pragma: no cover`*) vs *real new test*.
-2. **Install v0.6.3 in a disposable virtualenv (Python 3.9+, zero dependencies) once available:**
+2. **Install v0.6.4 in a disposable virtualenv (Python 3.9+, zero dependencies) once available:**
    ```bash
    python3 -m venv /tmp/cw-test
-   /tmp/cw-test/bin/pip install coverwhy==0.6.3
-   /tmp/cw-test/bin/coverwhy --version   # expect: coverwhy 0.6.3
+   /tmp/cw-test/bin/pip install coverwhy==0.6.4
+   /tmp/cw-test/bin/coverwhy --version   # expect: coverwhy 0.6.4
    ```
-   *(Check [PyPI](https://pypi.org/project/coverwhy/) or [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) for availability. Avoid the optional artifact-download command on earlier versions.)*
+   *(Check [PyPI](https://pypi.org/project/coverwhy/) or [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) for availability. The optional artifact-download command requires v0.6.3 or newer.)*
 3. **Run on one real pair of commits (or one profile):**
    - **Go:** `go test -coverprofile=/tmp/base.out ./...` and `head.out`, then `/tmp/cw-test/bin/coverwhy /tmp/base.out /tmp/head.out --by-package`
    - **Python:** `coverage run -m pytest && coverage json -o /tmp/base.json` (with `relative_files = true`) and `head.json`, then `/tmp/cw-test/bin/coverwhy /tmp/base.json /tmp/head.json --by-package`

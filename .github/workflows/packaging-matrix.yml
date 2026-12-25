@@ -6,7 +6,7 @@ on:
       - qa/release-scale-candidate-*
       - qa/final-gate-*
       - qa/final-engineering-release-*
-      - release/v0.6.3-*
+      - release/v0.6.4-*
   pull_request:
   workflow_dispatch:
 
@@ -39,14 +39,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Run cached baseline regression suite on Windows
+      - name: Run cached baseline and directory-gate regression suites on Windows
         if: runner.os == 'Windows'
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --quiet coverage
           go version
-          python -m unittest -v test_baseline
+          python -m unittest -v test_baseline test_cli_regressions test_v06x_gate_review
 
       - name: Build sdist + wheel and verify metadata
         shell: bash
@@ -93,7 +93,7 @@ jobs:
           cd "$RUNNER_TEMP"
           VER="$("$BIN/coverwhy" --version)"
           echo "version=$VER"
-          test "$VER" = "coverwhy 0.6.3"
+          test "$VER" = "coverwhy 0.6.4"
           "$BIN/coverwhy-baseline" --help > /dev/null
 
           # Real walkthrough fixtures
@@ -186,6 +186,6 @@ jobs:
           # Uninstall & reinstall from sdist
           "$BIN/pip" uninstall -y --quiet coverwhy
           "$BIN/pip" install --quiet --no-deps "$RUNNER_TEMP"/dist/*.tar.gz
-          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.6.3"
+          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.6.4"
           "$BIN/coverwhy-tests" --help > /dev/null
           echo "ALL PACKAGING CHECKS PASSED"

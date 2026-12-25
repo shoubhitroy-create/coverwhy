@@ -7,7 +7,7 @@
 | `0.6.x` (latest release / `main`) | Yes |
 | `< 0.6.0` | No — upgrade to the latest release |
 
-For the optional REST artifact download command (`coverwhy-baseline fetch-artifact`), require v0.6.3 or newer. Until it is published, avoid this command on earlier versions. Standalone coverage comparison and local manifest verification are separate operations.
+For the optional REST artifact download command (`coverwhy-baseline fetch-artifact`), require v0.6.3 or newer. Do not use this command on earlier versions. Standalone coverage comparison and local manifest verification are separate operations.
 
 ## Reporting a Vulnerability
 
