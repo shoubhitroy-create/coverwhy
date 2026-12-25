@@ -584,8 +584,16 @@ def inspect_profile(files, *, normalize_separators=False, exclude=()):
 def _scan_profiles(directory):
     root = Path(directory)
     found = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def unreadable(error):
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable):
         dirnames.sort()
+        for dirname in dirnames:
+            if (Path(dirpath) / dirname).is_symlink():
+                print(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
+                      "reports inside it are not compared", file=sys.stderr)
         for filename in sorted(filenames):
             full = Path(dirpath) / filename
             if full.suffix.lower() in PROFILE_SUFFIXES:
@@ -638,6 +646,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     head_profiles = _scan_profiles(head_dir)
     missing_in_head = []
     missing_in_base = []
+    unusable_in_head = []
     profiles = {}
     head_only_totals = {}
     for rel in sorted(base_profiles.keys() | head_profiles.keys()):
@@ -646,6 +655,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         if head is None:
             if base is not None:
                 missing_in_head.append(rel)
+                if rel in head_profiles:
+                    unusable_in_head.append(rel)
         elif base is None:
             missing_in_base.append(rel)
             try:
@@ -664,7 +675,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
-    return {
+    report = {
         "mode": "directory",
         "scope_changed": scope_changed,
         "missing_in_head": missing_in_head,
@@ -672,6 +683,9 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         "head_only_totals": head_only_totals,
         "profiles": profiles,
     }
+    if unusable_in_head:
+        report["unusable_in_head"] = unusable_in_head
+    return report
 
 
 def parse_threshold(raw, *, name, maximum=None):
@@ -758,6 +772,10 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
                 failures.extend(_check_single_thresholds(pair, min_cov, name))
         for name, sub in matched.items():
             failures.extend(_check_pair_thresholds(sub, min_cov, max_drop, label=name))
+        if min_cov is not None or max_drop is not None:
+            # A file that was a report in base but is not one in head was not measured.
+            for name in report.get("unusable_in_head", ()):
+                failures.append(f"{name!r}: base is a coverage report but the head file is not; cannot check it")
         return failures
     return _check_pair_thresholds(report, min_cov, max_drop)
 
@@ -1227,6 +1245,12 @@ def main(argv=None):
 
     for message in failures:
         print(f"Threshold failed: {message}", file=sys.stderr)
+    if args.min_coverage is not None or args.max_drop_pp is not None:
+        absent = [n for n in report.get("missing_in_head", ()) if n not in report.get("unusable_in_head", ())]
+        if absent:
+            print(f"Warning: thresholds did not cover {len(absent)} report(s) missing in head: "
+                  f"{', '.join(map(repr, absent[:5]))}{', ...' if len(absent) > 5 else ''}. "
+                  "Use --strict-scope to fail when a report is missing.", file=sys.stderr)
 
     scope_fail = bool(args.strict_scope and report.get("scope_changed", False))
     return int(bool(failures) or scope_fail)
