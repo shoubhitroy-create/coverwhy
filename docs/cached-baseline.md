@@ -109,7 +109,7 @@ On 2026-12-24, the [hosted cached-baseline smoke run](https://github.com/shoubhi
 - [Go](https://github.com/shoubhitroy-create/coverwhy/actions/runs/51559364765/job/159350478205): native statement coverage 1/2 (50%), exact cache miss and hit, REST upload/download and verification (artifact ID `17756024103`, 907 bytes).
 - [Python](https://github.com/shoubhitroy-create/coverwhy/actions/runs/51559364765/job/159350477769): native executable line coverage 3/4 (75%), exact cache miss and hit, REST upload/download and verification (artifact ID `17757735326`, 1,236 bytes).
 
-Both verified archives contained only the manifest and report and had 30-day retention. These are **same-repository, same-run** checks using real GitHub-hosted infrastructure, not a cross-fork or a run of the four copyable workflow files. Issue #16 remains open.
+Both verified archives contained only the manifest and report and had 30-day retention. These are **same-repository, same-run** checks using real GitHub-hosted infrastructure, not a cross-fork or a run of the four copyable workflow files. *(Update: the separate external cross-fork check subsequently passed on `coverwhy-baseline-smoke` PR `#3`, run [`51631519162`](https://github.com/shoubhitroy-create/coverwhy-baseline-smoke/actions/runs/51631519162), recorded above; issue `#16` remains open for owner closeout.)*
 
 To finish issue #16, use a disposable public fixture repository under an authorized
 account and an independently authorized account's fork. Copy the save and PR

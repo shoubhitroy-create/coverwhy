@@ -67,6 +67,7 @@ python3 coverwhy.py examples/base.out examples/head.out
 
 ```text
 8/20 (40.00%) -> 8/10 (80.00%) statements  +40.000 pp
+Net covered statements unchanged (8 -> 8); total measured statements dropped by 10 (20 -> 10). Statement identity is unknown without source/diff data.
 File lists differ. Check build tags, package filters, renames and deletions.
   +40.000 pp  base-only 0/10 -> 0/0  app/db/db.go
 ```
