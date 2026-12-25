@@ -63,7 +63,7 @@ Keep `pull_request`, a GitHub-hosted runner and read-only permissions. PR tests 
 
 A root `go test ./...` does not test packages inside a nested module. Collect each revision separately as in the [multi-module example](../../examples/multi-module.yml). Put each profile at the same **module-relative path** on both sides (e.g. `reports/base/services/api/cover.out` and `reports/head/services/api/cover.out`); don’t silently omit modules that have been added or removed. Use names that match the modules you actually ship; tool and fixture modules may not belong in your test scope.
 
-The composite action above accepts profile **files**, not directories. For multiple modules use the CLI, without a threshold or `--strict-scope`:
+The composite action above accepts profile **files**, not directories. For multiple modules use the CLI; omit thresholds and `--strict-scope` while starting advisory (`examples/multi-module.yml` opts into `--strict-scope` to flag added/removed modules):
 
 ```bash
 coverwhy reports/base reports/head --by-package --html coverage.html

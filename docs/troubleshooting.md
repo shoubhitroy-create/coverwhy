@@ -30,8 +30,9 @@ Short answers to common installation, report-generation, CI, and interpretation 
 - **Fix:** Run `coverage json -o coverage.json` after tests finish (no extra plugin needed). For `pytest-cov`, run `pytest --cov --cov-report=json:coverage.json`.
 - **Do not infer:** Missing output usually means the report-export step never ran, not that coverage is 0%.
 
-### `empty coverage profile` or `no measurable statements`
-- Your Go test run produced only `mode: set` (e.g. no packages with tests ran, or all files were filtered out by `--exclude`).
+### `missing or invalid profile mode` or `no measurable statements`
+- A zero-byte or non-profile file fails with `missing or invalid profile mode` (exit `2`).
+- A header-only Go profile (`mode: set`, e.g. no packages with tests ran or all files excluded by `--exclude`) fails with `no measurable statements`.
 - For Python, `files` was empty or every file had zero `executed_lines` and zero `missing_lines`.
 - **Fix:** Confirm `go test -coverprofile=base.out ./...` or `coverage run -m pytest && coverage json -o base.json` actually executed measurable source files.
 
@@ -64,8 +65,12 @@ Short answers to common installation, report-generation, CI, and interpretation 
 - CoverWhy supports Go coverprofiles (`.out`, `.cov`) and Python `coverage.py` JSON (`.json`).
 - Generate JSON from `coverage.py` with `coverage json -o coverage.json`.
 
-### `path collision after normalizing separators` (exit `2`)
+### `separator normalization collision` (exit `2`)
 - With `--normalize-separators`, two distinct entries in the same profile mapped to the same normalized path (for example `pkg\a.go` and `pkg/a.go`). Inspect the duplicate entries before merging.
+
+### Go totals differ from `go tool cover -func`
+- **Wrong checkout:** `go tool cover -func=base.out` parses source files from your *current* working tree. Running it against a `HEAD` checkout shifts line boundaries and can silently report the wrong baseline total (observed as a fake `-1.3 pp` drop on `nahaktarun/godevtool` `b3cfb54 -> dc9d8c2`). Always run `go tool cover -func` inside the matching checkout. CoverWhy reads saved profiles directly without needing old source files.
+- **Level offset (`0.1–0.3 pp`):** Even on matching checkouts, raw coverprofile sums can differ slightly from `go tool cover -func` because `cmd/cover` maps blocks to AST function extents (see the [`spf13/cast` case study](case-studies/spf13-cast.md)). Both CoverWhy and `go test -cover` statement counts stay consistent when comparing profiles generated the same way.
 
 ### Missing cached baseline / cache miss in CI
 - **Why:** First run on a new default-branch commit, expired artifact retention, changed config/lockfile hash, or a fork PR without an accessible artifact.
@@ -86,7 +91,7 @@ Short answers to common installation, report-generation, CI, and interpretation 
 1. Start **advisory**: omit `min-coverage`, `max-drop-pp`, and `strict-scope` so CoverWhy only writes a GitHub Actions job summary (or terminal output) without changing your existing merge gate.
 2. Observe real PR diffs to learn normal scope churn (renames, generated files, deletions).
 3. Only after you trust the signal, optionally add `max-drop-pp`, `min-coverage`, or `--exclude` globs.
-4. **Rollback:** remove the single workflow step (`uses: shoubhitroy-create/coverwhy@...`) or run `python3 -m pip uninstall coverwhy`. CoverWhy creates no repository secrets, webhooks, or external apps.
+4. **Rollback:** remove the single workflow step (`uses: shoubhitroy-create/coverwhy@...`), uninstall from the same environment (`.venv/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`), or delete the temporary venv (`rm -rf .venv`). CoverWhy creates no repository secrets, webhooks, or external apps.
 
 ## Frequently Asked Questions
 
@@ -109,6 +114,11 @@ No. Go coverprofiles record statement blocks rather than Python-style executable
 
 ### How do I uninstall CoverWhy?
 ```bash
-python3 -m pip uninstall coverwhy
+# Inside the same virtualenv (Unix/macOS) — or delete the venv folder (rm -rf .venv):
+.venv/bin/pip uninstall coverwhy
+# Windows PowerShell:
+.\.venv\Scripts\pip.exe uninstall coverwhy
+# If installed with pipx:
+pipx uninstall coverwhy
 ```
 To remove the GitHub Action, delete the `uses: shoubhitroy-create/coverwhy@...` step from your workflow file. No repository secrets, webhooks, or external apps are created.

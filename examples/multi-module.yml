@@ -42,6 +42,9 @@ jobs:
           }
           collect baseline "$GITHUB_WORKSPACE/reports/base"
           collect candidate "$GITHUB_WORKSPACE/reports/head"
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
+        with:
+          python-version: '3.12'
       - name: Compare module directories
         run: |
           python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/506a73622a030311cc070c101f8298998ffa1fb4.zip"

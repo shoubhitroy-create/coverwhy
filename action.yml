@@ -1,5 +1,5 @@
 name: CoverWhy Coverage Diff
-description: Compare Go coverprofiles or Python coverage.py JSON reports (or inspect a single profile) with escaped job summaries and optional thresholds
+description: Compare Go coverprofiles or Python coverage.py JSON reports with escaped job summaries and optional thresholds.
 branding:
   icon: bar-chart-2
   color: green
