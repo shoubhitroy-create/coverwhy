@@ -1,0 +1,18 @@
+<testsuites id="" name="" tests="3" failures="1" skipped="0" errors="0" time="10.420289">
+<testsuite name="r.spec.js" timestamp="2026-01-01T00:00:00" hostname="" tests="3" failures="1" skipped="0" time="0.162" errors="0">
+<testcase name="flaky" classname="r.spec.js" time="0.048">
+<system-out>removed</system-out>
+</testcase>
+<testcase name="dies" classname="r.spec.js" time="0.088">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+<testcase name="expected fail" classname="r.spec.js" time="0.026">
+<properties>
+<property name="fail" value="">
+</property>
+</properties>
+<system-out>removed</system-out>
+</testcase>
+</testsuite>
+</testsuites>
