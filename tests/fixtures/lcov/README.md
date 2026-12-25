@@ -45,6 +45,6 @@ Summaries: the `json-summary` reporter from the same run.
 
 ## Not tested
 
-Dart and Flutter: the sandbox blocked storage.googleapis.com and pub.dev, so no
-Dart/Flutter output was generated. Also untested: Windows-produced tracefiles
-(covered only by hand-written inputs), Go-to-LCOV converters, JaCoCo and PHPUnit.
+Running Flutter itself: see `dart/README.md`, which holds real Dart output and
+published Flutter reports. Also untested: real CRLF tracefiles (synthetic inputs
+only), Go-to-LCOV converters, JaCoCo and PHPUnit.
