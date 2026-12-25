@@ -1,9 +1,9 @@
-# Go 100-Prospect Adoption Pipeline (`v0.6.1` Frozen)
+# Go 100-Prospect Adoption Pipeline (Updated for `v0.6.2`)
 
 > **Strict accounting:** Every entry below is a **prospect, reproduction, or venue** — **NOT** adoption.
-> - **Verified independent Go developers:** **`0 / 10`** · **Voluntary repeat users:** **`0 / 3`** (as of `2026-12-25T15:47Z`).
-> - **Latest published release:** **`v0.6.1`** (`54b74a9f630158f0ed34c4eb5ad87196a9c1206f`; PyPI releases `['0.6.0', '0.6.1']`). Note: PR `#45` & PR `#46` (`bc50f37`) on `main` only staged `v0.6.2` safety-patch metadata — **`v0.6.2` is NOT publicly released on PyPI/GitHub Releases yet**.
-> - **Lane separation:** Go (`Antigravity`) only. Zero overlap with Moot (`Python/coverage.py`, `JUnit`, `Awesome Test Automation #49`, `python-weekly#170`, `coredispatch.xyz#98`) or Claude/GPT (cross-ecosystem CI/DevOps: `Console.dev`, `TLDR DevOps`, `Collabnix`, `FOSS United`, `Changelog`).
+> - **Verified independent Go developers:** **`0 / 10`** · **Voluntary repeat users:** **`0 / 3`** (as of `2026-12-25T16:38Z`).
+> - **Latest published release:** **`v0.6.2`** (`bc50f37efe829a8dfab87a5bd0df11233ce9faca`; PyPI `['0.6.0', '0.6.1', '0.6.2']`). Use `v0.6.2` for all new trials (especially `coverwhy-baseline fetch-artifact`). *(Earlier local repros below record the `0.6.1` CLI runs faithfully as provenance; see [`go-prospects-wave2-v062.md`](go-prospects-wave2-v062.md) for the additional audited 25-prospect Wave 2 ledger.)*
+> - **Lane separation:** Go (`Antigravity`) only. Zero overlap with Moot (QA/edu/tester opt-in/reply monitoring), ChatGPT (Python/JUnit), Claude (broader CI/CD), Gemini (product-trust), or DeepSeek (Windows).
 > - **Posting boundary:** GitHub App token returns `403` on external repo comments, Discussions, and forks; non-GitHub hosts, forums, directories, and podcasts require owner login/voice. **Zero automated outreach was sent in this wave.**
 
 ## Audited Pipeline Summary (`2026-12-25T15:47Z`)
@@ -15,25 +15,25 @@
 | **Total** | **`142`** | **`21`** (`9` prior-round/excl. + `12` ref/non-fit) | **`121`** |
 
 *Zero URL duplicates among the 142 audited rows. Same-maintainer/org clusters flagged to prevent double-pinging:*
-- **`rhysmcneill`:** `helm-semver#2` **AND** `ssmctl` — **contact `helm-semver#2` only** (open issue with stale counts + live artifact expiring `2026-12-30`).
+- **`rhysmcneill`:** `helm-semver#2` **SENT** ([comment `8070935959`](https://github.com/rhysmcneill/helm-semver/issues/2#issuecomment-8070935959), `2026-12-25T16:19:39Z`) — **do NOT contact `ssmctl` (`0` comments).**
 - **`gitlab-org`:** `gitaly#7320`, `cli#8648`, `api/client-go` — stagger outreach across the same org.
 
 ---
 
-## Batch 1 — Top 20 Ranked Owner-Action Queue
+## Batch 1 — Top 20 Ranked Owner-Action Queue (Wave D Re-Audited `2026-12-25T16:25Z`)
 
-*All 20 require the owner's personal account (`App 403` / external login). No message has been sent.*
+*Re-verified live in Wave D. `helm-semver#2` reconciled `SENT`; `TheJambo` declined (`PR #628`); `OneUptime/blog` slug `404` downgraded.*
 
 ### A. Same-Repo / Maintainer Asks (`6` — highest conversion signal)
 1. **`davidcollom/komodor-metrics-exporter#11`** — explicitly *"Do not add an external service (Codecov)"*; already `contents: read`; wants per-package job summary (`--by-package --exclude '*/main.go'`).
 2. **`lolo1580/dcs-mission-manager#8`** — French/EN request for `coverprofile` artifact + global & per-package job summary + minimal threshold (`AGENTS.md` AI-first).
-3. **`containers/oci-delta#86` & `#74`** — open SHA-pinning (`54b74a9f`) + `no_ostree` build-tag denominator-shift triggers; naive `tail -q -n +2` merge.
-4. **`stackrox/kube-linter#1242`** (`3,542★`) — broken `CODECOV_TOKEN` / `197 vs 239` file skew. *Private check verified: **0** `coverage.out` artifacts uploaded today; PR `#1263` already improves failure visibility. State truthfully we did not run CoverWhy on their artifacts; suggest pairing `upload-artifact` + `54b74a9f` `contents: read` only as a token-free fallback.*
-5. **`rhysmcneill/helm-semver#2`** (`26★`, **live artifact `17653270622` expires `2026-12-30T10:31:45Z`!**) — *Private `coverwhy 0.6.1` repro:* issue `#2` quotes stale counts (`44.3%` raw / `~74%` adjusted / `release.go 26.1%`), whereas live `coverage.out` shows **`253/520 (48.65%)` raw vs `179/220 (81.36%)` excluded (`+32.71 pp` jump)** and `internal/release/release.go` already clears `50%` at **`20/37 (54.05%)`**. *(Do **NOT** also ping `ssmctl`.)*
+3. **`containers/oci-delta#86` & `#74`** — open SHA-pinning (`bc50f37e`) + `no_ostree` build-tag denominator-shift triggers; naive `tail -q -n +2` merge.
+4. **`stackrox/kube-linter#1242`** (`3,542★`) — broken `CODECOV_TOKEN` / `197 vs 239` file skew. *Private check verified: **0** `coverage.out` artifacts uploaded today; PR `#1263` already improves failure visibility. State truthfully we did not run CoverWhy on their artifacts; suggest pairing `upload-artifact` + `bc50f37e` `contents: read` only as a token-free fallback.*
+5. **`rhysmcneill/helm-semver#2`** — **`SENT — RECONCILED`** ([comment `8070935959`](https://github.com/rhysmcneill/helm-semver/issues/2#issuecomment-8070935959), `2026-12-25T16:19:39Z`, `uvx coverwhy@0.6.2 raw.out filtered.out`; do **NOT** double-post; **`ssmctl` untouched**).
 6. **`kserve/kserve`** (`6,354★`, `disc:true`) — `go.yml:220` compares coverage as strings + `pull_request_target` with write perms + deprecated `::set-output`.
 
 ### B. Artifact-Verified Diagnostics (`5` — concrete data, zero speculation)
-7. **`go-python/gopy`** (`2,345★`, `disc:true`) — `ci.yml:142` notes missing `CODECOV_TOKEN`; *private `coverwhy 0.6.1` repro* (`master` `15454766663` → `fix/issue-381` `17587765367`): **`3059/3642 (83.99%) → 3167/3689 (85.85%)` (`+1.858 pp`)**, where **`55.4%` (`+1.029 pp`)** came from `bind/gen_func.go` shrinking `-44` measured statements (`252/314 → 253/270`, `+1` covered!).
+7. **`go-python/gopy`** (`2,345★`, `disc:true`) — `ci.yml:142` notes missing `CODECOV_TOKEN`; *verified on `0.6.1` & `0.6.2`* (`master` `15454766663` → `fix/issue-381` `17587765367`): **`3059/3642 (83.99%) → 3167/3689 (85.85%)` (`+1.858 pp`)**, where **`55.4%` (`+1.029 pp`)** came from `bind/gen_func.go` shrinking `-44` measured statements (`252/314 → 253/270`, `+1` covered!).
 8. **`filecoin-project/curio`** (`50★`, `disc:true`) — live `merged.out` (`17715703104` → `17831914059`): **`13455/73849 (18.22%) → 13030/72658 (17.93%)` (`-0.286 pp`, `-425` covered / `-1,191` measured, `scope_changed: true` — `lib/proof` dropped `522/1111 → 0/0`)**.
 9. **`felinics/Memoh`** (`2,858★`, `disc:true`) — live `coverage.txt` (`17587741118` → `17643126443`): **`71875/130384 (55.13%) → 71835/130244 (55.15%)` (`+0.029 pp` UP while `-40` covered / `-140` measured!)** + `--exclude '**/sqlc/**'` value.
 10. **`Twigpine/zero`** (`1,796★`, `MIT`, `disc:true`) — live `coverage.out` (`17847132625` → `17848848710`): **`72971/89833 → 73363/90331` (`-0.014 pp`, `scope_changed: true`, `+392` covered masked by `+498` measured across `44` changed files)**.
@@ -47,20 +47,20 @@
 ### D. Highest-Leverage Community / List PRs & Discussions (`6`)
 15. **`github.com/orgs/community/discussions/194833`** (`30c`, open) — active GitHub preview thread asking for native Go support, fork-PR support, `$GITHUB_STEP_SUMMARY`, full-path disambiguation, and exact `99.94%` vs `100%`.
 16. **`github.com/orgs/community/discussions/214960`** (Dec 16, open) — asks for single-file, script-free HTML coverage artifacts (`--html`, CSP `default-src 'none'`).
-17. **`TheJambo/awesome-testing` PR** (`2,447★`, `CC0`, active `2026-12-25`) — 1-line PR, no AI ban, no Go coverprofile-diff entry yet.
-18. **`OneUptime/blog` PR** (`125★`) — `go-ci-pipeline-github-actions` or `code-coverage-reports-github-actions` (explicitly invites *"Edit this post on GitHub"* PRs).
+17. ~~**`TheJambo/awesome-testing` PR**~~ — **`REMOVED / DECLINED`** (PR [`#628`](https://github.com/TheJambo/awesome-testing/pull/628) closed unmerged `2026-12-24`, no-duplicate rule).
+18. **`OneUptime/blog` PR** — **`DOWNGRADED (404 slug)`** — re-verify actual file path before any PR.
 19. **`Dev Resources` (`marcelscruz/dev-resources`)** (`1,394★`, active `2026-12-24`, `9k` newsletter) — `$0` free web queue or `/resources` PR.
 20. **`GopherDaily` (`bigwhite/gopherdaily`)** (`1,068★`, active `2026-12-25`) — concise factual English Go-tooling link note in Discussions *(pair with `Golang Melbourne` online demo & `Terminal Trove` `$0` web queue in Batch 2; verify `terminaltrove.com/submit/` in browser first since HEAD returned `403` to `curl -I`)*.
 
 ---
 
-## Copy-Paste `v0.6.1` Go Diagnostic Kit (Verified Verbatim)
+## Copy-Paste `v0.6.2` Go Diagnostic Kit (Verified Verbatim)
 
 ```bash
 # 1. Denominator-shift triage (exits 1 under --strict-scope if file lists differ)
 go test -coverprofile=base.out ./...
 go test -coverprofile=head.out ./...
-python3 -m pip install coverwhy==0.6.1
+python3 -m pip install coverwhy==0.6.2
 coverwhy base.out head.out --by-package --strict-scope
 
 # 2. Exact Fraction threshold check (single-profile or delta JSON)
@@ -69,11 +69,11 @@ coverwhy base.out head.out --min-coverage 80 --max-drop-pp 1.0 --json
 ```
 
 ```yaml
-# 3. Fork-safe, zero-token contents: read GitHub Action (docs/quickstart.md @ v0.6.1)
+# 3. Fork-safe, zero-token contents: read GitHub Action (docs/quickstart.md @ v0.6.2)
 permissions:
   contents: read
 - name: Explain coverage change
-  uses: shoubhitroy-create/coverwhy@54b74a9f630158f0ed34c4eb5ad87196a9c1206f # v0.6.1
+  uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
   with:
     base: base.out
     head: head.out
