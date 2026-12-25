@@ -17,7 +17,7 @@ The included Go example jumps from **40% to 80%** with zero extra statements cov
 
 ```yaml
 # Advisory PR summary (permissions: contents: read — zero tokens, no uploads, fork-safe):
-- uses: shoubhitroy-create/coverwhy@54b74a9f630158f0ed34c4eb5ad87196a9c1206f # v0.6.1
+- uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
   with:
     base: base.out   # or base.json (format auto-detected; omit base for single-profile check)
     head: head.out   # or head.json
@@ -57,13 +57,13 @@ Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or op
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), use the `v0.6.2` safety release once it is available. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), install the `v0.6.2` safety release. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
-# On PyPI (recommended), once 0.6.2 is published:
+# On PyPI (recommended):
 python3 -m pip install coverwhy==0.6.2
 
-# Or from the v0.6.2 GitHub release tag archive, once published:
+# Or from the v0.6.2 GitHub release tag archive:
 python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.2.zip
 coverwhy --version   # expected: coverwhy 0.6.2
 ```
@@ -179,7 +179,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@54b74a9f630158f0ed34c4eb5ad87196a9c1206f # v0.6.1
+- uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
   id: coverage
   with:
     base: base.json
@@ -193,7 +193,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(Pinned to immutable `v0.6.1` commit SHA `54b74a9f630158f0ed34c4eb5ad87196a9c1206f`; Action runtime `summary.py` is identical to `v0.6.0` -> `506a73622a030311cc070c101f8298998ffa1fb4`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(Pinned to immutable `v0.6.2` commit SHA `bc50f37efe829a8dfab87a5bd0df11233ce9faca`; Action runtime `summary.py` is identical to `v0.6.1` -> `54b74a9f630158f0ed34c4eb5ad87196a9c1206f` and `v0.6.0` -> `506a73622a030311cc070c101f8298998ffa1fb4`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

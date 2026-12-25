@@ -4,7 +4,7 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-These installation examples target v0.6.2 once available. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
+These installation examples target v0.6.2 (published on PyPI and GitHub Releases). Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
 
 ### `command not found: coverwhy`
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.

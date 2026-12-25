@@ -8,10 +8,10 @@ Short operational guide to take a willing developer from their first question to
 
 **Install (CLI, zero runtime deps, Python 3.9+):**
 ```bash
-python3 -m pip install coverwhy==0.6.1   # or: pipx install coverwhy / uvx coverwhy --version
-coverwhy --version                        # expected: coverwhy 0.6.1
+python3 -m pip install coverwhy==0.6.2   # or: pipx install coverwhy / uvx coverwhy --version
+coverwhy --version                        # expected: coverwhy 0.6.2
 ```
-*(Action runtime `summary.py` is unchanged from `v0.6.0`, so `506a73622a030311cc070c101f8298998ffa1fb4` remains valid until updated post-tag.)*
+*(Action runtime `summary.py` is unchanged from `v0.6.0`/`v0.6.1`; prefer `v0.6.2` `bc50f37efe829a8dfab87a5bd0df11233ce9faca` for all new workflows.)*
 
 | User situation | Fast route | Link |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Route voluntary feedback to [`.github/ISSUE_TEMPLATE/feedback.yml`](https://gith
 ## 4. Clean Rollback
 
 - **Local CLI:** `python3 -m pip uninstall coverwhy` (or `pipx uninstall coverwhy`).
-- **GitHub Action:** remove the single `uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4 # v0.6.0` step. No secrets, webhooks, or external services are created.
+- **GitHub Action:** remove the single `uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2` step. No secrets, webhooks, or external services are created.
 
 ## 5. Follow-Up Discipline (Converting Trials Without Pressure)
 

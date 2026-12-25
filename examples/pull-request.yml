@@ -27,7 +27,7 @@ jobs:
         run: go test -coverprofile=../base.out ./...
       - working-directory: candidate
         run: go test -coverprofile=../head.out ./...
-      - uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4 # v0.6.0
+      - uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
         with:
           base: base.out
           head: head.out
