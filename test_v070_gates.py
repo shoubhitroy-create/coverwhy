@@ -100,6 +100,14 @@ class Gates(Case):
                 (self.tmp / "base" / name).unlink()
                 (self.tmp / "head" / name).unlink()
 
+    def test_base_file_that_is_not_a_report_is_named(self):
+        self.put("base/ok.info", lcov(1))
+        self.put("head/ok.info", lcov(1))
+        self.put("base/x.info", "nothing\n")
+        self.put("head/x.info", lcov(0))
+        result = self.run_cli("base", "head", "--max-drop-pp", "0")
+        self.assertIn("could not compare 1 report(s) whose base file is not a coverage report: 'x.info'", result.stderr)
+
     def test_pair_gate_warns_when_files_are_missing_in_head(self):
         base = self.put("b.info", lcov(1, files=("a.js", "b.js")))
         head = self.put("h.info", lcov(1))

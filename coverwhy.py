@@ -836,6 +836,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     missing_in_head = []
     missing_in_base = []
     unusable_in_head = []
+    unusable_in_base = []
     incomplete_added = {}
     added_notes = []
     profiles = {}
@@ -850,6 +851,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
                     unusable_in_head.append(rel)
         elif base is None:
             missing_in_base.append(rel)
+            if rel in base_profiles:
+                unusable_in_base.append(rel)
             try:
                 added_files, _, pair = _prepare_profile(
                     head, "head", normalize_separators=normalize_separators, exclude=exclude
@@ -879,6 +882,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     }
     if unusable_in_head:
         report["unusable_in_head"] = unusable_in_head
+    if unusable_in_base:
+        report["unusable_in_base"] = unusable_in_base
     if added_notes:
         report["notes"] = added_notes
     if incomplete_added:
@@ -1506,6 +1511,10 @@ def coverage_gaps(report):
     if emptied:
         messages.append(f"did not cover {emptied} file(s) that have no measured lines in head but had some in base. "
                         "--strict-scope does not detect this.")
+    broken = report.get("unusable_in_base", ())
+    if broken:
+        messages.append(f"could not compare {len(broken)} report(s) whose base file is not a coverage report: "
+                        f"{', '.join(map(repr, broken[:5]))}{', ...' if len(broken) > 5 else ''}.")
     absent = [n for n in report.get("missing_in_head", ()) if n not in report.get("unusable_in_head", ())]
     if absent:
         more = ", ..." if len(absent) > 5 else ""
