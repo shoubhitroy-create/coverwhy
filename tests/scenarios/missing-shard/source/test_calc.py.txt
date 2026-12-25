@@ -1,0 +1,10 @@
+from app.calc import add, sign
+
+
+def test_add():
+    assert add(1, 2) == 3
+
+
+def test_sign():
+    assert sign(1) == "pos"
+    assert sign(-1) == "neg"
