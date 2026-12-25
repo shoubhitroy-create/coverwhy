@@ -2,6 +2,16 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.6.1] - 2026-12-25
+
+*(Patch release: Marketplace metadata compatibility, refreshed PyPI landing-page README, and Go onboarding/docs fixes. Zero Python/JS runtime or cached-baseline schema changes; `coverwhy-baseline` remains schema v2.)*
+
+### Fixed
+- **GitHub Marketplace metadata** (`action.yml`): shortened `description` from 140 chars to 111 chars (`<125`-char Marketplace UI limit). Action runtime (`summary.py`) is unchanged from `v0.6.0`.
+- **PyPI landing-page metadata** (`README.md`): refreshes the embedded README on PyPI to show live `coverwhy==0.6.1` instructions instead of `v0.6.0`'s pre-release archive link. Also restores the omitted `Net covered statements unchanged (8 -> 8)...` line in the Go CLI example output.
+- **Go onboarding, security & example workflow hygiene** (`docs/`, `examples/`): documents both Go `go tool cover -func` pitfalls (mismatched-checkout line shift and `0.1–0.3 pp` AST function-extent offset), fixes exact error headings and venv-scoped uninstall commands in `docs/troubleshooting.md`, updates `SECURITY.md` (`0.6.x`), `docs/tester-program.md`, `docs/recipes/base-vs-pr.md`, `docs/case-studies/spf13-cast.md`, and `docs/cached-baseline.md`, adds pinned `actions/setup-python@v5.4.0` to `examples/multi-module.yml`, and reads `baseline/go.mod` in `examples/pull-request.yml`.
+- **Packaging CI** (`.github/workflows/packaging-matrix.yml`): updates version assertions and release branch pattern to `0.6.1`.
+
 ## [0.6.0] - 2026-12-24
 
 *(Minor release per `CONTRIBUTING.md` because `coverwhy-tests` adds a new optional CLI/API and cached-baseline config identity moves from schema v1 to schema v2. Note: `0.5.1` was never tagged as a GitHub release; the previous published tag is `v0.5.0`.)*

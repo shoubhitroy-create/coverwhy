@@ -8,14 +8,14 @@ Short answers to common installation, report-generation, CI, and interpretation 
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
 - **Fix (Unix / macOS — live on PyPI):**
   ```bash
-  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.0
+  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.1
   .venv/bin/coverwhy --version
   # Or isolated one-off/global CLI:
   pipx install coverwhy   # or: uvx coverwhy --version
   ```
 - **Fix (Windows PowerShell):**
   ```powershell
-  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.0
+  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.1
   .\.venv\Scripts\coverwhy.exe --version
   ```
 
