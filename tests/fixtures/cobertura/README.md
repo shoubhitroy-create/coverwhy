@@ -42,10 +42,9 @@ phpunit --coverage-filter src --coverage-cobertura phpunit.xml --coverage-text t
 
 ## Not tested
 
-Package hosts were not reachable where these were made, so there is no real
-output from: Coverlet (NuGet), the Java `cobertura` tool (Maven Central),
-simplecov-cobertura (RubyGems), gocover-cobertura (Go module proxy). Nothing
-was generated on Windows, so backslash paths are covered only synthetically.
+Coverlet, simplecov-cobertura, gocover-cobertura and the Java `cobertura` tool
+are in `producers/`; see `producers/README.md`, including what stays
+unverified. Nothing here was generated on Windows.
 
 ## Compared with pycobertura 4.1.0
 
