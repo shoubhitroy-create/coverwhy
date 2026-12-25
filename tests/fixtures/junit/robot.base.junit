@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Run" tests="6" errors="0" failures="1" skipped="0" time="0.149" timestamp="2026-01-01T00:00:00">
+<testsuite name="Shop" tests="6" errors="0" failures="1" skipped="0" time="0.026" timestamp="2026-01-01T00:00:00">
+<testcase classname="Run.Shop" name="stays" time="0.001">
+</testcase>
+<testcase classname="Run.Shop" name="breaks" time="0.000">
+</testcase>
+<testcase classname="Run.Shop" name="gets_skipped" time="0.021">
+</testcase>
+<testcase classname="Run.Shop" name="removed" time="0.001">
+</testcase>
+<testcase classname="Run.Shop" name="old_name" time="0.000">
+</testcase>
+<testcase classname="Run.Shop" name="recovers" time="0.001">
+<failure message="removed" type="AssertionError"/>
+</testcase>
+</testsuite>
+</testsuite>

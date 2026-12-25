@@ -1,0 +1,36 @@
+{
+ "original_tool_totals": [
+  "7266   2215  69.516%",
+  "7266   2216  69.502%",
+  " 565    178  68.496%",
+  " 565    179  68.319%",
+  "LBC...: 1"
+ ],
+ "cases": [
+  {
+   "name": "test-removed-upstream",
+   "base": "base.lcov.info",
+   "head": "head.lcov.info",
+   "before": [387, 565],
+   "after": [386, 565],
+   "changed_files": {
+    "boltons/iterutils.py": [[387, 565], [386, 565]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_down",
+   "severity": "worse",
+   "junit": [
+    "base.junit.xml",
+    "head.junit.xml"
+   ],
+   "tests": {
+    "records": [485, 484],
+    "passed": [485, 484],
+    "skipped": [0, 0],
+    "newly_failing": 0,
+    "newly_skipped": 0,
+    "absent_in_head": 1
+   }
+  }
+ ]
+}

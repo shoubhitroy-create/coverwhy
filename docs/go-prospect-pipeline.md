@@ -2,7 +2,7 @@
 
 > **Strict accounting:** Every entry below is a **prospect, reproduction, or venue** — **NOT** adoption.
 > - **Verified independent Go developers:** **`0 / 10`** · **Voluntary repeat users:** **`0 / 3`** (as of `2026-12-25T16:38Z`).
-> - **Historical release at the recorded snapshot:** **`v0.6.2`** (`bc50f37efe829a8dfab87a5bd0df11233ce9faca`; PyPI `['0.6.0', '0.6.1', '0.6.2']`). Historical reproductions and draft trial paths retain their original pins. For new directory comparisons use v0.6.4 once published; optional `coverwhy-baseline fetch-artifact` requires v0.6.3 or newer. *(Earlier local repros below record the `0.6.1` CLI runs faithfully as provenance; see [`go-prospects-wave2-v062.md`](go-prospects-wave2-v062.md) for the additional audited 25-prospect Wave 2 ledger.)*
+> - **Historical release at the recorded snapshot:** **`v0.6.2`** (`bc50f37efe829a8dfab87a5bd0df11233ce9faca`; PyPI `['0.6.0', '0.6.1', '0.6.2']`). Historical reproductions and draft trial paths retain their original pins. For new directory comparisons use v0.6.4; optional `coverwhy-baseline fetch-artifact` requires v0.6.3 or newer. *(Earlier local repros below record the `0.6.1` CLI runs faithfully as provenance; see [`go-prospects-wave2-v062.md`](go-prospects-wave2-v062.md) for the additional audited 25-prospect Wave 2 ledger.)*
 > - **Lane separation:** Go (`Antigravity`) only. Zero overlap with Moot (QA/edu/tester opt-in/reply monitoring), ChatGPT (Python/JUnit), Claude (broader CI/CD), Gemini (product-trust), or DeepSeek (Windows).
 > - **Posting boundary:** GitHub App token returns `403` on external repo comments, Discussions, and forks; non-GitHub hosts, forums, directories, and podcasts require owner login/voice. **Zero automated outreach was sent in this wave.**
 

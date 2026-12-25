@@ -1,0 +1,12 @@
+{
+  "description": "coverage.py 7.18.0 --branch --source=app. Base runs both test files; head runs only tests/test_calc.py, as if the second CI shard never reported. Counted by hand from source/: app/text.py has 6 statements and none run.",
+  "before": [13, 14],
+  "after": [7, 14],
+  "files": {"app/text.py": [[6, 6], [0, 6]]},
+  "scope_changed": false,
+  "code": "coverage_down",
+  "severity": "worse",
+  "exit_default": 0,
+  "exit_strict_scope": 0,
+  "exit_max_drop_1": 1
+}

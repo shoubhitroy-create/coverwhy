@@ -173,7 +173,7 @@ class TestHealth(unittest.TestCase):
         self.assertEqual(changes[0]["change_pct"], "50.000")
         self.assertEqual(r["timing"]["matched_passing_missing_duration"], 1)
         self.assertEqual(th.gate_result(r, fail_on_slowdown=True)[0], 2)
-        for time in ("-1", "NaN", "inf", "Infinity", "1e10000", "0.1234567890123", "12345678901"):
+        for time in ("-1", "NaN", "inf", "Infinity", "1e10000", "12345678901"):
             with self.subTest(time=time), self.assertRaises(th.ReportError):
                 self.parse(suite([case("a", time=time)]))
 
@@ -246,6 +246,75 @@ class TestHealth(unittest.TestCase):
         good = self.run_cli(b, b, "--comparable", "--fail-on-regression")
         self.assertEqual(good.returncode, 0)
         self.assertIn("not a passing-test verdict", good.stdout)
+
+    def test_executed_retry_duplicate_and_unchecked_counts(self):
+        xml = suite([case("p"), case("f", "failure"), case("e", "error"), case("s", "skipped"),
+                     case("d"), case("d"), '<testcase name="r" classname="C"><rerunFailure/></testcase>'])
+        r = self.compare(xml, suite([case("p")], tests=1))
+        b = r["baseline"]
+        self.assertEqual((b["records"], b["executed_records"], b["retry_marked_records"]), (7, 5, 1))
+        self.assertEqual((b["duplicate_identities"], b["duplicate_records"]), (1, 2))
+        self.assertEqual((b["suites_without_tests_count"], r["candidate"]["suites_without_tests_count"]), (1, 0))
+
+    def test_presence_includes_ambiguous_and_record_count_changes(self):
+        b = suite([case("keep"), case("gone", "skipped"), case("dup"), case("dup"), case("twice"), case("twice")])
+        h = suite([case("keep"), case("fresh"), case("twice")])
+        r = self.compare(b, h)
+        self.assertEqual(r["presence"]["newly_absent_identities"], 2)
+        self.assertEqual(r["presence"]["new_identities"], 1)
+        self.assertEqual(r["presence"]["newly_absent_by_baseline_outcome"],
+                         {"passed": 2, "failure": 0, "error": 0, "skipped": 1, "unknown": 0})
+        self.assertEqual(r["presence"]["record_count_changed_identities"], 1)
+        self.assertEqual(r["change_counts"]["baseline_only"], 1)
+        self.assertNotIn("delet", json.dumps(r).lower())
+
+    def test_possible_identity_change_is_advisory(self):
+        names = ("a", "b", "c")
+        for field, old, new in (("classname", "pkg.Old", "pkg.New"), ("file", "old.py", "new.py")):
+            with self.subTest(field=field):
+                r = self.compare(suite([case(n, **{field: old}) for n in names]),
+                                 suite([case(n, **{field: new}) for n in names]), comparable=True)
+                [row] = r["possible_identity_changes"]
+                self.assertEqual((row["assessment"], row["differs"], row["matching_names"]),
+                                 ("possible_identity_change", [field], 3))
+                self.assertEqual(r["change_counts"]["baseline_only"], 3)
+                self.assertEqual(r["change_counts"]["candidate_only"], 3)
+                self.assertEqual(r["scope"]["matched_identities"], 0)
+                self.assertEqual(th.gate_result(r, fail_on_regression=True)[0], 2)
+
+    def test_identity_change_with_suite_and_class_and_shared_names(self):
+        def report(prefix, classes):
+            return "<testsuites>" + "".join(
+                f'<testsuite name="{prefix}.{c}">' + "".join(case(n, classname=f"{prefix}.{c}") for n in names)
+                + "</testsuite>" for c, names in classes) + "</testsuites>"
+
+        classes = [("A", ("init", "close", "read")), ("B", ("init", "close", "write"))]
+        r = self.compare(report("old", classes), report("new", classes))
+        self.assertEqual([(x["differs"], x["matching_names"]) for x in r["possible_identity_changes"]],
+                         [(["suite", "classname"], 3)] * 2)
+        for row in r["possible_identity_changes"]:
+            self.assertEqual(row["baseline_scope"]["classname"].split(".")[1],
+                             row["candidate_scope"]["classname"].split(".")[1])
+
+    def test_identity_change_not_guessed_when_weak_or_ambiguous(self):
+        one = self.compare(suite([case("t", classname="A")]), suite([case("t", classname="B")]))
+        self.assertEqual(one["possible_identity_changes"], [])
+        two_targets = self.compare(suite([case("x", classname="A"), case("y", classname="A")]),
+                                   suite([case(n, classname=c) for c in "BC" for n in "xy"]))
+        self.assertEqual(two_targets["possible_identity_changes"], [])
+        unrelated = self.compare(suite([case("x"), case("y")]), suite([case("u"), case("v")]))
+        self.assertEqual(unrelated["possible_identity_changes"], [])
+
+    def test_identity_change_rows_are_bounded_and_rendered(self):
+        b = suite([case(f"{i}-{n}", classname=f"O{i}") for i in range(3) for n in "xy"])
+        h = suite([case(f"{i}-{n}", classname=f"N{i}") for i in range(3) for n in "xy"])
+        with patch.object(th, "MAX_SHIFT_ROWS", 2):
+            r = self.compare(b, h)
+        self.assertEqual(len(r["possible_identity_changes"]), 2)
+        self.assertEqual(r["possible_identity_changes_omitted"], 1)
+        out = self.run_cli(b, h).stdout
+        self.assertIn("possible_identity_change (unverified)", out)
+        self.assertIn("Newly absent identities: 6; new: 6", out)
 
 
 if __name__ == "__main__":

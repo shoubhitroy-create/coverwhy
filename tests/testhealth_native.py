@@ -111,8 +111,12 @@ def java_report(root, head):
             @Test public void slow() throws Exception {{ Thread.sleep({750 if head else 150}); }}
         }}
     """)
-    run(["mvn", "-B", "-q", "test"], root, (1,) if head else (0,))
-    return th.read_report(root / "target/surefire-reports/TEST-demo.HealthTest.xml")
+    out = run(["mvn", "-B", "-q", "test"], root, (1,) if head else (0,))
+    report = root / "target/surefire-reports/TEST-demo.HealthTest.xml"
+    if not report.is_file():
+        # Head runs expect exit 1, which a build/resolution failure also returns.
+        raise RuntimeError("Maven produced no Surefire report: " + out[-3000:].decode(errors="replace"))
+    return th.read_report(report)
 
 
 def go_report(root, head):
@@ -152,6 +156,11 @@ def check(producer):
         assert r["change_counts"]["baseline_only"] == 1
         assert r["change_counts"]["candidate_only"] == 1
         assert r["change_counts"]["ambiguous_identity"] == 0
+        assert r["presence"]["newly_absent_identities"] == r["presence"]["new_identities"] == 1
+        assert r["possible_identity_changes"] == [], r["possible_identity_changes"]
+        for side in (r["baseline"], r["candidate"]):
+            assert side["executed_records"] == side["records"] - side["outcomes"]["skipped"], side
+            assert side["duplicate_records"] == side["retry_marked_records"] == 0, side
         assert any(row["category"] == "slower" and row["identity"]["name"].lower() in ("slow", "test_slow", "testslow")
                    for row in r["timing"]["changes"]), r["timing"]
         assert th.gate_result(r, fail_on_regression=True)[0] == 1

@@ -1,0 +1,46 @@
+SF:app/__init__.py
+end_of_record
+SF:app/calc.py
+DA:1,1
+DA:2,1
+DA:5,1
+DA:6,1
+DA:7,1
+DA:8,1
+DA:9,1
+DA:10,0
+LF:8
+LH:7
+FN:2,2,add
+FNDA:1,add
+FN:6,10,sign
+FNDA:1,sign
+FNF:2
+FNH:2
+BRDA:6,0,jump to line 7,1
+BRDA:6,0,jump to line 8,1
+BRDA:8,0,jump to line 9,1
+BRDA:8,0,jump to line 10,0
+BRF:4
+BRH:3
+end_of_record
+SF:app/text.py
+DA:1,0
+DA:2,0
+DA:3,0
+DA:4,0
+DA:7,0
+DA:8,0
+LF:6
+LH:0
+FN:2,4,greet
+FNDA:0,greet
+FN:8,8,shout
+FNDA:0,shout
+FNF:2
+FNH:0
+BRDA:2,0,jump to line 3,-
+BRDA:2,0,jump to line 4,-
+BRF:2
+BRH:0
+end_of_record

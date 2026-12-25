@@ -1,0 +1,84 @@
+Recorded output of tools you may already use, on the same inputs. Work paths shortened.
+
+$ coverage report   # imported-both
+Name                     Stmts   Miss   Cover
+---------------------------------------------
+boltons/formatutils.py     150     25  83.33%
+boltons/jsonutils.py       137     43  68.61%
+boltons/mathutils.py       123     13  89.43%
+boltons/namedutils.py      108     18  83.33%
+boltons/statsutils.py      297     98  67.00%
+boltons/timeutils.py       237     52  78.06%
+---------------------------------------------
+TOTAL                     1052    249  76.33%
+[exit 0]
+
+$ coverage report   # imported-only-a
+Name                     Stmts   Miss   Cover
+---------------------------------------------
+boltons/formatutils.py     150     25  83.33%
+boltons/jsonutils.py       137     43  68.61%
+boltons/timeutils.py       237     52  78.06%
+---------------------------------------------
+TOTAL                      524    120  77.10%
+[exit 0]
+
+$ coverage report   # source-both
+Name                     Stmts   Miss   Cover
+---------------------------------------------
+boltons/formatutils.py     150     25  83.33%
+boltons/jsonutils.py       137     43  68.61%
+boltons/mathutils.py       123     13  89.43%
+boltons/namedutils.py      108     18  83.33%
+boltons/statsutils.py      297     98  67.00%
+boltons/timeutils.py       237     52  78.06%
+---------------------------------------------
+TOTAL                     1052    249  76.33%
+[exit 0]
+
+$ coverage report   # source-only-a
+Name                     Stmts   Miss   Cover
+---------------------------------------------
+boltons/formatutils.py     150     25  83.33%
+boltons/jsonutils.py       137     43  68.61%
+boltons/mathutils.py       123    123   0.00%
+boltons/namedutils.py      108    108   0.00%
+boltons/statsutils.py      297    297   0.00%
+boltons/timeutils.py       237     52  78.06%
+---------------------------------------------
+TOTAL                     1052    648  38.40%
+[exit 0]
+
+$ coverage report   # source-b-skipped-SYNTHETIC
+Name                     Stmts   Miss   Cover
+---------------------------------------------
+boltons/formatutils.py     150     25  83.33%
+boltons/jsonutils.py       137     43  68.61%
+boltons/mathutils.py       123    123   0.00%
+boltons/namedutils.py      108    108   0.00%
+boltons/statsutils.py      297    297   0.00%
+boltons/timeutils.py       237     52  78.06%
+---------------------------------------------
+TOTAL                     1052    648  38.40%
+[exit 0]
+
+$ pycobertura diff --no-color --no-source imported-both imported-only-a
+Filename                 Stmts    Miss  Cover
+---------------------  -------  ------  -------
+boltons/mathutils.py      -123     -13  -89.43%
+boltons/namedutils.py     -108     -18  -83.33%
+boltons/statsutils.py     -297     -98  -67.00%
+TOTAL                     -528    -129  +0.77%
+[exit 0]
+
+$ pycobertura diff --no-color --no-source source-both source-only-a
+Filename                 Stmts    Miss  Cover
+---------------------  -------  ------  -------
+boltons/mathutils.py         0    +110  -89.43%
+boltons/namedutils.py        0     +90  -83.33%
+boltons/statsutils.py        0    +199  -67.00%
+TOTAL                        0    +399  -37.93%
+[exit 2]
+
+$ cmp source-only-a.cobertura.xml source-b-skipped-SYNTHETIC.cobertura.xml
+[exit 0]

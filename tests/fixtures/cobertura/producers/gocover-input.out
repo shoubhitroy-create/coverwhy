@@ -1,0 +1,10 @@
+mode: count
+example.com/shop/calc/calc.go:6.2,6.11 1 1
+example.com/shop/calc/calc.go:7.3,8.1 1 0
+example.com/shop/calc/calc.go:9.2,10.12 2 1
+example.com/shop/calc/calc.go:14.2,14.18 1 1
+example.com/shop/calc/calc.go:14.20,14.31 1 1
+example.com/shop/calc/calc.go:15.2,15.11 1 1
+example.com/shop/calc/calc.go:16.3,17.1 1 1
+example.com/shop/calc/calc.go:18.2,18.10 1 0
+example.com/shop/calc/calc.go:21.16,21.16 0 0

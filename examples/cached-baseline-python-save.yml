@@ -6,7 +6,7 @@
 # .coveragerc, requirements.txt, uv.lock) to match your repository.
 # All GitHub context expressions are passed via env: to prevent shell injection.
 #
-# Pinned to immutable CoverWhy v0.6.2 commit SHA (schema v2) across BOTH save and PR workflows.
+# Pinned to immutable CoverWhy v0.6.4 commit SHA (schema v2) across BOTH save and PR workflows.
 name: Save Python coverage baseline
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/bc50f37efe829a8dfab87a5bd0df11233ce9faca.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/3c348968d019f052c1a48a5209b70c7186bc3d2c.zip"
       - name: Write relative-paths coverage config
         # If your repo already defines custom omit/exclude_lines in pyproject.toml,
         # keep it and include `relative_files = true` under [tool.coverage.run].

@@ -1,0 +1,40 @@
+<testsuites id="" name="" tests="10" failures="2" skipped="2" errors="0" time="8.523075">
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="a" tests="5" failures="1" skipped="1" time="0.111" errors="0">
+<testcase name="shop › stays" classname="shop.spec.js" time="0.031">
+</testcase>
+<testcase name="shop › breaks" classname="shop.spec.js" time="0.053">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+<testcase name="shop › gets_skipped" classname="shop.spec.js">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>removed</skipped>
+</testcase>
+<testcase name="shop › new_name" classname="shop.spec.js" time="0.017">
+</testcase>
+<testcase name="shop › recovers" classname="shop.spec.js" time="0.01">
+</testcase>
+</testsuite>
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="b" tests="5" failures="1" skipped="1" time="0.09" errors="0">
+<testcase name="shop › stays" classname="shop.spec.js" time="0.025">
+</testcase>
+<testcase name="shop › breaks" classname="shop.spec.js" time="0.03">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+<testcase name="shop › gets_skipped" classname="shop.spec.js">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>removed</skipped>
+</testcase>
+<testcase name="shop › new_name" classname="shop.spec.js" time="0.025">
+</testcase>
+<testcase name="shop › recovers" classname="shop.spec.js" time="0.01">
+</testcase>
+</testsuite>
+</testsuites>

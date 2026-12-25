@@ -89,7 +89,7 @@ Open `docs/index.html` locally in any browser (or visit https://shoubhitroy-crea
 | Error message | Cause & fix |
 | --- | --- |
 | `incompatible coverage metrics: cannot compare Go coverprofile (statements) with Python coverage.py JSON (executable lines)` | You mixed a Go `.out` report with a Python `.json` report. Compare each language separately. |
-| `XML coverage reports are not supported` / `LCOV reports are not supported` | Pass `go test -coverprofile=cover.out ./...` or `coverage json -o coverage.json`. |
+| `XML coverage reports are not supported` / `LCOV reports are not supported` (v0.6.3 and earlier) | Pass `go test -coverprofile=cover.out ./...` or `coverage json -o coverage.json`. |
 | `duplicate JSON key` / `summary.* does not match line data` | Corrupted or hand-edited JSON report. Regenerate directly via `coverage json`. |
 | `invalid JSON constant 'NaN'` | Non-standard RFC 8259 JSON emitted by custom tooling. Regenerate via `coverage json`. |
 | `separator normalization collision` | Both `a/b.py` and `a\b.py` exist inside one report. Inspect why duplicate entries exist before normalizing. |

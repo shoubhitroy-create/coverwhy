@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff):** Marketplace's `@v0.6.2` tag is valid; examples below pin to immutable `v0.6.2` commit `bc50f37efe829a8dfab87a5bd0df11233ce9faca` (Action runtime `summary.py` is identical to `v0.6.1` `54b74a9f630158f0ed34c4eb5ad87196a9c1206f` and `v0.6.0` `506a73622a030311cc070c101f8298998ffa1fb4`). Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
+> **Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff):** Marketplace's `@v0.6.4` tag is valid; examples below pin to immutable `v0.6.4` commit `3c348968d019f052c1a48a5209b70c7186bc3d2c` (Action runtime `summary.py` is identical to `v0.6.1` `54b74a9f630158f0ed34c4eb5ad87196a9c1206f` and `v0.6.0` `506a73622a030311cc070c101f8298998ffa1fb4`). Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
 
 ---
 
@@ -42,7 +42,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
+        uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c # v0.6.4
         with:
           base: base.out
           head: head.out
@@ -89,9 +89,6 @@ jobs:
       - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
         with:
           python-version: '3.12'
-      - name: Write relative-paths coverage config
-        run: |
-          printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/coverwhy.coveragerc"
       - name: Measure baseline
         working-directory: baseline
         run: |
@@ -99,8 +96,8 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install --quiet coverage pytest
           .venv/bin/pip install --quiet .
-          .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
-          .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../base.json
+          .venv/bin/coverage run -m pytest
+          .venv/bin/coverage json -o ../base.json
       - name: Measure PR head
         working-directory: candidate
         run: |
@@ -108,10 +105,10 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install --quiet coverage pytest
           .venv/bin/pip install --quiet .
-          .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
-          .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
+          .venv/bin/coverage run -m pytest
+          .venv/bin/coverage json -o ../head.json
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
+        uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c # v0.6.4
         with:
           base: base.json
           head: head.json
@@ -125,20 +122,20 @@ jobs:
           # max-drop-pp: '1.0'
 ```
 
-> **Why `relative_files = true`?** Without it, some `coverage.py` configs emit absolute paths (`/runner/work/repo/baseline/src/app.py` vs `/runner/work/repo/candidate/src/app.py`), which makes every file look renamed across checkouts. Passing `relative_files = true` ensures paths match cleanly. *(If your repo already sets custom `omit` or `exclude_lines` in `pyproject.toml`, keep your repo's config and add `relative_files = true` under `[tool.coverage.run]`.)*
+> **Keep your current coverage policy.** These steps use the repo's existing coverage configuration, including file selection, exclusions and branch settings. If comparison shows the same files under two different checkout roots, set `relative_files = true` in that existing configuration on both sides and regenerate both reports. Preserve your existing measurements; do not replace the configuration just to make paths match.
 
 ---
 
 ## Option 3: Already generating profiles in CI?
 
-Drop this single step after your existing test step (works for both Go and Python):
+For an advisory first look, add this step after your tests write the report (Go or Python). With only a current report it shows a snapshot, **not a change**. Add `base` later when you have a comparable earlier report.
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
+- uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c # v0.6.4
   with:
     head: coverage.json   # or cover.out (auto-detected)
     by-package: 'true'
-    min-coverage: '80'    # optional exact-decimal gate
+    # min-coverage: '80'  # optional: enable only when you intend to enforce a gate
 ```
 
 ## Security checklist (built into both workflows)

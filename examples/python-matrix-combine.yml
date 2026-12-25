@@ -136,7 +136,7 @@ jobs:
       - name: Explain coverage delta in job summary (advisory)
         # Pinned to a real reviewed commit SHA on main. Do NOT set min-coverage
         # or max-drop-pp until you have observed real PR diffs and want gating.
-        uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca
+        uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c
         with:
           base: base.json
           head: head.json

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.038" tests="5" failures="1" skipped="1">
+  <testsuite name="Root Suite" timestamp="2026-01-01T00:00:00" tests="0" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="shop" timestamp="2026-01-01T00:00:00" tests="5" file="/work/shop.cjs" time="0.032" failures="1" skipped="1">
+    <testcase name="shop stays" time="0.001" classname="stays">
+    </testcase>
+    <testcase name="shop breaks" time="0.001" classname="breaks">
+      <failure message="removed" type="AssertionError">removed</failure>
+    </testcase>
+    <testcase name="shop gets_skipped" time="0.000" classname="gets_skipped">
+      <skipped/>
+    </testcase>
+    <testcase name="shop new_name" time="0.000" classname="new_name">
+    </testcase>
+    <testcase name="shop recovers" time="0.000" classname="recovers">
+    </testcase>
+  </testsuite>
+</testsuites>

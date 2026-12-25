@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="4" failures="1" errors="0" time="0.025722036">
+    <testsuite name="a.test.mjs" timestamp="2026-01-01T00:00:00" hostname="host" tests="2" failures="0" errors="0" skipped="1" time="0.002572363">
+        <testcase classname="a.test.mjs" name="same name" time="0.001499316">
+        </testcase>
+        <testcase classname="a.test.mjs" name="becomes todo" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="b.test.mjs" timestamp="2026-01-01T00:00:00" hostname="host" tests="1" failures="0" errors="0" skipped="0" time="0.023149673">
+        <testcase classname="b.test.mjs" name="same name" time="0.02154062">
+        </testcase>
+    </testsuite>
+    <testsuite name="c.test.mjs" timestamp="2026-01-01T00:00:00" hostname="host" tests="1" failures="1" errors="0" skipped="0" time="0">
+        <testcase classname="c.test.mjs" name="c.test.mjs" time="0">
+            <failure message="removed" type="Error">removed</failure>
+        </testcase>
+    </testsuite>
+</testsuites>

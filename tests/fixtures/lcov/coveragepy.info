@@ -1,0 +1,34 @@
+SF:calc.py
+DA:1,1
+DA:2,1
+DA:5,1
+DA:6,1
+DA:7,1
+DA:8,0
+DA:11,1
+DA:12,0
+LF:8
+LH:6
+FN:2,2,add
+FNDA:1,add
+FN:6,8,sign
+FNDA:1,sign
+FN:12,12,unused
+FNDA:0,unused
+FNF:3
+FNH:2
+BRDA:6,0,jump to line 7,1
+BRDA:6,0,jump to line 8,0
+BRF:2
+BRH:1
+end_of_record
+SF:empty.py
+end_of_record
+SF:run.py
+DA:1,1
+DA:2,1
+DA:3,1
+DA:4,1
+LF:4
+LH:4
+end_of_record

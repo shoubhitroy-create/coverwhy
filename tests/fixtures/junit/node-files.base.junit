@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="same name" time="0.000479" classname="test"/>
+	<testcase name="becomes todo" time="0.000102" classname="test"/>
+	<testcase name="same name" time="0.011728" classname="test"/>
+	<testcase name="in c" time="0.000672" classname="test"/>
+	<testcase name="also in c" time="0.000103" classname="test"/>
+	<!-- tests 5 -->
+	<!-- suites 0 -->
+	<!-- pass 5 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 707.253047 -->
+</testsuites>
