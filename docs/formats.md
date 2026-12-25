@@ -29,4 +29,6 @@ Details and hashes: [LCOV](../tests/fixtures/lcov/README.md), [Dart and Flutter]
 - A Cobertura `<class>` placed directly in `<package>` (seen in one Swift sample) is rejected with exit 2.
 - A source file compiled into two Coverlet modules is counted once here and twice by Coverlet. A note says the totals differ.
 - File names with non-printing or unusual space characters (such as a no-break space or a joined emoji) are rejected with exit 2, as for Go and coverage.py.
+- LCOV, Cobertura and JUnit files are limited to 32 MiB each. Go and coverage.py files have no size limit. Two ordinary LCOV reports of about 30 MiB took 7 seconds and 455 MiB of memory; allow about 1 GB for unusual ones.
+- The browser page accepts 10 MiB per file and can freeze for a few seconds near that size.
 - See the [v0.7.0 contract](design/v0.7.0-contract.md) for incomplete reports and what cannot be detected.
