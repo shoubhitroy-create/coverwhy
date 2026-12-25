@@ -29,6 +29,7 @@ The included Go example jumps from **40% to 80%** with zero extra statements cov
 ## Case studies (local read-only reproductions)
 - [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
 - [**`go-opentype/opentype`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/go-opentype.md) — `go test` printed **`100.0%`** while `8,468 / 8,470` (`99.976%`) statements were covered; CoverWhy `--min-coverage 100` exits `1`.
+- [**Public Go CI artifacts trio**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/go-ci-artifacts-trio.md) — independent `coverwhy==0.6.1` reproductions from public CI artifacts covering denominator filter shifts (`0xPolygon/heimdall-v2`: `+1.216 pp` masking `-275` covered statements), same-source drift (`VinuChain/VinuChain#31`), and aggregate masking (`provlift/provlift#41`).
 - [**`coverage.py < 7.13.1` compatibility (`cj81499/advent-of-code`)**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/python-coverage-compatibility.md) — real-world root-cause fix matching `coveragepy/coveragepy#2105` across CLI, `pydiff`, and browser.
 
 *(See [`docs/adoption-tracker.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/adoption-tracker.md) for the transparent distinction between local validations and genuine external adoption.)*
