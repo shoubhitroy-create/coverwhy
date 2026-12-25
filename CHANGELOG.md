@@ -9,13 +9,13 @@ Not tagged or published.
 ### Added
 - LCOV tracefile and Cobertura XML input (line coverage only) in the CLI, Action and browser page. See the [support contract](docs/design/v0.7.0-contract.md) for verified producers and limits.
 - `--explain`: a plain-language diagnosis of why the percentage moved, also shown in the Action summary and browser.
-- `--tests BASE.xml HEAD.xml`: advisory JUnit changes beside coverage. Test results never change the exit code.
+- `--tests BASE.xml HEAD.xml`: advisory JUnit changes beside coverage. Test results never change the exit code, and a test report that cannot be compared only gives a warning.
 - Additional `coverwhy-tests` report keys (see [test health](docs/test-health.md)).
 
 ### Changed
 - Reports larger than 32 MiB are rejected for the new formats, and `coverwhy-tests` rejects reports whose repeated suite and test names exceed 32 MiB in total.
 - When both directories contain Go or coverage.py reports, they are compared as before; LCOV and Cobertura files beside them are counted in a warning and compared only with `--format`. If only one directory has such reports and the other has LCOV or Cobertura files, the comparison exits 2 and asks for `--format`.
-- `coverwhy-tests` counts a test with `<failure>` or `<error>` plus only `rerunFailure`/`rerunError` children as failing instead of unknown.
+- `coverwhy-tests` counts a test with `<failure>` or `<error>` plus only `rerunFailure`/`rerunError` children as failing instead of unknown. Times with more than 12 decimals or a negative exponent, and repeated `<failure>` elements, are accepted.
 - Unreadable folders stop a directory comparison (exit 2), and symlinked folders are named in a warning. Both were ignored silently.
 - Deeply nested JSON is reported as an input error instead of a traceback.
 - Runs with `--min-coverage` or `--max-drop-pp` (and `--strict-scope`) print a warning when files or whole reports from base are missing in head, or a file has no measured lines left. The exit code is unchanged; `--strict-scope` remains the opt-in failure.

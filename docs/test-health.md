@@ -115,6 +115,23 @@ Existing CI test report viewers (e.g. Surefire's report tool) already make
 single-run test results readable; the focus here is portable two-revision
 comparison without a service or coverage data.
 
+## Tools checked with `--tests` (unreleased)
+
+We generated reports with each tool and compared them with results written down first. Fixtures: `tests/fixtures/junit/`.
+
+| Tool | Result |
+| --- | --- |
+| pytest 7.4, 8.4, 9.2; pytest-xdist 3.9 | Works. `xfail` shows as skipped. A file skipped as a whole is counted, not matched to its tests |
+| Vitest 1.6, 3.2, 5.1; jest-junit 16, 17; Node 22; Bun 1.4 | Works |
+| Playwright 1.66 | Works for one project. With several projects the tests share names and cannot be matched |
+| Robot Framework 7.5, Cucumber 13.3, jasmine-reporters 2.5, behave 1.3 | Works |
+| pytest-rerunfailures 16.7, pytest subtests, Jest `todo`, mocha-junit-reporter 2.2, Mocha `xunit` | Works, with a note that the tool's totals differ from its listed tests |
+| unittest-xml-reporting 4.0 | Suite names contain the run time, so nothing matches. Run it with `--outsuffix ci` |
+| avocado, subunit, and tape or ava converters | Tests cannot be matched reliably |
+
+`coverwhy-tests` is stricter: because it can fail a build, it rejects reports whose totals disagree with their tests.
+A test file that stops loading in Vitest or Jest shows as absent tests, which `--fail-on-regression` alone does not fail.
+
 ## Additional report keys (unreleased)
 
 These keys are additive. They describe what the reports contain; none of them proves a test was deleted or renamed.

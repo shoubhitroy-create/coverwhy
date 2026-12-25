@@ -178,7 +178,7 @@ The usual output follows. With `--json`, a `diagnosis` key is added. To show JUn
 python3 coverwhy.py base.out head.out --tests base-junit.xml head-junit.xml
 ```
 
-`--tests` implies `--explain` and adds `test_health` to `--json`. It is experimental and advisory: it never changes the exit code, does not show what caused a coverage change, and a test missing from a report is not proof it was deleted. Both flags need one base file and one head file (no directories or `--diff`).
+`--tests` implies `--explain` and adds `test_health` to `--json`. It is experimental and advisory: it never changes the exit code (only a missing file is an error), does not show what caused a coverage change, and a test missing from a report is not proof it was deleted. Both flags need one base file and one head file (no directories or `--diff`).
 
 ### LCOV and Cobertura (preview)
 
