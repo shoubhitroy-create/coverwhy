@@ -6,10 +6,10 @@ Short operational guide to take a willing developer from their first question to
 
 ## 1. Pick the Right Route (First 60 Seconds)
 
-**Install (CLI, zero runtime deps, Python 3.9+):** Use v0.6.3 once available; avoid optional REST artifact download on earlier versions.
+**Install (CLI, zero runtime deps, Python 3.9+):** Use v0.6.4 once available; optional REST artifact download requires v0.6.3 or newer.
 ```bash
-python3 -m pip install coverwhy==0.6.3   # or: pipx install coverwhy==0.6.3
-coverwhy --version                        # expected: coverwhy 0.6.3
+python3 -m pip install coverwhy==0.6.4   # or: pipx install coverwhy==0.6.4
+coverwhy --version                        # expected: coverwhy 0.6.4
 ```
 *(The standalone coverage Action runtime `summary.py` is unchanged; the pinned `v0.6.2` Action examples do not invoke REST artifact download.)*
 

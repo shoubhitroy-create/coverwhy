@@ -15,7 +15,7 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 
 ## Copyable workflows
 
-> **REST artifact download:** Use `coverwhy-baseline fetch-artifact` only with **`v0.6.3` or later**, once available on PyPI and GitHub Releases. Do not use the REST download option on earlier versions. The pinned cache-restore and local verification examples below do not invoke this command.
+> **REST artifact download:** Use `coverwhy-baseline fetch-artifact` only with **`v0.6.3` or later** (published on PyPI and GitHub Releases). Do not use the REST download option on earlier versions. The pinned cache-restore and local verification examples below do not invoke this command.
 
 | Language | Save on `push: main` | Compare on `pull_request` |
 | --- | --- | --- |

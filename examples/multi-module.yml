@@ -47,7 +47,8 @@ jobs:
           python-version: '3.12'
       - name: Compare module directories
         run: |
-          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/bc50f37efe829a8dfab87a5bd0df11233ce9faca.zip"
+          # Immutable reviewed v0.6.x directory-gate fix (prepared for v0.6.4).
+          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/c29d45653ea6be60c9bebcf122fb954efd474c19.zip"
           coverwhy reports/base reports/head --by-package --strict-scope --html coverage-report.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

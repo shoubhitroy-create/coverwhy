@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverwhy"
-version = "0.6.3"
+version = "0.6.4"
 description = "Explain Go and Python coverage changes by file and package with zero runtime dependencies"
 requires-python = ">=3.9"
 readme = "README.md"

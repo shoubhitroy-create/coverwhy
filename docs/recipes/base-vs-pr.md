@@ -69,12 +69,12 @@ The composite action above accepts profile **files**, not directories. For multi
 coverwhy reports/base reports/head --by-package --html coverage.html
 ```
 
-Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.3 safety release, once available, in a virtual environment:
+Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.4 safety release, once available, in a virtual environment:
 
 ```bash
-python3 -m pip install coverwhy==0.6.3
-# Or the v0.6.3 release archive, once published:
-# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.3.zip'
+python3 -m pip install coverwhy==0.6.4
+# Or the v0.6.4 release archive, once published:
+# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.4.zip'
 ```
 
 Suggested project README or workflows README text: “Open the PR’s **Coverage diff** Actions run and read its **Summary**. Reporting uses local Go profiles and needs no service token. To adopt a hosted coverage service later, keep the profile-generation steps and configure that service separately.”

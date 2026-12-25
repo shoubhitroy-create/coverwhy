@@ -57,15 +57,15 @@ Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or op
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), use the `v0.6.3` safety release once available. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), use the `v0.6.4` safety release once available. Use v0.6.4 for directory thresholds. The optional `coverwhy-baseline fetch-artifact` command requires v0.6.3 or newer. The standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
-# On PyPI (recommended), once 0.6.3 is published:
-python3 -m pip install coverwhy==0.6.3
+# On PyPI (recommended), once 0.6.4 is published:
+python3 -m pip install coverwhy==0.6.4
 
-# Or from the v0.6.3 GitHub release tag archive, once published:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.3.zip
-coverwhy --version   # expected: coverwhy 0.6.3
+# Or from the v0.6.4 GitHub release tag archive, once published:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.4.zip
+coverwhy --version   # expected: coverwhy 0.6.4
 ```
 *(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
@@ -169,7 +169,7 @@ coverwhy base_dir/ head_dir/ --by-package --strict-scope --html report.html
 
 Scans `*.out`, `*.cov`, and `*.json` recursively in both directories, explicitly flags `missing_in_head` and `missing_in_base`, checks `--min-coverage` against newly added reports too (`head_only_totals`), and compares every matched profile independently (rejecting mixed Go/Python formats for the same report name). See [`examples/multi-module.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/recipes/base-vs-pr.md).
 
-Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Skipped files do not affect scope. Invalid JSON, malformed coverage reports and explicitly supplied non-coverage files still fail. A scan with no reports in either directory also fails.
+Directory scans skip unrelated JSON such as `package.json` and warn on stderr. Unrelated files that are not reports on either side do not affect scope. With a threshold enabled, a previously recognized report replaced by a non-report head file fails the gate (`unusable_in_head` in JSON). A genuinely absent head report warns during threshold evaluation but does not itself trigger a threshold failure; use `--strict-scope` to fail on scope change. Unreadable folders, invalid JSON, malformed coverage reports and explicitly supplied non-coverage files fail. Symlinked folders are not followed and warn. A scan with no reports in either directory also fails.
 
 ## GitHub Action (`CoverWhy Coverage Diff`)
 

@@ -4,20 +4,20 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-These installation examples target v0.6.3 once available on PyPI and GitHub Releases. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
+These installation examples target v0.6.4 once available on PyPI and GitHub Releases. The optional `coverwhy-baseline fetch-artifact` command requires v0.6.3 or newer.
 
 ### `command not found: coverwhy`
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
 - **Fix (Unix / macOS):**
   ```bash
-  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.3
+  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.4
   .venv/bin/coverwhy --version
   # Or isolated one-off/global CLI:
-  pipx install coverwhy==0.6.3
+  pipx install coverwhy==0.6.4
   ```
 - **Fix (Windows PowerShell):**
   ```powershell
-  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.3
+  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.4
   .\.venv\Scripts\coverwhy.exe --version
   ```
 
@@ -45,6 +45,10 @@ These installation examples target v0.6.3 once available on PyPI and GitHub Rele
 ### `file lists differ` / exit `1` with `--strict-scope`
 - A file (or module report in directory mode) exists in only one side due to deletion, rename, build tags, `--source`/`--omit`, or a missing profile.
 - `--strict-scope` is opt-in. Remove it if scope changes are expected, or check the listed `base-only` / `head-only` entries.
+
+### Directory threshold reports an unmeasurable or missing head report
+- On v0.6.4, a base report replaced by a non-report head file fails requested thresholds (exit `1`); regenerate the head report rather than treating it as zero coverage.
+- Truly absent head reports warn during threshold evaluation; use `--strict-scope` when missing reports must fail the check. Unreadable folders fail the comparison (exit `2`).
 
 ### Path mismatch (`base-only` + `head-only` for the same file)
 - **Why:** Base and candidate were measured from different checkout directories (e.g. `baseline/` vs `candidate/`), so absolute paths differ. Or Windows vs POSIX separators differ.
