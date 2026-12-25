@@ -16,6 +16,11 @@ Not tagged or published.
 - Reports larger than 32 MiB are rejected for the new formats, and `coverwhy-tests` rejects reports whose repeated suite and test names exceed 32 MiB in total.
 - Auto directory comparisons skip XML and LCOV files that sit beside a Go or coverage.py report, with a warning.
 - Deeply nested JSON is reported as an input error instead of a traceback.
+- Runs with `--min-coverage` or `--max-drop-pp` print a warning when files or whole reports from base are missing in head. The exit code is unchanged; `--strict-scope` remains the opt-in failure.
+
+### Fixed
+- Directory thresholds now fail when a file that is a coverage report in base is no longer one in head (for example `{}`). v0.6.3 passes the threshold with only a skip warning.
+- File names that a legacy console encoding cannot show are escaped instead of ending in a traceback.
 
 ## [0.6.3]
 

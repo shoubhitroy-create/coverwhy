@@ -252,7 +252,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
         checks.append("Read the Note lines in the coverage output.")
 
     limits = ("Based only on counts in the two coverage reports. It cannot show which code was "
-              "added, removed or moved, why the counts differ, or whether the change is safe to merge.")
+              "added, removed or moved, why the counts differ, or whether the change is safe to merge. "
+              "Matching file lists do not show that every CI shard or test ran.")
     if report.get("branch_data_ignored"):
         limits += " Branch coverage is not counted."
 

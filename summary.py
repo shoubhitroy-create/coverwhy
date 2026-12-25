@@ -216,10 +216,15 @@ def main():
             print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
         if report["scope_changed"]:
             print(f"\n**{_cell(scope_hint(report))}**", file=out)
+        elif min_cov_raw or max_drop_raw:
+            print("\n**Note:** Matching file lists do not show that every CI shard or test ran.", file=out)
         if failures:
             print("\n**Threshold check failed:**", file=out)
             for msg in failures:
                 print(f"- {_cell(msg)}", file=out)
+        elif (min_cov_raw or max_drop_raw) and any(r["scope"] == "base-only" for r in report["files"]):
+            print("\n**Thresholds passed, but some files are only in the base report.** "
+                  "Check that every CI shard uploaded its report before relying on this result.", file=out)
         if by_package and "packages" in report:
             _render_delta_table(out, report["packages"], "package", "Largest changes by package", include_excl=include_excl)
         _render_delta_table(out, report["files"], "file", "Largest changes by file", include_excl=include_excl)

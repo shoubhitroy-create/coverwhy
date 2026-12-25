@@ -315,8 +315,11 @@ class Compatibility(Base):
             out.unlink(missing_ok=True)
             extra = ["--html", out] if "HTML" in args else []
             done = run(*[a for a in args if a != "HTML"], *extra, script=script, cwd=cwd)
+            # Threshold runs may add advisory warnings on stderr; nothing else may change.
+            kept = b"".join(row for row in done.stderr.splitlines(True)
+                            if not row.startswith(b"Warning: thresholds "))
             results.append((done.returncode, done.stdout, out.read_bytes() if out.exists() else None,
-                            done.stderr if stderr and done.returncode < 2 else None))
+                            kept if stderr and done.returncode < 2 else None))
         self.assertEqual(results[0], results[1], args)
 
     def test_examples_byte_identical(self):

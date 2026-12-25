@@ -300,6 +300,22 @@ def _parse_python_data(data):
     )
 
 
+def _is_lcov_start(text):
+    """LCOV allows blank and '#' lines anywhere; the first other line decides."""
+    position = 0
+    while position < len(text):
+        end = text.find("\n", position)
+        end = len(text) if end < 0 else end
+        # Slice a bounded piece: only the start of a line matters.
+        line = text[position:min(end, position + 256)].strip("\ufeff \t\r\f\v")
+        if line and not line.startswith("#"):
+            return line.startswith(("TN:", "SF:"))
+        if not line and end - position > 256 and text[position:end].strip():
+            return False
+        position = end + 1
+    return False
+
+
 def detect_format(text, path=None):
     stripped = text.lstrip("\ufeff")
     first_nonempty = stripped.lstrip()
@@ -314,7 +330,7 @@ def detect_format(text, path=None):
     first_line = stripped.splitlines()[0].strip() if stripped.splitlines() else ""
     if first_line in {"mode: set", "mode: count", "mode: atomic"}:
         return "go"
-    if first_line.startswith(("TN:", "SF:")):
+    if _is_lcov_start(stripped):
         return "lcov"
     if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
         return "go"
@@ -379,9 +395,10 @@ def read_profile(path, fmt="auto"):
                     return parse_go(_iter_lines())
         with target.open("rb") as binary:
             head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
+        lcov_like = head.startswith((b"TN:", b"SF:", b"#")) or target.suffix.lower() in (".info", ".lcov")
         if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
             return _read_cobertura(target)
-        if fmt == "lcov" or (fmt == "auto" and head.startswith((b"TN:", b"SF:"))):
+        if fmt == "lcov" or (fmt == "auto" and lcov_like):
             text = _read_bounded_text(target)
         else:
             text = target.read_text(encoding="utf-8-sig")
@@ -702,8 +719,8 @@ def _is_lcov_candidate(path):
         return True
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         data = data.decode("utf-16", "ignore").encode("utf-8")
-    data = data.removeprefix(b"\xef\xbb\xbf")
-    return data.startswith(b"SF:") or b"\nSF:" in data
+    data = data[3:] if data.startswith(b"\xef\xbb\xbf") else data
+    return data.startswith(b"SF:") or b"\nSF:" in data or b"\rSF:" in data
 
 
 def _folders_with_native_reports(profiles):
@@ -774,6 +791,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         _drop_companion_reports(base_profiles, head_profiles)
     missing_in_head = []
     missing_in_base = []
+    unusable_in_head = []
     profiles = {}
     head_only_totals = {}
     for rel in sorted(base_profiles.keys() | head_profiles.keys()):
@@ -782,6 +800,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         if head is None:
             if base is not None:
                 missing_in_head.append(rel)
+                if rel in head_profiles:
+                    unusable_in_head.append(rel)
         elif base is None:
             missing_in_base.append(rel)
             try:
@@ -800,7 +820,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
-    return {
+    report = {
         "mode": "directory",
         "scope_changed": scope_changed,
         "missing_in_head": missing_in_head,
@@ -808,6 +828,9 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
         "head_only_totals": head_only_totals,
         "profiles": profiles,
     }
+    if unusable_in_head:
+        report["unusable_in_head"] = unusable_in_head
+    return report
 
 
 def parse_threshold(raw, *, name, maximum=None):
@@ -894,6 +917,10 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
                 failures.extend(_check_single_thresholds(pair, min_cov, name))
         for name, sub in matched.items():
             failures.extend(_check_pair_thresholds(sub, min_cov, max_drop, label=name))
+        if min_cov is not None or max_drop is not None:
+            # A file that was a report in base but is not one in head was not measured.
+            for name in report.get("unusable_in_head", ()):
+                failures.append(f"{name}: base is a coverage report but the head file is not; cannot check it")
         return failures
     return _check_pair_thresholds(report, min_cov, max_drop)
 
@@ -1389,7 +1416,16 @@ def _print_report(args, report):
         render(report, by_package=args.by_package)
 
 
+def _escape_unprintable_output():
+    """Show names a legacy console encoding lacks as escapes instead of crashing."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None and getattr(stream, "errors", None) == "strict":
+            reconfigure(errors="backslashreplace")
+
+
 def main(argv=None):
+    _escape_unprintable_output()
     parser = _argument_parser()
     args = parser.parse_args(argv)
     try:
@@ -1422,6 +1458,17 @@ def main(argv=None):
 
     for message in failures:
         print(f"Threshold failed: {message}", file=sys.stderr)
+    if args.min_coverage is not None or args.max_drop_pp is not None:
+        gone = [r for r in report.get("files", ()) if r.get("scope") == "base-only"]
+        if gone and "mode" not in report and not failures:
+            print(f"Warning: thresholds passed, but {len(gone)} file(s) are only in the base report. "
+                  "A missing CI shard or partial report can cause this. "
+                  "Use --strict-scope to fail when file lists differ.", file=sys.stderr)
+        absent = [n for n in report.get("missing_in_head", ()) if n not in report.get("unusable_in_head", ())]
+        if absent:
+            print(f"Warning: thresholds did not cover {len(absent)} report(s) missing in head: "
+                  f"{', '.join(map(repr, absent[:5]))}{', ...' if len(absent) > 5 else ''}. "
+                  "Use --strict-scope to fail when a report is missing.", file=sys.stderr)
 
     scope_fail = bool(args.strict_scope and report.get("scope_changed", False))
     return int(bool(failures) or scope_fail)

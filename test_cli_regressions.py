@@ -47,6 +47,27 @@ class CliRegressionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(json.loads(result.stdout)["missing_in_head"], ["svc.json"])
 
+    def test_threshold_fails_when_a_report_stops_being_a_report(self):
+        for root in (self.base, self.head):
+            (root / "ok.json").write_bytes((ROOT / "examples/python-base.json").read_bytes())
+        (self.base / "svc.json").write_bytes((ROOT / "examples/python-base.json").read_bytes())
+        (self.head / "svc.json").write_text("{}")
+        for flags in (["--max-drop-pp", "0"], ["--min-coverage", "0"]):
+            result = self.compare(*flags)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("svc.json: base is a coverage report but the head file is not", result.stderr)
+        self.assertEqual(self.compare().returncode, 0)  # no gate requested
+
+    def test_threshold_warns_about_a_report_missing_in_head(self):
+        for root in (self.base, self.head):
+            (root / "ok.json").write_bytes((ROOT / "examples/python-base.json").read_bytes())
+        (self.base / "gone.json").write_bytes((ROOT / "examples/python-base.json").read_bytes())
+        result = self.compare("--max-drop-pp", "0")
+        self.assertEqual(result.returncode, 0)  # documented: --strict-scope is the opt-in failure
+        self.assertIn("did not cover 1 report(s) missing in head: 'gone.json'", result.stderr)
+        self.assertEqual(self.compare("--max-drop-pp", "0", "--strict-scope").returncode, 1)
+        self.assertNotIn("did not cover", self.compare().stderr)
+
     def test_no_reports_or_explicit_non_report_is_an_error(self):
         path = self.head / "package.json"
         path.write_text('{"name":"app"}')
