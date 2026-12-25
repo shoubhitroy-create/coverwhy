@@ -1,0 +1,73 @@
+{
+ "original_tool_totals": [
+  " 958     60  93.737%",
+  " 958     58  93.946%",
+  " 7361   2562  65.195%",
+  " 7361   2563  65.181%"
+ ],
+ "cases": [
+  {
+   "name": "a-newly-skipped-no-tests",
+   "base": "skipped-base.cobertura.xml",
+   "head": "skipped-head.cobertura.xml",
+   "before": [898, 958],
+   "after": [900, 958],
+   "changed_files": {
+    "tabulate/__init__.py": [[797, 855], [799, 855]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_up",
+   "severity": "better"
+  },
+  {
+   "name": "a-newly-skipped-with-tests",
+   "base": "skipped-base.cobertura.xml",
+   "head": "skipped-head.cobertura.xml",
+   "before": [898, 958],
+   "after": [900, 958],
+   "changed_files": {
+    "tabulate/__init__.py": [[797, 855], [799, 855]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_up",
+   "severity": "caution",
+   "junit": [
+    "skipped-base.junit.xml",
+    "skipped-head.junit.xml"
+   ],
+   "tests": {
+    "records": [366, 366],
+    "passed": [365, 322],
+    "skipped": [1, 44],
+    "newly_failing": 0,
+    "newly_skipped": 43,
+    "absent_in_head": 0
+   }
+  },
+  {
+   "name": "b-newly-failing-with-tests",
+   "base": "failing-base.cobertura.xml",
+   "head": "failing-head.cobertura.xml",
+   "before": [567, 788],
+   "after": [566, 788],
+   "changed_files": {
+    "boltons/funcutils.py": [[287, 418], [286, 418]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_down",
+   "severity": "worse",
+   "junit": [
+    "failing-base.junit.xml",
+    "failing-head.junit.xml"
+   ],
+   "tests": {
+    "records": [415, 415],
+    "passed": [415, 414],
+    "skipped": [0, 0],
+    "newly_failing": 1,
+    "newly_skipped": 0,
+    "absent_in_head": 0
+   }
+  }
+ ]
+}
