@@ -14,14 +14,16 @@ Everything runs locally — no uploads, no tokens, no third-party services.
 
 ## Minute 2 — Install the CLI (Python 3.9+, zero dependencies)
 
+Use v0.6.2 once available; avoid the optional artifact-download command on earlier versions.
+
 ```bash
 python3 -m venv /tmp/coverwhy-try
-/tmp/coverwhy-try/bin/pip install --quiet coverwhy==0.6.1
+/tmp/coverwhy-try/bin/pip install --quiet coverwhy==0.6.2
 /tmp/coverwhy-try/bin/coverwhy --version
-# Expected: coverwhy 0.6.1
+# Expected: coverwhy 0.6.2
 ```
 
-*(Live on [PyPI](https://pypi.org/project/coverwhy/0.6.1/) and [`v0.6.1`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.1) — also available via `pipx install coverwhy` or `uvx coverwhy`. Rollback/cleanup: `rm -rf /tmp/coverwhy-try`, or remove the single workflow file if testing in CI.)*
+*(Check availability on [PyPI](https://pypi.org/project/coverwhy/) and [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases). Rollback/cleanup: `rm -rf /tmp/coverwhy-try`, or remove the single workflow file if testing in CI.)*
 
 ## Minutes 3–4 — Run on your own repository
 

@@ -24,7 +24,7 @@ The included Go example jumps from **40% to 80%** with zero extra statements cov
     by-package: 'true'
 ```
 
-*(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI `coverwhy==0.6.1`](https://pypi.org/project/coverwhy/0.6.1/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). Go mode is statement-count only — no changed-line diff or branch coverage.)*
+*(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI](https://pypi.org/project/coverwhy/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). Go mode is statement-count only — no changed-line diff or branch coverage.)*
 
 ## Case studies (local read-only reproductions)
 - [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
@@ -57,17 +57,17 @@ Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or op
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies):
+With Python 3.9+ in a virtual environment (zero runtime dependencies), use the `v0.6.2` safety release once it is available. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
-# Live on PyPI (recommended):
-python3 -m pip install coverwhy==0.6.1   # or: pipx install coverwhy / uvx coverwhy --version
+# On PyPI (recommended), once 0.6.2 is published:
+python3 -m pip install coverwhy==0.6.2
 
-# Or from immutable v0.6.1 GitHub release tag archive:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.1.zip
-coverwhy --version
+# Or from the v0.6.2 GitHub release tag archive, once published:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.2.zip
+coverwhy --version   # expected: coverwhy 0.6.2
 ```
-*(Latest release: [`v0.6.1`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.1) on [PyPI](https://pypi.org/project/coverwhy/0.6.1/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
+*(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
 ## CLI usage
 

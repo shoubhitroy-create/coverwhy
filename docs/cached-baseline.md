@@ -15,6 +15,8 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 
 ## Copyable workflows
 
+> **REST artifact download:** Use `coverwhy-baseline fetch-artifact` only with v0.6.2 or later. Until that release is available, do not use the REST download option on earlier versions. The copyable cache-restore and local verification workflows below do not invoke it.
+
 | Language | Save on `push: main` | Compare on `pull_request` |
 | --- | --- | --- |
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |

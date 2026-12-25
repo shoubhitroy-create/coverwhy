@@ -2,6 +2,14 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.6.2]
+
+*(Patch release: safer optional cached-baseline artifact installation. Schema v2, standalone coverage comparisons and the `coverwhy-tests` interface are unchanged.)*
+
+### Fixed
+- Validate and preserve destination data when installing verified cached baseline artifacts. Use a fresh or empty dedicated destination for each fetch; existing nonempty destinations are refused. See [cached-baseline documentation](docs/cached-baseline.md) for migration guidance.
+- Add regression coverage for artifact destination validation and installation failures, including native Windows CI on Python 3.9, 3.12 and 3.13.
+
 ## [0.6.1] - 2026-12-25
 
 *(Patch release: Marketplace metadata compatibility, refreshed PyPI landing-page README, and Go onboarding/docs fixes. Zero Python/JS runtime or cached-baseline schema changes; `coverwhy-baseline` remains schema v2.)*
