@@ -1,0 +1,298 @@
+"""Plain-language diagnosis of a coverage comparison. Pure functions, advisory only."""
+from __future__ import annotations
+
+from fractions import Fraction
+import unicodedata
+from typing import List, Optional
+
+MAX_NAMES = 3
+MAX_NAME = 160
+
+
+def _clean(value) -> str:
+    """Drop control, bidi/format, surrogate and line-separator characters."""
+    return "".join(
+        c for c in str(value)
+        if unicodedata.category(c)[0] != "C" and unicodedata.category(c) not in ("Zl", "Zp")
+    )
+
+
+def _short(value) -> str:
+    text = _clean(value)
+    return text if len(text) <= MAX_NAME else "..." + text[-(MAX_NAME - 3):]
+
+
+def _names(names: List[str]) -> str:
+    shown = ", ".join(names[:MAX_NAMES])
+    extra = len(names) - MAX_NAMES
+    return f"{shown}, and {extra} more" if extra > 0 else shown
+
+
+def _fixed(value: Fraction, places: int) -> str:
+    scale = 10 ** places
+    scaled = (value.numerator * scale * 2 + value.denominator) // (2 * value.denominator)
+    whole, part = divmod(scaled, scale)
+    return f"{whole}.{part:0{places}d}" if places else str(whole)
+
+
+def _percentages(before: Fraction, after: Fraction):
+    """Format two percentages so rounding never hides a change or fakes 0%/100%."""
+    if before.denominator == 1 and after.denominator == 1:
+        return f"{before.numerator}%", f"{after.numerator}%"
+    places = 2
+    while places < 12:
+        a, b = _fixed(before, places), _fixed(after, places)
+        faithful = all(
+            value in (0, 100) or Fraction(text) not in (0, 100)
+            for value, text in ((before, a), (after, b))
+        )
+        if faithful and (before == after or a != b):
+            break
+        places += 1
+    return f"{_fixed(before, places)}%", f"{_fixed(after, places)}%"
+
+
+def _noun(count: int, unit: str) -> str:
+    return unit[:-1] if count == 1 else unit
+
+
+def _tests(count: int) -> str:
+    return "1 test" if count == 1 else f"{count} tests"
+
+
+def _change(label: str, before: int, after: int) -> str:
+    delta = f"{after - before:+d}" if after != before else "no change"
+    return f"{label}: {before} -> {after} ({delta})."
+
+
+def _coverage_headline(x, n, y, m, unit, pct, files_differ, counts_differ):
+    """Return (code, headline) from exact counts."""
+    old, new = Fraction(x, n), Fraction(y, m)
+    before_pct, after_pct = pct
+    covered = f"covered {unit}"
+    if new > old:
+        if y <= x:
+            tail = "did not increase" if y == x else "went down"
+            return "pct_up_no_more_covered", (
+                "The percentage increased because less code was measured. "
+                f"The number of {covered} {tail}."
+            )
+        if m < n:
+            why = f"More {unit} are covered and less code was measured; both raised the percentage."
+        elif m > n:
+            why = f"More {unit} are covered, even though more code was measured."
+        else:
+            why = f"More {unit} are covered ({x} -> {y})."
+        return "coverage_up", f"Coverage increased. {why}"
+    if new < old:
+        if y >= x:
+            tail = "did not decrease" if y == x else "went up"
+            return "pct_down_no_fewer_covered", (
+                "The percentage decreased because more code was measured. "
+                f"The number of {covered} {tail}."
+            )
+        if m > n:
+            why = f"Fewer {unit} are covered and more code was measured; both lowered the percentage."
+        elif m < n:
+            why = (f"Fewer {unit} are covered. Less code was also measured, "
+                   "but that did not offset the loss.")
+        else:
+            why = f"Fewer {unit} are covered ({x} -> {y})."
+        return "coverage_down", f"Coverage decreased. {why}"
+    if (x, n) != (y, m):
+        direction = "more" if m > n else "less"
+        if x == y:
+            detail = f"{direction} code was measured; the number of {covered} did not change"
+        else:
+            detail = (f"{'more' if y > x else 'fewer'} {unit} are covered and "
+                      f"{direction} code was measured")
+        return "unchanged", f"The percentage stayed at {after_pct}, but the counts changed: {detail}."
+    if files_differ:
+        return "unchanged", "Total coverage did not change, but the list of measured files did."
+    if counts_differ:
+        return "unchanged", "Total coverage did not change, but counts within files did."
+    return "unchanged", f"Coverage did not change ({after_pct})."
+
+
+def _case_name(row) -> str:
+    identity = row["identity"]
+    prefix = identity.get("classname") or identity.get("file")
+    return _short(f"{prefix}::{identity['name']}" if prefix else identity["name"])
+
+
+def _read_tests(test_report: dict):
+    """Return (facts, checks, headline sentences, concern, outcomes changed)."""
+    base, head = test_report["baseline"], test_report["candidate"]
+    counts = test_report["change_counts"]
+    rows = test_report["changes"]
+    before, after = base["outcomes"], head["outcomes"]
+    failing = after["failure"] + after["error"]
+
+    def named(category):
+        return [_case_name(r) for r in rows if r["category"] == category]
+
+    facts = [_change("Test records", base["records"], head["records"])]
+    checks: List[str] = []
+    sentences: List[str] = []
+
+    def add(category, text):
+        if counts[category]:
+            facts.append(f"{text}: {counts[category]} ({_names(named(category))}).")
+
+    add("regression", "Passed before, now failing")
+    add("newly_skipped", "Newly skipped")
+    add("baseline_only", "Only in the older test report")
+    add("candidate_only", "Only in the newer test report")
+    add("persistent_failure", "Failing in both")
+    add("failure_kind_changed", "Changed between failure and error")
+    add("recovered", "Failing before, now passing")
+    add("resumed", "Skipped before, not skipped now")
+    add("ambiguous_identity", "Could not be matched reliably (duplicate or incomplete identity)")
+    facts.append(f"Newer test run: {after['passed']} passed, {failing} failing, "
+                 f"{after['skipped']} skipped, {after['unknown']} unknown.")
+
+    if not head["records"]:
+        sentences.append("The newer test report contains no tests.")
+        checks.append("Confirm the tests actually ran and the right report file was given.")
+    if not base["records"]:
+        checks.append("The older test report contains no tests, so test changes cannot be judged.")
+    if counts["regression"]:
+        n = counts["regression"]
+        sentences.append(f"{_tests(n)} that passed before now {'fails' if n == 1 else 'fail'}.")
+    elif failing:
+        sentences.append(f"{_tests(failing)} {'fails' if failing == 1 else 'fail'} in the newer run.")
+    if failing:
+        checks.append("Look at the failing tests first; a failing run may give incomplete coverage.")
+    skipped_up = after["skipped"] > before["skipped"]
+    if counts["newly_skipped"]:
+        n = counts["newly_skipped"]
+        sentences.append(f"{_tests(n)} {'is' if n == 1 else 'are'} newly skipped.")
+    if counts["newly_skipped"] or skipped_up:
+        checks.append("Confirm the additional skipped tests are intended.")
+    absent = counts["baseline_only"]
+    if absent and head["records"]:
+        sentences.append(f"{_tests(absent)} from the older report "
+                         f"{'is' if absent == 1 else 'are'} not in the newer one.")
+    if absent:
+        checks.append("Check whether tests missing from the newer report were renamed, moved or not run.")
+    if after["unknown"]:
+        checks.append("Some test outcomes are unknown (for example retries); check the test logs.")
+
+    new_bad = any(
+        r["category"] == "candidate_only" and r["head"]["status"] != "passed" for r in rows
+    )
+    concern = bool(
+        failing or after["unknown"] or skipped_up or new_bad or absent
+        or counts["newly_skipped"] or not head["records"] or not base["records"]
+        or head["records"] < base["records"]
+    )
+    changed = before != after or any(counts[k] for k in (
+        "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
+        "baseline_only", "candidate_only"))
+    if not changed and not concern:
+        facts = [f"Test outcomes: no changes seen across {head['records']} records."]
+    return facts, checks, sentences[:2], concern, changed
+
+
+def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
+    """Diagnose a pair report from coverwhy.compare(), optionally with test changes."""
+    if report.get("mode") is not None or "before" not in report or "after" not in report:
+        raise ValueError("diagnosis needs a comparison of one base and one head report")
+    x, n = report["before"]
+    y, m = report["after"]
+    unit = report.get("unit", "statements")
+    rows = report.get("files", [])
+    base_only = [r for r in rows if r["scope"] == "base-only"]
+    head_only = [r for r in rows if r["scope"] == "head-only"]
+    both = [r for r in rows if r["scope"] == "both"]
+    excluded = report.get("excluded_before", 0), report.get("excluded_after", 0)
+    files_differ = bool(report.get("scope_changed") or base_only or head_only)
+    scope_changed = files_differ or n != m or excluded[0] != excluded[1]
+
+    pct = _percentages(Fraction(100 * x, n), Fraction(100 * y, m))
+    code, headline = _coverage_headline(x, n, y, m, unit, pct, files_differ, bool(rows))
+    facts = [
+        f"Coverage: {pct[0]} -> {pct[1]}.",
+        _change(f"Covered {unit}", x, y),
+        _change(f"Measured {unit}", n, m),
+    ]
+    checks: List[str] = []
+
+    for group, side, key in ((base_only, "base", "before"), (head_only, "head", "after")):
+        if group:
+            covered = sum(r[key][0] for r in group)
+            total = sum(r[key][1] for r in group)
+            facts.append(
+                f"Files only in the {side} report: {len(group)}, with {covered} of {total} "
+                f"{_noun(total, unit)} covered ({_names([_short(r['file']) for r in group])})."
+            )
+    lower = [r for r in both if r["after"][0] < r["before"][0]]
+    if lower:
+        facts.append(f"Files in both reports with fewer covered {unit}: {len(lower)} "
+                     f"({_names([_short(r['file']) for r in lower])}).")
+    if excluded[0] != excluded[1]:
+        facts.append(_change("Excluded lines", *excluded))
+        checks.append("Review changes to exclusion settings and markers.")
+    if files_differ or n != m:
+        where = {
+            "go": "build tags and package filters",
+            "coverage-py": "--source, --omit and exclusion settings",
+        }.get(report.get("format", "go"), "include/exclude settings and CI shards")
+        checks.append(f"Check that both runs used the same test selection, {where}.")
+    if base_only or head_only:
+        checks.append("Check whether files listed on one side only were added, removed, renamed "
+                      "or left out of a run.")
+    if lower or y < x:
+        checks.append(f"Review the files with fewer covered {unit} in the list below.")
+    if report.get("notes"):
+        facts.append(f"Report consistency notes: {len(report['notes'])}.")
+        checks.append("Read the Note lines in the coverage output.")
+
+    limits = ("Based only on counts in the two coverage reports. It cannot show which code was "
+              "added, removed or moved, why the counts differ, or whether the change is safe to merge.")
+    if report.get("branch_data_ignored"):
+        limits += " Branch coverage is not counted."
+
+    concern = False
+    if test_report is None:
+        limits += " Test results were not compared."
+    else:
+        test_facts, test_checks, sentences, concern, changed = _read_tests(test_report)
+        facts += test_facts
+        checks += test_checks
+        if changed and not rows and (x, n) == (y, m) and not scope_changed:
+            code, headline = "tests_changed_only", "Coverage did not change, but test results did."
+        if sentences:
+            headline = " ".join([headline] + sentences)
+        limits += (" Test results are shown alongside coverage; they do not show what caused any "
+                   "coverage change. A test missing from a report is not proof it was deleted.")
+
+    if code == "coverage_down" and not scope_changed:
+        severity = "worse"
+    elif scope_changed or concern:
+        severity = "caution"
+    elif code == "coverage_up":
+        severity = "better"
+    else:
+        severity = "neutral"
+
+    return {
+        "version": 1,
+        "code": code,
+        "severity": severity,
+        "headline": _clean(headline),
+        "facts": [_clean(f) for f in facts],
+        "checks": [_clean(c) for c in checks],
+        "limits": limits,
+    }
+
+
+def render_text(diagnosis: dict) -> str:
+    """Render a diagnosis for a terminal; the headline comes first."""
+    lines = [f"Diagnosis [{_clean(diagnosis['severity'])}]: {_clean(diagnosis['headline'])}"]
+    lines += [f"  {_clean(fact)}" for fact in diagnosis["facts"]]
+    if diagnosis["checks"]:
+        lines.append("Next checks:")
+        lines += [f"  - {_clean(check)}" for check in diagnosis["checks"]]
+    lines.append(f"Limits: {_clean(diagnosis['limits'])}")
+    return "\n".join(lines)
