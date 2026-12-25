@@ -72,8 +72,8 @@ coverwhy reports/base reports/head --by-package --html coverage.html
 Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For an installation pinned to the same release as the job above, in a virtual environment:
 
 ```bash
-python3 -m pip install coverwhy==0.6.0
-# Or source archive pinned to the exact v0.6.0 commit:
+python3 -m pip install coverwhy==0.6.1
+# Or source archive pinned to the exact v0.6.0 commit (Action runtime unchanged in v0.6.1):
 # python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/506a73622a030311cc070c101f8298998ffa1fb4.zip'
 ```
 

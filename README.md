@@ -49,13 +49,13 @@ With Python 3.9+ in a virtual environment (zero runtime dependencies):
 
 ```bash
 # Live on PyPI (recommended):
-python3 -m pip install coverwhy==0.6.0   # or: pipx install coverwhy / uvx coverwhy --version
+python3 -m pip install coverwhy==0.6.1   # or: pipx install coverwhy / uvx coverwhy --version
 
-# Or from immutable v0.6.0 GitHub release tag archive:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.0.zip
+# Or from immutable v0.6.1 GitHub release tag archive:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.1.zip
 coverwhy --version
 ```
-*(Latest release: [`v0.6.0`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.0) on [PyPI](https://pypi.org/project/coverwhy/0.6.0/). Rollback: `pip uninstall coverwhy`.)*
+*(Latest release: [`v0.6.1`](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.1) on [PyPI](https://pypi.org/project/coverwhy/0.6.1/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
 ## CLI usage
 
@@ -180,7 +180,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(Pinned to immutable `v0.6.0` commit SHA `506a73622a030311cc070c101f8298998ffa1fb4`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(Pinned to immutable `v0.6.0` commit SHA `506a73622a030311cc070c101f8298998ffa1fb4`; Action runtime `summary.py` is unchanged in `v0.6.1`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

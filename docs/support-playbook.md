@@ -8,10 +8,10 @@ Short operational guide to take a willing developer from their first question to
 
 **Install (CLI, zero runtime deps, Python 3.9+):**
 ```bash
-python3 -m pip install coverwhy==0.6.0   # or: pipx install coverwhy / uvx coverwhy --version
-coverwhy --version                        # expected: coverwhy 0.6.0
+python3 -m pip install coverwhy==0.6.1   # or: pipx install coverwhy / uvx coverwhy --version
+coverwhy --version                        # expected: coverwhy 0.6.1
 ```
-*(Note: the published PyPI `0.6.0` description contains older install text; follow the current [GitHub README](https://github.com/shoubhitroy-create/coverwhy#readme) and [Quickstart](quickstart.md).)*
+*(Action runtime `summary.py` is unchanged from `v0.6.0`, so `506a73622a030311cc070c101f8298998ffa1fb4` remains valid until updated post-tag.)*
 
 | User situation | Fast route | Link |
 | --- | --- | --- |
