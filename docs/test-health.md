@@ -114,7 +114,20 @@ Existing CI test report viewers (e.g. Surefire's report tool) already make
 single-run test results readable; the focus here is portable two-revision
 comparison without a service or coverage data.
 
+## Additional report keys (unreleased)
+
+These keys are additive. They describe what the reports contain; none of them proves a test was deleted or renamed.
+
+| Key | Meaning |
+| --- | --- |
+| `baseline` / `candidate`: `executed_records`, `retry_marked_records`, `duplicate_identities`, `duplicate_records`, `suites_without_tests_count` | Per-report record counts |
+| `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities` | Identity differences between the reports |
+| `possible_identity_changes[]`: `assessment`, `differs`, `baseline_scope`, `candidate_scope`, `matching_names`, `baseline_only_in_scope`, `candidate_only_in_scope` | Unverified hints that records moved to another scope |
+| `possible_identity_changes_omitted` | Hints beyond the output limit |
+
 ## Privacy and input bounds
+
+The sum of suite, class, file and test names across all testcase records is limited to 32 MiB (unreleased).
 
 Standard-library streaming Expat parser, no runtime dependencies, no
 external entity/schema resolution or remote fetch, no report content

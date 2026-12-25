@@ -2,6 +2,21 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased] - proposed 0.7.0
+
+Not tagged or published.
+
+### Added
+- LCOV tracefile and Cobertura XML input (line coverage only) in the CLI, Action and browser page. See the [support contract](docs/design/v0.7.0-contract.md) for verified producers and limits.
+- `--explain`: a plain-language diagnosis of why the percentage moved, also shown in the Action summary and browser.
+- `--tests BASE.xml HEAD.xml`: advisory JUnit changes beside coverage. Test results never change the exit code.
+- Additional `coverwhy-tests` report keys (see [test health](docs/test-health.md)).
+
+### Changed
+- Reports larger than 32 MiB are rejected for the new formats, and `coverwhy-tests` rejects reports whose repeated suite and test names exceed 32 MiB in total.
+- Auto directory comparisons skip XML and LCOV files that sit beside a Go or coverage.py report, with a warning.
+- Deeply nested JSON is reported as an input error instead of a traceback.
+
 ## [0.6.3]
 
 *(Patch release: Windows artifact destination safety. Schema v2, standalone coverage comparisons and the `coverwhy-tests` interface are unchanged.)*
