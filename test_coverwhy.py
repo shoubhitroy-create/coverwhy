@@ -495,7 +495,7 @@ class Coverage(unittest.TestCase):
             }
             cases = [
                 ({"COVER_STRICT": "maybe"}, "COVER_STRICT must be true or false"),
-                ({"COVER_FORMAT": "lcov"}, "COVER_FORMAT must be one of"),
+                ({"COVER_FORMAT": "clover"}, "COVER_FORMAT must be one of"),
                 ({"COVER_HEAD": ""}, "head input is required"),
                 ({"COVER_HEAD": str(Path(tmp) / "missing.out")}, "Cannot compare coverage:"),
             ]

@@ -16,6 +16,7 @@ from coverwhy import (
     read_profile,
     scope_hint,
 )
+from diagnose import diagnose
 
 MAX_ROWS = 30
 MAX_PATH = 200
@@ -159,6 +160,8 @@ def main():
                     print(f"- Excluded lines: {report['excluded_total']}", file=out)
                 if report.get("branch_data_ignored"):
                     print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
+                for note in report.get("notes", [])[:MAX_ROWS]:
+                    print(f"\n**Note:** {_cell(note)}", file=out)
                 if failures:
                     print("\n**Threshold check failed:**", file=out)
                     for msg in failures:
@@ -200,7 +203,11 @@ def main():
             print(f"- {label} {a}/{b} {_cell(unit)} ({_pct_str(report[key])}%)", file=out)
         if include_excl and (report.get("excluded_before", 0) or report.get("excluded_after", 0)):
             print(f"- Excluded lines: {report.get('excluded_before', 0)} → {report.get('excluded_after', 0)}", file=out)
+        verdict = diagnose(report)
+        print(f"\n**{_cell(verdict['headline'])}**", file=out)
         print(f"\n> {_cell(explain_delta(report))}", file=out)
+        for note in report.get("notes", [])[:MAX_ROWS]:
+            print(f"\n**Note:** {_cell(note)}", file=out)
         if report.get("branch_data_ignored"):
             print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
         if report["scope_changed"]:
