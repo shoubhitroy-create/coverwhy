@@ -33,7 +33,7 @@ The included Go example (`examples/base.out`, `examples/head.out`) is the 40% to
 
 *(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI](https://pypi.org/project/coverwhy/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). Go mode is statement-count only — no changed-line diff or branch coverage.)*
 
-Preview, not in the published CLI yet: [which report producers were checked, and how](docs/formats.md) and [five worked examples on real projects](examples/diagnosis-demos/README.md), including where another tool is the better choice.
+Preview, not in the published CLI yet: [which report producers were checked, and how](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/formats.md) and [five worked examples on real projects](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/diagnosis-demos/README.md), including where another tool is the better choice.
 
 ## Case studies (local read-only reproductions)
 - [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
