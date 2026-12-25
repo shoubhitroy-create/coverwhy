@@ -23,6 +23,8 @@ MAX_ELEMENTS = 500_000
 MAX_CASES = 100_000
 MAX_IDENTITY = 2048
 SCALE = 10**12
+MIN_SHIFT_NAMES = 2
+MAX_SHIFT_ROWS = 100
 STATUSES = ("passed", "failure", "error", "skipped", "unknown")
 COUNT_FIELDS = {"tests": None, "failures": "failure", "errors": "error", "skipped": "skipped"}
 OUTCOMES = {"failure", "error", "skipped"}
@@ -82,6 +84,7 @@ class Case:
     status: str
     duration: Optional[int]
     identifiable: bool
+    retry_marked: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,7 @@ class Report:
     cases: tuple[Case, ...]
     aggregate_checks: int
     suite_count: int
+    suites_without_tests_count: int = 0
 
 
 @dataclass
@@ -117,6 +121,7 @@ class _Reader:
         self.paths: dict[str, str] = {}
         self.elements = 0
         self.suites = 0
+        self.unchecked_suites = 0
         self.aggregate_checks = 0
         self.parser = expat.ParserCreate()
         self.parser.StartElementHandler = self.start
@@ -208,6 +213,8 @@ class _Reader:
                 suites += ((name, suite_name, package),)
             if name == "testsuite":
                 self.suites += 1
+                if "tests" not in attrs:
+                    self.unchecked_suites += 1
             self.stack.append(_Frame(name, suites, self.counts(attrs)))
             return
         if name != "testcase" or parent is None or parent.kind not in ("testsuite", "testsuites"):
@@ -254,7 +261,7 @@ class _Reader:
             if frame.retry:
                 status = "unknown"
             assert frame.identity is not None
-            self.cases.append(Case(frame.identity, status, frame.duration, frame.identifiable))
+            self.cases.append(Case(frame.identity, status, frame.duration, frame.identifiable, frame.retry))
             self.stack[-1].counts[status] += 1
             return
         total = sum(frame.counts.values())
@@ -300,7 +307,8 @@ def read_report(path: Union[str, Path], *, file_root: Optional[str] = None) -> R
                     break
     except (expat.ExpatError, LookupError, UnicodeError) as exc:
         raise ReportError("malformed or unsupported XML encoding/structure") from exc
-    return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites)
+    return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
+                  reader.unchecked_suites)
 
 
 @dataclass(frozen=True)
@@ -329,8 +337,14 @@ def _case_json(case: Case) -> dict:
 
 def _report_json(report: Report) -> dict:
     counts = Counter(case.status for case in report.cases)
+    repeated = [n for n in Counter(case.identity for case in report.cases).values() if n > 1]
     return {"records": len(report.cases), "outcomes": {s: counts[s] for s in STATUSES},
-            "aggregate_checks": report.aggregate_checks, "suite_count": report.suite_count}
+            "aggregate_checks": report.aggregate_checks, "suite_count": report.suite_count,
+            # "executed" means a reported pass/failure/error, not proof of what ran.
+            "executed_records": counts["passed"] + counts["failure"] + counts["error"],
+            "retry_marked_records": sum(case.retry_marked for case in report.cases),
+            "duplicate_identities": len(repeated), "duplicate_records": sum(repeated),
+            "suites_without_tests_count": report.suites_without_tests_count}
 
 
 def _group(report: Report) -> dict[Identity, list[Case]]:
@@ -338,6 +352,60 @@ def _group(report: Report) -> dict[Identity, list[Case]]:
     for case in report.cases:
         groups[case.identity].append(case)
     return groups
+
+
+def _identity_shifts(absent: list[Identity], new: list[Identity]) -> tuple[list[dict], int]:
+    """Hints that one-sided records may be the same tests under another scope.
+
+    Linear-time and advisory: never pairs records or alters change counts.
+    """
+    def by_scope(keys: list[Identity]) -> dict[tuple[Suite, str, str], set[str]]:
+        scopes: dict[tuple[Suite, str, str], set[str]] = defaultdict(set)
+        for suites, classname, file, name in keys:
+            scopes[suites, classname, file].add(name)
+        return scopes
+
+    left, right = by_scope(absent), by_scope(new)
+    pairs: Counter[tuple] = Counter()
+    # First: whole scopes whose one-sided name sets are identical and unique.
+    sets_left: dict[frozenset[str], list] = defaultdict(list)
+    sets_right: dict[frozenset[str], list] = defaultdict(list)
+    for scopes, index in ((left, sets_left), (right, sets_right)):
+        for scope, names in scopes.items():
+            index[frozenset(names)].append(scope)
+    used_left, used_right = set(), set()
+    for name_set, sources in sets_left.items():
+        targets = sets_right.get(name_set, [])
+        if len(sources) == 1 and len(targets) == 1 and len(name_set) >= MIN_SHIFT_NAMES:
+            pairs[sources[0], targets[0]] += len(name_set)
+            used_left.add(sources[0])
+            used_right.add(targets[0])
+    # Then: names occurring exactly once on each side among the remaining scopes.
+    names_left: dict[str, list] = defaultdict(list)
+    names_right: dict[str, list] = defaultdict(list)
+    for scopes, used, by_name in ((left, used_left, names_left), (right, used_right, names_right)):
+        for scope, names in scopes.items():
+            if scope not in used:
+                for name in names:
+                    by_name[name].append(scope)
+    for name, sources in names_left.items():
+        targets = names_right.get(name, [])
+        if len(sources) == 1 and len(targets) == 1:
+            pairs[sources[0], targets[0]] += 1
+
+    def scope_json(scope: tuple[Suite, str, str]) -> dict:
+        data = _key_json((*scope, ""))
+        del data["name"]
+        return data
+
+    found = sorted(((-n, source, target) for (source, target), n in pairs.items() if n >= MIN_SHIFT_NAMES))
+    rows = [{"assessment": "possible_identity_change",
+             "differs": [label for label, a, b in zip(("suite", "classname", "file"), source, target) if a != b],
+             "baseline_scope": scope_json(source), "candidate_scope": scope_json(target),
+             "matching_names": -negated,
+             "baseline_only_in_scope": len(left[source]), "candidate_only_in_scope": len(right[target])}
+            for negated, source, target in found[:MAX_SHIFT_ROWS]]
+    return rows, max(0, len(found) - MAX_SHIFT_ROWS)
 
 
 def _transition(before: str, after: str) -> str:
@@ -408,6 +476,13 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
             timings.append({"identity": identity, "category": "slower" if delta > 0 else "faster",
                             "base_seconds": _decimal(x.duration), "head_seconds": _decimal(y.duration),
                             "delta_seconds": _decimal(delta), "change_pct": _pct(delta, x.duration)})
+    absent, new = left.keys() - right.keys(), right.keys() - left.keys()
+
+    def singletons(keys: set, groups: dict[Identity, list[Case]]) -> list[Identity]:
+        return [k for k in keys if len(groups[k]) == 1 and groups[k][0].identifiable]
+
+    shifts, shifts_omitted = _identity_shifts(singletons(absent, left), singletons(new, right))
+    absent_statuses = Counter(c.status for k in absent for c in left[k])
     reasons = []
     if not comparable:
         reasons.append("comparable completed run scope not asserted")
@@ -429,6 +504,13 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
             "failure_kind_changed", "baseline_only", "candidate_only", "ambiguous_identity",
             "unknown_outcome", "unchanged")},
         "changes": changes,
+        # Includes ambiguous identities, which change_counts classifies separately.
+        "presence": {"newly_absent_identities": len(absent), "new_identities": len(new),
+                     "newly_absent_by_baseline_outcome": {s: absent_statuses[s] for s in STATUSES},
+                     "record_count_changed_identities": sum(
+                         len(left[k]) != len(right[k]) for k in left.keys() & right.keys())},
+        "possible_identity_changes": shifts,
+        "possible_identity_changes_omitted": shifts_omitted,
         "timing": {"policy": {"min_base_seconds": _decimal(timing.min_base),
                               "min_change_seconds": _decimal(timing.min_change),
                               "min_change_pct": _decimal(timing.change_pct)},
@@ -467,6 +549,18 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
     for label in ("baseline", "candidate"):
         r = report[label]
         lines.append(f"{label}: {r['records']} records; " + ", ".join(f"{k} {v}" for k, v in r["outcomes"].items()))
+    for label in ("baseline", "candidate"):
+        r = report[label]
+        lines.append(f"{label} executed (reported pass/failure/error): {r['executed_records']} of {r['records']} records")
+        for key in ("retry_marked_records", "duplicate_records", "suites_without_tests_count"):
+            if r[key]:
+                lines.append(f"  {label} {key}: {r[key]}")
+    p = report["presence"]
+    lines.append(f"Newly absent identities: {p['newly_absent_identities']}; new: {p['new_identities']}")
+    for row in report["possible_identity_changes"]:
+        lines.append("possible_identity_change (unverified): " + json.dumps(row, ensure_ascii=True, sort_keys=True))
+    if report["possible_identity_changes_omitted"]:
+        lines.append(f"  further possible identity changes omitted: {report['possible_identity_changes_omitted']}")
     lines.append("Matched identities: " + str(report["scope"]["matched_identities"]))
     lines += [f"  {k}: {v}" for k, v in report["change_counts"].items() if v]
     lines.append("Baseline/candidate-only means observed in one report, not proven source removal/addition.")
