@@ -31,7 +31,7 @@ You need one report from the old code and one from the new code. Run the same te
 | .NET | `dotnet test --collect:"XPlat Code Coverage"` | `TestResults/<long id>/coverage.cobertura.xml` |
 
 - Vitest needs its coverage add-on: `npm install -D @vitest/coverage-v8`.
-- .NET needs the `coverlet.collector` package in the test project. Each test project writes its own file; compare the same project both times. We have not yet checked CoverWhy with a real .NET report, so please tell us if one fails.
+- .NET needs the `coverlet.collector` package in the test project. Each test project writes its own file; compare the same project both times. We checked reports from Coverlet built from its source, but not from the NuGet package, so please tell us if one fails.
 - Both files must be the same type, and each must be 10 MiB or smaller.
 
 ## 3. What the answer means
