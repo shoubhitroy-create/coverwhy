@@ -23,6 +23,7 @@ h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:
 #try{font-size:16px;padding:12px 20px}
 h2{font-size:19px;letter-spacing:-.02em;margin:18px 0 10px}
 a{color:#096957}
+nav.links a,.hero a{display:inline-block;padding:4px 0}
 p{margin:8px 0 14px}
 .demos{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .demo-btns{display:flex;flex-wrap:wrap;gap:8px}
@@ -90,6 +91,8 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .meta{font-size:13px;color:#41635f}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 code{font-size:13px}
+.preview{display:inline-block;font:600 12px/1.4 system-ui;color:#5c3207;background:#fff2d9;border:1px solid #a96500;border-radius:6px;padding:1px 7px}
+.next-step{margin:12px 0 6px;font-size:16px}
 footer{margin:24px 0;font-size:13px;color:#41635f}
 @media(max-width:640px){
   main{padding:14px}
@@ -106,6 +109,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 <header>
   <strong class="brand">CoverWhy</strong>
   <nav class="links">
+    <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/try-it.md">How to try it</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md">5-min Quickstart</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
   </nav>
@@ -146,8 +150,9 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
     <div class="label" id="severity"></div>
     <h2 id="headline" tabindex="-1"></h2>
     <ul id="facts"></ul>
+    <p class="next-step"><b>What to do next:</b> <span id="next-step"></span></p>
     <details id="next">
-      <summary>What to check next, and what this cannot tell you</summary>
+      <summary>More checks, and what this cannot tell you</summary>
       <ul id="checks"></ul>
       <p id="limits"></p>
     </details>
@@ -184,6 +189,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 
 <h2 id="yours">Compare your own reports</h2>
 <p class="meta">Choose or drop files: Go coverprofile, Python coverage.py JSON, LCOV or Cobertura XML. Use the same format for both.</p>
+<p class="meta" data-unreleased>LCOV and Cobertura work on this page. <span class="preview">Preview: not in the published CLI yet</span></p>
 <section class="drop-grid" aria-label="Coverage reports">
   <label class="drop" id="drop-base">
     Previous report (optional)
@@ -209,8 +215,8 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
           <option value="auto">Auto-detect</option>
           <option value="go">Go coverprofile</option>
           <option value="coverage-py">Python coverage.py JSON</option>
-          <option value="lcov">LCOV tracefile</option>
-          <option value="cobertura">Cobertura XML</option>
+          <option value="lcov">LCOV tracefile (Preview: not in the published CLI yet)</option>
+          <option value="cobertura">Cobertura XML (Preview: not in the published CLI yet)</option>
         </select>
       </div>
       <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
@@ -228,17 +234,23 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   <h3>Go</h3><pre>go test -coverprofile=cover.out ./...</pre>
   <h3>Python (coverage.py)</h3><pre>coverage run -m pytest
 coverage json -o coverage.json</pre>
-  <h3>LCOV (for example Vitest or Jest)</h3><pre>npx vitest run --coverage --coverage.reporter=lcov
+  <h3>LCOV (for example Vitest or Jest) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>npx vitest run --coverage --coverage.reporter=lcov
 npx jest --coverage --coverageReporters=lcov</pre>
-  <h3>Cobertura XML (for example gcovr or coverage.py)</h3><pre>gcovr --cobertura coverage.xml
+  <h3>Cobertura XML (for example .NET, gcovr or coverage.py) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>dotnet test --collect:"XPlat Code Coverage"
+gcovr --cobertura coverage.xml
 coverage xml -o coverage.xml</pre>
 </details>
 
 <details class="help" id="cli">
   <summary>Use it from the command line or in CI</summary>
-  <h3>CLI (released, Go and coverage.py)</h3><pre>pip install coverwhy==0.6.3
+  <h3>Published CLI (Go and coverage.py)</h3><pre id="install">pip install coverwhy==0.6.3
 coverwhy base.out head.out</pre>
-  <p class="meta">The plain-language <code>--explain</code> option, and LCOV and Cobertura in the CLI, are planned for v0.7.0 and not released yet.</p>
+  <ul id="cli-features">
+    <li><code>--explain</code>: the plain-language answer <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li><code>--tests</code>: test outcome changes next to coverage <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li>LCOV reports <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li>Cobertura XML reports <span class="preview">Preview: not in the published CLI yet</span></li>
+  </ul>
   <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
   with:
     base: base.out
@@ -254,7 +266,10 @@ coverwhy base.out head.out</pre>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const VERSION="0.6.3";
+// ROLLOUT SWITCH: the newest coverwhy version on PyPI. Change it only after that version is live there.
+// Below 0.7.0 the page labels LCOV, Cobertura, --explain and --tests as a preview.
+const RELEASED_VERSION="0.6.3";
+const PREVIEW=!(RELEASED_VERSION.split(".").map(Number).reduce((a,n)=>a*1000+n,0)>=7000);
 const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};
 const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON",lcov:"LCOV tracefile",cobertura:"Cobertura XML"};
 const MAX_REPORT_BYTES=32*1024*1024;
@@ -363,11 +378,22 @@ function diagnose(report){
     facts.push("Report consistency notes: "+report.notes.length+".");
     checks.push("Read the Note lines in the coverage output.");
   }
-  let limits="Based only on counts in the two coverage reports. It cannot show which code was added, removed or moved, why the counts differ, or whether the change is safe to merge.";
+  let limits="Based only on counts in the two coverage reports. It cannot show which code was added, removed or moved, why the counts differ, or whether the change is safe to merge. Matching file lists do not show that every CI shard or test ran.";
   if(report.branch_data_ignored)limits+=" Branch coverage is not counted.";
   limits+=" Test results were not compared.";
   const severity=code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
   return {version:1,code,severity,headline:cleanText(headline),facts:facts.map(cleanText),checks:checks.map(cleanText),limits};
+}
+// One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.
+function nextStep(r,d){
+  if(r.mode==="single")return "Add a previous report below, made from the old code, to see why coverage changed.";
+  const unit=r.unit||"statements",[x,n]=r.before,[y,m]=r.after,both=r.files.filter(f=>f.scope==="both");
+  if(r.scope_changed)return "Open “Show files and packages” and find the files that are in only one report. Were they added, removed, renamed or left out of a run? If one was left out by mistake, make the report again.";
+  if((r.excluded_before||0)!==(r.excluded_after||0))return "Look at what was newly excluded from, or added back to, the coverage report. Was that on purpose?";
+  if(n!==m||both.some(f=>f.before[1]!==f.after[1]))return "Check that both runs used the same tests, settings and tool versions. If they did, open “Show files and packages” to see which files changed size.";
+  if(y<x||both.some(f=>f.after[0]<f.before[0]))return "Open “Show files and packages” and look at the files with fewer covered "+unit+". Was a test removed, skipped or changed?";
+  if(d.code==="coverage_up")return "Open “Show files and packages” and check that the newly covered files are the ones you meant to test.";
+  return "The counts match, so there is nothing to fix here. If you expected a change, check that you chose the right two reports.";
 }
 const SEVERITY_LABELS={neutral:"Neutral · counts only",caution:"Caution · check before trusting the percentage",worse:"Worse · less is covered",better:"Better · more is covered"};
 const TONES={neutral:"",caution:"warn",worse:"neg",better:"pos"};
@@ -808,9 +834,15 @@ function detectFormat(text,name=""){
   if(!trimmed)throw Error("Empty coverage profile.");
   if(trimmed.startsWith("{"))return "coverage-py";
   if(trimmed.startsWith("<"))return "cobertura";
+  // LCOV may start with blank lines or # comments; the first other line decides.
+  let deciding="";
+  for(let from=0;from<stripped.length&&(!deciding||deciding.startsWith("#"));){
+    const at=stripped.indexOf("\n",from),end=at<0?stripped.length:at;
+    deciding=stripped.slice(from,end).trim();from=end+1;
+  }
+  if(/^(TN:|SF:)/.test(deciding))return "lcov";
   const firstLine=(stripped.split(/\r?\n/)[0]||"").trim();
   if(/^mode: (set|count|atomic)$/.test(firstLine))return "go";
-  if(/^(TN:|SF:)/.test(firstLine))return "lcov";
   if(/\.(out|cov)$/i.test(name))return "go";
   throw Error("Expected a Go coverprofile (mode: set, count or atomic), Python coverage.py JSON, LCOV tracefile or Cobertura XML.");
 }
@@ -1064,7 +1096,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 footer{margin:20px 0;font-size:12px;color:#41635f}
 </style>
 </head>
-<body><main>${body}<footer>Generated by CoverWhy v${esc(VERSION)} · Static offline report.</footer></main></body>
+<body><main>${body}<footer>Generated by the CoverWhy web page (published CLI: v${esc(RELEASED_VERSION)}) · Static offline report.</footer></main></body>
 </html>\n`;
 
   const branchNote=(report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"")+
@@ -1226,6 +1258,7 @@ function renderReport(r,label){
     $(id).replaceChildren();
     for(const text of items)add($(id),"li",text);
   }
+  $("next-step").textContent=nextStep(r,d);
   $("limits").textContent=d.limits;
   $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
@@ -1404,7 +1437,7 @@ async function handleFiles(){
     if(id!==revision)return;
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
-    if(state.lastReport)$("report").scrollIntoView({block:"nearest"});
+    if(state.lastReport)$("report").scrollIntoView();
   }catch(e){
     if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
   }
@@ -1445,7 +1478,7 @@ $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
 $("search").oninput=renderList;
 $("f-scope").onchange=$("f-reg").onchange=renderList;
-$("try").onclick=()=>{$("demo").click();$("headline").focus();};
+$("try").onclick=()=>{$("demo").click();$("headline").focus({preventScroll:true});$("report").scrollIntoView();};
 // A file dropped beside a drop zone must not navigate away from the page.
 for(const type of ["dragover","drop"])document.addEventListener(type,e=>e.preventDefault());
 $("view-file").onclick=()=>{state.view="file";recompute();};
@@ -1463,6 +1496,11 @@ $("clear").onclick=()=>{
   $("sr-status").textContent="";
   $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
+$("install").textContent="pip install coverwhy=="+RELEASED_VERSION+"\ncoverwhy base.out head.out"+(PREVIEW?"":" --explain");
+if(!PREVIEW){
+  for(const e of document.querySelectorAll(".preview,[data-unreleased]"))e.remove();
+  for(const o of $("format").options)if(LABELS[o.value])o.textContent=LABELS[o.value];
+}
 $("demo").click();
 </script>
 </html>

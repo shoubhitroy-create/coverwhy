@@ -1,6 +1,9 @@
 import json
+import os
 import random
+import re
 import tempfile
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -9,6 +12,37 @@ import cobertura
 import coverwhy
 import diagnose
 import lcov
+
+PREVIEW_LABEL = "Preview: not in the published CLI yet"
+UNRELEASED = re.compile(r"--explain|--tests\b|LCOV|Cobertura|lcov|cobertura")
+
+
+def check_published_claims(name, text, released):
+    """Unreleased CLI features carry the preview label and are never shown as installable."""
+    for version in re.findall(r"install coverwhy==([\w.]+)", text):
+        assert version == released, f"{name}: install command for unpublished {version}"
+    for version in re.findall(r"tags/v([\w.]+)\.zip", text):
+        assert version == released, f"{name}: archive for unpublished {version}"
+    labelled = {}  # heading level -> that section carries the label
+    in_code = False
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        # Only a source checkout (python3 coverwhy.py) may run a preview option.
+        if re.match(r"\s*coverwhy(-tests)?\s", line) and in_code:
+            assert not UNRELEASED.search(line), f"{name}:{number}: unreleased command: {line}"
+        heading = re.match(r"(#+) ", line)
+        if heading and not in_code:
+            level = len(heading[1])
+            labelled = {k: v for k, v in labelled.items() if k < level}
+            # The label must open the section, before any command.
+            labelled[level] = next((x for x in lines[number:] if x.strip()), "").startswith(f"**{PREVIEW_LABEL}.**")
+        if UNRELEASED.search(line) and not any(labelled.values()):
+            if PREVIEW_LABEL not in line and not (heading and labelled[level]):
+                raise AssertionError(f"{name}:{number}: preview label missing: {line}")
+
 
 with sync_playwright() as w:
     b = w.chromium.launch(channel="chrome")
@@ -19,6 +53,19 @@ with sync_playwright() as w:
     requests = []
     p.on("request", lambda r: requests.append(r.url))
     p.goto(Path("docs/index.html").resolve().as_uri())
+
+    # Chromium's renderer allows 10 downloads per second per frame and silently drops
+    # the rest (kBurstDownloadLimit in blink's local_frame.cc). It is a rate limit, not a
+    # total, and it hits a page with no CoverWhy code equally (checked below). A person
+    # never clicks that fast; this script does, so it spaces its saves.
+    last_save = [0.0]
+
+    def save(selector="#save"):
+        time.sleep(max(0, last_save[0] + 0.15 - time.monotonic()))
+        with p.expect_download(timeout=3000) as download:
+            p.locator(selector).click()
+        last_save[0] = time.monotonic()
+        return download.value.path().read_text(encoding="utf-8")
 
     def open_all():
         p.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
@@ -45,6 +92,9 @@ with sync_playwright() as w:
     assert p.evaluate("document.activeElement.id") == "try"
     p.keyboard.press("Enter")
     assert p.evaluate("document.activeElement.id") == "headline"
+    # On a phone the answer and the whole next step are on screen, without scrolling
+    box = p.locator("#next-step").bounding_box()
+    assert 0 <= box["y"] and box["y"] + box["height"] <= 780, box
 
     # Headline presets: exact data, same diagnosis as the CLI, never green on a scope change
     expected_presets = {
@@ -109,25 +159,23 @@ with sync_playwright() as w:
     for key in ["base", "head"]:
         p.locator("#" + key).set_input_files("examples/" + key + ".out")
     p.get_by_text("YOUR REPORTS · STATEMENTS").wait_for(timeout=2000)
-    with p.expect_download(timeout=3000) as dl:
-        p.locator("#save").click()
+    saved_go = save()
     expected_go = coverwhy.compare(
         coverwhy.read_profile(Path("examples/base.out")),
         coverwhy.read_profile(Path("examples/head.out")),
     )
-    assert json.loads(dl.value.path().read_text()) == expected_go
+    assert json.loads(saved_go) == expected_go
 
     # Compare two real Python coverage.py JSON reports + JSON download exact match
     p.locator("#base").set_input_files("examples/python-base.json")
     p.locator("#head").set_input_files("examples/python-head.json")
     p.get_by_text("YOUR REPORTS · EXECUTABLE LINES").wait_for(timeout=2000)
-    with p.expect_download(timeout=3000) as dl_py:
-        p.locator("#save").click()
+    saved_py = save()
     expected_py = coverwhy.compare(
         coverwhy.read_profile(Path("examples/python-base.json")),
         coverwhy.read_profile(Path("examples/python-head.json")),
     )
-    assert json.loads(dl_py.value.path().read_text()) == expected_py
+    assert json.loads(saved_py) == expected_py
 
     # Single-profile Python JSON shows __init__.py as N/A (not NaN or crash)
     p.locator("#base").set_input_files([])
@@ -148,9 +196,7 @@ with sync_playwright() as w:
     p.get_by_text("YOUR REPORTS · STATEMENTS").wait_for(timeout=2000)
     p.locator("#view-pkg").click()
     p.get_by_text("Impact by package").wait_for(timeout=2000)
-    with p.expect_download(timeout=3000) as dl_html:
-        p.locator("#save-html").click()
-    html_text = dl_html.value.path().read_text(encoding="utf-8")
+    html_text = save("#save-html")
     assert "default-src 'none'" in html_text
     assert "<script" not in html_text.lower()
     p.locator("#view-file").click()
@@ -195,9 +241,7 @@ with sync_playwright() as w:
         }), encoding="utf-8")
         p.locator("#head").set_input_files(str(evil_py))
         p.get_by_text("Branch data is present", exact=False).wait_for(timeout=2000)
-        with p.expect_download(timeout=3000) as dl_evil:
-            p.locator("#save-html").click()
-        evil_html = dl_evil.value.path().read_text(encoding="utf-8")
+        evil_html = save("#save-html")
         assert "<img" not in evil_html.lower()
         assert "&lt;img" in evil_html
         assert "executable-line coverage only" in evil_html
@@ -306,19 +350,90 @@ with sync_playwright() as w:
         Path("tests/fixtures").glob("cobertura/*.xml"))
     assert len(fixtures) >= 17
     for path in fixtures:
-        # A fresh document per fixture: no stale report to match, and headless
-        # Chromium stops delivering downloads after many from one document.
-        p.reload()
         parity(path)
         p.locator("#base").set_input_files(str(path))
         p.locator("#head").set_input_files(str(path))
         p.get_by_text("YOUR REPORTS · LINES").wait_for(timeout=2000)
-        with p.expect_download(timeout=3000) as dl_fixture:
-            p.locator("#save").click()
+        saved = save()
         report = coverwhy.compare(cli_parse(path), cli_parse(path))
-        assert json.loads(dl_fixture.value.path().read_text()) == report, path
+        assert json.loads(saved) == report, path
         assert p.evaluate("diagnose(state.lastReport)") == diagnose.diagnose(report), path
         no_overflow()
+
+    # LCOV detection: the first line that is neither blank nor a # comment decides
+    record = "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, (prefix, encoding) in enumerate((
+            ("", "utf-8-sig"), ("TN:\n", "utf-8"), ("# made by a tool\n", "utf-8"), ("\n \r\n\n", "utf-8"),
+            ("# one\n\n#two\r\n\nTN:t\n", "utf-8-sig"), ("#" + "x" * 2000 + "\n", "utf-8"),
+        )):
+            path = Path(tmp) / f"{i}.info"
+            path.write_bytes((prefix + record).encode(encoding))
+            assert p.evaluate(js_parse, [list(path.read_bytes()), path.name]).get("format") == "lcov", prefix
+            parity(path)
+        for i, content in enumerate(("# only a comment\n", "# c\nhello\n" + record, "DA:1,1\n" + record,
+                                     "# c\nmode: set\na.go:1.1,2.2 1 1\n")):
+            path = Path(tmp) / f"bad{i}.txt"
+            path.write_text(content, encoding="utf-8")
+            assert "error" in p.evaluate(js_parse, [list(content.encode()), path.name]), content
+            try:
+                cli_parse(path)
+            except ValueError:
+                continue
+            raise AssertionError(f"CLI accepted {content!r}")
+
+    # Saving 40 times from one document always delivers the report on screen
+    names = list(expected_presets)
+    for i in range(40):
+        p.locator("#" + names[i % 4]).click()
+        saved = json.loads(save())
+        assert (saved["before"], saved["after"]) == expected_presets[names[i % 4]][:2], i
+
+    # The burst limit is the browser's: a page without CoverWhy code loses the same clicks,
+    # and saving works again one second later.
+    def burst(page):
+        got = []
+        page.on("download", lambda d: got.append(d))
+        page.evaluate("() => { for (let i = 0; i < 30; i++) document.getElementById('save').click(); }")
+        page.wait_for_timeout(1100)
+        return len(got)
+
+    plain = b.new_page()
+    plain.set_content("""<button id="save">Save</button><script>
+        document.getElementById("save").onclick = () => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob(["x"]));
+            a.download = "x.txt";
+            a.click();
+        };</script>""")
+    ours = b.new_page()  # fresh documents: an unfinished count carries over between bursts
+    ours.goto(p.url)
+    counts = [burst(ours), burst(plain)]
+    assert counts[0] == counts[1] > 0, counts
+    plain.close()
+    with ours.expect_download(timeout=3000) as recovered:
+        ours.locator("#save").click()
+    assert json.loads(recovered.value.path().read_text())["after"] == [8, 10]
+    ours.close()
+
+    # Every result shows one plain next step without opening anything
+    def next_step():
+        assert p.locator("#next-step").is_visible()
+        return p.locator("#next-step").inner_text()
+
+    p.evaluate("document.querySelectorAll('details').forEach(d => d.open = false)")
+    for name, words in (("demo", "only one report"), ("demo-scope-down", "only one report"),
+                        ("demo-regression", "fewer covered statements"), ("demo-py-pragma", "newly excluded"),
+                        ("demo-go-real", "newly covered")):
+        p.evaluate("n => document.getElementById(n).click()", name)
+        assert words in next_step(), (name, next_step())
+    p.locator("#base").set_input_files("examples/head.out")
+    p.locator("#head").set_input_files("examples/head.out")
+    p.get_by_text("Coverage did not change", exact=False).first.wait_for(timeout=2000)
+    assert "nothing to fix" in next_step()
+    p.locator("#base").set_input_files([])
+    p.get_by_text("SINGLE PROFILE", exact=False).wait_for(timeout=2000)
+    assert "Add a previous report" in next_step()
 
     # Edge cases: accepted input matches; malformed, DTD and entity input is rejected by both
     body = ('<coverage{a}><packages><package><classes><class filename="a.py">{m}<lines>'
@@ -436,6 +551,60 @@ with sync_playwright() as w:
         wanted = diagnose.diagnose(coverwhy.compare(*[coverwhy.parse_profile(x) for x in data]))
         assert p.evaluate("d => diagnose(compareProfiles(...d.map(x => parseProfile(x))))", data) == wanted
 
+    # Rollout: while the published CLI lacks v0.7.0 features, page and docs must say so
+    html = Path("docs/index.html").read_text(encoding="utf-8")
+    released = re.search(r'^const RELEASED_VERSION="([^"]+)";$', html, re.M)[1]
+    assert p.evaluate("PREVIEW") == (tuple(map(int, released.split(".")[:2])) < (0, 7))
+    if p.evaluate("PREVIEW"):
+        open_all()
+        assert p.locator("#install").inner_text().splitlines() == [
+            f"pip install coverwhy=={released}", "coverwhy base.out head.out"]
+        # Innermost visible elements that name an unreleased feature: each is labelled itself or by its block
+        unlabelled = p.evaluate("""([pattern, label]) => {
+            const re = new RegExp(pattern), bad = [];
+            for (const e of document.querySelectorAll("main li, main p, main h2, main h3, main option, main pre, main summary")) {
+                if (e.closest("article") || !re.test(e.textContent)) continue;
+                const near = e.textContent + (e.tagName === "PRE" ? e.previousElementSibling.textContent : "")
+                    + (e.nextElementSibling?.hasAttribute("data-unreleased") ? e.nextElementSibling.textContent : "");
+                if (!near.includes(label)) bad.push(e.textContent);
+            }
+            return bad;
+        }""", [UNRELEASED.pattern, PREVIEW_LABEL])
+        assert not unlabelled, unlabelled
+        assert p.locator("#cli-features li").count() == 4
+        assert p.locator("#format option", has_text=PREVIEW_LABEL).count() == 2
+        assert all(x.is_visible() for x in p.locator(".preview").all())
+        no_overflow()
+        for name in ("README.md", "docs/try-it.md"):
+            check_published_claims(name, Path(name).read_text(encoding="utf-8"), released)
+
+    # Changing only that constant releases the features
+    with tempfile.TemporaryDirectory() as tmp:
+        done = Path(tmp) / "released.html"
+        done.write_text(html.replace(f'const RELEASED_VERSION="{released}";', 'const RELEASED_VERSION="0.7.0";'),
+                        encoding="utf-8")
+        after = b.new_page()
+        after.goto(done.as_uri())
+        assert PREVIEW_LABEL not in after.locator("main").text_content()
+        assert after.locator("#install").text_content() == (
+            "pip install coverwhy==0.7.0\ncoverwhy base.out head.out --explain")
+        assert after.locator("#format option").all_text_contents()[3:] == ["LCOV tracefile", "Cobertura XML"]
+        after.close()
+
+    # Optional accessibility audit: AXE_PATH=.../axe-core/axe.min.js (npm pack axe-core). Never shipped.
+    if os.environ.get("AXE_PATH"):
+        axe = Path(os.environ["AXE_PATH"]).read_text(encoding="utf-8")
+        for width in (360, 390, 1280):
+            p.set_viewport_size({"width": width, "height": 800})
+            for name in ("demo", "demo-regression", "demo-go-real", "clear"):
+                p.evaluate("n => document.getElementById(n).click()", name)
+                open_all()
+                p.evaluate(axe)
+                found = p.evaluate("async () => (await axe.run()).violations.map("
+                                   "v => [v.id, v.impact, v.nodes.map(n => n.target.join(' '))])")
+                assert not found, (width, name, found)
+        print("axe-core: no violations")
+
     assert not [u for u in requests if not u.startswith(("file:", "blob:"))], requests
     assert not errors, f"Page errors occurred: {errors}"
     b.close()
@@ -443,5 +612,5 @@ with sync_playwright() as w:
         "Browser checks passed: 100 Go + 100 Python parity pairs, 360px mobile, "
         "single-profile N/A, mixed-metric rejection, duplicate-key detection, "
         "branch notice, XSS HTML export, stale-upload guard, presets, LCOV/Cobertura fixtures, "
-        "diagnosis parity, drag and drop, keyboard, no network"
+        "diagnosis parity, LCOV detection, 40 repeated saves, preview labels, next steps, drag and drop, keyboard, no network"
     )
