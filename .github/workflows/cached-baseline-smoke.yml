@@ -138,11 +138,12 @@ jobs:
             --expected-commit "$SHA" --expected-tree "$TREE_SHA" --expected-repo "$REPO" \
             --expected-format "$FORMAT" --expected-config-hash "$CONFIG_HASH" \
             --expected-branch "$BRANCH" --expected-workflow "$WORKFLOW"
+          dest=$(mktemp -d "$RUNNER_TEMP/coverwhy-artifact.XXXXXX")
           python baseline.py fetch-artifact --repository "$REPO" \
             --expected-commit "$SHA" --expected-tree "$TREE_SHA" \
             --expected-format "$FORMAT" --expected-config-hash "$CONFIG_HASH" \
             --expected-branch "$BRANCH" --expected-workflow "$WORKFLOW" \
-            --dest-dir restored-artifact
-          cmp ".coverwhy-baseline/$REPORT" "restored-artifact/$REPORT"
-          cmp .coverwhy-baseline/manifest.json restored-artifact/manifest.json
-          python -c 'import os,pathlib; assert {p.name for p in pathlib.Path("restored-artifact").iterdir()} == {"manifest.json",os.environ["REPORT"]}'
+            --dest-dir "$dest"
+          cmp ".coverwhy-baseline/$REPORT" "$dest/$REPORT"
+          cmp .coverwhy-baseline/manifest.json "$dest/manifest.json"
+          python -c 'import os,pathlib,sys; assert {p.name for p in pathlib.Path(sys.argv[1]).iterdir()} == {"manifest.json",os.environ["REPORT"]}' "$dest"

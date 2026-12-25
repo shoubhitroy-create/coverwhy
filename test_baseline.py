@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -769,7 +770,6 @@ class BaselineTests(unittest.TestCase):
                 with self.subTest(label=label):
                     dest = t / label
                     dest.mkdir()
-                    (dest / "previous.txt").write_text("previous bundle", encoding="utf-8")
                     with _MockGitHubServer(listing, payload) as srv:
                         result = baseline.fetch_github_artifact(
                             repository=REPO, expected_commit=COMMIT_A, expected_format="go",
@@ -779,7 +779,184 @@ class BaselineTests(unittest.TestCase):
                     self.assertEqual(result["status"], expected)
                     self.assertEqual(result["verified"], expected == "ok")
                     self.assertEqual({p.name for p in dest.iterdir()},
-                                     {"report.out", "manifest.json"} if expected == "ok" else {"previous.txt"})
+                                     {"report.out", "manifest.json"} if expected == "ok" else set())
+
+    def test_fetch_destination_rejects_nonempty_and_working_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            parent = root / "parent"
+            cwd = parent / "work"
+            cwd.mkdir(parents=True)
+            nonempty = root / "old-cache"
+            nonempty.mkdir()
+            sentinel = nonempty / "previous.txt"
+            sentinel.write_bytes(b"existing user data")
+            file_dest = root / "file"
+            file_dest.write_bytes(b"existing file")
+            current = Path.cwd()
+            try:
+                os.chdir(cwd)
+                # Never let the old implementation reach a network fetch or
+                # recursive delete in this regression, even in disposable dirs.
+                for dest in (nonempty, file_dest, Path("."), Path(".."), cwd, parent, cwd / ".."):
+                    with self.subTest(dest=dest):
+                        opener = mock.Mock(side_effect=AssertionError("unsafe destination reached network"))
+                        result = baseline.fetch_github_artifact(
+                            repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                            expected_config_hash="f" * 64, dest_dir=dest, opener=opener,
+                        )
+                        self.assertFalse(result["verified"])
+                        self.assertEqual(result["status"], "corrupt")
+                        self.assertIsNone(result["report_path"])
+                        opener.assert_not_called()
+            finally:
+                os.chdir(current)
+            self.assertEqual(sentinel.read_bytes(), b"existing user data")
+            self.assertEqual(file_dest.read_bytes(), b"existing file")
+            self.assertTrue(cwd.is_dir())
+
+    def test_fetch_destination_rejects_symlink_components(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            real = root / "real"
+            real.mkdir()
+            sentinel = real / "previous.txt"
+            sentinel.write_bytes(b"existing user data")
+            link = root / "link"
+            dangling = root / "dangling"
+            try:
+                link.symlink_to(real, target_is_directory=True)
+                dangling.symlink_to(root / "missing", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlink unavailable: {exc}")
+            for dest in (link, link / "new", dangling, dangling / "new", link / ".." / "new"):
+                with self.subTest(dest=dest):
+                    opener = mock.Mock(side_effect=AssertionError("unsafe destination reached network"))
+                    result = baseline.fetch_github_artifact(
+                        repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                        expected_config_hash="f" * 64, dest_dir=dest, opener=opener,
+                    )
+                    self.assertEqual((result["verified"], result["status"]), (False, "corrupt"))
+                    self.assertIsNone(result["report_path"])
+                    opener.assert_not_called()
+            self.assertEqual(sentinel.read_bytes(), b"existing user data")
+            self.assertTrue(link.is_symlink())
+            self.assertTrue(dangling.is_symlink())
+            self.assertFalse((real / "new").exists())
+            self.assertFalse((root / "missing").exists())
+
+    def test_fetch_destination_changes_and_install_failure_are_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            bundle, manifest = self._create_sample_bundle(root / "source")
+            valid_zip = _make_bundle_zip(bundle)
+            def listing(path, auth):
+                if "/actions/artifacts?" in path:
+                    return 200, {"artifacts": [{
+                        "id": 111, "name": manifest["artifact_name"], "expired": False,
+                        "created_at": manifest["created_at"],
+                        "archive_download_url": f"{srv.api_base}/download/111",
+                        "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main",
+                                         "repository_id": 100, "head_repository_id": 100},
+                    }]}
+                return 302, srv.blob_url
+
+            def fetch(dest):
+                with _MockGitHubServer(listing, valid_zip) as srv_arg:
+                    nonlocal srv
+                    srv = srv_arg
+                    return baseline.fetch_github_artifact(
+                        repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                        expected_config_hash=manifest["config_hash"], expected_branch="main",
+                        dest_dir=dest, api_base=srv.api_base, allow_insecure_http=True,
+                    )
+            srv = None
+            # A verified artifact cannot replace a previous, valid-looking bundle.
+            prior = root / "prior"
+            shutil.copytree(bundle, prior)
+            before = {p.name: p.read_bytes() for p in prior.iterdir()}
+            self.assertEqual(fetch(prior)["status"], "corrupt")
+            self.assertEqual({p.name: p.read_bytes() for p in prior.iterdir()}, before)
+
+            target = root / "late-data"
+            target.mkdir()
+            verify = baseline.verify_baseline
+            def add_data(*args, **kwargs):
+                result = verify(*args, **kwargs)
+                (target / "new.txt").write_bytes(b"arrived during verification")
+                return result
+            with mock.patch.object(baseline, "verify_baseline", side_effect=add_data):
+                result = fetch(target)
+            self.assertEqual((result["verified"], result["status"]), (False, "corrupt"))
+            self.assertIsNone(result["report_path"])
+            self.assertEqual((target / "new.txt").read_bytes(), b"arrived during verification")
+            self.assertEqual({p.name for p in target.iterdir()}, {"new.txt"})
+
+            target = root / "install-failure"
+            target.mkdir()
+            replace = os.replace
+            def fail_install(src, dst, *args, **kwargs):
+                if Path(dst) == target:
+                    raise OSError("simulated installation failure")
+                return replace(src, dst, *args, **kwargs)
+            with mock.patch.object(baseline.os, "replace", side_effect=fail_install):
+                result = fetch(target)
+            self.assertEqual((result["verified"], result["status"]), (False, "error"))
+            self.assertIsNone(result["report_path"])
+            self.assertTrue(target.is_dir())
+            self.assertEqual(list(target.iterdir()), [])
+            self.assertFalse(list(root.glob(".coverwhy-baseline-*")))
+
+            target = root / "stage-swap"
+            target.mkdir()
+            displaced = root / "displaced-stage"
+            def swap_staging(*args, **kwargs):
+                result = verify(*args, **kwargs)
+                self.assertTrue(result["verified"])
+                staging_dir = kwargs["manifest_path"].parent.parent
+                staging_dir.rename(displaced)
+                # This test never leaves the disposable fixture directory.
+                shutil.copytree(displaced, staging_dir)
+                (staging_dir / "bundle" / "report.out").write_bytes(b"unverified content")
+                return result
+            with mock.patch.object(baseline, "verify_baseline", side_effect=swap_staging):
+                result = fetch(target)
+            self.assertEqual((result["verified"], result["status"]), (False, "corrupt"))
+            self.assertIsNone(result["report_path"])
+            self.assertEqual(list(target.iterdir()), [])
+            self.assertTrue(displaced.is_dir())
+            replacement_stages = list(root.glob(".coverwhy-baseline-*"))
+            self.assertEqual(len(replacement_stages), 1)
+            self.assertEqual((replacement_stages[0] / "bundle" / "report.out").read_bytes(), b"unverified content")
+
+    def test_fetch_cli_rejects_unsafe_destination_with_fallback_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            dest = root / "destination"
+            dest.mkdir()
+            sentinel = dest / "previous.txt"
+            sentinel.write_bytes(b"keep")
+            output = root / "github-output"
+            cmd = CLI + [
+                "fetch-artifact", "--repository", REPO, "--expected-commit", COMMIT_A,
+                "--expected-format", "go", "--expected-config-hash", "f" * 64,
+                "--dest-dir", str(dest), "--api-base", "https://127.0.0.1:1", "--json",
+            ]
+            env = dict(os.environ, GITHUB_OUTPUT=str(output))
+            for fallback in (False, True):
+                result = subprocess.run(
+                    cmd + (["--emit-fallback-output"] if fallback else []),
+                    cwd=root, env=env, capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 0 if fallback else 1, result.stderr)
+                payload = json.loads(result.stdout)
+                self.assertEqual((payload["verified"], payload["status"]), (False, "corrupt"))
+                self.assertIsNone(payload["report_path"])
+                self.assertIn("verified=false", output.read_text(encoding="utf-8"))
+                self.assertIn("needs_fallback=true", output.read_text(encoding="utf-8"))
+                self.assertIn("status=corrupt", output.read_text(encoding="utf-8"))
+                self.assertEqual(sentinel.read_bytes(), b"keep")
+                self.assertEqual({p.name for p in dest.iterdir()}, {"previous.txt"})
 
     def test_adversarial_pr7_audit_regressions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -830,7 +1007,9 @@ class BaselineTests(unittest.TestCase):
                     expected_config_hash=cfg_hash, expected_branch="main", dest_dir=stale_dest,
                     api_base=srv.api_base, allow_insecure_http=True,
                 )
-            self.assertEqual((res_stale_reuse["verified"], res_stale_reuse["status"]), (False, "missing"))
+            self.assertEqual((res_stale_reuse["verified"], res_stale_reuse["status"]), (False, "corrupt"))
+            self.assertEqual({p.name for p in stale_dest.iterdir()}, {"report.out"})
+            self.assertEqual((stale_dest / "report.out").read_bytes(), (bundle_dir / "report.out").read_bytes())
 
             # 3. Duplicate member names in zip rejected
             dup_zip = t / "dup.zip"

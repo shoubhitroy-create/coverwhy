@@ -783,6 +783,31 @@ def _parse_next_link(header_val: Optional[str]) -> Optional[str]:
     return None
 
 
+def _checked_directory_path(path: Path) -> Path:
+    """Return an absolute directory path without accepting symlink/reparse-point components."""
+    absolute = path.absolute()
+    for component in (*reversed(absolute.parents), absolute):
+        try:
+            info = component.lstat()
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISDIR(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise BaselineError("corrupt", f"destination path component must be a regular directory: {component}")
+    return absolute.resolve()
+
+
+def _validate_fetch_destination(path: Path) -> Path:
+    """Only a new or empty dedicated directory may receive a fetched bundle."""
+    target = _checked_directory_path(path)
+    cwd = Path.cwd().resolve()
+    if target == cwd or target in cwd.parents or target == target.parent:
+        raise BaselineError("corrupt", f"destination must not be the working directory, an ancestor, or a root: {path}")
+    if target.exists() and any(target.iterdir()):
+        raise BaselineError("corrupt", f"destination must be absent or an empty directory; choose a fresh path: {path}")
+    return target
+
+
 def fetch_github_artifact(
     *,
     repository: str,
@@ -836,6 +861,13 @@ def fetch_github_artifact(
             "artifact_name": artifact_name,
             "manifest": None,
         }
+
+    try:
+        target_dir = _validate_fetch_destination(dest_dir)
+    except BaselineError as exc:
+        return fail(exc.status, str(exc))
+    except (OSError, RuntimeError) as exc:
+        return fail("error", f"cannot inspect destination: {exc}")
 
     artifacts: List[Any] = []
     pages_fetched = 0
@@ -968,14 +1000,34 @@ def fetch_github_artifact(
     if dl_parsed.netloc.lower() != parsed_base.netloc.lower():
         dl_headers.pop("Authorization", None)
 
-    dest_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".coverwhy-baseline-", dir=str(dest_dir.parent)))
+    try:
+        # Recheck before creating any directories or a staging area.
+        if _validate_fetch_destination(dest_dir) != target_dir:
+            return fail("corrupt", "destination path changed during artifact lookup")
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+        if _validate_fetch_destination(dest_dir) != target_dir:
+            return fail("corrupt", "destination path changed during staging setup")
+        parent_info = target_dir.parent.stat()
+        staging = Path(tempfile.mkdtemp(prefix=".coverwhy-baseline-", dir=str(target_dir.parent)))
+        staging_info = staging.lstat()
+    except BaselineError as exc:
+        return fail(exc.status, str(exc))
+    except (OSError, RuntimeError) as exc:
+        return fail("error", f"cannot prepare artifact staging area: {exc}")
     zip_path = staging / ".artifact.zip"
     extract_dir = staging / "bundle"
+
+    def staging_is_ours() -> bool:
+        return (_checked_directory_path(staging) == staging
+                and os.path.samestat(parent_info, staging.parent.stat())
+                and os.path.samestat(staging_info, staging.lstat()))
+
     try:
         try:
+            if not staging_is_ours():
+                return fail("corrupt", "artifact staging directory changed before download")
             dl_req = urllib.request.Request(download_url, headers=dl_headers)
-            with open_fn(dl_req, timeout=60) as resp, zip_path.open("wb") as out:
+            with open_fn(dl_req, timeout=60) as resp, zip_path.open("xb") as out:
                 copied = 0
                 while True:
                     chunk = resp.read(65536)
@@ -1000,9 +1052,16 @@ def fetch_github_artifact(
             return fail("error", f"network error downloading baseline artifact: {exc}")
 
         try:
+            if not staging_is_ours():
+                return fail("corrupt", "artifact staging directory changed before extraction")
             manifest_path = _safe_extract_bundle_zip(zip_path, extract_dir)
+            if not staging_is_ours() or _checked_directory_path(extract_dir) != extract_dir:
+                return fail("corrupt", "artifact staging directory changed during extraction")
+            bundle_info = extract_dir.lstat()
         except BaselineError as exc:
             return fail(exc.status, str(exc))
+        except (OSError, RuntimeError) as exc:
+            return fail("error", f"cannot inspect extracted artifact: {exc}")
 
         result = verify_baseline(
             manifest_path=manifest_path,
@@ -1032,16 +1091,48 @@ def fetch_github_artifact(
             )
             return result
 
-        # Atomically replace dest_dir with verified clean bundle (never leaving stale files).
-        if dest_dir.is_symlink() or (dest_dir.exists() and not dest_dir.is_dir()):
-            return fail("corrupt", f"destination path must be a regular directory: {dest_dir}")
-        if dest_dir.exists():
-            shutil.rmtree(dest_dir)
-        os.replace(extract_dir, dest_dir)
+        # Never recursively delete a caller's destination. Recheck after the
+        # download and verification, then install only over a new/empty path.
+        try:
+            if (not staging_is_ours() or _checked_directory_path(extract_dir) != extract_dir
+                    or not os.path.samestat(bundle_info, extract_dir.lstat())):
+                return fail("corrupt", "verified artifact staging directory changed before installation")
+            if (_validate_fetch_destination(dest_dir) != target_dir
+                    or not os.path.samestat(parent_info, target_dir.parent.stat())):
+                return fail("corrupt", "destination path changed before artifact installation")
+            removed_empty = False
+            if os.name == "nt" and target_dir.exists():
+                # Windows cannot rename a directory over an existing directory.
+                # rmdir is nonrecursive and fails if data appeared meanwhile.
+                target_dir.rmdir()
+                removed_empty = True
+            try:
+                os.replace(extract_dir, target_dir)
+            except OSError:
+                if removed_empty:
+                    try:
+                        # Best effort: restore the original empty directory
+                        # without overwriting a path created concurrently.
+                        if (_validate_fetch_destination(dest_dir) == target_dir
+                                and os.path.samestat(parent_info, target_dir.parent.stat())):
+                            target_dir.mkdir(exist_ok=True)
+                    except (BaselineError, OSError, RuntimeError):
+                        pass
+                raise
+        except BaselineError as exc:
+            return fail(exc.status, str(exc))
+        except (OSError, RuntimeError) as exc:
+            return fail("error", f"cannot install verified artifact: {exc}")
         result["report_path"] = str(dest_dir / result["manifest"]["report_file"])
         return result
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        # Clean up only the staging directory we created, not a replacement
+        # with the same name after a parent path changed.
+        try:
+            if staging_is_ours():
+                shutil.rmtree(staging, ignore_errors=True)
+        except (BaselineError, OSError, RuntimeError):
+            pass
 
 
 def _emit_verify_outputs(result: Dict[str, Any]) -> None:
@@ -1121,7 +1212,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_fetch.add_argument("--expected-tree", default=None)
     p_fetch.add_argument("--expected-branch", default=None)
     p_fetch.add_argument("--expected-workflow", default=None)
-    p_fetch.add_argument("--dest-dir", type=Path, required=True)
+    p_fetch.add_argument("--dest-dir", type=Path, required=True, help="fresh or empty dedicated directory")
     p_fetch.add_argument("--token-env", default="GITHUB_TOKEN", help="environment variable holding read-only GitHub token")
     p_fetch.add_argument("--max-age-days", type=int, default=DEFAULT_MAX_AGE_DAYS)
     p_fetch.add_argument("--api-base", default="https://api.github.com")
