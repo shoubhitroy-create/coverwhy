@@ -23,6 +23,9 @@ Not tagged or published.
 ### Fixed
 - Directory thresholds now fail when a file that is a coverage report in base is no longer one in head (for example `{}`). v0.6.3 passes the threshold with only a skip warning.
 - Control characters in report names are escaped in error and threshold messages.
+- Report names can no longer reach GitHub's log reader as `##[command]` text, or change the formatting of the Action summary (for example `__init__.py`).
+- Go counts too large to compare are an input error (exit 2) instead of a traceback.
+- The browser page no longer fails on more than about 100,000 changed files, and matches the CLI for unusual exclude patterns and line endings.
 - File names that a legacy console encoding cannot show are escaped instead of ending in a traceback.
 
 ## [0.6.3]
