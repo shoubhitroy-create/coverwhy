@@ -14,8 +14,10 @@ _IGNORED = {"TN", "VER", "MCDC", "MCF", "MCH"}
 _FUNCTION_SUMMARIES = {"FNF", "FNH", "BRF", "BRH"}
 
 
-# "SF:" inside a value, but not a C++ scope such as NSF::name.
-_JOINED_SECTION = re.compile(r"SF:(?!:)")
+# A file or line record inside another record's value, but not a C++ scope such as NSF::name.
+_JOINED_SECTION = re.compile(r"SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$)")
+# In a comment, "# SF:a" is only text; "...xSF:a" is a cut-off comment joined to a record.
+_JOINED_COMMENT = re.compile(r"[^\s#](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))")
 
 
 def _is_number(value):
@@ -84,14 +86,18 @@ def parse_lcov(text):
 
     for number, raw in enumerate(text.split("\n"), 1):
         line = raw.rstrip("\r")
-        if not line.strip() or line.startswith("#"):
+        if not line.strip():
+            continue
+        # Plain DA lines are the bulk of a report and cannot hide a record unless they have a checksum.
+        if (line.find("SF:", 1) > 0 or line.find("DA:", 1) > 0) and (
+                _JOINED_COMMENT if line.startswith("#") else _JOINED_SECTION).search(line, 0 if line[0] == "#" else 3):
+            note(("joined", number), f"line {number} contains another SF: or DA: record; two reports may have "
+                 "been joined mid-line, so lines can be lost or counted under the wrong file")
+        if line.startswith("#"):
             continue
         tag, colon, value = line.partition(":")
         if tag != "SF":
             value = value.rstrip(" \t")
-        if tag in ("SF", "FN", "FNDA", "FNA", "TN") and _JOINED_SECTION.search(value):
-            note(("joined", number), f"line {number} contains another SF: record; two reports may have been "
-                 "joined mid-line, so lines can be counted under the wrong file")
         if not colon:
             if line.rstrip(" \t") != "end_of_record":
                 raise ValueError(f"invalid or truncated LCOV record on line {number}: {line[:60]!r}")

@@ -276,8 +276,6 @@ def fuzz(cases, seed):
 class LcovFuzz(unittest.TestCase):
     def test_reader_and_compare_agree_with_oracle(self):
         failures, seen = fuzz(CASES, SEED)
-        # Records glued together without a note are the open defects below.
-        failures = [f for f in failures if f[0] != "silent: joined"]
         self.assertEqual([], failures[:3], Counter(f[0] for f in failures))
         self.assertEqual(CASES, sum(seen.values()))
         self.assertGreater(seen["valid", "accepted"], CASES // 3)
@@ -291,12 +289,10 @@ class LcovFuzz(unittest.TestCase):
                 with self.subTest(row=row):
                     self.assertIsNone(check_input(Path(folder) / "r.info", data)[0])
 
-    @unittest.expectedFailure
     def test_cut_off_shard_joined_to_next_file_is_reported(self):
         # The lines of b.c are counted under a.c and b.c disappears.
         self.check_glued(["VER:1SF:b.c", "MCF:1SF:b.c", "DA:3,1,abcSF:b.c"])
 
-    @unittest.expectedFailure
     def test_line_record_joined_to_previous_record_is_reported(self):
         self.check_glued(["VER:1DA:3,1", "FNDA:1,fDA:3,1", "end_of_record\nSF:b.cDA:3,1"])
 

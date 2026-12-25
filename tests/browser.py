@@ -463,6 +463,8 @@ with sync_playwright() as w:
     }
     accepted["joined.info"] = b"SF:a\nFN:1,foSF:b\nFN:2,NSF::x()\nDA:1,1\nend_of_record\n"
     accepted["latin1.xml"] = ('<?xml version="1.0" encoding="iso-8859-1"?>' + good.replace("a.py", "\xe9.py")).encode("latin-1")
+    accepted["joined-more.info"] = (b"# xSF:c\nSF:a\nDA:1,1\nVER:1SF:b\nMCF:1DA:3,1\nDA:4,1,abcSF:q\nFNDA:1,fDA:3,1\n"
+                                    b"BRDA:1,0,0,1\nFNDA:2,NSF::x\nend_of_record\n")
     accepted["rate.xml"] = body.format(a=' line-rate="5E-1" lines-valid="2"', m="").encode()
     accepted["rate-plus.xml"] = body.format(a=' line-rate="0.05E+01"', m="").encode()
     accepted["namespace.xml"] = body.format(a=' xmlns="urn:x" xmlns:p="' + "u" * 256 + '"', m="").encode()

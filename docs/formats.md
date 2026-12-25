@@ -28,4 +28,5 @@ Details and hashes: [LCOV](../tests/fixtures/lcov/README.md), [Dart and Flutter]
 - Coverlet file names are relative to the common folder of the loaded modules. Adding a project can rename every file, so all of them look removed and added.
 - A Cobertura `<class>` placed directly in `<package>` (seen in one Swift sample) is rejected with exit 2.
 - A source file compiled into two Coverlet modules is counted once here and twice by Coverlet. A note says the totals differ.
+- File names with non-printing or unusual space characters (such as a no-break space or a joined emoji) are rejected with exit 2, as for Go and coverage.py.
 - See the [v0.7.0 contract](design/v0.7.0-contract.md) for incomplete reports and what cannot be detected.

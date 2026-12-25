@@ -641,12 +641,13 @@ function parseLcov(text){
   };
   for(let index=0;index<rows.length;index++){
     const number=index+1, line=rows[index].replace(/\r+$/,"");
-    if(!line.trim()||line.startsWith("#"))continue;
+    if(!line.trim())continue;
+    if(line.startsWith("#")?/[^\s#](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))/.test(line):/SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$)/.test(line.slice(3)))note(["joined",number],"line "+number+" contains another SF: or DA: record; two reports may have been joined mid-line, so lines can be lost or counted under the wrong file");
+    if(line.startsWith("#"))continue;
     const colon=line.indexOf(":");
     const tag=colon<0?line:line.slice(0,colon);
     let value=colon<0?"":line.slice(colon+1);
     if(tag!=="SF")value=value.replace(/[ \t]+$/,"");
-    if(["SF","FN","FNDA","FNA","TN"].includes(tag)&&/SF:(?!:)/.test(value))note(["joined",number],"line "+number+" contains another SF: record; two reports may have been joined mid-line, so lines can be counted under the wrong file");
     if(colon<0){
       if(line.replace(/[ \t]+$/,"")!=="end_of_record")throw Error("invalid or truncated LCOV record on line "+number);
       if(path===null)throw Error("end_of_record without SF on line "+number);
