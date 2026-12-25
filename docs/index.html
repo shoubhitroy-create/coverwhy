@@ -230,7 +230,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 
 <details class="help" id="help">
   <summary>How to make a report</summary>
-  <p>Run your tests once on the old code and once on the new code, with the same settings.</p>
+  <p>Run your tests once on the old code and once on the new code, with the same settings. Copy the first report somewhere else, for example <code>before.info</code>: the second run can overwrite it.</p>
   <h3>Go</h3><pre>go test -coverprofile=cover.out ./...</pre>
   <h3>Python (coverage.py)</h3><pre>coverage run -m pytest
 coverage json -o coverage.json</pre>
@@ -387,7 +387,9 @@ function diagnose(report){
 }
 // One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.
 function nextStep(r,d){
-  if(r.mode==="single")return "Add a previous report below, made from the old code, to see why coverage changed.";
+  if(r.mode==="single")return state.rawHead===null&&state.rawBase!==null
+    ?"Add the current report below, made from the new code, to see why coverage changed."
+    :"Add a previous report below, made from the old code, to see why coverage changed.";
   const unit=r.unit||"statements",[x,n]=r.before,[y,m]=r.after,both=r.files.filter(f=>f.scope==="both");
   if(r.scope_changed)return "Open “Show files and packages” and find the files that are in only one report. Were they added, removed, renamed or left out of a run? If one was left out by mistake, make the report again.";
   if((r.excluded_before||0)!==(r.excluded_after||0))return "Look at what was newly excluded from, or added back to, the coverage report. Was that on purpose?";
@@ -534,7 +536,7 @@ function parseCoveragePyJson(text){
   checkNoDuplicateJsonKeys(stripped);
   if(!isPlainObj(data))throw Error("coverage.py JSON root must be an object.");
   const meta=data.meta;
-  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON.");
+  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. For Vitest or Jest, choose lcov.info instead of a JSON file.");
   if(Object.prototype.hasOwnProperty.call(meta,"format")){
     if(!Number.isInteger(meta.format)||(meta.format!==2&&meta.format!==3))
       throw Error("Unsupported coverage.py JSON format version "+JSON.stringify(meta.format)+" (supported: 2, 3).");
@@ -993,7 +995,7 @@ function compare(left,right,opts={}){
 
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
-    throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+").");
+    throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+"). Choose two reports of the same type.");
   }
   const norm=Boolean(opts.normalizeSeparators);
   const exclude=opts.exclude||[];
@@ -1248,7 +1250,7 @@ function renderReport(r,label){
   const v=$("verdict");
   let d;
   if(isSingle){
-    d={code:"single",severity:"neutral",headline:r.pct.toFixed(2)+"% of measured "+(r.unit||"statements")+" are covered. Add a previous report to see why coverage changed.",
+    d={code:"single",severity:"neutral",headline:r.pct.toFixed(2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
       facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
   }else d=diagnose(r);
   state.severity=d.severity;
@@ -1258,7 +1260,8 @@ function renderReport(r,label){
   $("headline").textContent=d.headline;
   for(const [id,items] of [["facts",d.facts],["checks",d.checks]]){
     $(id).replaceChildren();
-    for(const text of items)add($(id),"li",text);
+    // The page calls the two reports previous and current; the CLI calls them base and head.
+    for(const text of items)add($(id),"li",text.replace(/^(Files only in the )(base|head)( report:)/,(_,a,b,c)=>a+(b==="base"?"previous":"current")+c));
   }
   $("next-step").textContent=nextStep(r,d);
   $("limits").textContent=d.limits;
@@ -1439,7 +1442,8 @@ async function handleFiles(){
     if(id!==revision)return;
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
-    if(state.lastReport)$("report").scrollIntoView();
+    // With one report loaded the reader still needs the other picker, so stay here.
+    if(state.lastReport&&fBase&&fHead)$("report").scrollIntoView();
   }catch(e){
     if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
   }

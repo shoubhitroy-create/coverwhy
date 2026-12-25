@@ -434,6 +434,16 @@ with sync_playwright() as w:
     p.locator("#base").set_input_files([])
     p.get_by_text("SINGLE PROFILE", exact=False).wait_for(timeout=2000)
     assert "Add a previous report" in next_step()
+    # Only the previous report chosen: ask for the other one, and do not scroll away from the pickers
+    p.locator("#base").set_input_files("examples/head.out")
+    p.get_by_text("Coverage did not change", exact=False).first.wait_for(timeout=2000)
+    p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    before_scroll = p.evaluate("scrollY")
+    p.locator("#head").set_input_files([])
+    p.wait_for_function("document.getElementById('next-step').textContent.includes('Add the current report')")
+    assert p.evaluate("scrollY") > 0 and before_scroll > 0
+    p.evaluate("document.getElementById('demo').click()")
+    assert "Files only in the previous report" in p.locator("#facts").text_content()
 
     # Edge cases: accepted input matches; malformed, DTD and entity input is rejected by both
     body = ('<coverage{a}><packages><package><classes><class filename="a.py">{m}<lines>'
