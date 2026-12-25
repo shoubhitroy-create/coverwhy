@@ -23,6 +23,7 @@ from coverwhy import (
     detect_format,
     filter_files,
     format_pct,
+    package_of,
     parse_threshold,
 )
 
@@ -1003,6 +1004,72 @@ def _normalized_entries(
         yield df, old_key, new_key
 
 
+def _aggregate_package_rows(file_rows: List[dict]) -> List[dict]:
+    # Group file rows by their package and aggregate statistics.
+    grouped: Dict[str, List[dict]] = {}
+    for row in file_rows:
+        grouped.setdefault(package_of(row["file"]), []).append(row)
+
+    packages: List[dict] = []
+    for pkg in sorted(grouped):
+        rows = grouped[pkg]
+        in_base = any(r.get("in_base") for r in rows)
+        in_head = any(r.get("in_head") for r in rows)
+        # Determine overall status for the package.
+        if in_base and in_head:
+            status = "both"
+        elif in_base:
+            status = "base-only"
+        else:
+            status = "head-only"
+        before_cov = sum(r["before"][0] for r in rows)
+        before_tot = sum(r["before"][1] for r in rows)
+        after_cov = sum(r["after"][0] for r in rows)
+        after_tot = sum(r["after"][1] for r in rows)
+        pkg_row: dict = {
+            "package": pkg,
+            "status": status,
+            "in_diff": any(r.get("in_diff") for r in rows),
+            "in_base": in_base,
+            "in_head": in_head,
+            "before": [before_cov, before_tot],
+            "after": [after_cov, after_tot],
+            "excluded_before": sum(r.get("excluded_before", 0) for r in rows),
+            "excluded_after": sum(r.get("excluded_after", 0) for r in rows),
+        }
+        # Aggregate per‑file metrics into the package row.
+        for field in (
+            "changed_covered",
+            "changed_missed",
+            "changed_excluded",
+            "changed_unmapped",
+            "changed_skipped_non_code",
+            "existing_newly_covered",
+            "existing_lost_coverage",
+            "newly_excluded",
+            "no_longer_excluded",
+            "deleted_covered",
+            "deleted_missed",
+            "deleted_excluded",
+        ):
+            pkg_row[field] = []
+            for r in rows:
+                pkg_row[field].extend(r.get(field, []))
+        # Preserve multiline mapping information.
+        pkg_row["multiline_mappings"] = []
+        for r in rows:
+            pkg_row["multiline_mappings"].extend(r.get("multiline_mappings", []))
+        # Compute a summary for the package using the existing helper.
+        summary = _summarize_rows(rows)
+        pkg_row["changed_line_coverage_pct"] = summary["changed_line_coverage_pct"]
+        pkg_row["changed_covered_count"] = summary.get("changed_covered")
+        pkg_row["changed_missed_count"] = summary.get("changed_missed")
+        pkg_row["changed_excluded_count"] = summary.get("changed_excluded")
+        pkg_row["changed_unmapped_count"] = summary.get("changed_unmapped")
+        packages.append(pkg_row)
+    return packages
+
+
 def compare_python_diff(
     base: PythonLineProfile,
     head: PythonLineProfile,
@@ -1011,6 +1078,7 @@ def compare_python_diff(
     source_root: Optional[Path] = None,
     normalize_separators: bool = False,
     exclude: Tuple[str, ...] = (),
+    by_package: bool = False,
 ) -> dict:
     """Compare two Python coverage.py line profiles using a validated Git unified diff."""
     base_files = _normalize_line_profile(base, "base", normalize_separators, tuple(exclude))
@@ -1105,6 +1173,8 @@ def compare_python_diff(
         "source_warnings": source_warnings,
         "files": file_rows,
     }
+    if by_package:
+        report["packages"] = _aggregate_package_rows(file_rows)
     if base.covered_counts or head.covered_counts:
         side_parts = []
         if base.covered_counts:
@@ -1147,7 +1217,7 @@ def _fmt_pair_list(items: List[dict]) -> str:
     return ", ".join(out)
 
 
-def render_python_diff(report: dict) -> None:
+def render_python_diff(report: dict, by_package: bool = False) -> None:
     x, n = report["before"]
     y, m = report["after"]
     s = report["summary"]
@@ -1188,6 +1258,22 @@ def render_python_diff(report: dict) -> None:
             print(f"  - {path}")
     for warn in report["source_warnings"]:
         print(f"Source warning: {warn}")
+    if by_package and report.get("packages"):
+        print("\nBy package:")
+        for row in report["packages"]:
+            tag = row["package"]
+            before_str = f"{row['before'][0]}/{row['before'][1]} ({100*row['before'][0]/row['before'][1]:.2f}%)" if row['before'][1] else "0/0 (0.00%)"
+            after_str = f"{row['after'][0]}/{row['after'][1]} ({100*row['after'][0]/row['after'][1]:.2f}%)" if row['after'][1] else "0/0 (0.00%)"
+            changed_pct = format_pct(row["changed_line_coverage_pct"])
+            print(f"  [{row['status']}] {tag}  {before_str} -> {after_str}  changed: {changed_pct}")
+            if row.get("changed_covered"):
+                print(f"    changed covered: {_fmt_line_list(row['changed_covered'])}")
+            if row.get("changed_missed"):
+                print(f"    changed missed: {_fmt_line_list(row['changed_missed'])}")
+            if row.get("changed_excluded"):
+                print(f"    changed excluded: {_fmt_line_list(row['changed_excluded'])}")
+            if row.get("changed_unmapped"):
+                print(f"    changed unmapped: {_fmt_line_list(row['changed_unmapped'])}")
     if report["files"]:
         print("\nBy file:")
     for row in report["files"]:
@@ -1219,7 +1305,7 @@ def render_python_diff(report: dict) -> None:
             )
 
 
-def render_python_diff_html(report: dict) -> str:
+def render_python_diff_html(report: dict, by_package: bool = False) -> str:
     x, n = report["before"]
     y, m = report["after"]
     s = report["summary"]
@@ -1254,6 +1340,31 @@ def render_python_diff_html(report: dict) -> str:
         )
     for warn in report["source_warnings"]:
         parts.append(f'<p class="notice">{_html_escape(warn)}</p>')
+    if by_package and report.get("packages"):
+        parts.append(
+            '<h2>By package</h2><div class="wrap"><table><thead><tr>'
+            "<th>Package</th><th>Status</th><th>Before</th><th>After</th>"
+            "<th>Changed %</th><th>Changed (C/M/E/U)</th><th>Existing (+/-)</th><th>Deleted (C/M/E)</th>"
+            "</tr></thead><tbody>"
+        )
+        for row in report["packages"]:
+            c_pct = format_pct(row["changed_line_coverage_pct"])
+            c_txt = f"{len(row['changed_covered'])}/{len(row['changed_missed'])}/{len(row['changed_excluded'])}/{len(row['changed_unmapped'])}"
+            e_txt = f"+{len(row['existing_newly_covered'])}/-{len(row['existing_lost_coverage'])}"
+            d_txt = f"{len(row['deleted_covered'])}/{len(row['deleted_missed'])}/{len(row['deleted_excluded'])}"
+            parts.append(
+                "<tr>"
+                f"<td><code>{_html_escape(row['package'])}</code></td>"
+                f"<td>{_html_escape(row['status'])}</td>"
+                f'<td class="num">{row["before"][0]}/{row["before"][1]}</td>'
+                f'<td class="num">{row["after"][0]}/{row["after"][1]}</td>'
+                f'<td class="num">{_html_escape(c_pct)}</td>'
+                f'<td class="num">{c_txt}</td>'
+                f'<td class="num">{e_txt}</td>'
+                f'<td class="num">{d_txt}</td>'
+                "</tr>"
+            )
+        parts.append("</tbody></table></div>")
     if report["files"]:
         parts.append(
             '<h2>By file</h2><div class="wrap"><table><thead><tr>'

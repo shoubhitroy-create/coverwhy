@@ -1128,8 +1128,6 @@ def _python_diff_report(args):
         raise ValueError("--diff requires both base and head Python coverage.py JSON profiles")
     if args.base.is_dir() or args.head.is_dir():
         raise ValueError("--diff supports single base/head profile files, not directories")
-    if args.by_package:
-        raise ValueError("--by-package is not yet supported with --diff")
     import pydiff
 
     base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
@@ -1146,6 +1144,7 @@ def _python_diff_report(args):
         source_root=args.source_root,
         normalize_separators=args.normalize_separators,
         exclude=tuple(args.exclude),
+        by_package=args.by_package,
     )
 
 
@@ -1192,7 +1191,7 @@ def _print_report(args, report):
     elif args.diff is not None:
         import pydiff
 
-        pydiff.render_python_diff(report)
+        pydiff.render_python_diff(report, by_package=args.by_package)
     else:
         render(report, by_package=args.by_package)
 
@@ -1209,7 +1208,7 @@ def main(argv=None):
             if args.diff is not None:
                 import pydiff
 
-                content = pydiff.render_python_diff_html(report)
+                content = pydiff.render_python_diff_html(report, by_package=args.by_package)
             else:
                 content = render_html(report)
             args.html.write_text(content, encoding="utf-8")
