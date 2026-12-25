@@ -161,6 +161,30 @@ class BaselineTests(unittest.TestCase):
         )
         return bundle_dir, manifest
 
+    def _fetch_sample_artifact(self, root: Path, dest: Path) -> dict:
+        bundle_dir, manifest = self._create_sample_bundle(root / "source")
+        valid_zip = _make_bundle_zip(bundle_dir)
+
+        def listing(path, auth):
+            if "/actions/artifacts?" in path:
+                return 200, {
+                    "artifacts": [{
+                        "id": 111, "name": manifest["artifact_name"], "expired": False,
+                        "created_at": manifest["created_at"],
+                        "archive_download_url": f"{srv.api_base}/download/111",
+                        "workflow_run": {"id": 42, "head_sha": COMMIT_A, "head_branch": "main",
+                                         "repository_id": 100, "head_repository_id": 100},
+                    }]
+                }
+            return 302, srv.blob_url
+
+        with _MockGitHubServer(listing, valid_zip) as srv:
+            return baseline.fetch_github_artifact(
+                repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                expected_config_hash=manifest["config_hash"], expected_branch="main",
+                dest_dir=dest, api_base=srv.api_base, allow_insecure_http=True,
+            )
+
     def test_config_hash_determinism_and_sensitivity(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "go.mod"
@@ -845,6 +869,79 @@ class BaselineTests(unittest.TestCase):
             self.assertFalse((real / "new").exists())
             self.assertFalse((root / "missing").exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows extended-length and device namespace handling")
+    def test_fetch_destination_windows_namespace_aliases_and_refusals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            parent = root / "parent"
+            cwd = parent / "work"
+            cwd.mkdir(parents=True)
+            ext = Path("\\\\?\\" + str(cwd))
+            ext_parent = Path("\\\\?\\" + str(parent))
+            ext_forward = Path("//?/" + str(cwd).replace("\\", "/"))
+            self.assertEqual(baseline._destination_comparison_key(ext), baseline._destination_comparison_key(cwd))
+            self.assertEqual(baseline._destination_comparison_key(ext_forward), baseline._destination_comparison_key(cwd))
+            self.assertEqual(
+                baseline._destination_comparison_key(Path(r"\\?\UNC\server\share\dir")),
+                baseline._destination_comparison_key(Path(r"\\server\share\dir")),
+            )
+            self.assertEqual(
+                baseline._destination_comparison_key(Path(r"\\?\C:\Users\Example")),
+                baseline._destination_comparison_key(Path(r"c:\users\example")),
+            )
+            unsupported = (
+                Path(r"\\.\C:\foo"),
+                Path(r"\\.\PhysicalDrive0"),
+                Path(r"\\.\pipe\coverwhy-test"),
+                Path(r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\foo"),
+                Path(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\foo"),
+                Path(r"\\?\PIPE\coverwhy-test"),
+                Path(r"\\?\C:"),
+                Path(r"\\?\UNC\server"),
+                Path(r"\??\C:\foo"),
+            )
+            def fail_lstat(self, *args, **kwargs):
+                raise AssertionError(f"unsupported namespace touched filesystem: {self}")
+            for dest in unsupported:
+                with self.subTest(dest=str(dest)):
+                    opener = mock.Mock(side_effect=AssertionError("unsafe destination reached network"))
+                    with mock.patch.object(Path, "lstat", fail_lstat):
+                        result = baseline.fetch_github_artifact(
+                            repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                            expected_config_hash="f" * 64, dest_dir=dest, opener=opener,
+                        )
+                    self.assertFalse(result["verified"])
+                    self.assertEqual(result["status"], "corrupt")
+                    self.assertIsNone(result["report_path"])
+                    opener.assert_not_called()
+            current = Path.cwd()
+            try:
+                os.chdir(cwd)
+                for dest in (ext, ext_forward, ext_parent):
+                    with self.subTest(dest=str(dest)):
+                        opener = mock.Mock(side_effect=AssertionError("unsafe destination reached network"))
+                        result = baseline.fetch_github_artifact(
+                            repository=REPO, expected_commit=COMMIT_A, expected_format="go",
+                            expected_config_hash="f" * 64, dest_dir=dest, opener=opener,
+                        )
+                        self.assertFalse(result["verified"])
+                        self.assertEqual(result["status"], "corrupt")
+                        self.assertIsNone(result["report_path"])
+                        opener.assert_not_called()
+            finally:
+                os.chdir(current)
+            self.assertTrue(cwd.is_dir())
+            self.assertEqual(list(cwd.iterdir()), [])
+            # Supported extended-length paths are accepted and keep their actual I/O spelling.
+            ext_dest = Path("\\\\?\\" + str(root / "extended" / "fetched"))
+            result = self._fetch_sample_artifact(root, ext_dest)
+            self.assertTrue(result["verified"], result)
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["report_path"], str(ext_dest / "report.out"))
+            self.assertEqual({p.name for p in ext_dest.iterdir()}, {"manifest.json", "report.out"})
+            self.assertEqual(Path(result["report_path"]).read_bytes(), GO_BASE.read_bytes())
+            self.assertFalse(list((root / "extended").glob(".coverwhy-baseline-*")))
+
     def test_fetch_destination_changes_and_install_failure_are_safe(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -894,12 +991,13 @@ class BaselineTests(unittest.TestCase):
 
             target = root / "install-failure"
             target.mkdir()
-            replace = os.replace
+            install_attr = "rename" if os.name == "nt" else "replace"
+            real_install = getattr(os, install_attr)
             def fail_install(src, dst, *args, **kwargs):
                 if Path(dst) == target:
                     raise OSError("simulated installation failure")
-                return replace(src, dst, *args, **kwargs)
-            with mock.patch.object(baseline.os, "replace", side_effect=fail_install):
+                return real_install(src, dst, *args, **kwargs)
+            with mock.patch.object(baseline.os, install_attr, side_effect=fail_install):
                 result = fetch(target)
             self.assertEqual((result["verified"], result["status"]), (False, "error"))
             self.assertIsNone(result["report_path"])
@@ -928,6 +1026,59 @@ class BaselineTests(unittest.TestCase):
             replacement_stages = list(root.glob(".coverwhy-baseline-*"))
             self.assertEqual(len(replacement_stages), 1)
             self.assertEqual((replacement_stages[0] / "bundle" / "report.out").read_bytes(), b"unverified content")
+
+    def test_late_file_at_empty_destination_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = root / "empty-dest"
+            target.mkdir()
+            sentinel = b"arrived after destination checks"
+            operation = "rename" if os.name == "nt" else "replace"
+            real_install = getattr(os, operation)
+            injected = []
+
+            def install_with_late_file(src, dst, *args, **kwargs):
+                if Path(dst) == target:
+                    if target.is_dir():
+                        target.rmdir()
+                    target.write_bytes(sentinel)
+                    injected.append(True)
+                return real_install(src, dst, *args, **kwargs)
+
+            with mock.patch.object(baseline.os, operation, side_effect=install_with_late_file):
+                result = self._fetch_sample_artifact(root, target)
+            self.assertEqual(injected, [True])
+            self.assertFalse(result["verified"])
+            self.assertEqual(result["status"], "error")
+            self.assertIsNone(result["report_path"])
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), sentinel)
+            self.assertEqual(list(root.glob(".coverwhy-baseline-*")), [])
+
+    def test_late_file_at_absent_destination_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = root / "late-dest"
+            sentinel = b"arrived before final install"
+            operation = "rename" if os.name == "nt" else "replace"
+            real_install = getattr(os, operation)
+            injected = []
+
+            def install_with_late_file(src, dst, *args, **kwargs):
+                if Path(dst) == target:
+                    target.write_bytes(sentinel)
+                    injected.append(True)
+                return real_install(src, dst, *args, **kwargs)
+
+            with mock.patch.object(baseline.os, operation, side_effect=install_with_late_file):
+                result = self._fetch_sample_artifact(root, target)
+            self.assertEqual(injected, [True])
+            self.assertFalse(result["verified"])
+            self.assertEqual(result["status"], "error")
+            self.assertIsNone(result["report_path"])
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), sentinel)
+            self.assertEqual(list(root.glob(".coverwhy-baseline-*")), [])
 
     def test_fetch_cli_rejects_unsafe_destination_with_fallback_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
