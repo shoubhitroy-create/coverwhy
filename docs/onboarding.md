@@ -14,7 +14,7 @@ Everything runs locally — no uploads, no tokens, no third-party services.
 
 ## Minute 2 — Install the CLI (Python 3.9+, zero dependencies)
 
-Use v0.6.3 once available on PyPI and GitHub Releases; avoid the optional artifact-download command on earlier versions.
+Use v0.6.3; avoid the optional artifact-download command on earlier versions.
 
 ```bash
 python3 -m venv /tmp/coverwhy-try

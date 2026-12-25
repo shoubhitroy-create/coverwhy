@@ -69,11 +69,11 @@ The composite action above accepts profile **files**, not directories. For multi
 coverwhy reports/base reports/head --by-package --html coverage.html
 ```
 
-Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.3 safety release, once available, in a virtual environment:
+Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.3 safety release in a virtual environment:
 
 ```bash
 python3 -m pip install coverwhy==0.6.3
-# Or the v0.6.3 release archive, once published:
+# Or the v0.6.3 release archive:
 # python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.3.zip'
 ```
 

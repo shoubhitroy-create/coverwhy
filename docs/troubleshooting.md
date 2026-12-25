@@ -4,7 +4,7 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-These installation examples target v0.6.3 once available on PyPI and GitHub Releases. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
+These installation examples target v0.6.3. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
 
 ### `command not found: coverwhy`
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
@@ -63,7 +63,7 @@ These installation examples target v0.6.3 once available on PyPI and GitHub Rele
 - `executed_lines` and `missing_lines` can never legitimately overlap (a malformed report).
 - On `coverage.py < 7.13.1` with `branch_coverage: true`, `excluded_lines` can occasionally overlap `executed_lines` — fixed in CoverWhy `0.6.0` (on PyPI). See the [Python compatibility case study](case-studies/python-coverage-compatibility.md).
 
-### `XML coverage reports are not supported` / `LCOV reports are not supported`
+### `XML coverage reports are not supported` / `LCOV reports are not supported` (v0.6.3 and earlier)
 - CoverWhy supports Go coverprofiles (`.out`, `.cov`) and Python `coverage.py` JSON (`.json`).
 - Generate JSON from `coverage.py` with `coverage json -o coverage.json`.
 

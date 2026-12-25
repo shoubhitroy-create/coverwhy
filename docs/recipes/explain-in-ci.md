@@ -18,4 +18,4 @@ Two cases worth checking before trusting the percentage, with reproducible files
 | Test runner upgrade changes what is measured | `tests/scenarios/runner-upgrade/` | Tool versions and instrumentation settings |
 | A CI shard did not upload | `tests/scenarios/missing-shard/` | Artifact list and test record counts |
 
-The counts cannot establish either cause; they show that the two runs are not measuring the same thing.
+The counts cannot establish either cause. In the upgrade example the measured total changes, which is a clue. In the missing-shard example it stays at 14 and only the covered lines fall, so only the test records give it away.
