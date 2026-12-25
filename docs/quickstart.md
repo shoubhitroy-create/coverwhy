@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Note:** Examples below pin to immutable release `v0.6.0` commit `506a73622a030311cc070c101f8298998ffa1fb4`. To roll back, delete the workflow file — nothing else in your repo is modified. (For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)
+> **Note:** Examples below pin to immutable `v0.6.0` commit `506a73622a030311cc070c101f8298998ffa1fb4` — Action runtime `summary.py` is unchanged in `v0.6.1` (`54b74a9f630158f0ed34c4eb5ad87196a9c1206f`). Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
 
 ---
 
@@ -57,7 +57,7 @@ jobs:
 
 Open the PR's **Actions → Coverage diff (Go) → Summary** to see the base/head totals, factual verdict (real gain vs dropped untested code), per-package deltas, and top 30 changed files.
 
-For repositories with multiple `go.mod` files (including nested modules or repos with no root `go.mod`), use [`examples/multi-module.yml`](../examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](recipes/base-vs-pr.md).
+For repositories with multiple `go.mod` files (including nested modules or repos with no root `go.mod`), use [`examples/multi-module.yml`](../examples/multi-module.yml) and [`docs/recipes/base-vs-pr.md`](recipes/base-vs-pr.md). Go mode compares statement counts by file/package (no changed-line diff or branch coverage). Did it help explain an actual coverage change? Optional feedback: [Discussion `#30`](https://github.com/shoubhitroy-create/coverwhy/discussions/30).
 
 ---
 

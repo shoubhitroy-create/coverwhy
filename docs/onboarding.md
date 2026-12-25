@@ -70,16 +70,13 @@ git worktree remove /tmp/cw-head
 /tmp/coverwhy-try/bin/coverwhy /tmp/head.out        # or /tmp/head.json
 ```
 
-## Minute 5 — Share honest feedback
+## Minute 5 — Optional feedback
 
-Open an issue at **https://github.com/shoubhitroy-create/coverwhy/issues/new/choose** (choose **Bug report**) or start a Discussion with:
+Keep your existing coverage gate unchanged while trying CoverWhy as an advisory check. If you ran it on a real repo, one voluntary question at **[issues/new/choose](https://github.com/shoubhitroy-create/coverwhy/issues/new/choose)** or **[Discussion #30](https://github.com/shoubhitroy-create/coverwhy/discussions/30)** is plenty:
 
-1. OS, Python/Go/`coverage.py` versions, and approximate repo size.
-2. Whether CoverWhy matched your native coverage tool (paste any mismatch).
-3. One confusing thing, bug, or missing feature.
-4. Whether you would run CoverWhy again on a real PR (and why or why not).
+> **Did CoverWhy help explain an actual coverage change?** *(Include OS/Go/Python version or any native-tool mismatch only if you hit one.)*
 
-> **Scope note:** Go mode is count-only (blocks are not mapped to Git diff lines). Python `--diff` measures executable-line coverage only (branch data is flagged, not merged into line totals).
+> **Scope note:** Go mode is count-only (blocks are not mapped to Git diff lines, and branch coverage is not measured). Python `--diff` measures executable-line coverage only (branch data is flagged, not merged into line totals).
 
 ## Next steps
 
