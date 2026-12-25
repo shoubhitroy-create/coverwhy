@@ -2,6 +2,13 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Directory comparisons with `--max-drop-pp` or `--min-coverage` now fail when a file that is a coverage report in base is no longer one in head (for example `{}`). Previously it was listed as missing and the threshold passed with only a skip warning.
+- Print a warning when thresholds did not cover a report that is absent in head. The exit code is unchanged; `--strict-scope` remains the opt-in failure.
+- An unreadable folder stops a directory comparison (exit 2), and symlinked folders are named in a warning. Both were skipped silently.
+
 ## [0.6.3]
 
 *(Patch release: Windows artifact destination safety. Schema v2, standalone coverage comparisons and the `coverwhy-tests` interface are unchanged.)*
