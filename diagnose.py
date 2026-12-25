@@ -189,7 +189,7 @@ def _read_tests(test_report: dict):
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
         "baseline_only", "candidate_only"))
-    if not changed and not concern:
+    if not changed and not concern and not counts["ambiguous_identity"]:
         facts = [f"Test outcomes: no changes seen across {head['records']} records."]
     return facts, checks, sentences[:2], concern, changed
 
@@ -207,7 +207,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
     both = [r for r in rows if r["scope"] == "both"]
     excluded = report.get("excluded_before", 0), report.get("excluded_after", 0)
     files_differ = bool(report.get("scope_changed") or base_only or head_only)
-    scope_changed = files_differ or n != m or excluded[0] != excluded[1]
+    moved = any(r["before"][1] != r["after"][1] for r in both)
+    scope_changed = files_differ or n != m or moved or excluded[0] != excluded[1]
 
     pct = _percentages(Fraction(100 * x, n), Fraction(100 * y, m))
     code, headline = _coverage_headline(x, n, y, m, unit, pct, files_differ, bool(rows))
@@ -239,6 +240,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
             "coverage-py": "--source, --omit and exclusion settings",
         }.get(report.get("format", "go"), "include/exclude settings and CI shards")
         checks.append(f"Check that both runs used the same test selection, {where}.")
+        checks.append("Check whether the test runner or coverage tool changed version between the runs; "
+                      "that can change what is counted.")
     if base_only or head_only:
         checks.append("Check whether files listed on one side only were added, removed, renamed "
                       "or left out of a run.")

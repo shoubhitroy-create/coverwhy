@@ -706,6 +706,41 @@ def _is_lcov_candidate(path):
     return data.startswith(b"SF:") or b"\nSF:" in data
 
 
+def _folders_with_native_reports(profiles):
+    """Folders that already hold a Go or coverage.py report, as v0.6.3 discovered them."""
+    folders = set()
+    for rel, path in profiles.items():
+        suffix = path.suffix.lower()
+        if suffix in (".out", ".cov"):
+            folders.add(Path(rel).parent)
+        elif suffix == ".json":
+            try:
+                text = path.read_text(encoding="utf-8-sig")
+                if text.lstrip().startswith("mode:") or _looks_like_coverage(_decode_json(text)):
+                    folders.add(Path(rel).parent)
+            except ValueError:
+                folders.add(Path(rel).parent)  # reported when the file itself is read
+    return folders
+
+
+def _drop_companion_reports(base_profiles, head_profiles):
+    """In auto mode, keep existing directory comparisons unchanged.
+
+    Test runners often write XML or LCOV beside the report already compared, so
+    such a file must not add a second profile (and a scope change) on its own.
+    """
+    new_suffixes = (".xml", ".info", ".lcov")
+    if not any(p.suffix.lower() in new_suffixes for p in [*base_profiles.values(), *head_profiles.values()]):
+        return
+    native = _folders_with_native_reports(base_profiles) | _folders_with_native_reports(head_profiles)
+    for profiles in (base_profiles, head_profiles):
+        for rel, path in list(profiles.items()):
+            if path.suffix.lower() in new_suffixes and Path(rel).parent in native:
+                print(f"Warning: skipping {str(path)!r} beside a Go or coverage.py report; "
+                      "compare it separately or pass --format", file=sys.stderr)
+                del profiles[rel]
+
+
 def _directory_profile(path, fmt):
     if path is None:
         return None
@@ -735,6 +770,8 @@ def _directory_profile(path, fmt):
 def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False, fmt="auto"):
     base_profiles = _scan_profiles(base_dir)
     head_profiles = _scan_profiles(head_dir)
+    if fmt == "auto":
+        _drop_companion_reports(base_profiles, head_profiles)
     missing_in_head = []
     missing_in_base = []
     profiles = {}

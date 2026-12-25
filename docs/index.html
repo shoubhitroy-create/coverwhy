@@ -334,7 +334,8 @@ function diagnose(report){
   const both=rows.filter(r=>r.scope==="both");
   const eb=report.excluded_before||0,ea=report.excluded_after||0;
   const filesDiffer=Boolean(report.scope_changed||baseOnly.length||headOnly.length);
-  const scopeChanged=filesDiffer||n!==m||eb!==ea;
+  const moved=both.some(r=>r.before[1]!==r.after[1]);
+  const scopeChanged=filesDiffer||n!==m||moved||eb!==ea;
   const pct=percentages(x,n,y,m);
   const [code,headline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
   const facts=["Coverage: "+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
@@ -354,6 +355,7 @@ function diagnose(report){
   if(filesDiffer||n!==m){
     const where={go:"build tags and package filters","coverage-py":"--source, --omit and exclusion settings"}[report.format||"go"]||"include/exclude settings and CI shards";
     checks.push("Check that both runs used the same test selection, "+where+".");
+    checks.push("Check whether the test runner or coverage tool changed version between the runs; that can change what is counted.");
   }
   if(baseOnly.length||headOnly.length)checks.push("Check whether files listed on one side only were added, removed, renamed or left out of a run.");
   if(lower.length||y<x)checks.push("Review the files with fewer covered "+unit+" in the list below.");

@@ -288,7 +288,6 @@ class DirectoryMode(Base):
         report = self.report(base, head, "--strict-scope")
         self.assertEqual(list(report["profiles"]), ["lcov.info"])
 
-    @unittest.expectedFailure  # DEFECT: Jest/Vitest default clover.xml aborts the whole run (exit 2)
     def test_stray_clover_xml_is_skipped(self):
         base, head = self.pair()
         self.write("b/clover.xml", self.CLOVER)
@@ -309,7 +308,7 @@ class Compatibility(Base):
                 self.skipTest("tag v0.6.3 is not available")
             (self.old / name).write_bytes(shown.stdout)
 
-    def same(self, args, cwd=ROOT):
+    def same(self, args, cwd=ROOT, stderr=True):
         results = []
         for script in (self.old / "coverwhy.py", ROOT / "coverwhy.py"):
             out = self.tmp / "report.html"
@@ -317,7 +316,7 @@ class Compatibility(Base):
             extra = ["--html", out] if "HTML" in args else []
             done = run(*[a for a in args if a != "HTML"], *extra, script=script, cwd=cwd)
             results.append((done.returncode, done.stdout, out.read_bytes() if out.exists() else None,
-                            done.stderr if done.returncode < 2 else None))
+                            done.stderr if stderr and done.returncode < 2 else None))
         self.assertEqual(results[0], results[1], args)
 
     def test_examples_byte_identical(self):
@@ -348,16 +347,15 @@ class Compatibility(Base):
         for flags in ((), ("--json",), ("--strict-scope", "HTML")):
             self.same(["base", "head", *flags], cwd=self.tmp)
 
-    @unittest.expectedFailure  # DEFECT: a .xml beside coverage.json now adds a profile; exit 0 -> 1
     def test_directory_with_extra_coverage_xml_unchanged(self):
         for side in ("base", "head"):
             self.write(f"{side}/py.json", (ROOT / "examples" / "python-head.json").read_text())
         self.write("head/coverage.xml", cobertura({"f": {1: 1}}))
-        self.same(["base", "head", "--strict-scope"], cwd=self.tmp)
+        # stderr differs on purpose: the skipped file is named in a warning.
+        self.same(["base", "head", "--strict-scope"], cwd=self.tmp, stderr=False)
 
 
 class Diagnosis(Base):
-    @unittest.expectedFailure  # DEFECT (minor): claims "no changes" for swapped duplicate identities
     def test_ambiguous_tests_are_not_called_unchanged(self):
         cov = self.write("c.info", lcov({"f": {1: 1}}))
         old = self.write("old.xml", junit([("t", "pass"), ("t", "skip")]))

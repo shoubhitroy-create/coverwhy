@@ -306,6 +306,9 @@ with sync_playwright() as w:
         Path("tests/fixtures").glob("cobertura/*.xml"))
     assert len(fixtures) >= 17
     for path in fixtures:
+        # A fresh document per fixture: no stale report to match, and headless
+        # Chromium stops delivering downloads after many from one document.
+        p.reload()
         parity(path)
         p.locator("#base").set_input_files(str(path))
         p.locator("#head").set_input_files(str(path))
