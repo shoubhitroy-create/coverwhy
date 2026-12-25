@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import random
@@ -330,7 +331,7 @@ with sync_playwright() as w:
         try {
             const r = parseBytes(new Uint8Array(bytes), "auto", name);
             return {format: r.format, unit: r.unit, files: Object.fromEntries(r.files),
-                    notes: r.notes || [], branch: r.branchDataPresent};
+                    notes: r.notes || [], branch: r.branchDataPresent, incomplete: r.incomplete || []};
         } catch (e) { return {error: e.message}; }
     }"""
 
@@ -343,6 +344,7 @@ with sync_playwright() as w:
             "files": {k: list(v) for k, v in wanted.files.items()},
             "notes": list(wanted.notes),
             "branch": wanted.branch_data_present,
+            "incomplete": [list(x) for x in wanted.incomplete],
         }, (path, got)
 
     # Every real producer fixture parses exactly like the Python parsers, and uploads work
@@ -504,6 +506,76 @@ with sync_playwright() as w:
         p.locator("#head").set_input_files(str(Path(tmp) / "entity.xml"))
         p.get_by_text("entities and external references are forbidden", exact=False).wait_for(timeout=2000)
 
+    # Every known fuzzing case: the page and the CLI both give the recorded result
+    cases = json.loads(Path("tests/browser_parity_cases.json").read_text(encoding="utf-8"))["cases"]
+    assert len(cases) >= 28
+    with tempfile.TemporaryDirectory() as tmp:
+        for case in cases:
+            if "base64" in case:
+                content = base64.b64decode(case["base64"])
+            elif "repeat" in case:
+                before, char, count, after = case["repeat"]
+                content = (before + char * count + after).encode()
+            else:
+                content = case["text"].encode()
+            path = Path(tmp) / case["file"]
+            path.write_bytes(content)
+            exclude = case.get("exclude", [])
+            page = p.evaluate("""([bytes, name, exclude]) => {
+                let profile;
+                try { profile = parseBytes(new Uint8Array(bytes), "auto", name); }
+                catch (e) { return "reject"; }
+                const pair = compareProfiles(profile, profile, {exclude, byPackage: true});
+                return {single: inspectProfileData(profile, {exclude}), pair, diagnosis: diagnose(pair)};
+            }""", [list(content), path.name, exclude])
+            try:
+                profile = cli_parse(path)
+            except ValueError:
+                assert case["cli"] == page == "reject", (case["name"], page)
+                continue
+            single = coverwhy.inspect_profile(profile, exclude=exclude)
+            pair = coverwhy.compare(profile, profile, exclude=exclude, by_package=True)
+            recorded = {"total": single["total"], "files": [row["file"] for row in single["files"]],
+                        **{key: single[key] for key in ("notes", "incomplete") if key in single}}
+            assert recorded == case["cli"], (case["name"], recorded)
+            assert page == {"single": single, "pair": pair, "diagnosis": diagnose.diagnose(pair)}, (case["name"], page)
+
+    # Outside the root only space, comments and processing instructions are allowed, as in the CLI,
+    # and many of them must not take quadratic time (400 KB of comments once took 15 s)
+    one = body.format(a="", m="")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "outside.xml"
+        for extra in ("", " \n", "<!--a-->", "<!-- & </b> -->", "<?a <? ?>", "<?a?>", "x", "&#32;", "&amp;", "<b/>", "</w>", "</w><w>",
+                      "<![CDATA[ ]]>", "<!--a--b-->", "<!--a--->", "<!--", "<?a", "<?xml version='1.0'?>", "<?XML?>",
+                      "<?1?>", "<!--\x01-->", "\xa0", doctype, "<!--a-->&#32;<!--b-->", "<!-- & -->&#32;"):
+            for content in (extra + one, one + extra, doctype + extra + one, extra + doctype + one,
+                            '<?xml version="1.0"?>' + extra + one, '<?xml version="1.0"?>' + doctype + extra + one + extra):
+                path.write_text(content, encoding="utf-8")
+                try:
+                    cli_parse(path)
+                except ValueError:
+                    assert "error" in p.evaluate(js_parse, [list(content.encode()), path.name]), content
+                else:
+                    parity(path)
+    for many in ("<!--a-->" * 50000, "<?a?>" * 80000, "<!--a--> \n" * 40000):
+        for content in (many + one, one + many, doctype + many + one, '<?xml version="1.0"?>' + many + doctype + many + one):
+            took = p.evaluate("""text => {
+                const start = performance.now();
+                if (parseProfile(text, "cobertura").files.size !== 1) throw Error("wrong result");
+                return performance.now() - start;
+            }""", content)
+            assert took < 3000, (content[:40], took)
+
+    # 130,000 changed files: the list and the HTML export must not overflow the call stack
+    drawn = p.evaluate("""() => {
+        const text = hit => "mode: set\\n" + Array.from({length: 130000}, (_, i) => `d/f${i}.go:1.1,2.2 1 ${hit}`).join("\\n");
+        const report = compareProfiles(parseProfile(text(0), "go"), parseProfile(text(1), "go"));
+        renderReport(report, "TEST");
+        return [report.files.length, document.querySelectorAll("#list .file").length, buildStaticHtml(report).includes("d/f129999.go")];
+    }""")
+    assert drawn == [130000, 100, True], drawn
+    p.locator("#clear").click()
+
     # Drag and drop fills the previous and current report pickers
     p.locator("#clear").click()
     for zone, name in (("#drop-base", "examples/base.out"), ("#drop-head", "examples/head.out")):
@@ -631,5 +703,5 @@ with sync_playwright() as w:
         "Browser checks passed: 100 Go + 100 Python parity pairs, 360px mobile, "
         "single-profile N/A, mixed-metric rejection, duplicate-key detection, "
         "branch notice, XSS HTML export, stale-upload guard, presets, LCOV/Cobertura fixtures, "
-        "diagnosis parity, LCOV detection, 40 repeated saves, preview labels, next steps, drag and drop, keyboard, no network"
+        f"diagnosis parity, {len(cases)} fuzzing cases, LCOV detection, 40 repeated saves, preview labels, next steps, drag and drop, keyboard, no network"
     )

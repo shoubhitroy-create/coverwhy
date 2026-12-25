@@ -1,4 +1,4 @@
-{"about": "Known browser/CLI differences found by differential fuzzing. Input is text (UTF-8), base64, or repeat [prefix, char, count, suffix]. cli is what coverwhy.py does for the file alone (read_profile, then inspect_profile with exclude); docs/index.html differs on each today and should match it.",
+{"about": "Browser/CLI differences found by differential fuzzing, now fixed and checked by tests/browser.py. Input is text (UTF-8), base64, or repeat [prefix, char, count, suffix]. cli is what coverwhy.py does for the file alone (read_profile, then inspect_profile with exclude).",
  "cases": [
   {"name": "lcov-cr-line-endings", "file": "r.info", "text": "SF:a\rDA:1,1\rend_of_record\r", "cli": {"total": [1, 1], "files": ["a"]}},
   {"name": "lcov-blank-line-u001c", "file": "r.info", "text": "SF:a\nDA:1,1\nend_of_record\n\u001c\n", "cli": {"total": [1, 1], "files": ["a"]}},

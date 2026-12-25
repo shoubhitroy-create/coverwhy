@@ -287,12 +287,29 @@ const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
 const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
 
 const isPrintable=v=>!/[\p{C}\p{Z}]/u.test(v.replaceAll(" ",""));
+// Python orders text by code point, JavaScript by UTF-16 unit: surrogates must sort last.
 function byCodePoint(a,b){
-  const x=Array.from(a),y=Array.from(b);
-  for(let i=0;i<x.length&&i<y.length;i++){
-    if(x[i]!==y[i])return x[i].codePointAt(0)-y[i].codePointAt(0);
+  const n=Math.min(a.length,b.length);
+  for(let i=0;i<n;i++){
+    const x=a.charCodeAt(i),y=b.charCodeAt(i);
+    if(x!==y)return x>=0xd800&&y>=0xd800?(x>=0xe000?x-0x800:x+0x2000)-(y>=0xe000?y-0x800:y+0x2000):x-y;
   }
-  return x.length-y.length;
+  return a.length-b.length;
+}
+// Python's whitespace: unlike \s it has U+001C-U+001F and U+0085, and not U+FEFF.
+const PY_SPACE="\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const PY_TEXT=new RegExp("[^"+PY_SPACE+"]");
+const pyStrip=v=>v.replace(new RegExp("^["+PY_SPACE+"]+"),"").replace(new RegExp("(?<!["+PY_SPACE+"])["+PY_SPACE+"]+$"),"");
+// Python's repr() of a string, as the CLI prints report values in notes.
+function pyRepr(v){
+  const quote=v.includes("'")&&!v.includes('"')?'"':"'";
+  const named={"\\":"\\\\","\t":"\\t","\n":"\\n","\r":"\\r",[quote]:"\\"+quote};
+  return quote+Array.from(v,c=>{
+    if(named[c])return named[c];
+    if(isPrintable(c))return c;
+    const hex=c.codePointAt(0).toString(16);
+    return hex.length<=2?"\\x"+hex.padStart(2,"0"):hex.length<=4?"\\u"+hex.padStart(4,"0"):"\\U"+hex.padStart(8,"0");
+  }).join("")+quote;
 }
 
 // Mirrors diagnose.py (coverage only; the browser has no test reports). Parity is tested.
@@ -631,8 +648,9 @@ function parseLcov(text){
     if(tag==="FNL")return (f.length===2||f.length===3)&&f.every(isNum);
     return f.length>=2&&isNum(f[0]);
   };
-  const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[];
-  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map();
+  const joinedComment=new RegExp("[^#"+PY_SPACE+"](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))");
+  const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[], incomplete=[];
+  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0;
   const note=(key,message)=>{
     const id=JSON.stringify(key);
     if(noted.has(id))return;
@@ -641,8 +659,9 @@ function parseLcov(text){
   };
   for(let index=0;index<rows.length;index++){
     const number=index+1, line=rows[index].replace(/\r+$/,"");
-    if(!line.trim())continue;
-    if(line.startsWith("#")?/[^\s#](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))/.test(line):/SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$)/.test(line.slice(3)))note(["joined",number],"line "+number+" contains another SF: or DA: record; two reports may have been joined mid-line, so lines can be lost or counted under the wrong file");
+    const first=line.charCodeAt(0);
+    if(!(first>32&&first<127)&&!PY_TEXT.test(line))continue;
+    if(line.startsWith("#")?joinedComment.test(line):/SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$)/.test(line.slice(3)))note(["joined",number],"line "+number+" contains another SF: or DA: record; two reports may have been joined mid-line, so lines can be lost or counted under the wrong file");
     if(line.startsWith("#"))continue;
     const colon=line.indexOf(":");
     const tag=colon<0?line:line.slice(0,colon);
@@ -655,8 +674,10 @@ function parseLcov(text){
       let hitCount=0;
       for(const [key,hit] of section){merged.set(key,merged.get(key)||hit);if(hit)hitCount++;}
       const actual={LF:section.size,LH:hitCount};
+      if(Number(summary.get("LF")||0)>records)
+        incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+records+" DA records are present"]);
       for(const [field,claimed] of summary){
-        if(claimed!==actual[field])note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
+        if(claimed!==String(actual[field]))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
       }
       path=null;
     }else if(tag==="DA"){
@@ -665,6 +686,7 @@ function parseLcov(text){
       const lineNo=isNum(f[0])?Number(f[0]):0;
       if((f.length!==2&&f.length!==3)||lineNo<1||lineNo>10000000||!isNum(f[1]))
         throw Error("invalid DA record on line "+number+": expected DA:<line>,<non-negative integer hits>[,<checksum>]");
+      records++;
       section.set(lineNo,section.get(lineNo)||/[1-9]/.test(f[1]));
       if(f.length===3&&f[2]){
         const key=JSON.stringify([path,lineNo]);
@@ -673,8 +695,8 @@ function parseLcov(text){
       }
     }else if(tag==="SF"){
       if(path!==null)throw Error("SF on line "+number+" before end_of_record for "+JSON.stringify(path));
-      if(!value.trim()||!isPrintable(value))throw Error("empty or non-printable SF path on line "+number);
-      path=value;section=new Map();summary=new Map();
+      if(!PY_TEXT.test(value)||!isPrintable(value))throw Error("empty or non-printable SF path on line "+number);
+      path=value;section=new Map();summary=new Map();records=0;
       if(!files.has(path)){
         if(files.size>=100000)throw Error("LCOV report exceeds 100000 source files");
         files.set(path,new Map());
@@ -683,8 +705,9 @@ function parseLcov(text){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!isNum(value))throw Error("invalid "+tag+" record on line "+number+": expected a non-negative integer");
       if(summary.has(tag))note([path,"repeat",tag],path+": repeated "+tag+" record; checking the last one");
-      summary.set(tag,Number(value));
-      if(Number(value))declared.add(path);
+      // Kept as digits: a Number would round values above 2^53.
+      summary.set(tag,value.replace(/^0+(?=[0-9])/,""));
+      if(/[1-9]/.test(value))declared.add(path);
     }else if(["FNF","FNH","BRF","BRH","FN","FNDA","FNL","FNA","BRDA"].includes(tag)){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
@@ -704,7 +727,7 @@ function parseLcov(text){
   }
   if(!total)throw Error("no measurable lines");
   if(dropped)notes.push(dropped+" further notes omitted");
-  return {files:counts,format:"lcov",unit:UNITS.lcov,excluded:new Map(),branchDataPresent:branches,notes};
+  return {files:counts,format:"lcov",unit:UNITS.lcov,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
 
 // Mirrors cobertura.py. DTDs are checked and removed before the XML is parsed.
@@ -714,33 +737,58 @@ const XML_STRUCTURAL=["packages","package","classes","class","methods","method",
 
 function decodeXml(bytes){
   let codec="utf-8";
-  if((bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0x3c&&bytes[1]===0))codec="utf-16le";
-  else if((bytes[0]===0xfe&&bytes[1]===0xff)||(bytes[0]===0&&bytes[1]===0x3c))codec="utf-16be";
+  if((bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]>0&&bytes[1]===0))codec="utf-16le";
+  else if((bytes[0]===0xfe&&bytes[1]===0xff)||(bytes[0]===0&&bytes[1]>0))codec="utf-16be";
   const peek=new TextDecoder(codec).decode(bytes.subarray(0,400));
   const declared=/^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']*)["']/.exec(peek);
   const name=declared?declared[1].toLowerCase():"";
   if(name&&!["utf-8","utf-16","utf-16le","utf-16be","us-ascii","iso-8859-1","windows-1252"].includes(name))
     xmlFail("unsupported encoding; re-save the report as UTF-8");
-  if(codec==="utf-8"&&(name==="iso-8859-1"||name==="windows-1252"))codec="windows-1252";
-  else if(name==="us-ascii"&&bytes.some(b=>b>127))xmlFail("malformed text encoding");
-  try{return new TextDecoder(codec,{fatal:true}).decode(bytes);}
+  // The declared encoding must fit the bytes, as the CLI requires.
+  if(codec==="utf-8"?name.startsWith("utf-16"):name&&name!=="utf-16"&&name!==codec)xmlFail("the declared encoding does not match the file");
+  if(name==="iso-8859-1"||name==="windows-1252"||name==="us-ascii"){
+    if(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)bytes=bytes.subarray(3);
+    if(name==="us-ascii"&&bytes.some(b=>b>127))xmlFail("malformed text encoding");
+    if(name==="windows-1252"&&[0x81,0x8d,0x8f,0x90,0x9d].some(b=>bytes.includes(b)))xmlFail("malformed text encoding");
+    if(name!=="us-ascii")codec="windows-1252";
+  }
+  let text;
+  try{text=new TextDecoder(codec,{fatal:true}).decode(bytes);}
   catch(e){xmlFail("malformed text encoding");}
+  if(text.startsWith("\uFEFF"))xmlFail("malformed text encoding");
+  // Browsers read ISO-8859-1 as Windows-1252; undo that for bytes 0x80-0x9f.
+  let c1=0;
+  if(name==="iso-8859-1")while(c1<bytes.length&&(bytes[c1]<128||bytes[c1]>159))c1++;
+  if(name==="iso-8859-1"&&c1<bytes.length){
+    const high=Uint8Array.from({length:32},(_,i)=>128+i),chars=new TextDecoder(codec).decode(high);
+    text=text.replace(new RegExp("["+chars+"]","g"),c=>String.fromCharCode(128+chars.indexOf(c)));
+  }
+  return text;
+}
+
+// End of the space, comments and processing instructions that start at a position.
+function skipMisc(text,at){
+  for(;;){
+    while(at<text.length&&" \t\r\n".includes(text[at]))at++;
+    const close=text.startsWith("<!--",at)?"-->":text.startsWith("<?",at)?"?>":"";
+    if(!close)return at;
+    const end=text.indexOf(close,at+(close==="-->"?4:2));
+    if(end<0)xmlFail("malformed or truncated XML");
+    at=end+close.length;
+  }
 }
 
 function stripDoctype(text){
-  // Walk the prolog (space, comments, processing instructions) to find a DOCTYPE.
-  const prolog=/^(?:\s+|<!--[\s\S]*?-->|<\?[\s\S]*?\?>)/;
-  let at=0,m;
-  while((m=prolog.exec(text.slice(at,at+65536))))at+=m[0].length;
+  const at=skipMisc(text,0);
+  if(!text.startsWith("<!",at))return text;
   const rest=text.slice(at);
-  if(!rest.startsWith("<!")){
-    return text;
-  }
-  const literal="(?:\"[^\"]*\"|'[^']*')";
-  const doctype=new RegExp("^<!DOCTYPE\\s+coverage\\s+(?:SYSTEM|PUBLIC\\s+"+literal+")\\s+"+literal+"\\s*>").exec(rest);
+  const literal="(?:\"[^\"]*\"|'[^']*')", publicId="(?:\"[-\\r\\n a-zA-Z0-9'()+,./:=?;!*#@$_%]*\"|'[-\\r\\n a-zA-Z0-9()+,./:=?;!*#@$_%]*')";
+  const doctype=new RegExp("^<!DOCTYPE[ \\t\\r\\n]+coverage[ \\t\\r\\n]+(?:SYSTEM|PUBLIC[ \\t\\r\\n]+"+publicId+")[ \\t\\r\\n]+"+literal+"[ \\t\\r\\n]*>").exec(rest);
   if(!doctype)xmlFail("DTD declarations, entities and external references are forbidden");
+  if(/[\0-\x08\x0b\x0c\x0e-\x1f\uFFFE\uFFFF]/.test(doctype[0]))xmlFail("malformed or truncated XML");
   if(/&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)/.test(text))xmlFail("entity references are forbidden");
-  return text.slice(0,at)+rest.slice(doctype[0].length);
+  // The space keeps a misplaced XML declaration after the DOCTYPE an error.
+  return text.slice(0,at)+" "+rest.slice(doctype[0].length);
 }
 
 function parseCobertura(bytes){
@@ -749,12 +797,23 @@ function parseCobertura(bytes){
   if(!text.trim())xmlFail("report is empty");
   if(/[ \t\r\n]xmlns(?::[^\s=]*)?[ \t\r\n]*=[ \t\r\n]*(?:"[^"]{257}|'[^']{257})/.test(text))xmlFail("XML namespace exceeds 256 characters");
   text=stripDoctype(text);
-  const doc=new DOMParser().parseFromString(text,"application/xml");
+  const malformed=()=>xmlFail("malformed or truncated XML");
+  if(text[skipMisc(text,0)]!=="<")malformed();
+  // Chromium needs quadratic time for comments outside the root element, but not inside one.
+  // So parse the document inside a wrapper, then check that nothing else stood beside the root.
+  const declaration=/^<\?xml[ \t\r\n]/.test(text)?text.indexOf("?>")+2:0;
+  const doc=new DOMParser().parseFromString(text.slice(0,declaration)+"<w>"+text.slice(declaration)+"</w>","application/xml");
   if(doc.getElementsByTagNameNS("http://www.w3.org/1999/xhtml","parsererror").length||
      doc.getElementsByTagNameNS("http://www.mozilla.org/newlayout/xml/parsererror.xml","parsererror").length)
-    xmlFail("malformed or truncated XML");
+    malformed();
   if(doc.doctype)xmlFail("DTD declarations are forbidden");
-  const root=doc.documentElement;
+  const root=doc.documentElement.firstElementChild;
+  if(!root||root.nextElementSibling)malformed();
+  for(let node=doc.documentElement.firstChild;node;node=node.nextSibling)
+    if(node.nodeType===4||(node.nodeType===3&&/[^ \t\r\n]/.test(node.data)))malformed();
+  // A character reference such as &#32; is not allowed there either, but leaves only a space.
+  const afterRoot=v=>v.slice(v.lastIndexOf("</")).includes("&");
+  if(afterRoot(text)&&afterRoot(text.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>/g,"")))malformed();
   if(root.localName!=="coverage")xmlFail("root element is not <coverage>");
   const files=new Map(), classes=new Map();
   let elements=0,sources=0,hasPackages=false,branches=false,current=null;
@@ -807,11 +866,11 @@ function parseCobertura(bytes){
     counts.set(name,[hit,lines.size]);covered+=hit;total+=lines.size;
   }
   if(!total)xmlFail("no line records, so no measurable lines (summary attributes are not used as counts)");
-  const notes=[];
+  const notes=[], clip=v=>pyRepr(Array.from(v.slice(0,80)).slice(0,40).join(""));
   for(const [name,actual] of [["lines-valid",total],["lines-covered",covered]]){
     const value=root.getAttribute(name);
     if(value!==null&&!(/^[0-9]{1,20}$/.test(value)&&BigInt(value)===BigInt(actual)))
-      notes.push(name+"='"+value.slice(0,40)+"' disagrees with line records ("+actual+"); using line records");
+      notes.push(name+"="+clip(value)+" disagrees with line records ("+actual+"); using line records");
   }
   const rate=root.getAttribute("line-rate");
   if(rate!==null){
@@ -825,7 +884,7 @@ function parseCobertura(bytes){
       if(diff<0n)diff=-diff;
       off=diff*10000n>den*BigInt(total);
     }
-    if(off)notes.push("line-rate='"+rate.slice(0,40)+"' disagrees with line records ("+covered+"/"+total+"); using line records");
+    if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
   }
   if(sources>1){
     const shared=[...classes.values()].filter(c=>c>1).length;
@@ -834,21 +893,28 @@ function parseCobertura(bytes){
   return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes};
 }
 
-function detectFormat(text,name=""){
-  const stripped=text.replace(/^\uFEFF/,"");
-  const trimmed=stripped.trimStart();
-  if(!trimmed)throw Error("Empty coverage profile.");
-  if(trimmed.startsWith("{"))return "coverage-py";
-  if(trimmed.startsWith("<"))return "cobertura";
-  // LCOV may start with blank lines or # comments; the first other line decides.
-  let deciding="";
-  for(let from=0;from<stripped.length&&(!deciding||deciding.startsWith("#"));){
-    const at=stripped.indexOf("\n",from),end=at<0?stripped.length:at;
-    deciding=stripped.slice(from,end).trim();from=end+1;
+function isLcovStart(text){
+  for(let from=0;from<text.length;){
+    const at=text.indexOf("\n",from),end=at<0?text.length:at;
+    // Only the start of a line matters, so look at a bounded piece like the CLI.
+    const line=text.slice(from,Math.min(end,from+256)).replace(/^[\uFEFF \t\r\f\v]+/,"");
+    if(line&&!line.startsWith("#"))return line.startsWith("TN:")||line.startsWith("SF:");
+    if(!line&&end-from>256&&PY_TEXT.test(text.slice(from,end)))return false;
+    from=end+1;
   }
-  if(/^(TN:|SF:)/.test(deciding))return "lcov";
-  const firstLine=(stripped.split(/\r?\n/)[0]||"").trim();
+  return false;
+}
+
+function detectFormat(text,name=""){
+  const stripped=text.replace(/^\uFEFF+/,"");
+  const start=stripped.search(PY_TEXT);
+  if(start<0)throw Error("Empty coverage profile.");
+  if(stripped[start]==="{")return "coverage-py";
+  if(stripped[start]==="<")return "cobertura";
+  const firstLine=pyStrip(stripped.slice(0,1000).split("\n",1)[0]);
   if(/^mode: (set|count|atomic)$/.test(firstLine))return "go";
+  // LCOV may start with blank lines or # comments; the first other line decides.
+  if(isLcovStart(stripped))return "lcov";
   if(/\.(out|cov)$/i.test(name))return "go";
   throw Error("Expected a Go coverprofile (mode: set, count or atomic), Python coverage.py JSON, LCOV tracefile or Cobertura XML.");
 }
@@ -865,13 +931,14 @@ function parseProfile(text,fmt="auto",name=""){
 // Entry point for uploaded files: XML keeps its own encoding, everything else is UTF-8.
 function parseBytes(bytes,fmt="auto",name=""){
   let i=0;
-  if(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)i=3;
-  while(i<bytes.length&&[9,10,13,32].includes(bytes[i]))i++;
+  while(i<bytes.length&&[9,10,13,32,0xef,0xbb,0xbf].includes(bytes[i]))i++;
   const utf16=(bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0xfe&&bytes[1]===0xff);
   if(fmt==="cobertura"||(fmt==="auto"&&(utf16||bytes[i]===0x3c)))return parseCobertura(bytes);
   let text;
   try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
   catch(e){throw Error("The report is not valid UTF-8 text.");}
+  // Same line endings as the CLI: CRLF and a lone CR both end a line.
+  if(/\r(?!\n)/.test(text))text=text.replace(/\r\n?/g,"\n");
   return parseProfile(text,fmt,name);
 }
 
@@ -897,28 +964,36 @@ function packageOf(path){
   return norm.slice(0,idx)||"/";
 }
 
+// Mirrors Python's fnmatch.translate, by code point.
 function globToRegex(pattern){
+  const p=Array.from(pattern), lit=c=>"\\u{"+c.codePointAt(0).toString(16)+"}";
   let rx="^";
-  for(let i=0;i<pattern.length;i++){
-    const ch=pattern[i];
-    if(ch==="*")rx+=".*";
-    else if(ch==="?")rx+=".";
-    else if(ch==="["){
-      let j=i+1;
-      if(j<pattern.length&&pattern[j]==="!")j++;
-      if(j<pattern.length&&pattern[j]==="]")j++;
-      while(j<pattern.length&&pattern[j]!=="]")j++;
-      if(j>=pattern.length)rx+="\\[";
-      else{
-        let stuff=pattern.slice(i+1,j).replaceAll("\\","\\\\");
-        if(stuff.startsWith("!"))stuff="^"+stuff.slice(1);
-        else if(stuff.startsWith("^"))stuff="\\"+stuff;
-        rx+="["+stuff+"]";
-        i=j;
-      }
-    }else rx+=ch.replace(/[.+^${}()|[\]\\]/g,"\\$&");
+  for(let i=0;i<p.length;i++){
+    if(p[i]==="*"){if(p[i-1]!=="*"||!rx.endsWith(".*"))rx+=".*";continue;}
+    if(p[i]==="?"){rx+=".";continue;}
+    let j=i+1;
+    if(p[i]==="["){
+      if(p[j]==="!")j++;
+      if(p[j]==="]")j++;
+      while(j<p.length&&p[j]!=="]")j++;
+    }
+    if(p[i]!=="["||j>=p.length){rx+=lit(p[i]);continue;}
+    // Split at each range hyphen; a reversed range is dropped, as Python does.
+    const chunks=[];
+    let from=i+1, k=p[from]==="!"?from+2:from+1;
+    while((k=p.indexOf("-",k))>=0&&k<j){chunks.push(p.slice(from,k));from=k+1;k+=3;}
+    if(from<j)chunks.push(p.slice(from,j));else chunks.at(-1).push("-");
+    for(let c=chunks.length-1;c>0;c--){
+      const low=chunks[c-1], high=chunks[c];
+      if(low.at(-1).codePointAt(0)>high[0].codePointAt(0))chunks.splice(c-1,2,[...low.slice(0,-1),...high.slice(1)]);
+    }
+    const negated=chunks[0][0]==="!";
+    if(negated)chunks[0].shift();
+    const set=chunks.map(c=>c.map(lit).join("")).join("-");
+    rx+=set?"["+(negated?"^":"")+set+"]":negated?".":"(?!)";
+    i=j;
   }
-  return new RegExp(rx+"$");
+  return new RegExp(rx+"$","su");
 }
 
 function filterMap(map,patterns,unit="statements"){
@@ -995,6 +1070,10 @@ function compare(left,right,opts={}){
   return report;
 }
 
+// Files still in the comparison whose own summary declares more lines than the report holds.
+const incompleteReasons=(profile,files)=>(profile.incomplete||[])
+  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).slice(0,5).map(([,reason])=>reason);
+
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
     throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+"). Choose two reports of the same type.");
@@ -1029,6 +1108,8 @@ function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!=="go"&&(leftP.branchDataPresent||rightP.branchDataPresent))report.branch_data_ignored=true;
   const notes=[...(leftP.notes||[]).map(t=>"base: "+t),...(rightP.notes||[]).map(t=>"head: "+t)];
   if(notes.length)report.notes=notes;
+  const incomplete=[["base",incompleteReasons(leftP,lf)],["head",incompleteReasons(rightP,rf)]].filter(([,reasons])=>reasons.length);
+  if(incomplete.length)report.incomplete=Object.fromEntries(incomplete);
   if(byPackage){
     report.packages=diffEntries(
       aggregatePackages(lf),aggregatePackages(rf),x,n,m,"package",
@@ -1058,7 +1139,7 @@ function inspectProfileData(profile,opts={}){
     files.push(row);
   }
   if(!total)throw Error("No measurable "+profile.unit+".");
-  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
+  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||byCodePoint(a[k],b[k]);
   files.sort((a,b)=>sortLow(a,b,"file"));
   const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>{
     const row={package:pkg,covered:cov,total:tot,pct:tot?100*cov/tot:null};
@@ -1070,12 +1151,17 @@ function inspectProfileData(profile,opts={}){
   if(isPy)report.excluded_total=[...excl.values()].reduce((a,b)=>a+b,0);
   if(profile.branchDataPresent)report.branch_data_ignored=true;
   if(profile.notes&&profile.notes.length)report.notes=[...profile.notes];
+  const reasons=incompleteReasons(profile,map);
+  if(reasons.length)report.incomplete={head:reasons};
   return report;
 }
 
 function inspectProfile(map,opts={}){
   return inspectProfileData({files:map,format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false},opts);
 }
+
+// A loop: spreading a very long list into Math.max overflows the call stack.
+const maxImpact=rows=>rows.reduce((max,r)=>Math.max(max,Math.abs(r.impact_pp)),0);
 
 function buildStaticHtml(report){
   const unit=report.unit||"statements";
@@ -1129,7 +1215,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
   const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_before")||Object.prototype.hasOwnProperty.call(report,"excluded_after");
   const deltaTbl=(rows,k,title)=>{
     if(!rows.length)return `<h2>${esc(title)}</h2><p>No changes.</p>`;
-    const mx=Math.max(...rows.map(r=>Math.abs(r.impact_pp)))||1;
+    const mx=maxImpact(rows)||1;
     const exclTh=hasExcl?"<th>Excluded</th>":"";
     const body=rows.map(r=>{
       const cls=r.impact_pp<0?"neg":"pos";
@@ -1208,7 +1294,7 @@ function renderList(){
     add(list,"p",source.length?"No entries match the current filters.":"No changes in totals.","meta");
     return;
   }
-  const max=isSingle?100:(Math.max(...filtered.map(x=>Math.abs(x.impact_pp)))||1);
+  const max=isSingle?100:(maxImpact(filtered)||1);
   for(const item of filtered.slice(0,100)){
     const row=add(list,"div","","file");
     add(row,"code",item[key]);
