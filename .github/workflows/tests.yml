@@ -49,7 +49,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Parsers, diagnosis, gates, security and cached-baseline protections
-        run: python -m unittest -v test_lcov test_cobertura test_diagnose test_testhealth test_v070_gates test_v070_security test_v070_independent test_baseline
+        run: python -m unittest -v test_lcov test_cobertura test_diagnose test_testhealth test_v070_gates test_v070_security test_v070_independent test_v070_review test_v070_review2 test_v070_review3 test_diagnosis_demos test_baseline
 
   test:
     runs-on: ubuntu-latest

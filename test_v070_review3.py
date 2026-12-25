@@ -1,4 +1,4 @@
-"""Third independent review of v0.7.0. expectedFailure marks an open defect."""
+"""Third independent review of v0.7.0. Each ClosedDefects test was a confirmed defect."""
 import os
 import random
 import unittest
@@ -45,19 +45,17 @@ class OneSidedSameAsV063(second.SameAsV063):
         self.assertGreater(compared, 100)
 
 
-class OpenDefects(Helpers):
-    @unittest.expectedFailure
+class ClosedDefects(Helpers):
     def test_unopenable_xml_beside_native_reports_is_ignored_as_in_v063(self):
         """v0.6.3 and 540fa33 exit 0; a dangling link (or unreadable file) named *.xml now exits 2."""
         self.dirs({"c.json": GOOD}, {"c.json": GOOD})
         try:
             (self.tmp / "head/old.xml").symlink_to("gone.xml")
         except OSError:
-            self.fail("symlinks unavailable here")  # keeps the expected failure
+            self.skipTest("symlinks unavailable here")
         result = self.gate(*DROP)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    @unittest.expectedFailure
     def test_added_cobertura_report_with_summary_mismatch_warns(self):
         """The contract promises a warning and a Note. A report new in head passes --min-coverage at
         100% (1/1) although it declares 1/10, with neither."""

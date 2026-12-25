@@ -767,6 +767,13 @@ def _has_native_report(profiles):
     return False
 
 
+def _looks_like_other_report(path):
+    try:
+        return _is_cobertura_candidate(path) if path.suffix.lower() == ".xml" else _is_lcov_candidate(path)
+    except OSError:
+        return False  # v0.6.3 never opened these files
+
+
 def _select_reports(base_profiles, head_profiles, fmt):
     """Choose which file types one directory comparison covers.
 
@@ -784,8 +791,7 @@ def _select_reports(base_profiles, head_profiles, fmt):
         if not any(native):
             return base_profiles, head_profiles
         # JUnit and other XML is not a coverage report and never changes the choice.
-        found = [[p for p in side if (_is_cobertura_candidate if p.suffix.lower() == ".xml" else _is_lcov_candidate)(p)]
-                 for side in others]
+        found = [[p for p in side if _looks_like_other_report(p)] for side in others]
         if any(found[side] and not native[side] for side in (0, 1)):
             raise ValueError("one directory has Go or coverage.py reports and the other has only LCOV/XML files; "
                              "pass --format to choose which reports to compare")
@@ -831,6 +837,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     missing_in_base = []
     unusable_in_head = []
     incomplete_added = {}
+    added_notes = []
     profiles = {}
     head_only_totals = {}
     for rel in sorted(base_profiles.keys() | head_profiles.keys()):
@@ -848,6 +855,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
                     head, "head", normalize_separators=normalize_separators, exclude=exclude
                 )
                 head_only_totals[rel] = list(pair)
+                added_notes += [f"{rel}: {note}" for note in head.notes]
                 if _incomplete_reasons(head, added_files):
                     incomplete_added[rel] = _incomplete_reasons(head, added_files)
             except ValueError as error:
@@ -871,6 +879,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     }
     if unusable_in_head:
         report["unusable_in_head"] = unusable_in_head
+    if added_notes:
+        report["notes"] = added_notes
     if incomplete_added:
         report["incomplete_added"] = incomplete_added
     return report
@@ -1109,6 +1119,8 @@ def render_directory(report, *, by_package=False):
             pair = head_totals.get(name)
             extra = f"  {_format_score(pair)}" if pair else ""
             print(f"  - {_printable(name)}{extra}")
+    for note in report.get("notes", ()):
+        print(f"Note: {_printable(note)}")
     for name, sub in report["profiles"].items():
         print(f"\n[{_printable(name)}]")
         render_pair(sub, by_package=by_package)
@@ -1322,6 +1334,7 @@ def render_html(report):
                 extra = f" — {_format_score(pair)}" if pair else ""
                 items.append(f"<li><code>{_html_escape(p)}</code>{_html_escape(extra)}</li>")
             parts.append(f'<div class="notice"><strong>Missing in base:</strong><ul>{"".join(items)}</ul></div>')
+        parts.append(_html_notes(report))
         for name, sub in report["profiles"].items():
             parts.append(_html_pair_section(sub, heading=name))
         return _html_shell("CoverWhy · Multi-Module Report", "".join(parts))
@@ -1476,7 +1489,7 @@ def coverage_gaps(report):
     hint = ("A missing CI shard or partial report can cause this. "
             "Use --strict-scope to fail when file or report lists differ.")
     gone = emptied = 0
-    noted = False
+    noted = bool(report.get("notes"))
     for part in report["profiles"].values() if report.get("mode") == "directory" else (report,):
         for row in part.get("files", ()):
             if "base-only" in (row.get("scope"), row.get("status")):
