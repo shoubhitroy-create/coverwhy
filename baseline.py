@@ -783,8 +783,31 @@ def _parse_next_link(header_val: Optional[str]) -> Optional[str]:
     return None
 
 
+def _destination_comparison_key(path: Path) -> str:
+    """Normalize a path spelling for safety comparisons only (never for I/O)."""
+    text = str(path)
+    if os.name == "nt":
+        if text.startswith("\\\\?\\"):
+            rest = text[4:]
+            if len(rest) >= 3 and rest[0].isascii() and rest[0].isalpha() and rest[1:3] == ":\\":
+                text = rest
+            elif rest[:4].lower() == "unc\\":
+                tail = rest[4:]
+                parts = tail.split("\\")
+                if len(parts) >= 2 and parts[0] and parts[1]:
+                    text = "\\\\" + tail
+                else:
+                    raise BaselineError("corrupt", f"unsupported Windows device namespace in destination path: {path}")
+            else:
+                raise BaselineError("corrupt", f"unsupported Windows device namespace in destination path: {path}")
+        elif text.startswith(("\\\\.\\", "\\??\\")):
+            raise BaselineError("corrupt", f"unsupported Windows device namespace in destination path: {path}")
+    return os.path.normcase(os.path.normpath(text))
+
+
 def _checked_directory_path(path: Path) -> Path:
     """Return an absolute directory path without accepting symlink/reparse-point components."""
+    _destination_comparison_key(path)  # reject unsupported Windows device namespaces before any I/O
     absolute = path.absolute()
     for component in (*reversed(absolute.parents), absolute):
         try:
@@ -801,7 +824,10 @@ def _validate_fetch_destination(path: Path) -> Path:
     """Only a new or empty dedicated directory may receive a fetched bundle."""
     target = _checked_directory_path(path)
     cwd = Path.cwd().resolve()
-    if target == cwd or target in cwd.parents or target == target.parent:
+    target_key = _destination_comparison_key(target)
+    if (target_key == _destination_comparison_key(cwd)
+            or target_key in {_destination_comparison_key(parent) for parent in cwd.parents}
+            or target_key == _destination_comparison_key(target.parent)):
         raise BaselineError("corrupt", f"destination must not be the working directory, an ancestor, or a root: {path}")
     if target.exists() and any(target.iterdir()):
         raise BaselineError("corrupt", f"destination must be absent or an empty directory; choose a fresh path: {path}")
@@ -1107,7 +1133,12 @@ def fetch_github_artifact(
                 target_dir.rmdir()
                 removed_empty = True
             try:
-                os.replace(extract_dir, target_dir)
+                if os.name == "nt":
+                    # Windows os.replace(dir, existing_file) overwrites the file;
+                    # os.rename refuses any existing destination path.
+                    os.rename(extract_dir, target_dir)
+                else:
+                    os.replace(extract_dir, target_dir)
             except OSError:
                 if removed_empty:
                     try:
