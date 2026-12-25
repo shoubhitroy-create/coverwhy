@@ -1,0 +1,106 @@
+{
+ "original_tool_totals": [
+  "1052    249  76.33%",
+  " 524    120  77.10%",
+  "1052    648  38.40%"
+ ],
+ "cases": [
+  {
+   "name": "a-files-disappear",
+   "base": "imported-both.cobertura.xml",
+   "head": "imported-only-a.cobertura.xml",
+   "before": [803, 1052],
+   "after": [404, 524],
+   "changed_files": {
+    "boltons/mathutils.py": [[110, 123], [0, 0]],
+    "boltons/namedutils.py": [[90, 108], [0, 0]],
+    "boltons/statsutils.py": [[199, 297], [0, 0]]
+   },
+   "file_list_differs": true,
+   "code": "pct_up_no_more_covered",
+   "severity": "caution",
+   "junit": [
+    "both.junit.xml",
+    "only-a.junit.xml"
+   ],
+   "tests": {
+    "records": [69, 34],
+    "passed": [69, 34],
+    "skipped": [0, 0],
+    "newly_failing": 0,
+    "newly_skipped": 0,
+    "absent_in_head": 35
+   }
+  },
+  {
+   "name": "b-file-list-unchanged-no-tests",
+   "base": "source-both.cobertura.xml",
+   "head": "source-only-a.cobertura.xml",
+   "before": [803, 1052],
+   "after": [404, 1052],
+   "changed_files": {
+    "boltons/mathutils.py": [[110, 123], [0, 123]],
+    "boltons/namedutils.py": [[90, 108], [0, 108]],
+    "boltons/statsutils.py": [[199, 297], [0, 297]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_down",
+   "severity": "worse",
+   "identical_to_head": "source-b-skipped-SYNTHETIC.cobertura.xml"
+  },
+  {
+   "name": "b-file-list-unchanged-with-tests",
+   "base": "source-both.cobertura.xml",
+   "head": "source-only-a.cobertura.xml",
+   "before": [803, 1052],
+   "after": [404, 1052],
+   "changed_files": {
+    "boltons/mathutils.py": [[110, 123], [0, 123]],
+    "boltons/namedutils.py": [[90, 108], [0, 108]],
+    "boltons/statsutils.py": [[199, 297], [0, 297]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_down",
+   "severity": "worse",
+   "junit": [
+    "both.junit.xml",
+    "only-a.junit.xml"
+   ],
+   "tests": {
+    "records": [69, 34],
+    "passed": [69, 34],
+    "skipped": [0, 0],
+    "newly_failing": 0,
+    "newly_skipped": 0,
+    "absent_in_head": 35
+   }
+  },
+  {
+   "name": "c-SYNTHETIC-shard-ran-but-skipped",
+   "base": "source-both.cobertura.xml",
+   "head": "source-b-skipped-SYNTHETIC.cobertura.xml",
+   "before": [803, 1052],
+   "after": [404, 1052],
+   "changed_files": {
+    "boltons/mathutils.py": [[110, 123], [0, 123]],
+    "boltons/namedutils.py": [[90, 108], [0, 108]],
+    "boltons/statsutils.py": [[199, 297], [0, 297]]
+   },
+   "file_list_differs": false,
+   "code": "coverage_down",
+   "severity": "worse",
+   "junit": [
+    "both.junit.xml",
+    "b-skipped-SYNTHETIC.junit.xml"
+   ],
+   "tests": {
+    "records": [69, 37],
+    "passed": [69, 34],
+    "skipped": [0, 3],
+    "newly_failing": 0,
+    "newly_skipped": 0,
+    "absent_in_head": 35
+   }
+  }
+ ]
+}
