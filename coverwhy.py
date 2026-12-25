@@ -339,6 +339,13 @@ def parse_profile(text, fmt="auto", path=None):
     return parse_go(stripped.splitlines())
 
 
+def _read_cobertura(target):
+    import cobertura
+
+    with target.open("rb") as binary:
+        return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
+
+
 def read_profile(path, fmt="auto"):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
@@ -348,6 +355,10 @@ def read_profile(path, fmt="auto"):
             with target.open(encoding="utf-8-sig") as stream:
                 return parse_go(stream)
         if fmt == "auto":
+            with target.open("rb") as binary:
+                bom = binary.read(2)
+            if bom in (b"\xff\xfe", b"\xfe\xff"):
+                return _read_cobertura(target)
             with target.open(encoding="utf-8-sig") as stream:
                 first_line = stream.readline()
                 if first_line.strip() in {"mode: set", "mode: count", "mode: atomic"}:
@@ -357,11 +368,8 @@ def read_profile(path, fmt="auto"):
                     return parse_go(_iter_lines())
         with target.open("rb") as binary:
             head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
-        if fmt == "cobertura" or (fmt == "auto" and (head.startswith(b"<") or head[:2] in (b"\xff\xfe", b"\xfe\xff"))):
-            import cobertura
-
-            with target.open("rb") as binary:
-                return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
+        if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
+            return _read_cobertura(target)
         text = target.read_text(encoding="utf-8-sig")
         return parse_profile(text, fmt=fmt, path=path)
     except ValueError as error:
@@ -641,7 +649,9 @@ def _directory_profile(path, fmt):
         with path.open("rb") as binary:
             head = binary.read(4096)
         wanted = b"<coverage" if suffix == ".xml" else b"SF:"
-        if wanted not in head:
+        utf16 = head[:2] in (b"\xff\xfe", b"\xfe\xff")
+        text_head = head.decode("utf-16", "ignore").encode() if utf16 else head
+        if wanted not in text_head:
             print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
             return None
     if suffix != ".json":
@@ -1310,4 +1320,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("coverwhy", sys.modules[__name__])
     raise SystemExit(main())
