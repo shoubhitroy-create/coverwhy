@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 from fractions import Fraction
-from typing import NoReturn, Optional
+from typing import NoReturn, Optional, Tuple
 from xml.parsers import expat
 
 import coverwhy
@@ -240,7 +240,7 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
             notes.append(f"{reader.sources} <source> roots and {shared} filename(s) in several classes: "
                          "classes were merged by filename, though they could be different files")
     declared = reader.root.get("lines-valid", "")
-    incomplete = ()
+    incomplete: Tuple[str, ...] = ()
     if _DIGITS.match(declared) and int(declared) > reader.records:
         incomplete = (f"lines-valid declares {int(declared)} lines but only {reader.records} line records are present",)
     return coverwhy.Profile(
