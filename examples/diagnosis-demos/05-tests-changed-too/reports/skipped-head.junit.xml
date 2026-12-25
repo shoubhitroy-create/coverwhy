@@ -1,0 +1,459 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+ <testsuite name="pytest" errors="0" failures="0" skipped="44" tests="366">
+  <testcase classname="test.test_api" name="test_tabulate_formats" />
+  <testcase classname="test.test_api" name="test_tabulate_signature" />
+  <testcase classname="test.test_api" name="test_simple_separated_format_signature" />
+  <testcase classname="test.test_cli" name="test_script_from_stdin_to_stdout" />
+  <testcase classname="test.test_cli" name="test_script_from_file_to_stdout" />
+  <testcase classname="test.test_cli" name="test_script_from_file_to_file" />
+  <testcase classname="test.test_cli" name="test_script_header_option" />
+  <testcase classname="test.test_cli" name="test_script_sep_option" />
+  <testcase classname="test.test_cli" name="test_script_floatfmt_option" />
+  <testcase classname="test.test_cli" name="test_script_format_option" />
+  <testcase classname="test.test_cli" name="test_module_jsonl_from_stdin" />
+  <testcase classname="test.test_cli" name="test_module_csv_from_stdin" />
+  <testcase classname="test.test_cli" name="test_module_jsonl_remapped_headers" />
+  <testcase classname="test.test_cli" name="test_inprocess_stdin_to_stdout" />
+  <testcase classname="test.test_cli" name="test_inprocess_header_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_sep_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_floatfmt_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_format_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_file_to_file" />
+  <testcase classname="test.test_cli" name="test_inprocess_jsonl_from_stdin" />
+  <testcase classname="test.test_cli" name="test_inprocess_jsonl_remapped_headers" />
+  <testcase classname="test.test_cli" name="test_inprocess_csv_from_stdin" />
+  <testcase classname="test.test_cli" name="test_inprocess_invalid_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_help_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_invalid_format" />
+  <testcase classname="test.test_cli" name="test_inprocess_invalid_fileformat" />
+  <testcase classname="test.test_cli" name="test_inprocess_int_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_colalign_option" />
+  <testcase classname="test.test_cli" name="test_inprocess_rsv_custom_headers" />
+  <testcase classname="test.test_cli" name="test_inprocess_csv_custom_headers" />
+  <testcase classname="test.test_cli" name="test_inprocess_stdin_dash_arg" />
+  <testcase classname="test.test_cli" name="test_inprocess_jsonl_malformed_headers" />
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWidth" name="test_zwj_family_emoji_width">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWidth" name="test_regional_indicator_flag_width">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWidth" name="test_vs16_emoji_width">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterAlignment" name="test_zwj_alignment_in_grid">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterAlignment" name="test_flag_alignment_in_grid">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWrapping" name="test_zwj_not_broken_during_wrap">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWrapping" name="test_flag_not_broken_during_wrap">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWrapping" name="test_vs16_not_broken_during_wrap">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestGraphemeClusterWrapping" name="test_skin_tone_modifier_not_broken">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestComplexGraphemeClusters" name="test_multiple_zwj_sequences_in_cell">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestComplexGraphemeClusters" name="test_flags_with_text_wrap">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestComplexGraphemeClusters" name="test_combining_marks_preserved">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestAnsiWithGraphemeClusters" name="test_ansi_colored_zwj_width">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestAnsiWithGraphemeClusters" name="test_ansi_colored_zwj_alignment">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestAnsiWithGraphemeClusters" name="test_ansi_colored_flag_wrap">
+   <skipped type="pytest.skip" message="requires wcwidth &gt;= 0.3.0" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestVisibleWidthFallback" name="test_visible_width_new_api_strips_ansi">
+   <skipped type="pytest.skip" message="requires wcwidth with width() API" />
+  </testcase>
+  <testcase classname="test.test_grapheme_clusters.TestVisibleWidthFallback" name="test_visible_width_legacy_api_strips_ansi">
+   <skipped type="pytest.skip" message="requires wcwidth" />
+  </testcase>
+  <testcase classname="test.test_input" name="test_iterable_of_iterables" />
+  <testcase classname="test.test_input" name="test_iterable_of_iterables_headers" />
+  <testcase classname="test.test_input" name="test_iterable_of_iterables_firstrow" />
+  <testcase classname="test.test_input" name="test_list_of_lists" />
+  <testcase classname="test.test_input" name="test_list_of_lists_firstrow" />
+  <testcase classname="test.test_input" name="test_list_of_lists_keys" />
+  <testcase classname="test.test_input" name="test_dict_like" />
+  <testcase classname="test.test_input" name="test_numpy_2d" />
+  <testcase classname="test.test_input" name="test_numpy_2d_firstrow" />
+  <testcase classname="test.test_input" name="test_numpy_2d_keys" />
+  <testcase classname="test.test_input" name="test_numpy_record_array" />
+  <testcase classname="test.test_input" name="test_numpy_record_array_keys" />
+  <testcase classname="test.test_input" name="test_numpy_record_array_headers" />
+  <testcase classname="test.test_input" name="test_pandas" />
+  <testcase classname="test.test_input" name="test_pandas_firstrow" />
+  <testcase classname="test.test_input" name="test_pandas_keys" />
+  <testcase classname="test.test_input" name="test_sqlite3" />
+  <testcase classname="test.test_input" name="test_sqlite3_keys" />
+  <testcase classname="test.test_input" name="test_list_of_namedtuples" />
+  <testcase classname="test.test_input" name="test_list_of_namedtuples_keys" />
+  <testcase classname="test.test_input" name="test_list_of_dicts" />
+  <testcase classname="test.test_input" name="test_list_of_userdicts" />
+  <testcase classname="test.test_input" name="test_list_of_dicts_keys" />
+  <testcase classname="test.test_input" name="test_list_of_userdicts_keys" />
+  <testcase classname="test.test_input" name="test_list_of_dicts_with_missing_keys" />
+  <testcase classname="test.test_input" name="test_list_of_dicts_firstrow" />
+  <testcase classname="test.test_input" name="test_list_of_dicts_with_dict_of_headers" />
+  <testcase classname="test.test_input" name="test_list_of_dicts_with_list_of_headers" />
+  <testcase classname="test.test_input" name="test_list_of_ordereddicts" />
+  <testcase classname="test.test_input" name="test_py37orlater_list_of_dataclasses_keys" />
+  <testcase classname="test.test_input" name="test_py37orlater_list_of_dataclasses_headers" />
+  <testcase classname="test.test_input" name="test_py37orlater_list_of_dataclasses_with_separating_line" />
+  <testcase classname="test.test_input" name="test_list_bytes" />
+  <testcase classname="test.test_internal" name="test_multiline_width" />
+  <testcase classname="test.test_internal" name="test_align_column_decimal" />
+  <testcase classname="test.test_internal" name="test_align_column_decimal_with_thousand_separators" />
+  <testcase classname="test.test_internal" name="test_align_column_decimal_with_incorrect_thousand_separators" />
+  <testcase classname="test.test_internal" name="test_align_column_none" />
+  <testcase classname="test.test_internal" name="test_align_column_multiline" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_one_line_only" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_top_single_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_center_single_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_bottom_single_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_top_multi_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_center_multi_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_align_cell_veritically_bottom_multi_text_multiple_pad" />
+  <testcase classname="test.test_internal" name="test_wrap_text_to_colwidths" />
+  <testcase classname="test.test_internal" name="test_wrap_text_wide_chars">
+   <skipped type="pytest.skip" message="test_wrap_text_wide_chars is skipped" />
+  </testcase>
+  <testcase classname="test.test_internal" name="test_wrap_text_to_numbers" />
+  <testcase classname="test.test_internal" name="test_wrap_text_to_colwidths_single_ansi_colors_full_cell" />
+  <testcase classname="test.test_internal" name="test_wrap_text_to_colwidths_colors_wide_char">
+   <skipped type="pytest.skip" message="test_wrap_text_to_colwidths_colors_wide_char is skipped" />
+  </testcase>
+  <testcase classname="test.test_internal" name="test_wrap_text_to_colwidths_multi_ansi_colors_full_cell" />
+  <testcase classname="test.test_internal" name="test_wrap_text_to_colwidths_multi_ansi_colors_in_subset" />
+  <testcase classname="test.test_internal" name="test__remove_separating_lines" />
+  <testcase classname="test.test_internal" name="test__reinsert_separating_lines" />
+  <testcase classname="test.test_output" name="test_plain" />
+  <testcase classname="test.test_output" name="test_plain_headerless" />
+  <testcase classname="test.test_output" name="test_plain_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_plain_multiline" />
+  <testcase classname="test.test_output" name="test_plain_multiline_with_links" />
+  <testcase classname="test.test_output" name="test_plain_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_plain_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_plain_maxcolwidth_autowraps" />
+  <testcase classname="test.test_output" name="test_plain_maxcolwidth_autowraps_with_sep" />
+  <testcase classname="test.test_output" name="test_plain_maxcolwidth_autowraps_wide_chars">
+   <skipped type="pytest.skip" message="test_wrap_text_wide_chars is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_maxcolwidth_single_value" />
+  <testcase classname="test.test_output" name="test_maxcolwidth_pad_tailing_widths" />
+  <testcase classname="test.test_output" name="test_maxcolwidth_honor_disable_parsenum" />
+  <testcase classname="test.test_output" name="test_plain_maxheadercolwidths_autowraps" />
+  <testcase classname="test.test_output" name="test_simple" />
+  <testcase classname="test.test_output" name="test_simple_with_sep_line" />
+  <testcase classname="test.test_output" name="test_orgtbl_with_sep_line" />
+  <testcase classname="test.test_output" name="test_readme_example_with_sep" />
+  <testcase classname="test.test_output" name="test_simple_multiline_2" />
+  <testcase classname="test.test_output" name="test_simple_multiline_2_with_sep_line" />
+  <testcase classname="test.test_output" name="test_orgtbl_multiline_2_with_sep_line" />
+  <testcase classname="test.test_output" name="test_simple_headerless" />
+  <testcase classname="test.test_output" name="test_simple_headerless_with_sep_line" />
+  <testcase classname="test.test_output" name="test_simple_headerless_with_sep_line_with_padding_in_tablefmt" />
+  <testcase classname="test.test_output" name="test_simple_headerless_with_sep_line_with_linebetweenrows_in_tablefmt" />
+  <testcase classname="test.test_output" name="test_simple_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_simple_multiline" />
+  <testcase classname="test.test_output" name="test_simple_multiline_with_links" />
+  <testcase classname="test.test_output" name="test_simple_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_simple_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_github" />
+  <testcase classname="test.test_output" name="test_github_multiline" />
+  <testcase classname="test.test_output" name="test_github_with_colalign" />
+  <testcase classname="test.test_output" name="test_github_no_alignment" />
+  <testcase classname="test.test_output" name="test_grid" />
+  <testcase classname="test.test_output" name="test_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_grid_headerless" />
+  <testcase classname="test.test_output" name="test_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_grid_multiline" />
+  <testcase classname="test.test_output" name="test_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_simple_grid" />
+  <testcase classname="test.test_output" name="test_simple_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_simple_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_simple_grid_headerless" />
+  <testcase classname="test.test_output" name="test_simple_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_simple_grid_multiline" />
+  <testcase classname="test.test_output" name="test_simple_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_simple_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_rounded_grid" />
+  <testcase classname="test.test_output" name="test_rounded_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_rounded_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_rounded_grid_headerless" />
+  <testcase classname="test.test_output" name="test_rounded_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_rounded_grid_multiline" />
+  <testcase classname="test.test_output" name="test_rounded_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_rounded_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_heavy_grid" />
+  <testcase classname="test.test_output" name="test_heavy_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_heavy_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_heavy_grid_headerless" />
+  <testcase classname="test.test_output" name="test_heavy_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_heavy_grid_multiline" />
+  <testcase classname="test.test_output" name="test_heavy_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_heavy_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_mixed_grid" />
+  <testcase classname="test.test_output" name="test_mixed_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_mixed_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_mixed_grid_headerless" />
+  <testcase classname="test.test_output" name="test_mixed_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_mixed_grid_multiline" />
+  <testcase classname="test.test_output" name="test_mixed_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_mixed_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_double_grid" />
+  <testcase classname="test.test_output" name="test_double_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_double_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_double_grid_headerless" />
+  <testcase classname="test.test_output" name="test_double_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_double_grid_multiline" />
+  <testcase classname="test.test_output" name="test_double_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_double_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_fancy_grid" />
+  <testcase classname="test.test_output" name="test_fancy_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_fancy_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_fancy_grid_headerless" />
+  <testcase classname="test.test_output" name="test_fancy_grid_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_fancy_grid_multiline" />
+  <testcase classname="test.test_output" name="test_fancy_grid_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_fancy_grid_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_fancy_grid_multiline_row_align" />
+  <testcase classname="test.test_output" name="test_colon_grid" />
+  <testcase classname="test.test_output" name="test_colon_grid_wide_characters">
+   <skipped type="pytest.skip" message="test_colon_grid_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_colon_grid_headerless" />
+  <testcase classname="test.test_output" name="test_colon_grid_multiline" />
+  <testcase classname="test.test_output" name="test_colon_grid_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_outline" />
+  <testcase classname="test.test_output" name="test_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_outline_headerless" />
+  <testcase classname="test.test_output" name="test_simple_outline" />
+  <testcase classname="test.test_output" name="test_simple_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_simple_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_simple_outline_headerless" />
+  <testcase classname="test.test_output" name="test_rounded_outline" />
+  <testcase classname="test.test_output" name="test_rounded_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_rounded_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_rounded_outline_headerless" />
+  <testcase classname="test.test_output" name="test_heavy_outline" />
+  <testcase classname="test.test_output" name="test_heavy_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_heavy_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_heavy_outline_headerless" />
+  <testcase classname="test.test_output" name="test_mixed_outline" />
+  <testcase classname="test.test_output" name="test_mixed_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_mixed_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_mixed_outline_headerless" />
+  <testcase classname="test.test_output" name="test_double_outline" />
+  <testcase classname="test.test_output" name="test_double_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_double_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_double_outline_headerless" />
+  <testcase classname="test.test_output" name="test_fancy_outline" />
+  <testcase classname="test.test_output" name="test_fancy_outline_wide_characters">
+   <skipped type="pytest.skip" message="test_fancy_outline_wide_characters is skipped" />
+  </testcase>
+  <testcase classname="test.test_output" name="test_fancy_outline_headerless" />
+  <testcase classname="test.test_output" name="test_pipe" />
+  <testcase classname="test.test_output" name="test_pipe_headerless" />
+  <testcase classname="test.test_output" name="test_presto" />
+  <testcase classname="test.test_output" name="test_presto_headerless" />
+  <testcase classname="test.test_output" name="test_presto_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_presto_multiline" />
+  <testcase classname="test.test_output" name="test_presto_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_presto_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_orgtbl" />
+  <testcase classname="test.test_output" name="test_orgtbl_headerless" />
+  <testcase classname="test.test_output" name="test_asciidoc" />
+  <testcase classname="test.test_output" name="test_asciidoc_headerless" />
+  <testcase classname="test.test_output" name="test_psql" />
+  <testcase classname="test.test_output" name="test_psql_headerless" />
+  <testcase classname="test.test_output" name="test_psql_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_psql_multiline" />
+  <testcase classname="test.test_output" name="test_psql_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_psql_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_pretty" />
+  <testcase classname="test.test_output" name="test_pretty_headerless" />
+  <testcase classname="test.test_output" name="test_pretty_multiline_headerless" />
+  <testcase classname="test.test_output" name="test_pretty_multiline" />
+  <testcase classname="test.test_output" name="test_pretty_multiline_with_links" />
+  <testcase classname="test.test_output" name="test_pretty_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_pretty_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_jira" />
+  <testcase classname="test.test_output" name="test_jira_headerless" />
+  <testcase classname="test.test_output" name="test_rst" />
+  <testcase classname="test.test_output" name="test_rst_with_empty_values_in_first_column" />
+  <testcase classname="test.test_output" name="test_rst_headerless" />
+  <testcase classname="test.test_output" name="test_rst_multiline" />
+  <testcase classname="test.test_output" name="test_rst_multiline_with_links" />
+  <testcase classname="test.test_output" name="test_rst_multiline_with_empty_cells" />
+  <testcase classname="test.test_output" name="test_rst_multiline_with_empty_cells_headerless" />
+  <testcase classname="test.test_output" name="test_mediawiki" />
+  <testcase classname="test.test_output" name="test_mediawiki_headerless" />
+  <testcase classname="test.test_output" name="test_moinmoin" />
+  <testcase classname="test.test_output" name="test_moinmoin_headerless" />
+  <testcase classname="test.test_output" name="test_html" />
+  <testcase classname="test.test_output" name="test_unsafehtml" />
+  <testcase classname="test.test_output" name="test_html_headerless" />
+  <testcase classname="test.test_output" name="test_unsafehtml_headerless" />
+  <testcase classname="test.test_output" name="test_latex" />
+  <testcase classname="test.test_output" name="test_latex_raw" />
+  <testcase classname="test.test_output" name="test_latex_headerless" />
+  <testcase classname="test.test_output" name="test_latex_booktabs" />
+  <testcase classname="test.test_output" name="test_latex_booktabs_headerless" />
+  <testcase classname="test.test_output" name="test_textile" />
+  <testcase classname="test.test_output" name="test_textile_with_header" />
+  <testcase classname="test.test_output" name="test_textile_with_center_align" />
+  <testcase classname="test.test_output" name="test_no_data" />
+  <testcase classname="test.test_output" name="test_empty_data" />
+  <testcase classname="test.test_output" name="test_no_data_without_headers" />
+  <testcase classname="test.test_output" name="test_empty_data_without_headers" />
+  <testcase classname="test.test_output" name="test_intfmt" />
+  <testcase classname="test.test_output" name="test_intfmt_with_string_as_integer" />
+  <testcase classname="test.test_output" name="test_intfmt_with_string_with_floats">
+   <skipped type="pytest.skip" message="It detects all values as floats but there are strings and integers." />
+  </testcase>
+  <testcase classname="test.test_output" name="test_intfmt_with_colors" />
+  <testcase classname="test.test_output" name="test_empty_data_with_headers" />
+  <testcase classname="test.test_output" name="test_floatfmt" />
+  <testcase classname="test.test_output" name="test_floatfmt_thousands" />
+  <testcase classname="test.test_output" name="test_floatfmt_multi" />
+  <testcase classname="test.test_output" name="test_floatfmt_decimal" />
+  <testcase classname="test.test_output" name="test_colalign_multi" />
+  <testcase classname="test.test_output" name="test_colalign_multi_with_sep_line" />
+  <testcase classname="test.test_output" name="test_column_global_and_specific_alignment" />
+  <testcase classname="test.test_output" name="test_headers_global_and_specific_alignment" />
+  <testcase classname="test.test_output" name="test_colalign_or_headersalign_too_long" />
+  <testcase classname="test.test_output" name="test_warning_when_colalign_or_headersalign_is_string" />
+  <testcase classname="test.test_output" name="test_float_conversions" />
+  <testcase classname="test.test_output" name="test_missingval" />
+  <testcase classname="test.test_output" name="test_missingval_multi" />
+  <testcase classname="test.test_output" name="test_column_emptymissing_deduction" />
+  <testcase classname="test.test_output" name="test_column_alignment" />
+  <testcase classname="test.test_output" name="test_unaligned_separated" />
+  <testcase classname="test.test_output" name="test_pandas_with_index" />
+  <testcase classname="test.test_output" name="test_pandas_without_index" />
+  <testcase classname="test.test_output" name="test_pandas_rst_with_index" />
+  <testcase classname="test.test_output" name="test_pandas_rst_with_named_index" />
+  <testcase classname="test.test_output" name="test_dict_like_with_index" />
+  <testcase classname="test.test_output" name="test_list_of_lists_with_index" />
+  <testcase classname="test.test_output" name="test_list_of_lists_with_index_with_sep_line" />
+  <testcase classname="test.test_output" name="test_with_padded_columns_with_sep_line" />
+  <testcase classname="test.test_output" name="test_list_of_lists_with_supplied_index" />
+  <testcase classname="test.test_output" name="test_list_of_lists_with_index_firstrow" />
+  <testcase classname="test.test_output" name="test_disable_numparse_default" />
+  <testcase classname="test.test_output" name="test_disable_numparse_true" />
+  <testcase classname="test.test_output" name="test_disable_numparse_list" />
+  <testcase classname="test.test_output" name="test_preserve_whitespace" />
+  <testcase classname="test.test_output" name="test_break_long_words" />
+  <testcase classname="test.test_output" name="test_break_on_hyphens" />
+  <testcase classname="test.test_regression" name="test_ansi_color_in_table_cells" />
+  <testcase classname="test.test_regression" name="test_alignment_of_colored_cells" />
+  <testcase classname="test.test_regression" name="test_alignment_of_link_cells" />
+  <testcase classname="test.test_regression" name="test_alignment_of_link_text_cells" />
+  <testcase classname="test.test_regression" name="test_iter_of_iters_with_headers" />
+  <testcase classname="test.test_regression" name="test_datetime_values" />
+  <testcase classname="test.test_regression" name="test_simple_separated_format" />
+  <testcase classname="test.test_regression" name="test_simple_separated_format_with_headers" />
+  <testcase classname="test.test_regression" name="test_column_type_of_bytestring_columns" />
+  <testcase classname="test.test_regression" name="test_numeric_column_headers" />
+  <testcase classname="test.test_regression" name="test_88_256_ANSI_color_codes" />
+  <testcase classname="test.test_regression" name="test_column_with_mixed_value_types" />
+  <testcase classname="test.test_regression" name="test_latex_escape_special_chars" />
+  <testcase classname="test.test_regression" name="test_isconvertible_on_set_values" />
+  <testcase classname="test.test_regression" name="test_ansi_color_for_decimal_numbers" />
+  <testcase classname="test.test_regression" name="test_alignment_of_decimal_numbers_with_ansi_color" />
+  <testcase classname="test.test_regression" name="test_alignment_of_decimal_numbers_with_commas" />
+  <testcase classname="test.test_regression" name="test_long_integers" />
+  <testcase classname="test.test_regression" name="test_colorclass_colors" />
+  <testcase classname="test.test_regression" name="test_mix_normal_and_wide_characters">
+   <skipped type="pytest.skip" message="test_mix_normal_and_wide_characters is skipped (requires wcwidth lib)" />
+  </testcase>
+  <testcase classname="test.test_regression" name="test_multiline_with_wide_characters">
+   <skipped type="pytest.skip" message="test_multiline_with_wide_characters is skipped (requires wcwidth lib)" />
+  </testcase>
+  <testcase classname="test.test_regression" name="test_align_long_integers" />
+  <testcase classname="test.test_regression" name="test_numpy_array_as_headers" />
+  <testcase classname="test.test_regression" name="test_boolean_columns" />
+  <testcase classname="test.test_regression" name="test_ansi_color_bold_and_fgcolor" />
+  <testcase classname="test.test_regression" name="test_empty_table_with_keys_as_header" />
+  <testcase classname="test.test_regression" name="test_escape_empty_cell_in_first_column_in_rst" />
+  <testcase classname="test.test_regression" name="test_ragged_rows" />
+  <testcase classname="test.test_regression" name="test_empty_pipe_table_with_columns" />
+  <testcase classname="test.test_regression" name="test_custom_tablefmt" />
+  <testcase classname="test.test_regression" name="test_string_with_comma_between_digits_without_floatfmt_grouping_option" />
+  <testcase classname="test.test_regression" name="test_iterable_row_index" />
+  <testcase classname="test.test_regression" name="test_numpy_array_as_showindex" />
+  <testcase classname="test.test_regression" name="test_preserve_line_breaks_with_maxcolwidths" />
+  <testcase classname="test.test_regression" name="test_maxcolwidths_accepts_list_or_tuple" />
+  <testcase classname="test.test_regression" name="test_exception_on_empty_data_with_maxcolwidths" />
+  <testcase classname="test.test_regression" name="test_numpy_int64_as_integer" />
+  <testcase classname="test.test_regression" name="test_empty_table_with_colalign" />
+  <testcase classname="test.test_regression" name="test_empty_table_with_maxheadercolwidths" />
+  <testcase classname="test.test_regression" name="test_mixed_bool_strings_and_numeric_strings" />
+  <testcase classname="test.test_regression" name="test_asciidoc_without_trailing_whitespace" />
+  <testcase classname="test.test_regression" name="test_github_escape_pipe_character" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_multiword_non_wide" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_multiword_non_wide_with_hypens" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_longword_non_wide" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_wide_char_multiword">
+   <skipped type="pytest.skip" message="test_wrap_wide_char is skipped" />
+  </testcase>
+  <testcase classname="test.test_textwrapper" name="test_wrap_wide_char_longword">
+   <skipped type="pytest.skip" message="test_wrap_wide_char_longword is skipped" />
+  </testcase>
+  <testcase classname="test.test_textwrapper" name="test_wrap_mixed_string">
+   <skipped type="pytest.skip" message="test_wrap_wide_char is skipped" />
+  </testcase>
+  <testcase classname="test.test_textwrapper" name="test_wrapper_len_ignores_color_chars" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_full_line_color" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_color_in_single_line" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_color_line_splillover" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_color_line_longword" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_color_line_longword_zerowidth">
+   <skipped type="pytest.skip" message="test_wrap_wide_char is skipped" />
+  </testcase>
+  <testcase classname="test.test_textwrapper" name="test_wrap_color_line_multiple_escapes" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_datetime" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_none_value" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_none_value_with_missingval" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_optional_bool_strs" />
+  <testcase classname="test.test_textwrapper" name="test_wrap_wide_char_no_column_overflow">
+   <skipped type="pytest.skip" message="test_wrap_wide_char_no_column_overflow is skipped" />
+  </testcase>
+  <testcase classname="test.test_textwrapper" name="test_wrap_wide_char_narrower_than_char_width">
+   <skipped type="pytest.skip" message="test_wrap_wide_char_narrower_than_char_width is skipped" />
+  </testcase>
+ </testsuite>
+</testsuites>

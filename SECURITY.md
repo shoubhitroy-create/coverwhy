@@ -7,7 +7,7 @@
 | `0.6.x` (latest release / `main`) | Yes |
 | `< 0.6.0` | No — upgrade to the latest release |
 
-For the optional REST artifact download command (`coverwhy-baseline fetch-artifact`), require v0.6.3 or newer. Until it is published, avoid this command on earlier versions. Standalone coverage comparison and local manifest verification are separate operations.
+For the optional REST artifact download command (`coverwhy-baseline fetch-artifact`), require v0.6.3 or newer. Avoid this command on earlier versions. Standalone coverage comparison and local manifest verification are separate operations.
 
 ## Reporting a Vulnerability
 
@@ -29,6 +29,7 @@ CoverWhy is designed to process **untrusted coverage reports and fork PR metadat
 
 - **Zero runtime dependencies & offline execution:** No network calls, telemetry, or third-party uploads in `coverwhy.py`, `pydiff.py`, `summary.py`, or `docs/index.html`.
 - **HTML / Markdown escaping & CSP:** Standalone `--html` exports and `docs/index.html` enforce strict Content-Security-Policy (`default-src 'none'`; browser UI allows inline script/style only with no external origins). Profile paths and labels are escaped (`html.escape()` / `esc()`). GitHub Action summaries bound rows/path lengths and escape untrusted text.
+- **New report formats (unreleased):** LCOV and Cobertura input is capped at 32 MiB; Cobertura refuses entity declarations and DTD subsets and never fetches anything. Parsing a report near the limit can use about 1 GB of memory, and a deliberately crafted Cobertura file about 2 GB.
 - **GitHub Action safety:** Workflows run on `pull_request` (never `pull_request_target`) with `permissions: contents: read` and pass untrusted context values through `env:`, not raw shell interpolation.
 - **Cached baseline verifier (`baseline.py`):** Verifies SHA-256 manifests binding commit/tree/repository/branch/format/metric/config hashes, rejects zip-slip, duplicate members, symlinks/special Unix modes, and cumulative decompressed byte bombs (not just declared ZIP header sizes), strips `Authorization` on cross-origin redirects, and enforces server-side timestamp checks.
 - **Supply chain:** Release workflow (`.github/workflows/publish-pypi.yml`) uses SHA-pinned actions and OIDC Trusted Publishing restricted to non-draft, non-prerelease `refs/tags/v*` tags.

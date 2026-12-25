@@ -1,0 +1,11 @@
+<testsuites id="" name="" tests="3" failures="0" skipped="0" errors="0" time="5.581702">
+<testsuite name="r.spec.js" timestamp="2026-01-01T00:00:00" hostname="" tests="3" failures="0" skipped="0" time="0.154" errors="0">
+<testcase name="flaky" classname="r.spec.js" time="0.103">
+<system-out>removed</system-out>
+</testcase>
+<testcase name="dies" classname="r.spec.js" time="0.032">
+</testcase>
+<testcase name="expected fail" classname="r.spec.js" time="0.019">
+</testcase>
+</testsuite>
+</testsuites>

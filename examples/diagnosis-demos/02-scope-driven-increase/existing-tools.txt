@@ -1,0 +1,32 @@
+Recorded output of tools you may already use, on the same inputs. Work paths shortened.
+
+$ go version
+go version go1.27.5 linux/amd64
+[exit 0]
+
+$ go test -count=1 -coverprofile=base.out ./...
+ok  	github.com/BurntSushi/toml	TIME	coverage: 93.8% of statements
+	github.com/BurntSushi/toml/cmd/toml-test-decoder		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/cmd/toml-test-encoder		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/cmd/tomlv		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/internal		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/internal/tag		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/internal/toml-test		coverage: 0.0% of statements
+	github.com/BurntSushi/toml/ossfuzz		coverage: 0.0% of statements
+[exit 0]
+
+$ go test -count=1 -coverprofile=head.out .
+ok  	github.com/BurntSushi/toml	TIME	coverage: 93.8% of statements
+[exit 0]
+
+$ go tool cover -func=base.out | tail -1
+total:								(statements)			68.5%
+[exit 0]
+
+$ go tool cover -func=head.out | tail -1
+total:						(statements)			93.8%
+[exit 0]
+
+$ diff <(go tool cover -func=base.out) <(go tool cover -func=head.out) | grep -c '^<'   # functions only in base, plus the total line
+277
+[exit 0]

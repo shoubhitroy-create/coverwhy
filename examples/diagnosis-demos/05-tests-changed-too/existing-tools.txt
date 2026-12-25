@@ -1,0 +1,64 @@
+Recorded output of tools you may already use, on the same inputs. Work paths shortened.
+
+$ coverage run --source=tabulate -m pytest -q test   # skipped-base
+======================== 365 passed, 1 skipped ========================
+[exit 0]
+
+$ coverage report | tail -1   # skipped-base, whole package
+TOTAL                    958     60  93.737%
+[exit 0]
+
+$ coverage run --source=tabulate -m pytest -q test   # skipped-head
+======================= 322 passed, 44 skipped ========================
+[exit 0]
+
+$ coverage report | tail -1   # skipped-head, whole package
+TOTAL                    958     58  93.946%
+[exit 0]
+
+$ pycobertura diff --no-color skipped-base skipped-head
+Filename                Stmts    Miss  Cover    Missing
+--------------------  -------  ------  -------  ----------------------------------------
+tabulate/__init__.py        0      -2  +0.23%   1108, 1109, 1111, 1112, 1140, 1180, 2709
+TOTAL                       0      -2  +0.21%
+[exit 3]
+
+$ coverage run --source=boltons -m pytest -q tests   # failing-base
+415 passed
+[exit 0]
+
+$ coverage report | tail -1   # failing-base, whole package
+TOTAL                     7361   2562  65.195%
+[exit 0]
+
+$ coverage run --source=boltons -m pytest -q tests   # failing-head
+FAILED tests/test_tbutils.py::test_exception_info - assert 'Traceback (m...or...
+1 failed, 414 passed
+[exit 0]
+
+$ coverage report | tail -1   # failing-head, whole package
+TOTAL                     7361   2563  65.181%
+[exit 0]
+
+$ pycobertura diff --no-color failing-base failing-head
+Filename                Stmts    Miss  Cover      Missing
+--------------------  -------  ------  -------  ---------
+boltons/funcutils.py        0      +1  -0.24%         306
+TOTAL                       0      +1  -0.12%
+[exit 2]
+
+$ control without the failing test, Python 312: coverage report --include=boltons/funcutils.py
+Name                   Stmts   Miss  Cover
+------------------------------------------
+boltons/funcutils.py     418    131    69%
+------------------------------------------
+TOTAL                    418    131    69%
+[exit 0]
+
+$ control without the failing test, Python 313: coverage report --include=boltons/funcutils.py
+Name                   Stmts   Miss  Cover
+------------------------------------------
+boltons/funcutils.py     418    132    68%
+------------------------------------------
+TOTAL                    418    132    68%
+[exit 0]

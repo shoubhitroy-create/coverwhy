@@ -1154,6 +1154,11 @@ def compare_python_diff(
         )
     if base.branch_data_present or head.branch_data_present:
         report["branch_data_ignored"] = True
+    unmeasured = [k for k in sorted(base_files.keys() & head_files.keys())
+                  if (base_files[k].executed or base_files[k].missing)
+                  and not (head_files[k].executed or head_files[k].missing)]
+    if unmeasured:
+        report["unmeasured_in_head"] = unmeasured
     return report
 
 

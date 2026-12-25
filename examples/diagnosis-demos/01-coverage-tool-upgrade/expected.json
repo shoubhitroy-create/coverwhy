@@ -1,0 +1,28 @@
+{
+ "original_tool_totals": [
+  "lines......: 97.6% (719 of 737 lines)",
+  "Lines        : 97.8% ( 357/365 )",
+  "{'total': 365, 'covered': 357, 'skipped': 0, 'pct': 97.8}"
+ ],
+ "cases": [
+  {
+   "name": "vitest-3-to-4",
+   "base": "base.lcov.info",
+   "head": "head.lcov.info",
+   "before": [719, 737],
+   "after": [357, 365],
+   "changed_files": {
+    "src/encoding.ts": [[68, 68], [27, 27]],
+    "src/index.ts": [[5, 5], [0, 0]],
+    "src/parse.ts": [[91, 91], [31, 31]],
+    "src/punycode.ts": [[90, 97], [60, 63]],
+    "src/query.ts": [[53, 55], [27, 28]],
+    "src/url.ts": [[107, 112], [43, 45]],
+    "src/utils.ts": [[305, 309], [169, 171]]
+   },
+   "file_list_differs": false,
+   "code": "pct_up_no_more_covered",
+   "severity": "caution"
+  }
+ ]
+}

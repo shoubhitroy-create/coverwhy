@@ -8,7 +8,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (
     FORMAT_CHOICES,
+    _printable,
     compare,
+    coverage_gaps,
     evaluate_thresholds,
     explain_delta,
     format_pct,
@@ -16,6 +18,7 @@ from coverwhy import (
     read_profile,
     scope_hint,
 )
+from diagnose import diagnose
 
 MAX_ROWS = 30
 MAX_PATH = 200
@@ -38,7 +41,12 @@ def _parse_excludes(raw):
 
 def _cell(value):
     truncated = str(value)[:MAX_PATH].replace("\r", " ").replace("\n", " ")
-    return html.escape(truncated, quote=True).replace("|", "&#124;")
+    escaped = html.escape(truncated, quote=True)
+    # Entities keep report-supplied text from becoming Markdown links, images or emphasis.
+    for char in "\\|[]`*_~":
+        escaped = escaped.replace(char, f"&#{ord(char)};")
+    # GitHub links bare addresses on its own.
+    return escaped.replace("://", "&#58;//").replace("www.", "www&#46;")
 
 
 def _pct_str(pair):
@@ -47,7 +55,7 @@ def _pct_str(pair):
 
 
 def _fail(message):
-    print(message, file=sys.stderr)
+    print(_printable(message), file=sys.stderr)
     return 2
 
 
@@ -112,6 +120,13 @@ def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
 
 def main():
     try:
+        return _run()
+    except OverflowError:
+        return _fail("Cannot compare coverage: report counts are too large")
+
+
+def _run():
+    try:
         strict = _parse_bool("COVER_STRICT")
         normalize = _parse_bool("COVER_NORMALIZE")
         by_package = _parse_bool("COVER_BY_PACKAGE")
@@ -159,6 +174,8 @@ def main():
                     print(f"- Excluded lines: {report['excluded_total']}", file=out)
                 if report.get("branch_data_ignored"):
                     print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
+                for note in report.get("notes", [])[:MAX_ROWS]:
+                    print(f"\n**Note:** {_cell(note)}", file=out)
                 if failures:
                     print("\n**Threshold check failed:**", file=out)
                     for msg in failures:
@@ -200,15 +217,24 @@ def main():
             print(f"- {label} {a}/{b} {_cell(unit)} ({_pct_str(report[key])}%)", file=out)
         if include_excl and (report.get("excluded_before", 0) or report.get("excluded_after", 0)):
             print(f"- Excluded lines: {report.get('excluded_before', 0)} → {report.get('excluded_after', 0)}", file=out)
+        verdict = diagnose(report)
+        print(f"\n**{_cell(verdict['headline'])}**", file=out)
         print(f"\n> {_cell(explain_delta(report))}", file=out)
+        for note in report.get("notes", [])[:MAX_ROWS]:
+            print(f"\n**Note:** {_cell(note)}", file=out)
         if report.get("branch_data_ignored"):
             print("\n**Note:** Branch data is present; v1 measures executable-line coverage only.", file=out)
         if report["scope_changed"]:
             print(f"\n**{_cell(scope_hint(report))}**", file=out)
+        elif min_cov_raw or max_drop_raw:
+            print("\n**Note:** Matching file lists do not show that every CI shard or test ran.", file=out)
         if failures:
             print("\n**Threshold check failed:**", file=out)
             for msg in failures:
                 print(f"- {_cell(msg)}", file=out)
+        elif min_cov_raw or max_drop_raw:
+            for message in coverage_gaps(report):
+                print(f"\n**Warning:** thresholds passed, but {_cell(message)}", file=out)
         if by_package and "packages" in report:
             _render_delta_table(out, report["packages"], "package", "Largest changes by package", include_excl=include_excl)
         _render_delta_table(out, report["files"], "file", "Largest changes by file", include_excl=include_excl)

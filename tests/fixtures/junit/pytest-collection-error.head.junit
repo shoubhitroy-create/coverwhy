@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.267" timestamp="2026-01-01T00:00:00" hostname="host"><testcase classname="" name="test_it" time="0.000"><error message="removed">removed</error></testcase></testsuite></testsuites>

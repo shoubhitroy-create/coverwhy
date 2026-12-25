@@ -1,5 +1,5 @@
 name: CoverWhy Coverage Diff
-description: Compare Go coverprofiles or Python coverage.py JSON reports with escaped job summaries and optional thresholds.
+description: Explain coverage changes (Go, coverage.py JSON, LCOV, Cobertura) with escaped job summaries and optional thresholds.
 branding:
   icon: bar-chart-2
   color: green
@@ -12,7 +12,7 @@ inputs:
     description: Path to the candidate coverage report
     required: true
   format:
-    description: Input report format (auto, go, or coverage-py)
+    description: Input report format (auto, go, coverage-py, lcov, or cobertura)
     default: 'auto'
   strict-scope:
     description: Fail when the file lists differ

@@ -3,11 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Offline Go coverprofile and Python coverage.py JSON diff tool. Explain why coverage changed by file and package, spot deleted untested files, and enforce exact thresholds with zero uploads.">
-<meta property="og:title" content="CoverWhy · Go & Python coverage comparison">
-<meta property="og:description" content="Did coverage improve, or did an untested file drop out? Offline browser UI, CLI, and GitHub Action with zero runtime dependencies.">
+<meta name="description" content="Why did coverage change? Compare Go, coverage.py, LCOV or Cobertura reports in your browser and get the answer in plain words. Nothing is uploaded.">
+<meta property="og:title" content="CoverWhy · Why did coverage change?">
+<meta property="og:description" content="Coverage went from 40% to 80% and not one more statement was tested. CoverWhy shows why, in plain words.">
 <meta property="og:type" content="website">
-<title>CoverWhy · Go &amp; Python coverage comparison</title>
+<title>CoverWhy · Why did coverage change?</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.5 system-ui,sans-serif;overflow-x:hidden}
@@ -17,17 +17,36 @@ header{border-bottom:1px solid #cdd9d1;padding-bottom:16px}
 strong.brand{font-size:21px;letter-spacing:-1px}
 strong.brand:before{content:"◩";margin-right:8px;color:#07826e}
 nav.links{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
-h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:26px 0 10px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.06;margin:22px 0 8px}
+.lead{font-size:17px;max-width:640px}
+.hero{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 14px}
+#try{font-size:16px;padding:12px 20px}
 h2{font-size:19px;letter-spacing:-.02em;margin:18px 0 10px}
 a{color:#096957}
+nav.links a,.hero a{display:inline-block;padding:4px 0}
 p{margin:8px 0 14px}
-.demos{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:16px;margin:16px 0}
-.demos small{display:block;font:600 11px monospace;letter-spacing:.08em;color:#41635f;text-transform:uppercase;margin-bottom:8px}
+.demos{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .demo-btns{display:flex;flex-wrap:wrap;gap:8px}
-.demo-btn{font:600 13px system-ui;color:#173a36;background:#edf3ef;border:1px solid #c9d8ce;border-radius:8px;padding:7px 11px;cursor:pointer}
-.demo-btn.fake{background:#fff5e1;border-color:#e8cfa0;color:#6e3d0e}
-.demo-btn.real{background:#e4f5ee;border-color:#a8dac6;color:#0f5147}
-.demo-btn.active{outline:2px solid #11594f;outline-offset:1px}
+button.demo-btn{font:600 13px system-ui;color:#173a36;background:#fff;border:1px solid #9fb5a7;border-radius:8px;padding:7px 11px}
+button.demo-btn.active{background:#dfe9e3;border-color:#11594f;box-shadow:inset 0 0 0 1px #11594f}
+details>summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0;color:#14554a}
+.demos details{flex-basis:100%}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible{outline:3px solid #1b5fd1;outline-offset:2px}
+[hidden]{display:none!important}
+.diagnosis{border-left:6px solid #53697f;background:#eef2f6;color:#1f3347;border-radius:4px 10px 10px 4px;padding:12px 16px;margin:8px 0 12px;overflow-wrap:anywhere}
+.diagnosis h2{margin:2px 0 8px;font-size:clamp(18px,2.6vw,23px);line-height:1.3}
+.diagnosis h2:focus{outline-offset:4px}
+.diagnosis .label{font:700 12px monospace;letter-spacing:.08em;text-transform:uppercase}
+.diagnosis ul{margin:0;padding-left:20px}
+.diagnosis details p{margin:6px 0}
+.diagnosis[data-severity="caution"]{border-color:#a96500;background:#fff2d9;color:#5c3207}
+.diagnosis[data-severity="worse"]{border-color:#a8361f;background:#fdeae6;color:#701f0f}
+.diagnosis[data-severity="better"]{border-color:#0f6f5e;background:#e4f5ee;color:#0b443a}
+.diagnosis summary{color:inherit}
+pre{background:#eef2ef;border-radius:8px;padding:10px;overflow-x:auto;font-size:12px;margin:6px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.help{margin-top:14px}
+h3{font-size:14px;margin:10px 0 2px}
 .drop-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .drop,article,.controls{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px;min-width:0}
 .drop{font-weight:650;cursor:pointer;display:block;border:2px dashed #bfd0c5;transition:border-color .15s,background .15s}
@@ -42,7 +61,7 @@ input[type=text],select{width:100%;padding:8px 10px;border:1px solid #c2d1c7;bor
 .ctrl-row input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:#11594f}
 .grow{flex:1;min-width:160px}
 .field-lbl{display:block;font:600 12px system-ui;color:#41635f;margin-bottom:4px}
-button,input::file-selector-button{font:600 13px system-ui;color:#fff;background:#11594f;border:none;border-radius:8px;padding:9px 14px;cursor:pointer}
+button,input::file-selector-button{min-height:32px;font:600 13px system-ui;color:#fff;background:#11594f;border:none;border-radius:8px;padding:9px 14px;cursor:pointer}
 button.secondary{background:#e1f3ed;color:#14554a}
 button.seg{background:#e6ece7;color:#173a36;padding:7px 12px}
 button.seg.active{background:#11594f;color:#fff}
@@ -56,124 +75,190 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .kpi small{display:block;font:600 11px monospace;letter-spacing:.06em;color:#41635f;text-transform:uppercase}
 .kpi b{display:block;font-size:21px;letter-spacing:-.02em;overflow-wrap:anywhere}
 .kpi b.pos{color:#0f6f5e}
-.kpi b.neg{color:#b34b33}
+.kpi b.neg{color:#a8361f}
+.kpi b.warn{color:#8a5200}
 .track{background:#e6ece7;height:13px;border-radius:4px;overflow:hidden;margin:6px 0 12px}
-.fill{height:100%;background:#13836f}
-.fill.base{background:#607d99}
+.fill{height:100%;background:#53697f}
+.fill.base{background:#8a9bab}
+.fill.good{background:#13836f}
 .fill.neg{background:#b34b33}
+.fill.warn{background:#b97400}
 .notice{background:#fff2d9;color:#764210;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
-.verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
+.verdict{background:#eef2f6;color:#1f3347;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
 #err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
 .file{border-top:1px solid #dae6de;padding:11px 0;overflow-wrap:anywhere}
 .file code{font-size:13px;display:block;margin-bottom:2px}
 .meta{font-size:13px;color:#41635f}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 code{font-size:13px}
+.preview{display:inline-block;font:600 12px/1.4 system-ui;color:#5c3207;background:#fff2d9;border:1px solid #a96500;border-radius:6px;padding:1px 7px}
+.next-step{margin:12px 0 6px;font-size:16px}
 footer{margin:24px 0;font-size:13px;color:#41635f}
 @media(max-width:640px){
   main{padding:14px}
   .drop-grid{grid-template-columns:1fr}
   .kpis{grid-template-columns:1fr 1fr}
-  .drop,article,.controls,.demos{padding:14px}
+  .drop,article,.controls{padding:14px}
   .kpi b{font-size:18px}
   .grow{min-width:100%}
-  .demo-btn{width:100%;text-align:left}
+  #try{width:100%}
+  nav.links{gap:10px}
 }
 </style>
 <main>
 <header>
   <strong class="brand">CoverWhy</strong>
   <nav class="links">
+    <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/try-it.md">How to try it</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md">5-min Quickstart</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
   </nav>
 </header>
 <h1>Why did coverage change?</h1>
-<p>Compare two Go coverprofiles or Python <code>coverage.py</code> JSON reports, or inspect one report locally. No uploads, no tokens, no external services.</p>
-
-<section class="demos" aria-label="Interactive scenarios">
-  <small>Interactive demo · Misleading jumps vs real gains</small>
-  <div class="demo-btns">
-    <button type="button" class="demo-btn fake active" id="demo">Go · Deleted file (+40 pp)</button>
-    <button type="button" class="demo-btn real" id="demo-go-real">Go · Real new test (+25 pp)</button>
-    <button type="button" class="demo-btn fake" id="demo-py">Python · Deleted file (+47.6 pp)</button>
-    <button type="button" class="demo-btn fake" id="demo-py-pragma">Python · # pragma: no cover (+40 pp)</button>
-    <button type="button" class="demo-btn real" id="demo-py-real">Python · Real new test (+33.3 pp)</button>
-  </div>
-</section>
-
-<section class="drop-grid" aria-label="Coverage profiles">
-  <label class="drop" id="drop-base">
-    <small>01 · Baseline (optional)</small>
-    Base report
-    <input type="file" id="base">
-    <span class="hint" id="base-hint">Drop a .out/.cov/.json file or browse</span>
-  </label>
-  <label class="drop" id="drop-head">
-    <small>02 · Candidate / Single</small>
-    New report
-    <input type="file" id="head">
-    <span class="hint" id="head-hint">Drop a .out/.cov/.json file or browse</span>
-  </label>
-</section>
-
-<div class="controls">
-  <div class="ctrl-row">
-    <span class="meta"><code>go test -coverprofile=cover.out ./...</code> · <code>coverage json -o coverage.json</code></span>
-    <button type="button" class="secondary" id="clear">Clear uploads</button>
-  </div>
-  <div class="ctrl-row">
-    <div style="min-width:190px;max-width:100%">
-      <label class="field-lbl" for="format">Report format</label>
-      <select id="format">
-        <option value="auto">Auto-detect</option>
-        <option value="go">Go coverprofile</option>
-        <option value="coverage-py">Python coverage.py JSON</option>
-      </select>
-    </div>
-    <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
-    <div class="grow">
-      <label class="field-lbl" for="exclude">Exclude globs (comma or newline separated)</label>
-      <input type="text" id="exclude" placeholder="e.g. *.pb.go, tests/*">
-    </div>
-  </div>
+<p class="lead">A coverage percentage can go up without any more code being tested. Compare two reports and CoverWhy tells you what happened, in plain words. Your files never leave this page.</p>
+<div class="hero">
+  <button type="button" id="try">Try the demo</button>
+  <a href="#yours">or compare your own reports</a>
 </div>
 
-<div id="err" role="alert"></div>
+<section class="demos" aria-label="Example reports">
+  <div class="demo-btns">
+    <button type="button" class="demo-btn" id="demo" aria-pressed="false">40% → 80%: less measured</button>
+    <button type="button" class="demo-btn" id="demo-scope-down" aria-pressed="false">80% → 40%: more measured</button>
+    <button type="button" class="demo-btn" id="demo-counts" aria-pressed="false">Same %, changed counts</button>
+    <button type="button" class="demo-btn" id="demo-regression" aria-pressed="false">Real regression</button>
+  </div>
+  <details id="more-examples">
+    <summary>More examples (Go and Python)</summary>
+    <div class="demo-btns">
+      <button type="button" class="demo-btn" id="demo-go-real" aria-pressed="false">Go · Real new test (+25 pp)</button>
+      <button type="button" class="demo-btn" id="demo-py" aria-pressed="false">Python · Deleted file (+47.6 pp)</button>
+      <button type="button" class="demo-btn" id="demo-py-pragma" aria-pressed="false">Python · # pragma: no cover (+40 pp)</button>
+      <button type="button" class="demo-btn" id="demo-py-real" aria-pressed="false">Python · Real new test (+33.3 pp)</button>
+    </div>
+  </details>
+</section>
 
-<article id="report" aria-live="polite">
+<p class="sr-only" id="sr-status" role="status"></p>
+
+<article id="report" aria-label="Result">
   <div class="row">
     <small class="eyebrow" id="kind"></small>
     <b id="change"></b>
   </div>
+  <section class="diagnosis" id="diagnosis" aria-labelledby="headline">
+    <div class="label" id="severity"></div>
+    <h2 id="headline" tabindex="-1"></h2>
+    <ul id="facts"></ul>
+    <p class="next-step"><b>What to do next:</b> <span id="next-step"></span></p>
+    <details id="next">
+      <summary>More checks, and what this cannot tell you</summary>
+      <ul id="checks"></ul>
+      <p id="limits"></p>
+    </details>
+  </section>
+  <p class="notice" id="notes" hidden></p>
   <div class="kpis" id="kpis"></div>
-  <p class="verdict" id="verdict" hidden></p>
   <div id="bars"></div>
   <p class="notice" id="branch-notice" hidden>Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>
-  <p class="notice" id="notice" hidden></p>
 
-  <div class="ctrl-row" style="margin-top:14px">
-    <div class="btn-group" role="group" aria-label="Grouping">
-      <button type="button" class="seg active" id="view-file">By file</button>
-      <button type="button" class="seg" id="view-pkg">By package</button>
+  <details id="files">
+    <summary>Show files and packages</summary>
+    <p class="verdict" id="verdict" hidden></p>
+    <p class="notice" id="notice" hidden></p>
+    <div class="ctrl-row" style="margin-top:14px">
+      <div class="btn-group" role="group" aria-label="Grouping">
+        <button type="button" class="seg active" id="view-file" aria-pressed="true">By file</button>
+        <button type="button" class="seg" id="view-pkg" aria-pressed="false">By package</button>
+      </div>
+      <label class="inline" id="lbl-scope"><input type="checkbox" id="f-scope"> Scope only</label>
+      <label class="inline" id="lbl-reg"><input type="checkbox" id="f-reg"> Regressions only</label>
+      <div class="grow">
+        <input type="text" id="search" placeholder="Filter paths…" aria-label="Filter paths">
+      </div>
     </div>
-    <label class="inline" id="lbl-scope"><input type="checkbox" id="f-scope"> Scope only</label>
-    <label class="inline" id="lbl-reg"><input type="checkbox" id="f-reg"> Regressions only</label>
-    <div class="grow">
-      <input type="text" id="search" placeholder="Filter paths…" aria-label="Filter paths">
-    </div>
-  </div>
-
-  <h2 id="list-heading">Impact by file</h2>
-  <div id="list"></div>
-  <p class="meta" id="explain">Each impact is measured in percentage points (pp). A file can move the total even when no additional items were covered.</p>
+    <h2 id="list-heading">Impact by file</h2>
+    <div id="list"></div>
+    <p class="meta" id="explain"></p>
+  </details>
   <div class="actions">
-    <button type="button" id="save">Download JSON</button>
+    <button type="button" class="secondary" id="save">Download JSON</button>
     <button type="button" class="secondary" id="save-html">Download HTML</button>
   </div>
 </article>
 
+<h2 id="yours">Compare your own reports</h2>
+<p class="meta">Choose or drop files: Go coverprofile, Python coverage.py JSON, LCOV or Cobertura XML. Use the same format for both.</p>
+<p class="meta" data-unreleased>LCOV and Cobertura work on this page. <span class="preview">Preview: not in the published CLI yet</span></p>
+<section class="drop-grid" aria-label="Coverage reports">
+  <label class="drop" id="drop-base">
+    Previous report (optional)
+    <input type="file" id="base">
+    <span class="hint" id="base-hint"></span>
+  </label>
+  <label class="drop" id="drop-head">
+    Current report
+    <input type="file" id="head">
+    <span class="hint" id="head-hint"></span>
+  </label>
+</section>
+<div id="err" role="alert"></div>
+<button type="button" class="secondary" id="clear">Clear uploads</button>
+
+<details class="help">
+  <summary>Options: format, path separators, excluded files</summary>
+  <div class="controls">
+    <div class="ctrl-row">
+      <div style="min-width:190px;max-width:100%">
+        <label class="field-lbl" for="format">Report format</label>
+        <select id="format">
+          <option value="auto">Auto-detect</option>
+          <option value="go">Go coverprofile</option>
+          <option value="coverage-py">Python coverage.py JSON</option>
+          <option value="lcov">LCOV tracefile (Preview: not in the published CLI yet)</option>
+          <option value="cobertura">Cobertura XML (Preview: not in the published CLI yet)</option>
+        </select>
+      </div>
+      <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
+      <div class="grow">
+        <label class="field-lbl" for="exclude">Exclude globs (comma or newline separated)</label>
+        <input type="text" id="exclude" placeholder="e.g. *.pb.go, tests/*">
+      </div>
+    </div>
+  </div>
+</details>
+
+<details class="help" id="help">
+  <summary>How to make a report</summary>
+  <p>Run your tests once on the old code and once on the new code, with the same settings. Copy the first report somewhere else, for example <code>before.info</code>: the second run can overwrite it.</p>
+  <h3>Go</h3><pre>go test -coverprofile=cover.out ./...</pre>
+  <h3>Python (coverage.py)</h3><pre>coverage run -m pytest
+coverage json -o coverage.json</pre>
+  <h3>LCOV (for example Vitest or Jest) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>npx vitest run --coverage --coverage.reporter=lcov
+npx jest --coverage --coverageReporters=lcov</pre>
+  <h3>Cobertura XML (for example .NET, gcovr or coverage.py) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>dotnet test --collect:"XPlat Code Coverage"
+gcovr --cobertura coverage.xml
+coverage xml -o coverage.xml</pre>
+</details>
+
+<details class="help" id="cli">
+  <summary>Use it from the command line or in CI</summary>
+  <h3>Published CLI (Go and coverage.py)</h3><pre id="install">pip install coverwhy==0.6.3
+coverwhy base.out head.out</pre>
+  <ul id="cli-features">
+    <li><code>--explain</code>: the plain-language answer <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li><code>--tests</code>: test outcome changes next to coverage <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li>LCOV reports <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li>Cobertura XML reports <span class="preview">Preview: not in the published CLI yet</span></li>
+  </ul>
+  <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
+  with:
+    base: base.out
+    head: head.out</pre>
+</details>
+
 <footer>
+  <a href="https://github.com/shoubhitroy-create/coverwhy/discussions/30">Was this clear? Feedback is optional (GitHub)</a> ·
   <a href="https://github.com/shoubhitroy-create/coverwhy/issues/new">Report a problem</a> ·
   Zero external requests · Remove private paths before sharing reports.
 </footer>
@@ -181,9 +266,13 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const VERSION="0.6.3";
-const UNITS={go:"statements","coverage-py":"executable lines"};
-const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON"};
+// ROLLOUT SWITCH: the newest coverwhy version on PyPI. Change it only after that version is live there.
+// Below 0.7.0 the page labels LCOV, Cobertura, --explain and --tests as a preview.
+const RELEASED_VERSION="0.6.3";
+const PREVIEW=!(RELEASED_VERSION.split(".").map(Number).reduce((a,n)=>a*1000+n,0)>=7000);
+const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};
+const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON",lcov:"LCOV tracefile",cobertura:"Cobertura XML"};
+const MAX_REPORT_BYTES=32*1024*1024;
 const add=(parent,tag,content,cls="")=>{
   const node=document.createElement(tag);
   node.textContent=content;
@@ -197,7 +286,141 @@ const isPlainObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
 const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
 
+const isPrintable=v=>!/[\p{C}\p{Z}]/u.test(v.replaceAll(" ",""));
+// Python orders text by code point, JavaScript by UTF-16 unit: surrogates must sort last.
+function byCodePoint(a,b){
+  const n=Math.min(a.length,b.length);
+  for(let i=0;i<n;i++){
+    const x=a.charCodeAt(i),y=b.charCodeAt(i);
+    if(x!==y)return x>=0xd800&&y>=0xd800?(x>=0xe000?x-0x800:x+0x2000)-(y>=0xe000?y-0x800:y+0x2000):x-y;
+  }
+  return a.length-b.length;
+}
+// Python's whitespace: unlike \s it has U+001C-U+001F and U+0085, and not U+FEFF.
+const PY_SPACE="\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const PY_TEXT=new RegExp("[^"+PY_SPACE+"]");
+const pyStrip=v=>v.replace(new RegExp("^["+PY_SPACE+"]+"),"").replace(new RegExp("(?<!["+PY_SPACE+"])["+PY_SPACE+"]+$"),"");
+// Python's repr() of a string, as the CLI prints report values in notes.
+function pyRepr(v){
+  const quote=v.includes("'")&&!v.includes('"')?'"':"'";
+  const named={"\\":"\\\\","\t":"\\t","\n":"\\n","\r":"\\r",[quote]:"\\"+quote};
+  return quote+Array.from(v,c=>{
+    if(named[c])return named[c];
+    if(isPrintable(c))return c;
+    const hex=c.codePointAt(0).toString(16);
+    return hex.length<=2?"\\x"+hex.padStart(2,"0"):hex.length<=4?"\\u"+hex.padStart(4,"0"):"\\U"+hex.padStart(8,"0");
+  }).join("")+quote;
+}
+
+// Mirrors diagnose.py (coverage only; the browser has no test reports). Parity is tested.
+const cleanText=v=>String(v).replace(/[\p{C}\p{Zl}\p{Zp}]/gu,"");
+const shortName=v=>{const c=Array.from(cleanText(v));return c.length<=160?c.join(""):"..."+c.slice(-157).join("");};
+const nameList=names=>names.slice(0,3).join(", ")+(names.length>3?", and "+(names.length-3)+" more":"");
+function percentages(x,n,y,m){
+  const a=100n*BigInt(x),b=BigInt(n),c=100n*BigInt(y),d=BigInt(m);
+  if(a%b===0n&&c%d===0n)return [a/b+"%",c/d+"%"];
+  const fixed=(num,den,places)=>{
+    const scale=10n**BigInt(places),scaled=(num*scale*2n+den)/(2n*den);
+    return {scaled,text:scaled/scale+"."+String(scaled%scale).padStart(places,"0")};
+  };
+  let places=2;
+  for(;places<12;places++){
+    const u=fixed(a,b,places),v=fixed(c,d,places),full=100n*10n**BigInt(places);
+    const faithful=(num,den,t)=>num===0n||num===100n*den||(t.scaled!==0n&&t.scaled!==full);
+    if(faithful(a,b,u)&&faithful(c,d,v)&&(a*d===c*b||u.text!==v.text))break;
+  }
+  return [fixed(a,b,places).text+"%",fixed(c,d,places).text+"%"];
+}
+const changeFact=(label,before,after)=>label+": "+before+" -> "+after+" ("+(after!==before?(after>before?"+":"")+(after-before):"no change")+").";
+
+function coverageHeadline(x,n,y,m,unit,afterPct,filesDiffer,countsDiffer){
+  const cross=BigInt(y)*BigInt(n)-BigInt(x)*BigInt(m), covered="covered "+unit;
+  if(cross>0n){
+    if(y<=x)return ["pct_up_no_more_covered","The percentage increased because less code was measured. The number of "+covered+" "+(y===x?"did not increase":"went down")+"."];
+    const why=m<n?"More "+unit+" are covered and less code was measured; both raised the percentage."
+      :m>n?"More "+unit+" are covered, even though more code was measured."
+      :"More "+unit+" are covered ("+x+" -> "+y+").";
+    return ["coverage_up","Coverage increased. "+why];
+  }
+  if(cross<0n){
+    if(y>=x)return ["pct_down_no_fewer_covered","The percentage decreased because more code was measured. The number of "+covered+" "+(y===x?"did not decrease":"went up")+"."];
+    const why=m>n?"Fewer "+unit+" are covered and more code was measured; both lowered the percentage."
+      :m<n?"Fewer "+unit+" are covered. Less code was also measured, but that did not offset the loss."
+      :"Fewer "+unit+" are covered ("+x+" -> "+y+").";
+    return ["coverage_down","Coverage decreased. "+why];
+  }
+  if(x!==y||n!==m){
+    const direction=m>n?"more":"less";
+    const detail=x===y?direction+" code was measured; the number of "+covered+" did not change"
+      :(y>x?"more":"fewer")+" "+unit+" are covered and "+direction+" code was measured";
+    return ["unchanged","The percentage stayed at "+afterPct+", but the counts changed: "+detail+"."];
+  }
+  if(filesDiffer)return ["unchanged","Total coverage did not change, but the list of measured files did."];
+  if(countsDiffer)return ["unchanged","Total coverage did not change, but counts within files did."];
+  return ["unchanged","Coverage did not change ("+afterPct+")."];
+}
+
+function diagnose(report){
+  const [x,n]=report.before,[y,m]=report.after,unit=report.unit||"statements",rows=report.files||[];
+  const baseOnly=rows.filter(r=>r.scope==="base-only"),headOnly=rows.filter(r=>r.scope==="head-only");
+  const both=rows.filter(r=>r.scope==="both");
+  const eb=report.excluded_before||0,ea=report.excluded_after||0;
+  const filesDiffer=Boolean(report.scope_changed||baseOnly.length||headOnly.length);
+  const moved=both.some(r=>r.before[1]!==r.after[1]);
+  const scopeChanged=filesDiffer||n!==m||moved||eb!==ea;
+  const pct=percentages(x,n,y,m);
+  const [code,headline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
+  const facts=["Coverage: "+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
+  const checks=[];
+  for(const [group,side,key] of [[baseOnly,"base","before"],[headOnly,"head","after"]]){
+    if(!group.length)continue;
+    const covered=group.reduce((s,r)=>s+r[key][0],0),total=group.reduce((s,r)=>s+r[key][1],0);
+    facts.push("Files only in the "+side+" report: "+group.length+", with "+covered+" of "+total+" "+
+      (total===1?unit.slice(0,-1):unit)+" covered ("+nameList(group.map(r=>shortName(r.file)))+").");
+  }
+  const lower=both.filter(r=>r.after[0]<r.before[0]);
+  if(lower.length)facts.push("Files in both reports with fewer covered "+unit+": "+lower.length+" ("+nameList(lower.map(r=>shortName(r.file)))+").");
+  if(eb!==ea){
+    facts.push(changeFact("Excluded lines",eb,ea));
+    checks.push("Review changes to exclusion settings and markers.");
+  }
+  if(filesDiffer||n!==m){
+    const where={go:"build tags and package filters","coverage-py":"--source, --omit and exclusion settings"}[report.format||"go"]||"include/exclude settings and CI shards";
+    checks.push("Check that both runs used the same test selection, "+where+".");
+    checks.push("Check whether the test runner or coverage tool changed version between the runs; that can change what is counted.");
+  }
+  if(baseOnly.length||headOnly.length)checks.push("Check whether files listed on one side only were added, removed, renamed or left out of a run.");
+  if(lower.some(r=>r.after[0]===0))checks.push("Some files had covered code before and have none now. Check that every CI shard and test ran.");
+  if(lower.length||y<x)checks.push("Review the files with fewer covered "+unit+" in the list below.");
+  if(report.notes&&report.notes.length){
+    facts.push("Report consistency notes: "+report.notes.length+".");
+    checks.push("Read the Note lines in the coverage output.");
+  }
+  let limits="Based only on counts in the two coverage reports. It cannot show which code was added, removed or moved, why the counts differ, or whether the change is safe to merge. Matching file lists do not show that every CI shard or test ran.";
+  if(report.branch_data_ignored)limits+=" Branch coverage is not counted.";
+  limits+=" Test results were not compared.";
+  const severity=code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
+  return {version:1,code,severity,headline:cleanText(headline),facts:facts.map(cleanText),checks:checks.map(cleanText),limits};
+}
+// One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.
+function nextStep(r,d){
+  if(r.mode==="single")return state.rawHead===null&&state.rawBase!==null
+    ?"Add the current report below, made from the new code, to see why coverage changed."
+    :"Add a previous report below, made from the old code, to see why coverage changed.";
+  const unit=r.unit||"statements",[x,n]=r.before,[y,m]=r.after,both=r.files.filter(f=>f.scope==="both");
+  if(r.scope_changed)return "Open “Show files and packages” and find the files that are in only one report. Were they added, removed, renamed or left out of a run? If one was left out by mistake, make the report again.";
+  if((r.excluded_before||0)!==(r.excluded_after||0))return "Look at what was newly excluded from, or added back to, the coverage report. Was that on purpose?";
+  if(n!==m||both.some(f=>f.before[1]!==f.after[1]))return "Check that both runs used the same tests, settings and tool versions. If they did, open “Show files and packages” to see which files changed size.";
+  if(y<x||both.some(f=>f.after[0]<f.before[0]))return "Open “Show files and packages” and look at the files with fewer covered "+unit+". Was a test removed, skipped or changed?";
+  if(d.code==="coverage_up")return "Open “Show files and packages” and check that the newly covered files are the ones you meant to test.";
+  return "The counts match, so there is nothing to fix here. If you expected a change, check that you chose the right two reports.";
+}
+const SEVERITY_LABELS={neutral:"Neutral · counts only",caution:"Caution · check before trusting the percentage",worse:"Worse · less is covered",better:"Better · more is covered"};
+const TONES={neutral:"",caution:"warn",worse:"neg",better:"pos"};
+const barTone=(severity,impact)=>severity==="better"&&impact>=0?" good":impact<0?(severity==="caution"?" warn":" neg"):"";
+
 function scopeHint(r){
+  if(r.format==="lcov"||r.format==="cobertura")return "File lists differ. Check test selection, CI shards, coverage include/exclude settings, renames and deletions.";
   if(r.format==="coverage-py")return "File lists differ. Check --source, --omit, exclusions, renames and deletions.";
   return "File lists differ. Check build tags, package filters, renames and deletions.";
 }
@@ -207,7 +430,7 @@ function explainDelta(r){
   const eb=r.excluded_before||0,ea=r.excluded_after||0;
   const dx=y-x,dn=m-n;
   const exclNote=eb!==ea?` Excluded lines changed ${eb} -> ${ea} (${ea-eb>0?"+":""}${ea-eb}).`:"";
-  const idNote=r.format==="coverage-py"
+  const idNote=r.format&&r.format!=="go"
     ?"Line identity is unknown without source/diff data."
     :"Statement identity is unknown without source/diff data.";
   if(dx===0&&dn===0)return `No net change in covered (${y}) or total measured (${m}) ${unit}.${exclNote} ${idNote}`;
@@ -330,7 +553,7 @@ function parseCoveragePyJson(text){
   checkNoDuplicateJsonKeys(stripped);
   if(!isPlainObj(data))throw Error("coverage.py JSON root must be an object.");
   const meta=data.meta;
-  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON.");
+  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. For Vitest or Jest, choose lcov.info instead of a JSON file.");
   if(Object.prototype.hasOwnProperty.call(meta,"format")){
     if(!Number.isInteger(meta.format)||(meta.format!==2&&meta.format!==3))
       throw Error("Unsupported coverage.py JSON format version "+JSON.stringify(meta.format)+" (supported: 2, 3).");
@@ -410,23 +633,313 @@ function parseCoveragePyJson(text){
   return {files,format:"coverage-py",unit:UNITS["coverage-py"],excluded,branchDataPresent};
 }
 
-function detectFormat(text){
-  const stripped=text.replace(/^\uFEFF/,"");
-  const trimmed=stripped.trimStart();
-  if(!trimmed)throw Error("Empty coverage profile.");
-  if(trimmed.startsWith("{"))return "coverage-py";
-  if(trimmed.startsWith("<"))throw Error("XML coverage reports are not supported; pass a Go coverprofile or Python coverage.py JSON (coverage json -o coverage.json).");
-  const firstLine=(stripped.split(/\r?\n/)[0]||"").trim();
-  if(/^mode: (set|count|atomic)$/.test(firstLine))return "go";
-  if(/^(TN:|SF:)/.test(firstLine))throw Error("LCOV reports are not supported; pass a Go coverprofile or Python coverage.py JSON (coverage json -o coverage.json).");
-  throw Error("Expected a Go coverprofile (mode: set, count or atomic) or Python coverage.py JSON.");
+// Mirrors lcov.py: same records, limits, merging and errors.
+function parseLcov(text){
+  if(text.length>MAX_REPORT_BYTES)throw Error("LCOV report exceeds "+MAX_REPORT_BYTES+" bytes");
+  if(text.startsWith("\uFEFF"))text=text.slice(1);
+  const rows=text.split("\n");
+  if(rows.length>5000000)throw Error("LCOV report exceeds 5000000 records");
+  const isNum=v=>/^[0-9]{1,100}$/.test(v);
+  const validDetail=(tag,value)=>{
+    if(["FNF","FNH","BRF","BRH"].includes(tag))return isNum(value);
+    const f=value.split(",");
+    if(tag==="BRDA")return f.length>=4&&isNum(f[0])&&(f[f.length-1]==="-"||isNum(f[f.length-1]));
+    if(tag==="FNA")return f.length>=3&&isNum(f[0])&&isNum(f[1]);
+    if(tag==="FNL")return (f.length===2||f.length===3)&&f.every(isNum);
+    return f.length>=2&&isNum(f[0]);
+  };
+  const joinedComment=new RegExp("[^#"+PY_SPACE+"](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))");
+  const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[], incomplete=[];
+  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0;
+  const note=(key,message)=>{
+    const id=JSON.stringify(key);
+    if(noted.has(id))return;
+    noted.add(id);
+    if(notes.length<20)notes.push(message);else dropped++;
+  };
+  for(let index=0;index<rows.length;index++){
+    const number=index+1, line=rows[index].replace(/\r+$/,"");
+    const first=line.charCodeAt(0);
+    if(!(first>32&&first<127)&&!PY_TEXT.test(line))continue;
+    if(line.startsWith("#")?joinedComment.test(line):/SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$)/.test(line.slice(3)))note(["joined",number],"line "+number+" contains another SF: or DA: record; two reports may have been joined mid-line, so lines can be lost or counted under the wrong file");
+    if(line.startsWith("#"))continue;
+    const colon=line.indexOf(":");
+    const tag=colon<0?line:line.slice(0,colon);
+    let value=colon<0?"":line.slice(colon+1);
+    if(tag!=="SF")value=value.replace(/[ \t]+$/,"");
+    if(colon<0){
+      if(line.replace(/[ \t]+$/,"")!=="end_of_record")throw Error("invalid or truncated LCOV record on line "+number);
+      if(path===null)throw Error("end_of_record without SF on line "+number);
+      const merged=files.get(path);
+      let hitCount=0;
+      for(const [key,hit] of section){merged.set(key,merged.get(key)||hit);if(hit)hitCount++;}
+      const actual={LF:section.size,LH:hitCount};
+      if(Number(summary.get("LF")||0)>records)
+        incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+records+" DA records are present"]);
+      for(const [field,claimed] of summary){
+        if(claimed!==String(actual[field]))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
+      }
+      path=null;
+    }else if(tag==="DA"){
+      if(path===null)throw Error("DA record outside an SF section on line "+number);
+      const f=value.split(",");
+      const lineNo=isNum(f[0])?Number(f[0]):0;
+      if((f.length!==2&&f.length!==3)||lineNo<1||lineNo>10000000||!isNum(f[1]))
+        throw Error("invalid DA record on line "+number+": expected DA:<line>,<non-negative integer hits>[,<checksum>]");
+      records++;
+      section.set(lineNo,section.get(lineNo)||/[1-9]/.test(f[1]));
+      if(f.length===3&&f[2]){
+        const key=JSON.stringify([path,lineNo]);
+        if(!checksums.has(key))checksums.set(key,f[2]);
+        else if(checksums.get(key)!==f[2])note([path,"checksum"],path+": conflicting checksums for line "+lineNo+"; the records may come from different source versions");
+      }
+    }else if(tag==="SF"){
+      if(path!==null)throw Error("SF on line "+number+" before end_of_record for "+JSON.stringify(path));
+      if(!PY_TEXT.test(value)||!isPrintable(value))throw Error("empty or non-printable SF path on line "+number);
+      path=value;section=new Map();summary=new Map();records=0;
+      if(!files.has(path)){
+        if(files.size>=100000)throw Error("LCOV report exceeds 100000 source files");
+        files.set(path,new Map());
+      }
+    }else if(tag==="LF"||tag==="LH"){
+      if(path===null)throw Error(tag+" record outside an SF section on line "+number);
+      if(!isNum(value))throw Error("invalid "+tag+" record on line "+number+": expected a non-negative integer");
+      if(summary.has(tag))note([path,"repeat",tag],path+": repeated "+tag+" record; checking the last one");
+      // Kept as digits: a Number would round values above 2^53.
+      summary.set(tag,value.replace(/^0+(?=[0-9])/,""));
+      if(/[1-9]/.test(value))declared.add(path);
+    }else if(["FNF","FNH","BRF","BRH","FN","FNDA","FNL","FNA","BRDA"].includes(tag)){
+      if(path===null)throw Error(tag+" record outside an SF section on line "+number);
+      if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
+      else if(tag==="BRDA"||(tag==="BRF"&&/[^0]/.test(value)))branches=true;
+    }else if(!["TN","VER","MCDC","MCF","MCH"].includes(tag)){
+      if(!(/^[A-Z0-9]+$/.test(tag)&&/[A-Z]/.test(tag))||tag.endsWith("SF"))throw Error("invalid or truncated LCOV record on line "+number);
+      note(["unknown",tag],"ignored unknown record type "+tag.slice(0,20)+" (first on line "+number+")");
+    }
+  }
+  if(path!==null)throw Error("truncated LCOV report: missing end_of_record for "+JSON.stringify(path));
+  const counts=new Map();
+  let total=0;
+  for(const [name,lines] of files){
+    if(declared.has(name)&&!lines.size)throw Error(JSON.stringify(name)+": summary declares measured lines but there are no DA records");
+    counts.set(name,[[...lines.values()].filter(Boolean).length,lines.size]);
+    total+=lines.size;
+  }
+  if(!total)throw Error("no measurable lines");
+  if(dropped)notes.push(dropped+" further notes omitted");
+  return {files:counts,format:"lcov",unit:UNITS.lcov,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
 
-function parseProfile(text,fmt="auto"){
-  const chosen=fmt==="auto"?detectFormat(text):fmt;
+// Mirrors cobertura.py. DTDs are checked and removed before the XML is parsed.
+const xmlFail=message=>{throw Error("Cobertura XML: "+message);};
+const XML_CHILDREN={coverage:["sources","packages"],sources:["source"],packages:["package"],package:["classes"],classes:["class"],class:["methods","lines"],methods:["method"],method:["lines"],lines:["line"]};
+const XML_STRUCTURAL=["packages","package","classes","class","methods","method","lines","line"];
+
+function decodeXml(bytes){
+  let codec="utf-8";
+  if((bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]>0&&bytes[1]===0))codec="utf-16le";
+  else if((bytes[0]===0xfe&&bytes[1]===0xff)||(bytes[0]===0&&bytes[1]>0))codec="utf-16be";
+  const peek=new TextDecoder(codec).decode(bytes.subarray(0,400));
+  const declared=/^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']*)["']/.exec(peek);
+  const name=declared?declared[1].toLowerCase():"";
+  if(name&&!["utf-8","utf-16","utf-16le","utf-16be","us-ascii","iso-8859-1","windows-1252"].includes(name))
+    xmlFail("unsupported encoding; re-save the report as UTF-8");
+  // The declared encoding must fit the bytes, as the CLI requires.
+  if(codec==="utf-8"?name.startsWith("utf-16"):name&&name!=="utf-16"&&name!==codec)xmlFail("the declared encoding does not match the file");
+  if(name==="iso-8859-1"||name==="windows-1252"||name==="us-ascii"){
+    if(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)bytes=bytes.subarray(3);
+    if(name==="us-ascii"&&bytes.some(b=>b>127))xmlFail("malformed text encoding");
+    if(name==="windows-1252"&&[0x81,0x8d,0x8f,0x90,0x9d].some(b=>bytes.includes(b)))xmlFail("malformed text encoding");
+    if(name!=="us-ascii")codec="windows-1252";
+  }
+  let text;
+  try{text=new TextDecoder(codec,{fatal:true}).decode(bytes);}
+  catch(e){xmlFail("malformed text encoding");}
+  if(text.startsWith("\uFEFF"))xmlFail("malformed text encoding");
+  // Browsers read ISO-8859-1 as Windows-1252; undo that for bytes 0x80-0x9f.
+  let c1=0;
+  if(name==="iso-8859-1")while(c1<bytes.length&&(bytes[c1]<128||bytes[c1]>159))c1++;
+  if(name==="iso-8859-1"&&c1<bytes.length){
+    const high=Uint8Array.from({length:32},(_,i)=>128+i),chars=new TextDecoder(codec).decode(high);
+    text=text.replace(new RegExp("["+chars+"]","g"),c=>String.fromCharCode(128+chars.indexOf(c)));
+  }
+  return text;
+}
+
+// End of the space, comments and processing instructions that start at a position.
+function skipMisc(text,at){
+  for(;;){
+    while(at<text.length&&" \t\r\n".includes(text[at]))at++;
+    const close=text.startsWith("<!--",at)?"-->":text.startsWith("<?",at)?"?>":"";
+    if(!close)return at;
+    const end=text.indexOf(close,at+(close==="-->"?4:2));
+    if(end<0)xmlFail("malformed or truncated XML");
+    at=end+close.length;
+  }
+}
+
+function stripDoctype(text){
+  const at=skipMisc(text,0);
+  if(!text.startsWith("<!",at))return text;
+  const rest=text.slice(at);
+  const literal="(?:\"[^\"]*\"|'[^']*')", publicId="(?:\"[-\\r\\n a-zA-Z0-9'()+,./:=?;!*#@$_%]*\"|'[-\\r\\n a-zA-Z0-9()+,./:=?;!*#@$_%]*')";
+  const doctype=new RegExp("^<!DOCTYPE[ \\t\\r\\n]+coverage[ \\t\\r\\n]+(?:SYSTEM|PUBLIC[ \\t\\r\\n]+"+publicId+")[ \\t\\r\\n]+"+literal+"[ \\t\\r\\n]*>").exec(rest);
+  if(!doctype)xmlFail("DTD declarations, entities and external references are forbidden");
+  if(/[\0-\x08\x0b\x0c\x0e-\x1f\uFFFE\uFFFF]/.test(doctype[0]))xmlFail("malformed or truncated XML");
+  if(/&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)/.test(text))xmlFail("entity references are forbidden");
+  // The space keeps a misplaced XML declaration after the DOCTYPE an error.
+  return text.slice(0,at)+" "+rest.slice(doctype[0].length);
+}
+
+function parseCobertura(bytes){
+  if(bytes.length>MAX_REPORT_BYTES)xmlFail("report exceeds the "+MAX_REPORT_BYTES+"-byte limit");
+  let text=decodeXml(bytes);
+  if(!text.trim())xmlFail("report is empty");
+  if(/[ \t\r\n]xmlns(?::[^\s=]*)?[ \t\r\n]*=[ \t\r\n]*(?:"[^"]{257}|'[^']{257})/.test(text))xmlFail("XML namespace exceeds 256 characters");
+  text=stripDoctype(text);
+  const malformed=()=>xmlFail("malformed or truncated XML");
+  if(text[skipMisc(text,0)]!=="<")malformed();
+  // Chromium needs quadratic time for comments outside the root element, but not inside one.
+  // So parse the document inside a wrapper, then check that nothing else stood beside the root.
+  const declaration=/^<\?xml[ \t\r\n]/.test(text)?text.indexOf("?>")+2:0;
+  const doc=new DOMParser().parseFromString(text.slice(0,declaration)+"<w>"+text.slice(declaration)+"</w>","application/xml");
+  if(doc.getElementsByTagNameNS("http://www.w3.org/1999/xhtml","parsererror").length||
+     doc.getElementsByTagNameNS("http://www.mozilla.org/newlayout/xml/parsererror.xml","parsererror").length)
+    malformed();
+  if(doc.doctype)xmlFail("DTD declarations are forbidden");
+  const root=doc.documentElement.firstElementChild;
+  if(!root||root.nextElementSibling)malformed();
+  for(let node=doc.documentElement.firstChild;node;node=node.nextSibling)
+    if(node.nodeType===4||(node.nodeType===3&&/[^ \t\r\n]/.test(node.data)))malformed();
+  // A character reference such as &#32; is not allowed there either, but leaves only a space.
+  const afterRoot=v=>v.slice(v.lastIndexOf("</")).includes("&");
+  if(afterRoot(text)&&afterRoot(text.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>/g,"")))malformed();
+  if(root.localName!=="coverage")xmlFail("root element is not <coverage>");
+  const files=new Map(), classes=new Map();
+  let elements=0,sources=0,hasPackages=false,branches=false,current=null;
+  const line=(el,target)=>{
+    const number=el.getAttribute("number")||"", hits=el.getAttribute("hits")||"";
+    if(!/^[0-9]{1,20}$/.test(number)||Number(number)<1||Number(number)>10000000)xmlFail("<line> number must be an integer from 1 to 10000000");
+    if(!/^[0-9]{1,20}$/.test(hits))xmlFail("<line> hits must be a nonnegative integer");
+    if((el.getAttribute("branch")||"").toLowerCase()==="true"||el.hasAttribute("condition-coverage"))branches=true;
+    target.set(Number(number),target.get(Number(number))||/[1-9]/.test(hits));
+  };
+  // name is null inside an ignored subtree; depth counts open ancestors.
+  const walk=(el,name,depth,owner)=>{
+    for(const child of el.children){
+      if(++elements>2000000||depth>=32)xmlFail("element count or nesting depth limit exceeded");
+      const local=child.localName;
+      if(name===null||child.namespaceURI!==root.namespaceURI){walk(child,null,depth+1,owner);continue;}
+      if(!(XML_CHILDREN[name]||[]).includes(local)){
+        if(XML_STRUCTURAL.includes(local))xmlFail("<"+local+"> is not allowed inside <"+name+">");
+        walk(child,null,depth+1,owner);continue;
+      }
+      if(local==="line")line(child,owner==="class"?current.own:current.method);
+      else if(local==="class"){
+        const filename=child.getAttribute("filename")||"";
+        if(!filename||Array.from(filename).length>4096||!isPrintable(filename))xmlFail("<class> needs a printable filename of at most 4096 characters");
+        current={filename,own:new Map(),method:new Map()};
+      }else if(local==="packages")hasPackages=true;
+      else if(local==="source")sources++;
+      walk(child,local,depth+1,local==="class"||local==="method"?local:owner);
+      if(local==="class")endClass();
+    }
+  };
+  const endClass=()=>{
+    let records=current.own;
+    if(records.size){
+      for(const [number,covered] of current.method)if(covered&&records.has(number))records.set(number,true);
+    }else records=current.method;
+    const merged=files.get(current.filename)||new Map();
+    files.set(current.filename,merged);
+    if(files.size>100000)xmlFail("file count limit exceeded");
+    classes.set(current.filename,(classes.get(current.filename)||0)+1);
+    for(const [number,covered] of records)merged.set(number,merged.get(number)||covered);
+  };
+  elements=1;
+  walk(root,"coverage",1,null);
+  if(!hasPackages)xmlFail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)");
+  const counts=new Map();
+  let covered=0,total=0;
+  for(const [name,lines] of files){
+    const hit=[...lines.values()].filter(Boolean).length;
+    counts.set(name,[hit,lines.size]);covered+=hit;total+=lines.size;
+  }
+  if(!total)xmlFail("no line records, so no measurable lines (summary attributes are not used as counts)");
+  const notes=[], clip=v=>pyRepr(Array.from(v.slice(0,80)).slice(0,40).join(""));
+  for(const [name,actual] of [["lines-valid",total],["lines-covered",covered]]){
+    const value=root.getAttribute(name);
+    if(value!==null&&!(/^[0-9]{1,20}$/.test(value)&&BigInt(value)===BigInt(actual)))
+      notes.push(name+"="+clip(value)+" disagrees with line records ("+actual+"); using line records");
+  }
+  const rate=root.getAttribute("line-rate");
+  if(rate!==null){
+    const m=/^([0-9]{0,10})(?:\.([0-9]{0,30}))?(?:[eE]([+-]?[0-9]{1,2}))?$/.exec(rate);
+    let off=!m||!/^\.?[0-9]/.test(rate);
+    if(!off){
+      const frac=m[2]||"", shift=BigInt(Number(m[3]||0)-frac.length);
+      let num=BigInt((m[1]||"")+frac||"0"), den=1n;
+      if(shift<0n)den=10n**-shift;else num*=10n**shift;
+      let diff=num*BigInt(total)-BigInt(covered)*den;
+      if(diff<0n)diff=-diff;
+      off=diff*10000n>den*BigInt(total);
+    }
+    if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
+  }
+  if(sources>1){
+    const shared=[...classes.values()].filter(c=>c>1).length;
+    if(shared)notes.push(sources+" <source> roots and "+shared+" filename(s) in several classes: classes were merged by filename, though they could be different files");
+  }
+  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes};
+}
+
+function isLcovStart(text){
+  for(let from=0;from<text.length;){
+    const at=text.indexOf("\n",from),end=at<0?text.length:at;
+    // Only the start of a line matters, so look at a bounded piece like the CLI.
+    const line=text.slice(from,Math.min(end,from+256)).replace(/^[\uFEFF \t\r\f\v]+/,"");
+    if(line&&!line.startsWith("#"))return line.startsWith("TN:")||line.startsWith("SF:");
+    if(!line&&end-from>256&&PY_TEXT.test(text.slice(from,end)))return false;
+    from=end+1;
+  }
+  return false;
+}
+
+function detectFormat(text,name=""){
+  const stripped=text.replace(/^\uFEFF+/,"");
+  const start=stripped.search(PY_TEXT);
+  if(start<0)throw Error("Empty coverage profile.");
+  if(stripped[start]==="{")return "coverage-py";
+  if(stripped[start]==="<")return "cobertura";
+  const firstLine=pyStrip(stripped.slice(0,1000).split("\n",1)[0]);
+  if(/^mode: (set|count|atomic)$/.test(firstLine))return "go";
+  // LCOV may start with blank lines or # comments; the first other line decides.
+  if(isLcovStart(stripped))return "lcov";
+  if(/\.(out|cov)$/i.test(name))return "go";
+  throw Error("Expected a Go coverprofile (mode: set, count or atomic), Python coverage.py JSON, LCOV tracefile or Cobertura XML.");
+}
+
+function parseProfile(text,fmt="auto",name=""){
+  const chosen=fmt==="auto"?detectFormat(text,name):fmt;
   if(chosen==="coverage-py")return parseCoveragePyJson(text);
+  if(chosen==="lcov")return parseLcov(text);
+  if(chosen==="cobertura")return parseCobertura(new TextEncoder().encode(text));
   if(chosen==="go")return {files:parse(text),format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false};
   throw Error("Unsupported format "+JSON.stringify(fmt));
+}
+
+// Entry point for uploaded files: XML keeps its own encoding, everything else is UTF-8.
+function parseBytes(bytes,fmt="auto",name=""){
+  let i=0;
+  while(i<bytes.length&&[9,10,13,32,0xef,0xbb,0xbf].includes(bytes[i]))i++;
+  const utf16=(bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0xfe&&bytes[1]===0xff);
+  if(fmt==="cobertura"||(fmt==="auto"&&(utf16||bytes[i]===0x3c)))return parseCobertura(bytes);
+  let text;
+  try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+  catch(e){throw Error("The report is not valid UTF-8 text.");}
+  // Same line endings as the CLI: CRLF and a lone CR both end a line.
+  if(/\r(?!\n)/.test(text))text=text.replace(/\r\n?/g,"\n");
+  return parseProfile(text,fmt,name);
 }
 
 function normalizeMap(map,side,exclMap=null){
@@ -451,28 +964,36 @@ function packageOf(path){
   return norm.slice(0,idx)||"/";
 }
 
+// Mirrors Python's fnmatch.translate, by code point.
 function globToRegex(pattern){
+  const p=Array.from(pattern), lit=c=>"\\u{"+c.codePointAt(0).toString(16)+"}";
   let rx="^";
-  for(let i=0;i<pattern.length;i++){
-    const ch=pattern[i];
-    if(ch==="*")rx+=".*";
-    else if(ch==="?")rx+=".";
-    else if(ch==="["){
-      let j=i+1;
-      if(j<pattern.length&&pattern[j]==="!")j++;
-      if(j<pattern.length&&pattern[j]==="]")j++;
-      while(j<pattern.length&&pattern[j]!=="]")j++;
-      if(j>=pattern.length)rx+="\\[";
-      else{
-        let stuff=pattern.slice(i+1,j).replaceAll("\\","\\\\");
-        if(stuff.startsWith("!"))stuff="^"+stuff.slice(1);
-        else if(stuff.startsWith("^"))stuff="\\"+stuff;
-        rx+="["+stuff+"]";
-        i=j;
-      }
-    }else rx+=ch.replace(/[.+^${}()|[\]\\]/g,"\\$&");
+  for(let i=0;i<p.length;i++){
+    if(p[i]==="*"){if(p[i-1]!=="*"||!rx.endsWith(".*"))rx+=".*";continue;}
+    if(p[i]==="?"){rx+=".";continue;}
+    let j=i+1;
+    if(p[i]==="["){
+      if(p[j]==="!")j++;
+      if(p[j]==="]")j++;
+      while(j<p.length&&p[j]!=="]")j++;
+    }
+    if(p[i]!=="["||j>=p.length){rx+=lit(p[i]);continue;}
+    // Split at each range hyphen; a reversed range is dropped, as Python does.
+    const chunks=[];
+    let from=i+1, k=p[from]==="!"?from+2:from+1;
+    while((k=p.indexOf("-",k))>=0&&k<j){chunks.push(p.slice(from,k));from=k+1;k+=3;}
+    if(from<j)chunks.push(p.slice(from,j));else chunks.at(-1).push("-");
+    for(let c=chunks.length-1;c>0;c--){
+      const low=chunks[c-1], high=chunks[c];
+      if(low.at(-1).codePointAt(0)>high[0].codePointAt(0))chunks.splice(c-1,2,[...low.slice(0,-1),...high.slice(1)]);
+    }
+    const negated=chunks[0][0]==="!";
+    if(negated)chunks[0].shift();
+    const set=chunks.map(c=>c.map(lit).join("")).join("-");
+    rx+=set?"["+(negated?"^":"")+set+"]":negated?".":"(?!)";
+    i=j;
   }
-  return new RegExp(rx+"$");
+  return new RegExp(rx+"$","su");
 }
 
 function filterMap(map,patterns,unit="statements"){
@@ -510,13 +1031,14 @@ function aggregateExcluded(exclMap){
 
 function diffEntries(left,right,x,n,m,keyName,leftExcl=null,rightExcl=null){
   const rows=[];
-  for(const name of [...new Set([...left.keys(),...right.keys()])].sort()){
+  for(const name of [...new Set([...left.keys(),...right.keys()])].sort(byCodePoint)){
     const [a,b]=left.get(name)||[0,0],[c,d]=right.get(name)||[0,0];
     const eb=leftExcl?(leftExcl.get(name)||0):0;
     const eh=rightExcl?(rightExcl.get(name)||0):0;
     const scope=!left.has(name)?"head-only":!right.has(name)?"base-only":"both";
     if(scope==="both"&&a===c&&b===d&&eb===eh)continue;
-    const row={[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)-(x/n)*(d-b))/m};
+    // Integer numerator first, so equal impacts stay equal and sort like the CLI.
+    const row={[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)*n-x*(d-b))/(n*m)};
     if(leftExcl&&rightExcl){row.excluded_before=eb;row.excluded_after=eh;}
     rows.push(row);
   }
@@ -548,9 +1070,13 @@ function compare(left,right,opts={}){
   return report;
 }
 
+// Files still in the comparison whose own summary declares more lines than the report holds.
+const incompleteReasons=(profile,files)=>(profile.incomplete||[])
+  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).slice(0,5).map(([,reason])=>reason);
+
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
-    throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+").");
+    throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+"). Choose two reports of the same type.");
   }
   const norm=Boolean(opts.normalizeSeparators);
   const exclude=opts.exclude||[];
@@ -579,7 +1105,11 @@ function compareProfiles(leftP,rightP,opts={}){
     report.excluded_before=[...le.values()].reduce((a,b)=>a+b,0);
     report.excluded_after=[...re.values()].reduce((a,b)=>a+b,0);
   }
-  if(leftP.branchDataPresent||rightP.branchDataPresent)report.branch_data_ignored=true;
+  if(leftP.format!=="go"&&(leftP.branchDataPresent||rightP.branchDataPresent))report.branch_data_ignored=true;
+  const notes=[...(leftP.notes||[]).map(t=>"base: "+t),...(rightP.notes||[]).map(t=>"head: "+t)];
+  if(notes.length)report.notes=notes;
+  const incomplete=[["base",incompleteReasons(leftP,lf)],["head",incompleteReasons(rightP,rf)]].filter(([,reasons])=>reasons.length);
+  if(incomplete.length)report.incomplete=Object.fromEntries(incomplete);
   if(byPackage){
     report.packages=diffEntries(
       aggregatePackages(lf),aggregatePackages(rf),x,n,m,"package",
@@ -609,7 +1139,7 @@ function inspectProfileData(profile,opts={}){
     files.push(row);
   }
   if(!total)throw Error("No measurable "+profile.unit+".");
-  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||(a[k]<b[k]?-1:a[k]>b[k]?1:0);
+  const sortLow=(a,b,k)=>(Number(!a.total)-Number(!b.total))||(a.covered*b.total-b.covered*a.total)||((b.total-b.covered)-(a.total-a.covered))||byCodePoint(a[k],b[k]);
   files.sort((a,b)=>sortLow(a,b,"file"));
   const packages=[...aggregatePackages(map).entries()].map(([pkg,[cov,tot]])=>{
     const row={package:pkg,covered:cov,total:tot,pct:tot?100*cov/tot:null};
@@ -620,12 +1150,18 @@ function inspectProfileData(profile,opts={}){
   if(profile.format!=="go"){report.format=profile.format;report.unit=profile.unit;}
   if(isPy)report.excluded_total=[...excl.values()].reduce((a,b)=>a+b,0);
   if(profile.branchDataPresent)report.branch_data_ignored=true;
+  if(profile.notes&&profile.notes.length)report.notes=[...profile.notes];
+  const reasons=incompleteReasons(profile,map);
+  if(reasons.length)report.incomplete={head:reasons};
   return report;
 }
 
 function inspectProfile(map,opts={}){
   return inspectProfileData({files:map,format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false},opts);
 }
+
+// A loop: spreading a very long list into Math.max overflows the call stack.
+const maxImpact=rows=>rows.reduce((max,r)=>Math.max(max,Math.abs(r.impact_pp)),0);
 
 function buildStaticHtml(report){
   const unit=report.unit||"statements";
@@ -644,18 +1180,19 @@ section{background:#fff;border:1px solid #d6e0d9;border-radius:14px;padding:18px
 .kpi{background:#f4f6f2;border:1px solid #d6e0d9;border-radius:10px;padding:12px}
 .kpi small{display:block;font:600 11px monospace;color:#41635f;text-transform:uppercase}.kpi strong{font-size:22px}
 .notice{background:#fff2d9;color:#764210;padding:12px;border-radius:8px;margin:12px 0}
-.verdict{background:#e7f6f1;color:#0f5147;padding:12px;border-radius:8px;margin:12px 0}
+.verdict{background:#eef2f6;color:#1f3347;padding:12px;border-radius:8px;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #dae6de;overflow-wrap:anywhere}
-.num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#b34b33}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.pos{color:#0f6f5e}.neg{color:#a8361f}.warn{color:#8a5200}
 .track{background:#e6ece7;height:10px;border-radius:4px;overflow:hidden;min-width:60px}
-.fill{height:100%;background:#13836f}.fill.neg{background:#b34b33}.wrap{overflow-x:auto}
+.fill{height:100%;background:#53697f}.fill.good{background:#13836f}.fill.neg{background:#b34b33}.fill.warn{background:#b97400}.wrap{overflow-x:auto}
 footer{margin:20px 0;font-size:12px;color:#41635f}
 </style>
 </head>
-<body><main>${body}<footer>Generated by CoverWhy v${esc(VERSION)} · Static offline report.</footer></main></body>
+<body><main>${body}<footer>Generated by the CoverWhy web page (published CLI: v${esc(RELEASED_VERSION)}) · Static offline report.</footer></main></body>
 </html>\n`;
 
-  const branchNote=report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"";
+  const branchNote=(report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"")+
+    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(t)}</p>`).join("");
   if(report.mode==="single"){
     const [cov,tot]=report.total;
     const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_total");
@@ -674,29 +1211,33 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     );
   }
 
+  const d=diagnose(report);
   const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_before")||Object.prototype.hasOwnProperty.call(report,"excluded_after");
   const deltaTbl=(rows,k,title)=>{
     if(!rows.length)return `<h2>${esc(title)}</h2><p>No changes.</p>`;
-    const mx=Math.max(...rows.map(r=>Math.abs(r.impact_pp)))||1;
+    const mx=maxImpact(rows)||1;
     const exclTh=hasExcl?"<th>Excluded</th>":"";
     const body=rows.map(r=>{
       const cls=r.impact_pp<0?"neg":"pos";
       const w=Math.min(100,100*Math.abs(r.impact_pp)/mx).toFixed(1);
-      return `<tr><td><code>${esc(r[k])}</code></td><td>${esc(r.scope)}</td><td class="num">${r.before[0]}/${r.before[1]}</td><td class="num">${r.after[0]}/${r.after[1]}</td>${hasExcl?`<td class="num">${r.excluded_before||0} → ${r.excluded_after||0}</td>`:""}<td class="num ${cls}">${pp(r.impact_pp)}</td><td><div class="track"><div class="fill ${cls}" style="width:${w}%"></div></div></td></tr>`;
+      const tone=barTone(d.severity,r.impact_pp);
+      return `<tr><td><code>${esc(r[k])}</code></td><td>${esc(r.scope)}</td><td class="num">${r.before[0]}/${r.before[1]}</td><td class="num">${r.after[0]}/${r.after[1]}</td>${hasExcl?`<td class="num">${r.excluded_before||0} → ${r.excluded_after||0}</td>`:""}<td class="num ${d.severity==="better"||r.impact_pp<0?cls:""}">${pp(r.impact_pp)}</td><td><div class="track"><div class="fill${tone}" style="width:${w}%"></div></div></td></tr>`;
     }).join("");
     return `<h2>${esc(title)}</h2><div class="wrap"><table><thead><tr><th>${esc(k)}</th><th>Scope</th><th>Before</th><th>After</th>${exclTh}<th>Impact</th><th>Bar</th></tr></thead><tbody>${body}</tbody></table></div>`;
   };
   const [x,n]=report.before,[y,m]=report.after;
-  const cls=report.delta_pp<0?"neg":"pos";
-  const vCls=(y===x&&m<n)?"notice":"verdict";
+  const cls=TONES[d.severity];
   return shell("CoverWhy · Coverage Diff",
-    `<h1>CoverWhy · Coverage Diff</h1><section><div class="kpis">`+
+    `<h1>CoverWhy · Coverage Diff</h1><section><div class="${d.severity==="caution"?"notice":"verdict"}"><p><strong>${esc(SEVERITY_LABELS[d.severity])}</strong></p><p><strong>${esc(d.headline)}</strong></p>`+
+    `<ul>${d.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`+
+    (d.checks.length?`<p>Next checks:</p><ul>${d.checks.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:"")+
+    `<p>Limits: ${esc(d.limits)}</p></div><div class="kpis">`+
     `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
     `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
     `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
     (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_before||0} → ${report.excluded_after||0}</strong></div>`:"")+
     `<div class="kpi"><small>Scope</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
-    `<p class="${vCls}">${esc(explainDelta(report))}</p>`+
+    `<p class="verdict">${esc(explainDelta(report))}</p>`+
     branchNote+
     (report.scope_changed?`<p class="notice">${esc(scopeHint(report))}</p>`:"")+
     (report.packages?deltaTbl(report.packages,"package","Impact by package"):"")+
@@ -707,9 +1248,9 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
 let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
 
-const DEMO_BTNS=["demo","demo-go-real","demo-py","demo-py-pragma","demo-py-real"];
+const DEMO_BTNS=["demo","demo-scope-down","demo-counts","demo-regression","demo-go-real","demo-py","demo-py-pragma","demo-py-real"];
 function setActiveDemo(id){
-  for(const b of DEMO_BTNS)$(b).classList.toggle("active",b===id);
+  for(const b of DEMO_BTNS){$(b).classList.toggle("active",b===id);$(b).setAttribute("aria-pressed",String(b===id));}
 }
 
 function getExcludes(){
@@ -733,6 +1274,8 @@ function renderList(){
   const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
   $("view-file").classList.toggle("active",!isPkg);
   $("view-pkg").classList.toggle("active",isPkg);
+  $("view-file").setAttribute("aria-pressed",String(!isPkg));
+  $("view-pkg").setAttribute("aria-pressed",String(isPkg));
   $("lbl-scope").hidden=isSingle;
   $("lbl-reg").hidden=isSingle;
   const q=$("search").value.trim().toLowerCase();
@@ -751,7 +1294,7 @@ function renderList(){
     add(list,"p",source.length?"No entries match the current filters.":"No changes in totals.","meta");
     return;
   }
-  const max=isSingle?100:(Math.max(...filtered.map(x=>Math.abs(x.impact_pp)))||1);
+  const max=isSingle?100:(maxImpact(filtered)||1);
   for(const item of filtered.slice(0,100)){
     const row=add(list,"div","","file");
     add(row,"code",item[key]);
@@ -766,7 +1309,7 @@ function renderList(){
       const eb=item.excluded_before||0, eh=item.excluded_after||0;
       const exclTxt=hasExcl&&(eb||eh)?(" · excl "+eb+" → "+eh):"";
       add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+exclTxt+" · "+pp(item.impact_pp),"meta");
-      const bar=add(add(row,"div","","track"),"div","","fill"+(item.impact_pp<0?" neg":""));
+      const bar=add(add(row,"div","","track"),"div","","fill"+barTone(r.mode==="single"?"neutral":state.severity,item.impact_pp));
       bar.style.width=100*Math.abs(item.impact_pp)/max+"%";
     }
   }
@@ -790,7 +1333,27 @@ function renderReport(r,label){
   };
   $("bars").replaceChildren();
   $("branch-notice").hidden=!r.branch_data_ignored;
+  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+t).join(" ");
+  $("notes").hidden=!(r.notes||[]).length;
   const v=$("verdict");
+  let d;
+  if(isSingle){
+    d={code:"single",severity:"neutral",headline:r.pct.toFixed(2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
+      facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
+  }else d=diagnose(r);
+  state.severity=d.severity;
+  const box=$("diagnosis");
+  box.dataset.code=d.code;box.dataset.severity=d.severity;
+  $("severity").textContent=isSingle?"Single report":SEVERITY_LABELS[d.severity];
+  $("headline").textContent=d.headline;
+  for(const [id,items] of [["facts",d.facts],["checks",d.checks]]){
+    $(id).replaceChildren();
+    // The page calls the two reports previous and current; the CLI calls them base and head.
+    for(const text of items)add($(id),"li",text.replace(/^(Files only in the )(base|head)( report:)/,(_,a,b,c)=>a+(b==="base"?"previous":"current")+c));
+  }
+  $("next-step").textContent=nextStep(r,d);
+  $("limits").textContent=d.limits;
+  $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
     v.hidden=true;
     makeKpi("Total",r.pct.toFixed(2)+"%");
@@ -801,35 +1364,46 @@ function renderReport(r,label){
     add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+r.pct.toFixed(2)+"%)");
     add(add($("bars"),"div","","track"),"div","","fill").style.width=r.pct+"%";
     $("notice").hidden=true;
-    $("explain").textContent="Sorted lowest coverage first. Drop a baseline report to explain what changed.";
+    $("explain").textContent="Sorted lowest coverage first.";
   }else{
     const [x,n]=r.before,[y,m]=r.after;
     v.hidden=false;
     v.textContent=explainDelta(r);
-    v.className=(y===x&&m<n)?"notice":"verdict";
-    makeKpi("Baseline",(100*x/n).toFixed(2)+"%");
-    makeKpi("New report",(100*y/m).toFixed(2)+"%");
-    makeKpi("Delta",pp(r.delta_pp),r.delta_pp<0?"neg":"pos");
+    makeKpi("Previous",(100*x/n).toFixed(2)+"%");
+    makeKpi("Current",(100*y/m).toFixed(2)+"%");
+    makeKpi("Delta",pp(r.delta_pp),TONES[d.severity]);
     if(hasExcl)makeKpi("Excluded",(r.excluded_before||0)+" → "+(r.excluded_after||0));
     makeKpi("Scope",r.scope_changed?"Changed":"Unchanged");
-    for(const [lbl,[a,b]] of [["Baseline",r.before],["New report",r.after]]){
+    for(const [lbl,[a,b]] of [["Previous",r.before],["Current",r.after]]){
       const pct=100*a/b;
       add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
-      add(add($("bars"),"div","","track"),"div","",lbl==="Baseline"?"fill base":"fill").style.width=pct+"%";
+      const tone=lbl==="Previous"?" base":d.severity==="better"?" good":"";
+      add(add($("bars"),"div","","track"),"div","","fill"+tone).style.width=pct+"%";
     }
     $("notice").textContent=scopeHint(r);
     $("notice").hidden=!r.scope_changed;
-    $("explain").textContent="Each impact is measured in percentage points (pp). A file can move the total even when no additional "+(r.unit||"items")+" were covered.";
+    $("explain").textContent="Each impact is measured in percentage points (pp). A file can move the total even when no additional "+(r.unit||"statements")+" were covered.";
   }
   renderList();
   $("save").onclick=()=>downloadBlob(JSON.stringify(r,null,2),"coverwhy.json","application/json");
   $("save-html").onclick=()=>downloadBlob(buildStaticHtml(r),"coverwhy-report.html","text/html");
 }
 
+// Exact data behind the four headline examples: [statements, covered?] blocks per Go file.
+const goReport=files=>"mode: set\n"+Object.entries(files).flatMap(([name,blocks])=>
+  blocks.map(([count,hit],i)=>name+":"+(2*i+1)+".1,"+(2*i+2)+".2 "+count+" "+hit)).join("\n");
+const API="app/api/api.go",DB="app/db/db.go",JOBS="app/jobs/jobs.go";
+const PRESETS={
+  "demo":{label:"EXAMPLE · DELETED FILE",base:goReport({[API]:[[8,1],[2,0]],[DB]:[[10,0]]}),head:goReport({[API]:[[8,1],[2,0]]})},
+  "demo-scope-down":{label:"EXAMPLE · MORE CODE MEASURED",base:goReport({[API]:[[8,1],[2,0]]}),head:goReport({[API]:[[8,1],[2,0]],[JOBS]:[[10,0]]})},
+  "demo-counts":{label:"EXAMPLE · CHANGED COUNTS",base:goReport({[API]:[[8,1],[12,0]]}),head:goReport({[API]:[[4,1],[6,0]]})},
+  "demo-regression":{label:"EXAMPLE · REAL REGRESSION",base:goReport({[API]:[[5,1],[3,1],[2,0]]}),head:goReport({[API]:[[5,1],[3,0],[2,0]]})}
+};
+
 function demoScenario(mode,opts){
-  if(mode==="demo"){
-    const sample="mode: set\napp/api/api.go:1.1,2.2 8 1\napp/api/api.go:3.1,4.2 2 0";
-    return [compareProfiles(parseProfile(sample+"\napp/db/db.go:1.1,2.2 10 0","go"),parseProfile(sample,"go"),opts),"EXAMPLE · DELETED FILE"];
+  if(Object.prototype.hasOwnProperty.call(PRESETS,mode)){
+    const s=PRESETS[mode];
+    return [compareProfiles(parseProfile(s.base,"go"),parseProfile(s.head,"go"),opts),s.label];
   }
   if(mode==="demo-go-real"){
     const base="mode: set\npkg/a/a.go:1.1,2.2 1 1\npkg/a/a.go:3.1,4.2 1 0\npkg/b/b.go:1.1,2.2 1 1\npkg/b/b.go:3.1,4.2 1 0";
@@ -908,26 +1482,33 @@ function recompute(){
       return;
     }
     setActiveDemo(null);
-    if(state.rawBase!==null&&state.rawHead!==null){
-      renderReport(compareProfiles(parseProfile(state.rawBase,fmt),parseProfile(state.rawHead,fmt),opts),"YOUR REPORTS");
-    }else if(state.rawHead!==null||state.rawBase!==null){
-      const text=state.rawHead!==null?state.rawHead:state.rawBase;
-      renderReport(inspectProfileData(parseProfile(text,fmt),opts),"SINGLE PROFILE");
+    const load=(side,raw)=>{
+      try{return parseBytes(raw.bytes,fmt,raw.name);}
+      catch(e){throw Error(side+" report: "+e.message);}
+    };
+    const base=state.rawBase,head=state.rawHead;
+    if(base!==null&&head!==null){
+      renderReport(compareProfiles(load("Previous",base),load("Current",head),opts),"YOUR REPORTS");
+    }else if(head!==null||base!==null){
+      renderReport(inspectProfileData(head!==null?load("Current",head):load("Previous",base),opts),"SINGLE PROFILE");
     }else{
       $("err").textContent="Select a report to inspect or both reports to compare.";
     }
   }catch(e){
     state.lastReport=null;
+    $("sr-status").textContent="";
     $("err").textContent=e.message;
   }
 }
 
 let revision=0;
+const HINT="Drop a report here, or choose a file";
+$("base-hint").textContent=$("head-hint").textContent=HINT;
 async function readInput(file,hintEl){
-  if(!file){hintEl.textContent="Drop a .out/.cov/.json file or browse";return null;}
+  if(!file){hintEl.textContent=HINT;return null;}
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
   if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
-  return file.text();
+  return {bytes:new Uint8Array(await file.arrayBuffer()),name:file.name};
 }
 
 async function handleFiles(){
@@ -936,8 +1517,8 @@ async function handleFiles(){
   const fHead=$("head").files[0]||null;
   if(!fBase&&!fHead){
     state.mode="empty";state.rawBase=null;state.rawHead=null;
-    $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
-    $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
+    $("base-hint").textContent=HINT;
+    $("head-hint").textContent=HINT;
     recompute();return;
   }
   state.mode="reading";state.rawBase=null;state.rawHead=null;state.lastReport=null;
@@ -949,6 +1530,8 @@ async function handleFiles(){
     if(id!==revision)return;
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
+    // With one report loaded the reader still needs the other picker, so stay here.
+    if(state.lastReport&&fBase&&fHead)$("report").scrollIntoView();
   }catch(e){
     if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
   }
@@ -973,8 +1556,8 @@ function wireDemo(id){
   $(id).onclick=()=>{
     revision++;
     $("base").value=$("head").value="";
-    $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
-    $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
+    $("base-hint").textContent=HINT;
+    $("head-hint").textContent=HINT;
     state.mode=id;state.rawBase=null;state.rawHead=null;
     recompute();
   };
@@ -989,6 +1572,9 @@ $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
 $("search").oninput=renderList;
 $("f-scope").onchange=$("f-reg").onchange=renderList;
+$("try").onclick=()=>{$("demo").click();$("headline").focus({preventScroll:true});$("report").scrollIntoView();};
+// A file dropped beside a drop zone must not navigate away from the page.
+for(const type of ["dragover","drop"])document.addEventListener(type,e=>e.preventDefault());
 $("view-file").onclick=()=>{state.view="file";recompute();};
 $("view-pkg").onclick=()=>{state.view="package";recompute();};
 $("clear").onclick=()=>{
@@ -999,10 +1585,16 @@ $("clear").onclick=()=>{
   $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;
   state.mode="empty";state.rawBase=null;state.rawHead=null;state.lastReport=null;
   setActiveDemo(null);
-  $("base-hint").textContent="Drop a .out/.cov/.json file or browse";
-  $("head-hint").textContent="Drop a .out/.cov/.json file or browse";
+  $("base-hint").textContent=HINT;
+  $("head-hint").textContent=HINT;
+  $("sr-status").textContent="";
   $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
+$("install").textContent="pip install coverwhy=="+RELEASED_VERSION+"\ncoverwhy base.out head.out"+(PREVIEW?"":" --explain");
+if(!PREVIEW){
+  for(const e of document.querySelectorAll(".preview,[data-unreleased]"))e.remove();
+  for(const o of $("format").options)if(LABELS[o.value])o.textContent=LABELS[o.value];
+}
 $("demo").click();
 </script>
 </html>

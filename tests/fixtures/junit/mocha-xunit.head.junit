@@ -1,0 +1,7 @@
+<testsuite name="Mocha Tests" tests="5" failures="0" errors="1" skipped="1" timestamp="2026-01-01T00:00:00" time="0.003">
+<testcase classname="shop" name="stays" file="/work/shop.cjs" time="0"/>
+<testcase classname="shop" name="breaks" file="/work/shop.cjs" time="0.001"><failure>removed</failure></testcase>
+<testcase classname="shop" name="gets_skipped" file="/work/shop.cjs" time="0"><skipped/></testcase>
+<testcase classname="shop" name="new_name" file="/work/shop.cjs" time="0"/>
+<testcase classname="shop" name="recovers" file="/work/shop.cjs" time="0"/>
+</testsuite>

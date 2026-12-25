@@ -1,0 +1,12 @@
+{
+  "description": "Same three sources and three tests, Vitest + coverage-v8 3.2.4 (base) then 4.0.15 (head). Only the tool changed, but measured lines changed. Counts come from each run's own coverage-summary.json.",
+  "before": [12, 25],
+  "after": [6, 14],
+  "files": {"src/math.js": [[8, 15], [4, 9]], "src/never.js": [[0, 4], [0, 2]], "src/str.js": [[4, 6], [2, 3]]},
+  "scope_changed": false,
+  "code": "coverage_down",
+  "severity": "caution",
+  "exit_default": 0,
+  "exit_strict_scope": 0,
+  "exit_max_drop_1": 1
+}

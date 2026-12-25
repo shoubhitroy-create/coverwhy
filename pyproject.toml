@@ -38,4 +38,4 @@ coverwhy-baseline = "baseline:main"
 coverwhy-tests = "testhealth:main"
 
 [tool.setuptools]
-py-modules = ["coverwhy", "pydiff", "baseline", "testhealth"]
+py-modules = ["coverwhy", "pydiff", "baseline", "testhealth", "lcov", "cobertura", "diagnose"]

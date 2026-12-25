@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="6" failures="1" errors="0" time="0.034020061">
+    <testsuite name="shop.test.mjs" timestamp="2026-01-01T00:00:00" hostname="host" tests="6" failures="1" errors="0" skipped="0" time="0.034020061">
+        <testcase classname="shop.test.mjs" name="shop &gt; stays" time="0.007822019">
+        </testcase>
+        <testcase classname="shop.test.mjs" name="shop &gt; breaks" time="0.00029569">
+        </testcase>
+        <testcase classname="shop.test.mjs" name="shop &gt; gets_skipped" time="0.000176794">
+        </testcase>
+        <testcase classname="shop.test.mjs" name="shop &gt; removed" time="0.000207215">
+        </testcase>
+        <testcase classname="shop.test.mjs" name="shop &gt; old_name" time="0.0001782">
+        </testcase>
+        <testcase classname="shop.test.mjs" name="shop &gt; recovers" time="0.023330936">
+            <failure message="removed" type="AssertionError">removed</failure>
+        </testcase>
+    </testsuite>
+</testsuites>

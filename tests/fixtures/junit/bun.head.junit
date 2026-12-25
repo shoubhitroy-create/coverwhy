@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="bun test" tests="5" assertions="4" failures="1" skipped="1" time="0.030929366">
+  <testsuite name="shop.test.js" file="shop.test.js" tests="5" assertions="4" failures="1" skipped="1" time="0.01115865" hostname="host">
+    <testsuite name="shop" file="shop.test.js" line="2" tests="5" assertions="4" failures="1" skipped="1" time="0" hostname="host">
+      <testcase name="stays" classname="shop" time="0.00011" file="shop.test.js" line="3" assertions="1" />
+      <testcase name="breaks" classname="shop" time="0.000187" file="shop.test.js" line="4" assertions="1">
+        <failure type="AssertionError" message="removed">removed</failure>
+      </testcase>
+      <testcase name="gets_skipped" classname="shop" time="0" file="shop.test.js" line="5" assertions="0">
+        <skipped />
+      </testcase>
+      <testcase name="new_name" classname="shop" time="0.000012" file="shop.test.js" line="6" assertions="1" />
+      <testcase name="recovers" classname="shop" time="0.000028" file="shop.test.js" line="7" assertions="1" />
+    </testsuite>
+  </testsuite>
+</testsuites>
