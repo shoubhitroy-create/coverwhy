@@ -151,6 +151,10 @@ def _read_tests(test_report: dict):
     facts.append(f"Newer test run: {after['passed']} passed, {failing} failing, "
                  f"{after['skipped']} skipped, {after['unknown']} unknown.")
 
+    if base.get("summary_mismatches") or head.get("summary_mismatches"):
+        facts.append("A test report's own totals disagree with the tests it lists; the listed tests are used.")
+        checks.append("Some test tools count retries, subtests or skipped tests differently. "
+                      "Check the test log if the numbers matter.")
     if not head["records"]:
         sentences.append("The newer test report contains no tests.")
         checks.append("Confirm the tests actually ran and the right report file was given.")

@@ -4,7 +4,7 @@ Offline: reads the stored reports in tests/fixtures/junit (see the README there)
 The core change was written down before any tool ran. For the special cases, the
 number of records each tool writes (for example, pytest stops the whole run at a
 collection error) was settled from its terminal output and XML afterwards.
-expectedFailure marks an open defect; the test states the wanted behaviour.
+expectedFailure marks a documented limit; the test states the ideal behaviour.
 """
 import contextlib
 import io
@@ -31,7 +31,7 @@ def paths(name):
 
 
 def health(name):
-    base, head = (testhealth.read_report(path) for path in paths(name))
+    base, head = (testhealth.read_report(path, strict_totals=False) for path in paths(name))
     return testhealth.compare_reports(base, head, comparable=True)
 
 
@@ -122,49 +122,39 @@ class Producers(unittest.TestCase):
 
     # Open defects.
 
-    @unittest.expectedFailure
     def test_unreadable_test_report_keeps_the_coverage_result(self):
         # README: --tests is advisory and never changes the exit code.
         code, report = explain("playwright")
         self.assertEqual(code, 0)
         self.assertIsNotNone(report)
 
-    @unittest.expectedFailure
     def test_playwright_float_suite_time(self):
         self.check_core("playwright")  # testsuites time="4.487246999999999"
 
-    @unittest.expectedFailure
     def test_vitest_test_with_several_failures(self):
         self.check("vitest-retry", {"regression": 2, "unchanged": 1})
 
-    @unittest.expectedFailure
     def test_pytest_subtests(self):
         self.check("pytest-subtests", {"regression": 1, "unchanged": 1})  # tests= also counts subtests
 
-    @unittest.expectedFailure
     def test_pytest_rerunfailures(self):
         # tests= counts each test once, but every attempt is a testcase.
         counts = health("pytest-rerunfailures")["change_counts"]
         self.assertEqual((counts["recovered"], counts["baseline_only"], counts["candidate_only"]), (0, 0, 0))
 
-    @unittest.expectedFailure
     def test_jest_todo(self):
         health("jest-junit-todo")  # the todo is a testcase, but tests= leaves it out
 
-    @unittest.expectedFailure
     def test_jest_suite_error(self):
         self.assertGreaterEqual(health("jest-junit-suite-error")["candidate"]["outcomes"]["error"], 1)
 
-    @unittest.expectedFailure
     def test_mocha_junit_reporter_default_leaves_out_skipped_records(self):
         # Without includePending the skipped test is counted but has no testcase.
         self.assertEqual(health("mocha-junit-reporter")["change_counts"]["regression"], 1)
 
-    @unittest.expectedFailure
     def test_mocha_xunit_counts_failures_as_errors(self):
         self.check_core("mocha-xunit")
 
-    @unittest.expectedFailure
     def test_behave_exponent_time(self):
         self.check_core("behave")  # testcase time="6e-05"
 

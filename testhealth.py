@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,7 @@ OUTCOMES = {"failure", "error", "skipped"}
 OPAQUE = {"properties", "system-out", "system-err"}
 # Explicitly unclassified retry dialects; never infer a final result.
 RETRY = {"rerunFailure", "rerunError", "flakyFailure", "flakyError"}
-NUMBER = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{1,12})?|\.[0-9]{1,12})\Z")
+NUMBER = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{1,40})?|\.[0-9]{1,40})(?:[eE]-[0-9]{1,2})?\Z")
 
 Suite = tuple[tuple[str, str, str], ...]
 Identity = tuple[Suite, str, str, str]
@@ -44,11 +45,10 @@ class ReportError(ValueError):
 
 
 def _number(value: str, label: str) -> int:
-    """Exact fixed-point seconds (or percent), no float/exponent overflow."""
+    """Fixed-point seconds (or percent), rounded to 12 fractional digits; no float overflow."""
     if not NUMBER.fullmatch(value):
-        raise ReportError(f"{label} must be a nonnegative decimal (up to 12 fractional digits)")
-    whole, _, fraction = value.partition(".")
-    return int(whole or "0") * SCALE + int(fraction.ljust(12, "0") or "0")
+        raise ReportError(f"{label} must be a nonnegative decimal")
+    return round(Fraction(value) * SCALE)
 
 
 def _decimal(value: int) -> str:
@@ -95,6 +95,8 @@ class Report:
     aggregate_checks: int
     suite_count: int
     suites_without_tests_count: int = 0
+    # Suites whose own totals disagree with their records (only with strict_totals=False).
+    summary_mismatches: int = 0
 
 
 @dataclass
@@ -117,7 +119,9 @@ class _Frame:
 class _Reader:
     """Expat event parser: retain bounded records, not a text/DOM tree."""
 
-    def __init__(self, file_root: Optional[str]):
+    def __init__(self, file_root: Optional[str], strict_totals: bool = True):
+        self.strict_totals = strict_totals
+        self.summary_mismatches = 0
         self.root = _root(file_root)
         self.stack: list[_Frame] = []
         self.cases: list[Case] = []
@@ -188,9 +192,10 @@ class _Reader:
                 raise ReportError("expected an unnamespaced testsuites or testsuite root (not TRX)")
         elif parent.kind == "testcase":
             if name in OUTCOMES:
-                if parent.status is not None:
-                    raise ReportError("testcase has multiple outcome elements")
-                parent.status = name
+                # Vitest writes one <failure> per retry or soft assertion.
+                if parent.status not in (None, name) or parent.status == "skipped":
+                    raise ReportError("testcase has conflicting outcome elements")
+                parent.status = parent.status or name
                 self.stack.append(_Frame(name, opaque=True))
                 return
             if name in RETRY:
@@ -275,6 +280,16 @@ class _Reader:
             self.cases.append(Case(frame.identity, status, frame.duration, frame.identifiable, frame.retry))
             self.stack[-1].counts[status] += 1
             return
+        try:
+            self.check_totals(frame)
+        except ReportError:
+            if self.strict_totals:
+                raise
+            self.summary_mismatches += 1
+        if self.stack:
+            self.stack[-1].counts.update(frame.counts)
+
+    def check_totals(self, frame: _Frame) -> None:
         total = sum(frame.counts.values())
         for attr, expected in frame.declared.items():
             status_key = COUNT_FIELDS[attr]
@@ -292,16 +307,19 @@ class _Reader:
                          for k, status in (("failures", "failure"), ("errors", "error"), ("skipped", "skipped")))
         if additional > frame.counts["unknown"]:
             raise ReportError("aggregate non-passing counts require more unknown records than exist")
-        if self.stack:
-            self.stack[-1].counts.update(frame.counts)
 
 
-def read_report(path: Union[str, Path], *, file_root: Optional[str] = None) -> Report:
-    """Parse a local file; never open paths referenced by report content."""
+def read_report(path: Union[str, Path], *, file_root: Optional[str] = None,
+                strict_totals: bool = True) -> Report:
+    """Parse a local file; never open paths referenced by report content.
+
+    strict_totals=False counts suites whose totals disagree with their records
+    instead of rejecting the report. Several real tools count differently.
+    """
     source = Path(path)
     if not source.is_file():
         raise ReportError("report is missing or is not a regular file")
-    reader = _Reader(file_root)
+    reader = _Reader(file_root, strict_totals)
     size = 0
     try:
         with source.open("rb") as f:
@@ -319,7 +337,7 @@ def read_report(path: Union[str, Path], *, file_root: Optional[str] = None) -> R
     except (expat.ExpatError, LookupError, UnicodeError) as exc:
         raise ReportError("malformed or unsupported XML encoding/structure") from exc
     return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
-                  reader.unchecked_suites)
+                  reader.unchecked_suites, reader.summary_mismatches)
 
 
 @dataclass(frozen=True)
@@ -349,7 +367,8 @@ def _case_json(case: Case) -> dict:
 def _report_json(report: Report) -> dict:
     counts = Counter(case.status for case in report.cases)
     repeated = [n for n in Counter(case.identity for case in report.cases).values() if n > 1]
-    return {"records": len(report.cases), "outcomes": {s: counts[s] for s in STATUSES},
+    extra = {"summary_mismatches": report.summary_mismatches} if report.summary_mismatches else {}
+    return {**extra, "records": len(report.cases), "outcomes": {s: counts[s] for s in STATUSES},
             "aggregate_checks": report.aggregate_checks, "suite_count": report.suite_count,
             # "executed" means a reported pass/failure/error, not proof of what ran.
             "executed_records": counts["passed"] + counts["failure"] + counts["error"],

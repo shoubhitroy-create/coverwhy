@@ -1463,15 +1463,19 @@ def _add_diagnosis(args, report):
     if args.tests:
         import testhealth
 
-        reports = []
-        for path in args.tests:
-            try:
-                reports.append(testhealth.read_report(path))
-            except ValueError as error:
-                raise ValueError(f"{path}: {error}") from error
-        base, head = reports
-        test_report = testhealth.compare_reports(base, head)
-        report["test_health"] = test_report
+        path = None
+        try:
+            reports = []
+            for path in args.tests:
+                if not path.is_file():
+                    raise OSError(f"{path}: test report is missing or is not a regular file")
+                reports.append(testhealth.read_report(path, strict_totals=False))
+            test_report = testhealth.compare_reports(*reports)
+            report["test_health"] = test_report
+        except ValueError as error:
+            # Advisory input must not cost the user the coverage result.
+            report["test_health_error"] = f"{path}: {error}"
+            print(f"Warning: test results were not compared. {_printable(path)}: {_printable(error)}", file=sys.stderr)
     report["diagnosis"] = diagnose.diagnose(report, test_report)
     return report["diagnosis"]
 

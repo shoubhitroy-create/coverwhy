@@ -173,7 +173,7 @@ class TestHealth(unittest.TestCase):
         self.assertEqual(changes[0]["change_pct"], "50.000")
         self.assertEqual(r["timing"]["matched_passing_missing_duration"], 1)
         self.assertEqual(th.gate_result(r, fail_on_slowdown=True)[0], 2)
-        for time in ("-1", "NaN", "inf", "Infinity", "1e10000", "0.1234567890123", "12345678901"):
+        for time in ("-1", "NaN", "inf", "Infinity", "1e10000", "12345678901"):
             with self.subTest(time=time), self.assertRaises(th.ReportError):
                 self.parse(suite([case("a", time=time)]))
 
