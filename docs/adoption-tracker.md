@@ -61,6 +61,9 @@
 | — | Go (Antigravity) | [`awslabs/ferret-scan#1092`](https://github.com/awslabs/ferret-scan/issues/1092) | `QUALIFIED — BLOCKED BY GH APP 403` | High fit (manual `-coverpkg=./...` diffs, *"nothing leaves your host"*); not posted |
 | — | Go (Antigravity) | [`mmianl/terraform-provider-powerdns#135`](https://github.com/mmianl/terraform-provider-powerdns/issues/135) | `QUALIFIED — BLOCKED BY GH APP 403` | High fit (wants accidental test-removal delta alert without Codecov); not posted |
 | — | Go (Antigravity) | [`go-gremlins/gremlins#396`](https://github.com/go-gremlins/gremlins/issues/396) | `QUALIFIED — CONDITIONAL` | Assigned to `@matuszeg`; exact 100% check + Discussions available; not posted |
+| — | Go (Antigravity) | [`abordage/awesome-go`](https://github.com/abordage/awesome-go) | `ELIGIBLE — BLOCKED BY GH APP 403` | No `go.mod`/age/star gate; `repositories.yaml` 61-char entry verified, but fork API returned `403` (not retried) |
+| — | Go (Antigravity) | [Cup o' Go](https://cupogo.dev/) (`news@cupogo.dev`) | `HUMAN-ONLY — NOT SENT` | Active Lightning Round (E179/E185 strongly oppose agent-written outreach); only send personally if desired |
+| — | Go (Antigravity) | [`r/golang` `Small Projects`](https://www.reddit.com/r/golang/) | `NEEDS OWNER ACCOUNT/UI` | Rule 9 allows Go-targeted dev tools; Rule 12 bans AI-generated posts/comments |
 | — | Go (Antigravity) | [`ropehapi/mtg-decklogger#23`](https://github.com/ropehapi/mtg-decklogger/issues/23) | `ON HOLD — PREREQUISITE #14 OPEN` | Wait until `[CI-01]` (`#14`) lands |
 | — | Go (Antigravity) | `avelino/awesome-go` / `floatdrop/awesome-go` | `INELIGIBLE — SKIPPED` | `avelino`: needs `go.mod`, `pkg.go.dev`, 5 mo; `floatdrop`: needs 90d, 200 stars, Go/`go.mod` |
 | — | Python/JUnit (Moot/ChatGPT) | [`ITISFoundation/itis-sumo#38`](https://github.com/ITISFoundation/itis-sumo/issues/38) | `SHORTLIST` | Python pure line coverage, Codecov commented out (not contacted) |
@@ -72,13 +75,13 @@
 
 ### Submitted PRs
 
-| PR | Status (`2026-12-24`) | Notes |
+| PR | Status (`2026-12-25`) | Notes |
 | --- | --- | --- |
 | [`NoFxAiOS/nofx#1579`](https://github.com/NoFxAiOS/nofx/pull/1579) | `MERGED` | Dec 18, 2026 (`78aef5f`) |
 | [`Bachmann1234/diff_cover#677`](https://github.com/Bachmann1234/diff_cover/pull/677) | `OPEN` (`CLEAN`, **14/14 CI PASS**) | 0 reviews/comments; watch overlapping PR `#676` in `violations_reporter.py` |
 | [`junzhengca/karibako#634`](https://github.com/junzhengca/karibako/pull/634) | `OPEN` (`UNSTABLE`) | `action_required` (awaiting maintainer workflow approval; do not ping) |
 | [`Coder-s-OG-s/telesift#97`](https://github.com/Coder-s-OG-s/telesift/pull/97) | `OPEN` (`UNSTABLE`) | `action_required` (awaiting maintainer workflow approval; do not ping) |
-| [`nikolaydubina/go-recipes#329`](https://github.com/nikolaydubina/go-recipes/pull/329) | `OPEN` (`UNSTABLE`) | `action_required` (awaiting maintainer workflow approval; do not ping) |
+| [`nikolaydubina/go-recipes#329`](https://github.com/nikolaydubina/go-recipes/pull/329) | `OPEN` (`NEEDS CHECK`) | 2 new replies + CI failure email on `2026-12-24T08:42Z` (separate upstream PR; inspect directly) |
 | [`NoFxAiOS/nofx#1589`](https://github.com/NoFxAiOS/nofx/pull/1589) | `OPEN` (`UNSTABLE`) | Fork-expected private chart library checkout failures + label-pr 403; CLA & Go checks pass |
 
 ### Prepared Upstream Patches (Local Only — Not Submitted)
