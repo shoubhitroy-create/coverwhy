@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites disabled="0" errors="0" failures="1" tests="5" time="0.019">
+ <testsuite name="shop" timestamp="2026-01-01T00:00:00" hostname="host" time="0.019" errors="0" tests="5" skipped="1" disabled="0" failures="1">
+  <testcase classname="shop" name="stays" time="0.006" />
+  <testcase classname="shop" name="breaks" time="0.001">
+   <failure type="toBe" message="removed">removed</failure>
+  </testcase>
+  <testcase classname="shop" name="gets_skipped" time="0">
+   <skipped message="removed" />
+  </testcase>
+  <testcase classname="shop" name="new_name" time="0" />
+  <testcase classname="shop" name="recovers" time="0" />
+ </testsuite>
+</testsuites>

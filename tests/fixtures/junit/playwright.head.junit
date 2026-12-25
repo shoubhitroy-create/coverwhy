@@ -1,0 +1,21 @@
+<testsuites id="" name="" tests="5" failures="1" skipped="1" errors="0" time="4.487246999999999">
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="" tests="5" failures="1" skipped="1" time="0.071" errors="0">
+<testcase name="shop › stays" classname="shop.spec.js" time="0.03">
+</testcase>
+<testcase name="shop › breaks" classname="shop.spec.js" time="0.023">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+<testcase name="shop › gets_skipped" classname="shop.spec.js">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>removed</skipped>
+</testcase>
+<testcase name="shop › new_name" classname="shop.spec.js" time="0.016">
+</testcase>
+<testcase name="shop › recovers" classname="shop.spec.js" time="0.002">
+</testcase>
+</testsuite>
+</testsuites>

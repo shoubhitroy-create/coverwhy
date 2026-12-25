@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+	<testsuite name="test_shop.ShopTest-ci" tests="5" file="test_shop.py" time="0.001" timestamp="2026-01-01T00:00:00" failures="1" errors="0" skipped="1">
+		<testcase classname="test_shop.ShopTest" name="test_new_name" time="0.000" timestamp="2026-01-01T00:00:00" file="test_shop.py" line="15"/>
+		<testcase classname="test_shop.ShopTest" name="test_recovers" time="0.000" timestamp="2026-01-01T00:00:00" file="test_shop.py" line="18"/>
+		<testcase classname="test_shop.ShopTest" name="test_stays" time="0.000" timestamp="2026-01-01T00:00:00" file="test_shop.py" line="5"/>
+		<testcase classname="test_shop.ShopTest" name="test_breaks" time="0.001" timestamp="2026-01-01T00:00:00" file="test_shop.py" line="8">
+			<failure type="AssertionError" message="removed">removed</failure>
+		</testcase>
+		<testcase classname="test_shop.ShopTest" name="test_gets_skipped" time="0.000" timestamp="2026-01-01T00:00:00" file="test_shop.py" line="11">
+			<skipped type="skip" message="removed"/>
+		</testcase>
+	</testsuite>
+</testsuites>

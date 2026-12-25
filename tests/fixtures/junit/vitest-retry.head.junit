@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="3" failures="2" errors="0" time="0.037933648">
+    <testsuite name="r.test.mjs" timestamp="2026-01-01T00:00:00" hostname="host" tests="3" failures="2" errors="0" skipped="0" time="0.037933648">
+        <testcase classname="r.test.mjs" name="flaky" time="0.022059817">
+        </testcase>
+        <testcase classname="r.test.mjs" name="dies" time="0.012891804">
+            <failure message="removed" type="AssertionError">removed</failure>
+            <failure message="removed" type="AssertionError">removed</failure>
+            <failure message="removed" type="AssertionError">removed</failure>
+        </testcase>
+        <testcase classname="r.test.mjs" name="softfail" time="0.001096855">
+            <failure message="removed" type="AssertionError">removed</failure>
+            <failure message="removed" type="AssertionError">removed</failure>
+        </testcase>
+    </testsuite>
+</testsuites>

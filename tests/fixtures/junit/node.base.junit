@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testsuite name="shop" time="0.017165" disabled="0" errors="0" tests="6" failures="1" skipped="0" hostname="host">
+		<testcase name="stays" time="0.000514" classname="test"/>
+		<testcase name="breaks" time="0.000074" classname="test"/>
+		<testcase name="gets_skipped" time="0.000132" classname="test"/>
+		<testcase name="removed" time="0.003582" classname="test"/>
+		<testcase name="old_name" time="0.000106" classname="test"/>
+		<testcase name="recovers" time="0.000638" classname="test" failure="Expected values to be strictly equal:1 !== 2">
+			<failure type="testCodeFailure" message="removed">removed</failure>
+		</testcase>
+	</testsuite>
+	<!-- tests 6 -->
+	<!-- suites 1 -->
+	<!-- pass 5 -->
+	<!-- fail 1 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 176.722474 -->
+</testsuites>

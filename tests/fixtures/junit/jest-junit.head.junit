@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="5" failures="1" errors="0" time="2.521">
+  <testsuite name="shop" errors="0" failures="1" skipped="1" timestamp="2026-01-01T00:00:00" time="1.549" tests="5">
+    <testcase classname="shop stays" name="shop stays" time="0.02">
+    </testcase>
+    <testcase classname="shop breaks" name="shop breaks" time="0.023">
+      <failure>removed</failure>
+    </testcase>
+    <testcase classname="shop gets_skipped" name="shop gets_skipped" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="shop new_name" name="shop new_name" time="0.001">
+    </testcase>
+    <testcase classname="shop recovers" name="shop recovers" time="0.001">
+    </testcase>
+  </testsuite>
+</testsuites>
