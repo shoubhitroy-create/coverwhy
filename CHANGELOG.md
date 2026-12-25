@@ -2,6 +2,14 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.6.3]
+
+*(Patch release: Windows artifact destination safety. Schema v2, standalone coverage comparisons and the `coverwhy-tests` interface are unchanged.)*
+
+### Fixed
+- Harden Windows destination alias validation and final artifact installation so the optional fetch command rejects unsafe destination spellings and preserves paths created before installation.
+- Add native Windows regressions for path validation and late destination changes; retain existing POSIX behavior and the dedicated-directory requirement.
+
 ## [0.6.2]
 
 *(Patch release: safer optional cached-baseline artifact installation. Schema v2, standalone coverage comparisons and the `coverwhy-tests` interface are unchanged.)*

@@ -4,20 +4,20 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-These installation examples target v0.6.2 (published on PyPI and GitHub Releases). Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
+These installation examples target v0.6.3 once available on PyPI and GitHub Releases. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions.
 
 ### `command not found: coverwhy`
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
 - **Fix (Unix / macOS):**
   ```bash
-  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.2
+  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.3
   .venv/bin/coverwhy --version
   # Or isolated one-off/global CLI:
-  pipx install coverwhy==0.6.2
+  pipx install coverwhy==0.6.3
   ```
 - **Fix (Windows PowerShell):**
   ```powershell
-  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.2
+  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.3
   .\.venv\Scripts\coverwhy.exe --version
   ```
 

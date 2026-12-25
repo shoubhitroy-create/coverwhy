@@ -6,7 +6,7 @@ on:
       - qa/release-scale-candidate-*
       - qa/final-gate-*
       - qa/final-engineering-release-*
-      - release/v0.6.2-*
+      - release/v0.6.3-*
   pull_request:
   workflow_dispatch:
 
@@ -93,7 +93,7 @@ jobs:
           cd "$RUNNER_TEMP"
           VER="$("$BIN/coverwhy" --version)"
           echo "version=$VER"
-          test "$VER" = "coverwhy 0.6.2"
+          test "$VER" = "coverwhy 0.6.3"
           "$BIN/coverwhy-baseline" --help > /dev/null
 
           # Real walkthrough fixtures
@@ -186,6 +186,6 @@ jobs:
           # Uninstall & reinstall from sdist
           "$BIN/pip" uninstall -y --quiet coverwhy
           "$BIN/pip" install --quiet --no-deps "$RUNNER_TEMP"/dist/*.tar.gz
-          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.6.2"
+          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.6.3"
           "$BIN/coverwhy-tests" --help > /dev/null
           echo "ALL PACKAGING CHECKS PASSED"

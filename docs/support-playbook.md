@@ -6,12 +6,12 @@ Short operational guide to take a willing developer from their first question to
 
 ## 1. Pick the Right Route (First 60 Seconds)
 
-**Install (CLI, zero runtime deps, Python 3.9+):**
+**Install (CLI, zero runtime deps, Python 3.9+):** Use v0.6.3 once available; avoid optional REST artifact download on earlier versions.
 ```bash
-python3 -m pip install coverwhy==0.6.2   # or: pipx install coverwhy / uvx coverwhy --version
-coverwhy --version                        # expected: coverwhy 0.6.2
+python3 -m pip install coverwhy==0.6.3   # or: pipx install coverwhy==0.6.3
+coverwhy --version                        # expected: coverwhy 0.6.3
 ```
-*(Action runtime `summary.py` is unchanged from `v0.6.0`/`v0.6.1`; prefer `v0.6.2` `bc50f37efe829a8dfab87a5bd0df11233ce9faca` for all new workflows.)*
+*(The standalone coverage Action runtime `summary.py` is unchanged; the pinned `v0.6.2` Action examples do not invoke REST artifact download.)*
 
 | User situation | Fast route | Link |
 | --- | --- | --- |
