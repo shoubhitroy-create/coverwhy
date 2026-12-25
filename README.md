@@ -2,7 +2,7 @@
 
 Did coverage improve, or did an untested file drop out?
 
-[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**Troubleshooting & FAQ**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/troubleshooting.md) · [**Tester Program**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/tester-program.md) · [**Case Studies**](https://github.com/shoubhitroy-create/coverwhy/tree/main/docs/case-studies) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
+[**Try the live demo**](https://shoubhitroy-create.github.io/coverwhy/) · [**5-min Onboarding**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/onboarding.md) · [**GitHub Action Quickstart**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [**Marketplace**](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [**Troubleshooting & FAQ**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/troubleshooting.md) · [**Tester Program**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/tester-program.md) · [**Case Studies**](https://github.com/shoubhitroy-create/coverwhy/tree/main/docs/case-studies) · [Changelog](https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.md) · [Contribute](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md)
 
 Compare two coverage profiles by file and package — or inspect a single profile — with zero runtime dependencies and no external services.
 
@@ -14,6 +14,17 @@ Supports:
 Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
 The included Go example jumps from **40% to 80%** with zero extra statements covered (10 uncovered statements disappeared). The included real `coverage.py` Python example jumps from **35.71% to 83.33%** with zero extra lines executed (8 uncovered lines in `app/db.py` disappeared).
+
+```yaml
+# Advisory PR summary (permissions: contents: read — zero tokens, no uploads, fork-safe):
+- uses: shoubhitroy-create/coverwhy@54b74a9f630158f0ed34c4eb5ad87196a9c1206f # v0.6.1
+  with:
+    base: base.out   # or base.json (format auto-detected; omit base for single-profile check)
+    head: head.out   # or head.json
+    by-package: 'true'
+```
+
+*(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI `coverwhy==0.6.1`](https://pypi.org/project/coverwhy/0.6.1/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). Go mode is statement-count only — no changed-line diff or branch coverage.)*
 
 ## Case studies (local read-only reproductions)
 - [**`spf13/cast`**](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md) — headline Go coverage jumped **+2.18 pp** while net covered statements dropped by **42** (`523/595 -> 481/534`).
@@ -161,12 +172,13 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 
 ## GitHub Action (`CoverWhy Coverage Diff`)
 
+- **GitHub Marketplace:** [`CoverWhy Coverage Diff`](https://github.com/marketplace/actions/coverwhy-coverage-diff)
 - **Go PR recipe:** [`examples/pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/pull-request.yml)
 - **Python PR recipe (zero secrets, no hosted coverage services):** [`examples/python-pull-request.yml`](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/python-pull-request.yml)
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4
+- uses: shoubhitroy-create/coverwhy@54b74a9f630158f0ed34c4eb5ad87196a9c1206f # v0.6.1
   id: coverage
   with:
     base: base.json
@@ -180,7 +192,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-*(Pinned to immutable `v0.6.0` commit SHA `506a73622a030311cc070c101f8298998ffa1fb4`; Action runtime `summary.py` is unchanged in `v0.6.1`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
+*(Pinned to immutable `v0.6.1` commit SHA `54b74a9f630158f0ed34c4eb5ad87196a9c1206f`; Action runtime `summary.py` is identical to `v0.6.0` -> `506a73622a030311cc070c101f8298998ffa1fb4`. Previous tag: `v0.5.0` -> `3620a938b1c8e5e1443fdc0f6cff19ceea1156ed`. For Go-only `v0.3.0`, omit `format` and pin to `025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0`.)*
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

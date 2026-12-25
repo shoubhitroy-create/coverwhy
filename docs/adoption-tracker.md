@@ -5,7 +5,7 @@
 > - Local validations, demos, prospects, downloads, stars, forks, **sent outreach / forum posts**, unanswered threads, our own cross-fork smoke tests, and contributor interest/PRs are tracked **separately** and **never** counted as adoption.
 > - Every entry links to verifiable public evidence (or notes voluntary private confirmation without exposing confidential data).
 
-**Snapshot date:** `2026-12-25T07:32Z` (CoverWhy **`v0.6.1`** live on [PyPI](https://pypi.org/project/coverwhy/0.6.1/) & [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.1) @ `54b74a9`; `v0.6.0` @ `506a736` intact; Marketplace listing `coverwhy-coverage-diff` still `404` / unlisted awaiting owner release-edit UI step).
+**Snapshot date:** `2026-12-25T08:53Z` (CoverWhy **`v0.6.1`** live on [PyPI](https://pypi.org/project/coverwhy/0.6.1/), [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.6.1) @ `54b74a9`, and [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) [`HTTP 200`, `id: 14106277`, ranks `#1/2` on `coverprofile`, `#12` on `coverage diff`, `#18` on `go coverage`; `categories: []` optional UI polish]; `v0.6.0` @ `506a736` intact).
 
 ## External Adoption (Targets: 10 Independent Go Users / 3 Voluntary Repeat Users)
 
