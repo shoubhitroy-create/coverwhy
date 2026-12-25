@@ -643,6 +643,7 @@ function parseLcov(text){
     const tag=colon<0?line:line.slice(0,colon);
     let value=colon<0?"":line.slice(colon+1);
     if(tag!=="SF")value=value.replace(/[ \t]+$/,"");
+    if(["SF","FN","FNDA","FNA","TN"].includes(tag)&&/SF:(?!:)/.test(value))note(["joined",number],"line "+number+" contains another SF: record; two reports may have been joined mid-line, so lines can be counted under the wrong file");
     if(colon<0){
       if(line.replace(/[ \t]+$/,"")!=="end_of_record")throw Error("invalid or truncated LCOV record on line "+number);
       if(path===null)throw Error("end_of_record without SF on line "+number);
@@ -685,7 +686,7 @@ function parseLcov(text){
       if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
       else if(tag==="BRDA"||(tag==="BRF"&&/[^0]/.test(value)))branches=true;
     }else if(!["TN","VER","MCDC","MCF","MCH"].includes(tag)){
-      if(!(/^[A-Z0-9]+$/.test(tag)&&/[A-Z]/.test(tag)))throw Error("invalid or truncated LCOV record on line "+number);
+      if(!(/^[A-Z0-9]+$/.test(tag)&&/[A-Z]/.test(tag))||tag.endsWith("SF"))throw Error("invalid or truncated LCOV record on line "+number);
       note(["unknown",tag],"ignored unknown record type "+tag.slice(0,20)+" (first on line "+number+")");
     }
   }

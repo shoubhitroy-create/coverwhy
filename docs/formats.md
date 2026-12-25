@@ -1,0 +1,31 @@
+# Report formats and how they were checked
+
+Go and coverage.py are supported in the published release. **LCOV and Cobertura are unreleased** (proposed 0.7.0).
+Only line or statement counts are compared, and only between two reports of the same format.
+
+"Ran" means we produced the report with the tool. "Parsed" means we read a report published by someone else, so its
+producer is inferred. Expected counts came from separate scripts or hand counts, not from CoverWhy.
+
+| Producer | Format | Evidence |
+| --- | --- | --- |
+| Go `go test -coverprofile` | Go | Ran |
+| coverage.py JSON | coverage.py | Ran |
+| Vitest, Jest, c8 | LCOV | Ran |
+| gcc with lcov 2.0 and 2.3.1, clang `llvm-cov`, `cargo-llvm-cov`, coverage.py | LCOV | Ran |
+| Dart 2.17.6 with package:coverage 1.6.0 | LCOV | Ran |
+| Flutter `flutter test --coverage` | LCOV | **Parsed only** (5 public reports). The Flutter SDK could not be downloaded in our test environment |
+| Dart 3.x | LCOV | Source of package:coverage read only |
+| coverage.py, gcovr, Jest, nyc, Vitest, PHPUnit | Cobertura | Ran |
+| Coverlet 10.1.1 and 6.0.4 | Cobertura | Ran, compiled from the official source tags. The **NuGet packages** and real xunit or MSTest runs are not verified |
+| Coverlet on Windows | Cobertura | Parsed only (1 public report) |
+| gocover-cobertura, simplecov-cobertura, Java Cobertura, JaCoCo through cover2cover | Cobertura | Ran |
+
+Details and hashes: [LCOV](../tests/fixtures/lcov/README.md), [Dart and Flutter](../tests/fixtures/lcov/dart/README.md),
+[Cobertura](../tests/fixtures/cobertura/README.md), [Coverlet and others](../tests/fixtures/cobertura/producers/README.md).
+
+## Known limits
+
+- Coverlet file names are relative to the common folder of the loaded modules. Adding a project can rename every file, so all of them look removed and added.
+- A Cobertura `<class>` placed directly in `<package>` (seen in one Swift sample) is rejected with exit 2.
+- A source file compiled into two Coverlet modules is counted once here and twice by Coverlet. A note says the totals differ.
+- See the [v0.7.0 contract](design/v0.7.0-contract.md) for incomplete reports and what cannot be detected.
