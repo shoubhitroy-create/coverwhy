@@ -13,15 +13,20 @@ from typing import Dict, NamedTuple, Tuple
 __version__ = "0.6.3"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
-PROFILE_SUFFIXES = {".out", ".cov", ".json"}
-FORMAT_CHOICES = ("auto", "go", "coverage-py")
+PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
+FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
+MAX_REPORT_BYTES = 32 * 1024 * 1024
 UNITS = {
     "go": "statements",
     "coverage-py": "executable lines",
+    "lcov": "lines",
+    "cobertura": "lines",
 }
 LABELS = {
     "go": "Go coverprofile",
     "coverage-py": "Python coverage.py JSON",
+    "lcov": "LCOV tracefile",
+    "cobertura": "Cobertura XML",
 }
 
 
@@ -31,6 +36,7 @@ class Profile(NamedTuple):
     unit: str
     excluded: Dict[str, int]
     branch_data_present: bool = False
+    notes: Tuple[str, ...] = ()
 
 
 def _reject_duplicate_json_keys(pairs):
@@ -301,23 +307,17 @@ def detect_format(text, path=None):
     if first_nonempty.startswith("{"):
         return "coverage-py"
     if first_nonempty.startswith("<"):
-        raise ValueError(
-            "XML coverage reports are not supported; pass a Go coverprofile "
-            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
-        )
+        return "cobertura"
     first_line = stripped.splitlines()[0].strip() if stripped.splitlines() else ""
     if first_line in {"mode: set", "mode: count", "mode: atomic"}:
         return "go"
     if first_line.startswith(("TN:", "SF:")):
-        raise ValueError(
-            "LCOV reports are not supported; pass a Go coverprofile "
-            "(go test -coverprofile=cover.out ./...) or Python coverage.py JSON (coverage json -o coverage.json)"
-        )
+        return "lcov"
     if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
         return "go"
     raise ValueError(
-        "unrecognized coverage format; expected Go coverprofile (mode: set|count|atomic) "
-        "or Python coverage.py JSON (coverage json -o coverage.json)"
+        "unrecognized coverage format; expected Go coverprofile (mode: set|count|atomic), "
+        "Python coverage.py JSON, LCOV tracefile or Cobertura XML"
     )
 
 
@@ -327,6 +327,14 @@ def parse_profile(text, fmt="auto", path=None):
     chosen = detect_format(text, path=path) if fmt == "auto" else fmt
     if chosen == "coverage-py":
         return parse_coverage_py_json(text)
+    if chosen == "lcov":
+        import lcov
+
+        return lcov.parse_lcov(text)
+    if chosen == "cobertura":
+        import cobertura
+
+        return cobertura.parse_cobertura(text.encode("utf-8"))
     stripped = text.lstrip("\ufeff")
     return parse_go(stripped.splitlines())
 
@@ -347,6 +355,13 @@ def read_profile(path, fmt="auto"):
                         yield first_line
                         yield from stream
                     return parse_go(_iter_lines())
+        with target.open("rb") as binary:
+            head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
+        if fmt == "cobertura" or (fmt == "auto" and (head.startswith(b"<") or head[:2] in (b"\xff\xfe", b"\xfe\xff"))):
+            import cobertura
+
+            with target.open("rb") as binary:
+                return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
         text = target.read_text(encoding="utf-8-sig")
         return parse_profile(text, fmt=fmt, path=path)
     except ValueError as error:
@@ -522,6 +537,9 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
             report["excluded_after"] = sum(head_excl.values())
         if base_p.branch_data_present or head_p.branch_data_present:
             report["branch_data_ignored"] = True
+    notes = [f"base: {n}" for n in base_p.notes] + [f"head: {n}" for n in head_p.notes]
+    if notes:
+        report["notes"] = notes
     if by_package:
         base_pkgs = aggregate_packages(base_files)
         head_pkgs = aggregate_packages(head_files)
@@ -578,6 +596,8 @@ def inspect_profile(files, *, normalize_separators=False, exclude=()):
             report["excluded_total"] = sum(excl_map.values())
         if profile.branch_data_present:
             report["branch_data_ignored"] = True
+        if profile.notes:
+            report["notes"] = list(profile.notes)
     return report
 
 
@@ -616,7 +636,15 @@ def _looks_like_coverage(data):
 def _directory_profile(path, fmt):
     if path is None:
         return None
-    if path.suffix.lower() != ".json":
+    suffix = path.suffix.lower()
+    if suffix in (".xml", ".info", ".lcov"):
+        with path.open("rb") as binary:
+            head = binary.read(4096)
+        wanted = b"<coverage" if suffix == ".xml" else b"SF:"
+        if wanted not in head:
+            print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
+            return None
+    if suffix != ".json":
         return read_profile(path, fmt=fmt)
     try:
         text = path.read_text(encoding="utf-8-sig")
@@ -660,7 +688,7 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
                 base, head, normalize_separators=normalize_separators, exclude=exclude, by_package=by_package
             )
     if not (profiles or missing_in_head or missing_in_base):
-        raise ValueError("no coverage profiles (*.out, *.cov, *.json) found in either directory")
+        raise ValueError("no coverage profiles (*.out, *.cov, *.json, *.info, *.lcov, *.xml) found in either directory")
     scope_changed = bool(missing_in_head or missing_in_base or any(
         r["scope_changed"] for r in profiles.values()
     ))
@@ -790,6 +818,8 @@ def render_single(report):
         print(f"Excluded lines: {report['excluded_total']}")
     if report.get("branch_data_ignored"):
         print("Note: branch data is present in this report; v1 measures executable-line coverage only.")
+    for note in report.get("notes", ()):
+        print(f"Note: {note}")
     print("\nPackages:")
     for row in report["packages"]:
         excl = f"  [excl {row['excluded']}]" if row.get("excluded") else ""
@@ -801,6 +831,8 @@ def render_single(report):
 
 
 def scope_hint(report):
+    if report.get("format") in ("lcov", "cobertura"):
+        return "File lists differ. Check test selection, CI shards, coverage include/exclude settings, renames and deletions."
     if report.get("format") == "coverage-py":
         return "File lists differ. Check --source, --omit, exclusions, renames and deletions."
     return "File lists differ. Check build tags, package filters, renames and deletions."
@@ -817,7 +849,7 @@ def explain_delta(report):
     excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
     id_note = (
         "Line identity is unknown without source/diff data."
-        if report.get("format") == "coverage-py"
+        if report.get("format") in ("coverage-py", "lcov", "cobertura")
         else "Statement identity is unknown without source/diff data."
     )
     if dx == 0 and dn == 0:
@@ -853,6 +885,8 @@ def render_pair(report, *, by_package=False):
         print(f"Excluded lines: {eb} -> {ea}")
     if report.get("branch_data_ignored"):
         print("Note: branch data is present in these reports; v1 measures executable-line coverage only.")
+    for note in report.get("notes", ()):
+        print(f"Note: {note}")
     if report["scope_changed"]:
         print(scope_hint(report))
     if by_package and "packages" in report:
@@ -1100,7 +1134,7 @@ def _argument_parser():
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
     parser.add_argument("head", type=Path, nargs="?", help="candidate profile or directory")
     parser.add_argument("--format", dest="fmt", choices=FORMAT_CHOICES, default="auto",
-                        help="input format (default: auto-detect Go coverprofile or Python coverage.py JSON)")
+                        help="input format (default: auto-detect Go, coverage.py JSON, LCOV or Cobertura XML)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable output")
     parser.add_argument("--strict-scope", action="store_true", help="exit 1 when file or profile lists differ")
     parser.add_argument("--normalize-separators", action="store_true",
@@ -1119,6 +1153,10 @@ def _argument_parser():
                         help="optional Git unified diff for source-aware Python coverage.py JSON comparison")
     parser.add_argument("--source-root", type=Path, metavar="DIR",
                         help="optional candidate Python source root for AST multiline continuation mapping (with --diff)")
+    parser.add_argument("--explain", action="store_true",
+                        help="put a plain-language diagnosis first (advisory)")
+    parser.add_argument("--tests", nargs=2, type=Path, metavar=("BASE.xml", "HEAD.xml"),
+                        help="add JUnit outcome changes to the diagnosis (experimental, advisory; implies --explain)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -1186,7 +1224,30 @@ def _build_report(args):
     )
 
 
+def _add_diagnosis(args, report):
+    if not (args.explain or args.tests):
+        return None
+    if args.head is None or args.diff is not None or report.get("mode") is not None:
+        raise ValueError("--explain/--tests need one base file and one head file (no --diff or directories)")
+    import diagnose
+
+    test_report = None
+    if args.tests:
+        import testhealth
+
+        base, head = (testhealth.read_report(path) for path in args.tests)
+        test_report = testhealth.compare_reports(base, head)
+        report["test_health"] = test_report
+    report["diagnosis"] = diagnose.diagnose(report, test_report)
+    return report["diagnosis"]
+
+
 def _print_report(args, report):
+    if not args.json and "diagnosis" in report:
+        import diagnose
+
+        print(diagnose.render_text(report["diagnosis"]))
+        print()
     if args.json:
         print(json.dumps(report, indent=2))
     elif args.diff is not None:
@@ -1205,6 +1266,7 @@ def main(argv=None):
         failures = evaluate_thresholds(
             report, min_coverage=args.min_coverage, max_drop_pp=args.max_drop_pp
         )
+        _add_diagnosis(args, report)
         if args.html is not None:
             if args.diff is not None:
                 import pydiff
