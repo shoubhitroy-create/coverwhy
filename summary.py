@@ -39,7 +39,11 @@ def _parse_excludes(raw):
 
 def _cell(value):
     truncated = str(value)[:MAX_PATH].replace("\r", " ").replace("\n", " ")
-    return html.escape(truncated, quote=True).replace("|", "&#124;")
+    escaped = html.escape(truncated, quote=True)
+    # Entities keep report-supplied text from becoming Markdown links, images or emphasis.
+    for char in "|[]`*~":
+        escaped = escaped.replace(char, f"&#{ord(char)};")
+    return escaped
 
 
 def _pct_str(pair):

@@ -22,6 +22,8 @@ MAX_DEPTH = 32
 MAX_ELEMENTS = 500_000
 MAX_CASES = 100_000
 MAX_IDENTITY = 2048
+# Suite names repeat in every record written out, so bound their sum, not just the input.
+MAX_IDENTITY_TOTAL = 32 * 1024 * 1024
 SCALE = 10**12
 MIN_SHIFT_NAMES = 2
 MAX_SHIFT_ROWS = 100
@@ -120,6 +122,7 @@ class _Reader:
         self.cases: list[Case] = []
         self.paths: dict[str, str] = {}
         self.elements = 0
+        self.identity_chars = 0
         self.suites = 0
         self.unchecked_suites = 0
         self.aggregate_checks = 0
@@ -229,6 +232,11 @@ class _Reader:
         identifiable = bool(classname.strip() or file.strip()) and all(
             suite_name.strip() or package.strip() for _, suite_name, package in parent.suites
         )
+        self.identity_chars += len(case_name) + len(classname) + len(file) + sum(
+            len(suite_name) + len(package) for _, suite_name, package in parent.suites
+        )
+        if self.identity_chars > MAX_IDENTITY_TOTAL:
+            raise ReportError("total testcase identity size limit exceeded")
         explicit = attrs.get("status")
         if "result" in attrs:
             raise ReportError("unsupported explicit testcase result attribute")

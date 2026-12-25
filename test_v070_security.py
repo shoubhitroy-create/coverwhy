@@ -1,4 +1,4 @@
-"""Red-team regressions for v0.7.0. Each expectedFailure is a confirmed, unfixed defect."""
+"""Red-team regressions for v0.7.0. Each was a confirmed defect."""
 import json
 import os
 import subprocess
@@ -34,7 +34,6 @@ class SecurityRegressions(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", str(ROOT / script), *map(str, args)],
                               capture_output=True, text=True, cwd=self.tmp, **kwargs)
 
-    @unittest.expectedFailure
     def test_long_namespace_is_not_quadratic(self):
         # About 4 MB of input; currently well over a minute.
         path = self.put("ns.xml", '<coverage xmlns="%s"><packages/>%s</coverage>'
@@ -45,7 +44,6 @@ class SecurityRegressions(unittest.TestCase):
             self.fail("parsing did not finish in 10 seconds")
         self.assertEqual(result.returncode, 2)
 
-    @unittest.expectedFailure
     def test_oversized_lcov_is_not_read_whole(self):
         path = self.put("big.info", "SF:a\n" + "DA:1,1\n" * 700_000)
         with mock.patch.object(coverwhy, "MAX_REPORT_BYTES", 1000):
@@ -58,7 +56,6 @@ class SecurityRegressions(unittest.TestCase):
                 tracemalloc.stop()
         self.assertLess(peak, 2_000_000)
 
-    @unittest.expectedFailure
     def test_clover_file_does_not_abort_directory_comparison(self):
         for side in ("base", "head"):
             self.put(f"{side}/c.out", GO)
@@ -66,7 +63,6 @@ class SecurityRegressions(unittest.TestCase):
         result = self.run_py("coverwhy.py", "base", "head")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    @unittest.expectedFailure
     def test_long_xml_prolog_does_not_skip_a_report(self):
         for side, hits in (("base", 1), ("head", 0)):
             self.put(f"{side}/c.out", GO)
@@ -74,7 +70,6 @@ class SecurityRegressions(unittest.TestCase):
         result = self.run_py("coverwhy.py", "base", "head", "--max-drop-pp", "0")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
-    @unittest.expectedFailure
     def test_step_summary_notes_do_not_render_markdown(self):
         report = self.put("e.info", "SF:![p](https://x.invalid/p.png)\nDA:1,1\nLF:9\nend_of_record\n")
         env = dict(os.environ, COVER_HEAD=str(report), COVER_BASE=str(report),
@@ -87,20 +82,18 @@ class SecurityRegressions(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("![p](", (self.tmp / "summary.md").read_text(encoding="utf-8"))
 
-    @unittest.expectedFailure
     def test_deeply_nested_json_is_a_usage_error(self):
         result = self.run_py("coverwhy.py", self.put("deep.json", '{"a":' * 100_000))
         self.assertEqual(result.returncode, 2, result.stderr[-200:])
         self.assertNotIn("Traceback", result.stderr)
 
-    @unittest.expectedFailure
     def test_test_report_output_is_bounded(self):
         opened = "".join(f'<testsuite name="{"n" * 2000}{i}">' for i in range(30))
         cases = "".join(f'<testcase classname="c" name="t{i}"/>' for i in range(1000))
-        base = testhealth.read_report(self.put("a.xml", opened + cases + "</testsuite>" * 30))
-        head = testhealth.read_report(self.put("b.xml", '<testsuite name="s"/>'))
-        # About 90 KB of input.
-        self.assertLess(len(json.dumps(testhealth.compare_reports(base, head))), 32 * 1024 * 1024)
+        # About 90 KB of input that would expand to about 60 million characters.
+        path = self.put("a.xml", opened + cases + "</testsuite>" * 30)
+        with self.assertRaisesRegex(testhealth.ReportError, "identity size"):
+            testhealth.read_report(path)
 
 
 if __name__ == "__main__":

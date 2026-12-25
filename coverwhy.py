@@ -8,6 +8,7 @@ import re
 import sys
 from fractions import Fraction
 from pathlib import Path
+from xml.parsers import expat
 from typing import Dict, NamedTuple, Tuple
 
 __version__ = "0.6.3"
@@ -145,6 +146,8 @@ def _decode_json(text):
             object_pairs_hook=_reject_duplicate_json_keys,
             parse_constant=_reject_json_constant,
         )
+    except RecursionError as error:
+        raise ValueError("JSON report is nested too deeply") from error
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
     return data
@@ -346,6 +349,14 @@ def _read_cobertura(target):
         return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
 
 
+def _read_bounded_text(target):
+    with target.open("rb") as binary:
+        data = binary.read(MAX_REPORT_BYTES + 1)
+    if len(data) > MAX_REPORT_BYTES:
+        raise ValueError(f"report exceeds {MAX_REPORT_BYTES} bytes")
+    return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def read_profile(path, fmt="auto"):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
@@ -370,7 +381,10 @@ def read_profile(path, fmt="auto"):
             head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
         if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
             return _read_cobertura(target)
-        text = target.read_text(encoding="utf-8-sig")
+        if fmt == "lcov" or (fmt == "auto" and head.startswith((b"TN:", b"SF:"))):
+            text = _read_bounded_text(target)
+        else:
+            text = target.read_text(encoding="utf-8-sig")
         return parse_profile(text, fmt=fmt, path=path)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
@@ -641,19 +655,66 @@ def _looks_like_coverage(data):
     )
 
 
+class _RootFound(Exception):
+    pass
+
+
+def _is_cobertura_candidate(path):
+    """Judge an .xml file by its elements, not a fixed-size prefix.
+
+    Skips other XML, including Clover (also rooted at <coverage>). Anything
+    uncertain is kept so that the bounded parser reports it instead of a
+    report silently dropping out of a threshold check.
+    """
+    names = []
+
+    def start(name, attrs):
+        names.append(name.rpartition(":")[2])
+        if len(names) == 1 and (names[0] != "coverage" or "clover" in attrs):
+            raise _RootFound(False)
+        if len(names) == 2:
+            raise _RootFound(names[1] != "project")
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = start
+    head = b""
+    size = 0
+    try:
+        with path.open("rb") as stream:
+            while size <= MAX_REPORT_BYTES:
+                chunk = stream.read(65536)
+                head = head or chunk
+                size += len(chunk)
+                parser.Parse(chunk, not chunk)
+                if not chunk:
+                    break
+    except _RootFound as found:
+        return found.args[0]
+    except (expat.ExpatError, LookupError, ValueError):
+        return bool(names) or b"<coverage" in head
+    return True
+
+
+def _is_lcov_candidate(path):
+    with path.open("rb") as stream:
+        data = stream.read(MAX_REPORT_BYTES + 1)
+    if len(data) > MAX_REPORT_BYTES:
+        return True
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        data = data.decode("utf-16", "ignore").encode("utf-8")
+    data = data.removeprefix(b"\xef\xbb\xbf")
+    return data.startswith(b"SF:") or b"\nSF:" in data
+
+
 def _directory_profile(path, fmt):
     if path is None:
         return None
     suffix = path.suffix.lower()
-    if suffix in (".xml", ".info", ".lcov"):
-        with path.open("rb") as binary:
-            head = binary.read(4096)
-        wanted = b"<coverage" if suffix == ".xml" else b"SF:"
-        utf16 = head[:2] in (b"\xff\xfe", b"\xfe\xff")
-        text_head = head.decode("utf-16", "ignore").encode() if utf16 else head
-        if wanted not in text_head:
-            print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
-            return None
+    if (suffix == ".xml" and not _is_cobertura_candidate(path)) or (
+        suffix in (".info", ".lcov") and not _is_lcov_candidate(path)
+    ):
+        print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
+        return None
     if suffix != ".json":
         return read_profile(path, fmt=fmt)
     try:
@@ -914,20 +975,24 @@ def render_pair(report, *, by_package=False):
         print(f"{row['impact_pp']:+9.3f} pp  {row['scope']:9} {a}/{b} -> {c}/{d}  {row['file']}{excl}")
 
 
+def _printable(name):
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(name))
+
+
 def render_directory(report, *, by_package=False):
     if report["missing_in_head"]:
         print("Missing in head:")
         for name in report["missing_in_head"]:
-            print(f"  - {name}")
+            print(f"  - {_printable(name)}")
     if report["missing_in_base"]:
         print("Missing in base:")
         head_totals = report.get("head_only_totals", {})
         for name in report["missing_in_base"]:
             pair = head_totals.get(name)
             extra = f"  {_format_score(pair)}" if pair else ""
-            print(f"  - {name}{extra}")
+            print(f"  - {_printable(name)}{extra}")
     for name, sub in report["profiles"].items():
-        print(f"\n[{name}]")
+        print(f"\n[{_printable(name)}]")
         render_pair(sub, by_package=by_package)
 
 
@@ -1020,6 +1085,10 @@ def _html_single_coverage(pct):
     return f'<td class="num">{format_pct(pct)}</td><td>{bar}</td>'
 
 
+def _html_notes(report):
+    return "".join(f'<p class="notice">Note: {_html_escape(note)}</p>' for note in report.get("notes", ()))
+
+
 def _html_single_section(report):
     cov, tot = report["total"]
     unit = _report_unit(report)
@@ -1043,6 +1112,7 @@ def _html_single_section(report):
         f'<div class="kpi"><small>Files</small><strong>{len(report["files"])}</strong></div>'
         "</div>",
         notice,
+        _html_notes(report),
         '<h2>By package</h2><div class="wrap"><table><thead><tr>'
         f"<th>Package</th><th>{_html_escape(unit.title())}</th>{excl_th}<th>Coverage</th><th>Bar</th>"
         "</tr></thead><tbody>",
@@ -1103,6 +1173,7 @@ def _html_pair_section(report, heading=None):
     verdict = _html_escape(explain_delta(report))
     verdict_cls = "notice" if (y == x and m < n) else "verdict"
     parts.append(f'<p class="{verdict_cls}">{verdict}</p>')
+    parts.append(_html_notes(report))
     if report.get("branch_data_ignored"):
         parts.append(
             '<p class="notice">Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>'

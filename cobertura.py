@@ -178,9 +178,15 @@ class _Reader:
         for number, covered in records.items():
             merged[number] = merged.get(number, False) or covered
 
+    def start_namespace(self, _prefix: Optional[str], uri: Optional[str]) -> None:
+        # Expat copies the URI into every element name, so a long one is quadratic work.
+        if uri and len(uri) > MAX_PATH:
+            _fail("XML namespace exceeds the length limit")
+
     def parse(self) -> None:
         self.parser = parser = expat.ParserCreate(namespace_separator=" ")
         parser.XmlDeclHandler = self.xml_decl
+        parser.StartNamespaceDeclHandler = self.start_namespace
         parser.StartDoctypeDeclHandler = self.doctype
         parser.EntityDeclHandler = self.forbidden
         parser.ExternalEntityRefHandler = self.forbidden
