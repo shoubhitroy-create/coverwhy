@@ -47,7 +47,7 @@ jobs:
           python-version: '3.12'
       - name: Compare module directories
         run: |
-          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/506a73622a030311cc070c101f8298998ffa1fb4.zip"
+          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/bc50f37efe829a8dfab87a5bd0df11233ce9faca.zip"
           coverwhy reports/base reports/head --by-package --strict-scope --html coverage-report.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

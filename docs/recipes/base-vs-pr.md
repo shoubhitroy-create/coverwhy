@@ -48,7 +48,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain the difference in the run summary
-        uses: shoubhitroy-create/coverwhy@506a73622a030311cc070c101f8298998ffa1fb4 # v0.6.0
+        uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
         with:
           base: base.out
           head: head.out
@@ -72,9 +72,9 @@ coverwhy reports/base reports/head --by-package --html coverage.html
 Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For an installation pinned to the same release as the job above, in a virtual environment:
 
 ```bash
-python3 -m pip install coverwhy==0.6.1
-# Or source archive pinned to the exact v0.6.0 commit (Action runtime unchanged in v0.6.1):
-# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/506a73622a030311cc070c101f8298998ffa1fb4.zip'
+python3 -m pip install coverwhy==0.6.2
+# Or source archive pinned to the exact v0.6.2 commit:
+# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/bc50f37efe829a8dfab87a5bd0df11233ce9faca.zip'
 ```
 
 Suggested project README or workflows README text: “Open the PR’s **Coverage diff** Actions run and read its **Summary**. Reporting uses local Go profiles and needs no service token. To adopt a hosted coverage service later, keep the profile-generation steps and configure that service separately.”
