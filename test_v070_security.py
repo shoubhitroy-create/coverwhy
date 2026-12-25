@@ -89,7 +89,7 @@ class SecurityRegressions(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_deeply_nested_json_is_a_usage_error(self):
-        result = self.run_py("coverwhy.py", self.put("deep.json", "[" * 100_000))
+        result = self.run_py("coverwhy.py", self.put("deep.json", '{"a":' * 100_000))
         self.assertEqual(result.returncode, 2, result.stderr[-200:])
         self.assertNotIn("Traceback", result.stderr)
 
