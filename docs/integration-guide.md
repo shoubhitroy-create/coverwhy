@@ -12,7 +12,7 @@ python3 -m venv .coverwhy-venv
 .coverwhy-venv/bin/coverwhy --version
 ```
 
-*(Or install the released package directly from PyPI with `pip install coverwhy==0.6.3` / `uvx coverwhy==0.6.3`, or download a release ZIP from GitHub and run `python3 coverwhy.py ...` without installing.)*
+*(Or download a release ZIP from GitHub and run `python3 coverwhy.py ...` directly without installing.)*
 
 ---
 

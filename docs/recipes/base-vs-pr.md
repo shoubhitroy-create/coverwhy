@@ -48,7 +48,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain the difference in the run summary
-        uses: shoubhitroy-create/coverwhy@9a7c27d605060256c89d009da88c5380f9ef568a # v0.6.3
+        uses: shoubhitroy-create/coverwhy@bc50f37efe829a8dfab87a5bd0df11233ce9faca # v0.6.2
         with:
           base: base.out
           head: head.out
@@ -69,11 +69,11 @@ The composite action above accepts profile **files**, not directories. For multi
 coverwhy reports/base reports/head --by-package --html coverage.html
 ```
 
-Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” `examples/multi-module.yml` already pins its checkout, setup, artifact-upload, and CoverWhy archive references to full commit SHAs (verify and bump its CoverWhy archive SHA to `9a7c27d605060256c89d009da88c5380f9ef568a` for `v0.6.3`). For CLI installation of `v0.6.3` in a virtual environment:
+Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.3 safety release, once available, in a virtual environment:
 
 ```bash
 python3 -m pip install coverwhy==0.6.3
-# Or the v0.6.3 release archive:
+# Or the v0.6.3 release archive, once published:
 # python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.3.zip'
 ```
 
