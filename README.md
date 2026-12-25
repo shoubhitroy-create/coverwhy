@@ -57,15 +57,15 @@ Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or op
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), install the `v0.6.2` safety release. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), use the `v0.6.3` safety release once available. Avoid the optional `coverwhy-baseline fetch-artifact` command on earlier versions; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
-# On PyPI (recommended):
-python3 -m pip install coverwhy==0.6.2
+# On PyPI (recommended), once 0.6.3 is published:
+python3 -m pip install coverwhy==0.6.3
 
-# Or from the v0.6.2 GitHub release tag archive:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.2.zip
-coverwhy --version   # expected: coverwhy 0.6.2
+# Or from the v0.6.3 GitHub release tag archive, once published:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.3.zip
+coverwhy --version   # expected: coverwhy 0.6.3
 ```
 *(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 

@@ -10,7 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.6.2"
+__version__ = "0.6.3"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
 PROFILE_SUFFIXES = {".out", ".cov", ".json"}

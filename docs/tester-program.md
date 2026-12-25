@@ -5,11 +5,11 @@ CoverWhy is looking for honest technical feedback from Go and Python developers 
 ## 5-Minute Testing Procedure
 
 1. **Try the offline demo (no install):** open [https://shoubhitroy-create.github.io/coverwhy/](https://shoubhitroy-create.github.io/coverwhy/) and click one misleading example (*deleted file* or *`# pragma: no cover`*) vs *real new test*.
-2. **Install v0.6.2 in a disposable virtualenv (Python 3.9+, zero dependencies):**
+2. **Install v0.6.3 in a disposable virtualenv (Python 3.9+, zero dependencies) once available:**
    ```bash
    python3 -m venv /tmp/cw-test
-   /tmp/cw-test/bin/pip install coverwhy==0.6.2
-   /tmp/cw-test/bin/coverwhy --version   # expect: coverwhy 0.6.2
+   /tmp/cw-test/bin/pip install coverwhy==0.6.3
+   /tmp/cw-test/bin/coverwhy --version   # expect: coverwhy 0.6.3
    ```
    *(Check [PyPI](https://pypi.org/project/coverwhy/) or [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) for availability. Avoid the optional artifact-download command on earlier versions.)*
 3. **Run on one real pair of commits (or one profile):**
