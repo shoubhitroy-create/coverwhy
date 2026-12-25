@@ -48,6 +48,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Use a temporary folder without system links (macOS)
+        # /var and /tmp are links on macOS, and cached-baseline destinations refuse linked paths.
+        if: runner.os == 'macOS'
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Parsers, diagnosis, gates, security and cached-baseline protections
         run: python -m unittest -v test_lcov test_cobertura test_diagnose test_testhealth test_v070_gates test_v070_security test_v070_independent test_v070_review test_v070_review2 test_v070_review3 test_diagnosis_demos test_baseline
 
