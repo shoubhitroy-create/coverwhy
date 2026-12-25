@@ -80,6 +80,6 @@ Keep your existing coverage gate unchanged while trying CoverWhy as an advisory 
 
 ## Next steps
 
-- GitHub Actions quickstart (5 min, `contents: read`): [docs/quickstart.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md)
+- GitHub Actions quickstart (5 min, `contents: read`): [docs/quickstart.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md) · [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff)
 - Large-repo cached baseline workflows: [docs/cached-baseline.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 - Real-world case study (`spf13/cast`): [docs/case-studies/spf13-cast.md](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/case-studies/spf13-cast.md)

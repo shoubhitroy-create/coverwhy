@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Note:** Examples below pin to immutable `v0.6.0` commit `506a73622a030311cc070c101f8298998ffa1fb4` — Action runtime `summary.py` is unchanged in `v0.6.1` (`54b74a9f630158f0ed34c4eb5ad87196a9c1206f`). Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
+> **Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff):** Marketplace's `@v0.6.1` tag is valid; examples below pin to immutable `v0.6.0` commit `506a73622a030311cc070c101f8298998ffa1fb4` — Action runtime `summary.py` is identical in `v0.6.1` (`54b74a9f630158f0ed34c4eb5ad87196a9c1206f`). Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
 
 ---
 
