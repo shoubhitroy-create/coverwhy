@@ -14,6 +14,8 @@ from typing import Dict, NamedTuple, Tuple
 __version__ = "0.6.3"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
+NATIVE_SUFFIXES = {".out", ".cov", ".json"}
+_FORMAT_SUFFIXES = {"lcov": {".info", ".lcov"}, "cobertura": {".xml"}}
 PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
 FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
@@ -38,6 +40,8 @@ class Profile(NamedTuple):
     excluded: Dict[str, int]
     branch_data_present: bool = False
     notes: Tuple[str, ...] = ()
+    # Why line records appear to be missing from the report, by its own summary.
+    incomplete: Tuple[str, ...] = ()
 
 
 def _reject_duplicate_json_keys(pairs):
@@ -365,6 +369,11 @@ def _read_cobertura(target):
         return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
 
 
+def _starts_as_xml(target):
+    with target.open("rb") as binary:
+        return binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<")
+
+
 def _read_bounded_text(target):
     with target.open("rb") as binary:
         data = binary.read(MAX_REPORT_BYTES + 1)
@@ -384,7 +393,7 @@ def read_profile(path, fmt="auto"):
         if fmt == "auto":
             with target.open("rb") as binary:
                 bom = binary.read(2)
-            if bom in (b"\xff\xfe", b"\xfe\xff"):
+            if bom in (b"\xff\xfe", b"\xfe\xff") or _starts_as_xml(target):
                 return _read_cobertura(target)
             with target.open(encoding="utf-8-sig") as stream:
                 first_line = stream.readline()
@@ -579,6 +588,9 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
     notes = [f"base: {n}" for n in base_p.notes] + [f"head: {n}" for n in head_p.notes]
     if notes:
         report["notes"] = notes
+    incomplete = {side: list(p.incomplete) for side, p in (("base", base_p), ("head", head_p)) if p.incomplete}
+    if incomplete:
+        report["incomplete"] = incomplete
     if by_package:
         base_pkgs = aggregate_packages(base_files)
         head_pkgs = aggregate_packages(head_files)
@@ -637,14 +649,24 @@ def inspect_profile(files, *, normalize_separators=False, exclude=()):
             report["branch_data_ignored"] = True
         if profile.notes:
             report["notes"] = list(profile.notes)
+        if profile.incomplete:
+            report["incomplete"] = {"head": list(profile.incomplete)}
     return report
 
 
 def _scan_profiles(directory):
     root = Path(directory)
     found = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def unreadable(error):
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable):
         dirnames.sort()
+        for dirname in dirnames:
+            if (Path(dirpath) / dirname).is_symlink():
+                print(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
+                      "reports inside it are not compared", file=sys.stderr)
         for filename in sorted(filenames):
             full = Path(dirpath) / filename
             if full.suffix.lower() in PROFILE_SUFFIXES:
@@ -694,13 +716,11 @@ def _is_cobertura_candidate(path):
 
     parser = expat.ParserCreate()
     parser.StartElementHandler = start
-    head = b""
     size = 0
     try:
         with path.open("rb") as stream:
             while size <= MAX_REPORT_BYTES:
                 chunk = stream.read(65536)
-                head = head or chunk
                 size += len(chunk)
                 parser.Parse(chunk, not chunk)
                 if not chunk:
@@ -708,7 +728,7 @@ def _is_cobertura_candidate(path):
     except _RootFound as found:
         return found.args[0]
     except (expat.ExpatError, LookupError, ValueError):
-        return bool(names) or b"<coverage" in head
+        pass
     return True
 
 
@@ -723,39 +743,45 @@ def _is_lcov_candidate(path):
     return data.startswith(b"SF:") or b"\nSF:" in data or b"\rSF:" in data
 
 
-def _folders_with_native_reports(profiles):
-    """Folders that already hold a Go or coverage.py report, as v0.6.3 discovered them."""
-    folders = set()
-    for rel, path in profiles.items():
+def _has_native_report(profiles):
+    """Whether v0.6.3 would have found a Go or coverage.py report here."""
+    for path in profiles.values():
         suffix = path.suffix.lower()
         if suffix in (".out", ".cov"):
-            folders.add(Path(rel).parent)
-        elif suffix == ".json":
+            return True
+        if suffix == ".json":
             try:
                 text = path.read_text(encoding="utf-8-sig")
                 if text.lstrip().startswith("mode:") or _looks_like_coverage(_decode_json(text)):
-                    folders.add(Path(rel).parent)
+                    return True
             except ValueError:
-                folders.add(Path(rel).parent)  # reported when the file itself is read
-    return folders
+                return True  # reported when the file itself is read
+    return False
 
 
-def _drop_companion_reports(base_profiles, head_profiles):
-    """In auto mode, keep existing directory comparisons unchanged.
+def _select_reports(base_profiles, head_profiles, fmt):
+    """Choose which file types one directory comparison covers.
 
-    Test runners often write XML or LCOV beside the report already compared, so
-    such a file must not add a second profile (and a scope change) on its own.
+    An explicit format covers only its own file types. In auto mode, directories
+    with Go or coverage.py reports are compared exactly as in v0.6.3, and LCOV or
+    Cobertura files are named in a warning instead of joining the comparison.
     """
-    new_suffixes = (".xml", ".info", ".lcov")
-    if not any(p.suffix.lower() in new_suffixes for p in [*base_profiles.values(), *head_profiles.values()]):
-        return
-    native = _folders_with_native_reports(base_profiles) | _folders_with_native_reports(head_profiles)
-    for profiles in (base_profiles, head_profiles):
-        for rel, path in list(profiles.items()):
-            if path.suffix.lower() in new_suffixes and Path(rel).parent in native:
-                print(f"Warning: skipping {str(path)!r} beside a Go or coverage.py report; "
-                      "compare it separately or pass --format", file=sys.stderr)
-                del profiles[rel]
+    suffixes = _FORMAT_SUFFIXES.get(fmt, NATIVE_SUFFIXES)
+    if fmt == "auto":
+        others = [p for side in (base_profiles, head_profiles) for p in side.values()
+                  if p.suffix.lower() not in NATIVE_SUFFIXES]
+        if not others:
+            return base_profiles, head_profiles
+        native = _has_native_report(base_profiles), _has_native_report(head_profiles)
+        if not any(native):
+            return base_profiles, head_profiles
+        if not all(native):
+            raise ValueError("one directory has Go or coverage.py reports and the other has only LCOV/XML files; "
+                             "pass --format to choose which reports to compare")
+        print(f"Warning: {len(others)} LCOV/XML file(s) beside Go or coverage.py reports were not compared; "
+              "run again with --format lcov or --format cobertura to compare them", file=sys.stderr)
+    return tuple({rel: p for rel, p in side.items() if p.suffix.lower() in suffixes}
+                 for side in (base_profiles, head_profiles))
 
 
 def _directory_profile(path, fmt):
@@ -787,11 +813,11 @@ def _directory_profile(path, fmt):
 def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), by_package=False, fmt="auto"):
     base_profiles = _scan_profiles(base_dir)
     head_profiles = _scan_profiles(head_dir)
-    if fmt == "auto":
-        _drop_companion_reports(base_profiles, head_profiles)
+    base_profiles, head_profiles = _select_reports(base_profiles, head_profiles, fmt)
     missing_in_head = []
     missing_in_base = []
     unusable_in_head = []
+    incomplete_added = {}
     profiles = {}
     head_only_totals = {}
     for rel in sorted(base_profiles.keys() | head_profiles.keys()):
@@ -809,6 +835,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
                     head, "head", normalize_separators=normalize_separators, exclude=exclude
                 )
                 head_only_totals[rel] = list(pair)
+                if head.incomplete:
+                    incomplete_added[rel] = list(head.incomplete)
             except ValueError as error:
                 raise ValueError(f"{head_profiles[rel]}: {error}") from error
         else:
@@ -830,6 +858,8 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
     }
     if unusable_in_head:
         report["unusable_in_head"] = unusable_in_head
+    if incomplete_added:
+        report["incomplete_added"] = incomplete_added
     return report
 
 
@@ -878,9 +908,17 @@ def _check_single_thresholds(pair, min_coverage, label=""):
     return failures
 
 
+def _check_incomplete(report, label="", sides=("base", "head")):
+    prefix = f"{label}: " if label else ""
+    return [f"{prefix}{side} report is incomplete: {reason}"
+            for side in sides for reason in report.get("incomplete", {}).get(side, ())[:5]]
+
+
 def _check_pair_thresholds(report, min_coverage, max_drop_pp, label=""):
     prefix = f"{label}: " if label else ""
     failures = _check_single_thresholds(report["after"], min_coverage, label)
+    if min_coverage is not None or max_drop_pp is not None:
+        failures += _check_incomplete(report, label, ("base", "head") if max_drop_pp is not None else ("head",))
     if max_drop_pp is not None:
         x, n = report["before"]
         y, m = report["after"]
@@ -900,7 +938,8 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
     if mode == "single":
         if max_drop is not None:
             raise ValueError("--max-drop-pp requires both base and head profiles")
-        return _check_single_thresholds(report["total"], min_cov)
+        failures = _check_single_thresholds(report["total"], min_cov)
+        return failures + (_check_incomplete(report) if min_cov is not None else [])
     if mode == "directory":
         failures = []
         matched = report["profiles"]
@@ -915,6 +954,8 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
                 if pair is None:
                     raise ValueError(f"{name}: no candidate totals; regenerate the directory report")
                 failures.extend(_check_single_thresholds(pair, min_cov, name))
+                failures.extend(_check_incomplete(
+                    {"incomplete": {"head": report.get("incomplete_added", {}).get(name, ())}}, name))
         for name, sub in matched.items():
             failures.extend(_check_pair_thresholds(sub, min_cov, max_drop, label=name))
         if min_cov is not None or max_drop is not None:
@@ -1416,6 +1457,31 @@ def _print_report(args, report):
         render(report, by_package=args.by_package)
 
 
+def coverage_gaps(report):
+    """What a passing check on this report did not measure. Advisory text only."""
+    messages = []
+    hint = ("A missing CI shard or partial report can cause this. "
+            "Use --strict-scope to fail when file or report lists differ.")
+    gone = emptied = 0
+    for part in report["profiles"].values() if report.get("mode") == "directory" else (report,):
+        for row in part.get("files", ()):
+            if "base-only" in (row.get("scope"), row.get("status")):
+                gone += 1
+            elif row.get("scope") == "both" and row["before"][1] and not row["after"][1]:
+                emptied += 1
+    if gone:
+        messages.append(f"did not cover {gone} file(s) that are only in the base report. {hint}")
+    if emptied:
+        messages.append(f"did not cover {emptied} file(s) that have no measured lines in head but had some in base. "
+                        "--strict-scope does not detect this.")
+    absent = [n for n in report.get("missing_in_head", ()) if n not in report.get("unusable_in_head", ())]
+    if absent:
+        more = ", ..." if len(absent) > 5 else ""
+        messages.append(f"did not cover {len(absent)} report(s) missing in head: "
+                        f"{', '.join(map(repr, absent[:5]))}{more}. {hint}")
+    return messages
+
+
 def _escape_unprintable_output():
     """Show names a legacy console encoding lacks as escapes instead of crashing."""
     for stream in (sys.stdout, sys.stderr):
@@ -1445,7 +1511,7 @@ def main(argv=None):
                     content = _with_html_diagnosis(content, report["diagnosis"])
             args.html.write_text(content, encoding="utf-8")
     except (ValueError, OSError) as error:
-        parser.error(str(error))
+        parser.error(_printable(error))
 
     try:
         _print_report(args, report)
@@ -1457,18 +1523,10 @@ def main(argv=None):
             os.dup2(sink.fileno(), sys.stdout.fileno())
 
     for message in failures:
-        print(f"Threshold failed: {message}", file=sys.stderr)
-    if args.min_coverage is not None or args.max_drop_pp is not None:
-        gone = [r for r in report.get("files", ()) if r.get("scope") == "base-only"]
-        if gone and "mode" not in report and not failures:
-            print(f"Warning: thresholds passed, but {len(gone)} file(s) are only in the base report. "
-                  "A missing CI shard or partial report can cause this. "
-                  "Use --strict-scope to fail when file lists differ.", file=sys.stderr)
-        absent = [n for n in report.get("missing_in_head", ()) if n not in report.get("unusable_in_head", ())]
-        if absent:
-            print(f"Warning: thresholds did not cover {len(absent)} report(s) missing in head: "
-                  f"{', '.join(map(repr, absent[:5]))}{', ...' if len(absent) > 5 else ''}. "
-                  "Use --strict-scope to fail when a report is missing.", file=sys.stderr)
+        print(f"Threshold failed: {_printable(message)}", file=sys.stderr)
+    if args.min_coverage is not None or args.max_drop_pp is not None or args.strict_scope:
+        for message in coverage_gaps(report):
+            print(f"Warning: thresholds {_printable(message)}", file=sys.stderr)
 
     scope_fail = bool(args.strict_scope and report.get("scope_changed", False))
     return int(bool(failures) or scope_fail)

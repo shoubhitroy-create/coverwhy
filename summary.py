@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (
-    FORMAT_CHOICES,
+    coverage_gaps, FORMAT_CHOICES,
     compare,
     evaluate_thresholds,
     explain_delta,
@@ -222,9 +222,9 @@ def main():
             print("\n**Threshold check failed:**", file=out)
             for msg in failures:
                 print(f"- {_cell(msg)}", file=out)
-        elif (min_cov_raw or max_drop_raw) and any(r["scope"] == "base-only" for r in report["files"]):
-            print("\n**Thresholds passed, but some files are only in the base report.** "
-                  "Check that every CI shard uploaded its report before relying on this result.", file=out)
+        elif min_cov_raw or max_drop_raw:
+            for message in coverage_gaps(report):
+                print(f"\n**Warning:** thresholds passed, but {_cell(message)}", file=out)
         if by_package and "packages" in report:
             _render_delta_table(out, report["packages"], "package", "Largest changes by package", include_excl=include_excl)
         _render_delta_table(out, report["files"], "file", "Largest changes by file", include_excl=include_excl)

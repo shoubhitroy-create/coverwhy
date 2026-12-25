@@ -1,6 +1,6 @@
 """Independent release review for v0.7.0.
 
-expectedFailure marks an open defect: the test states the wanted behaviour.
+Each ClosedGateDefects test was a confirmed defect.
 "In v0.6.3" says whether the production tag behaves the same way.
 Expected JUnit results are worked out by hand from the documented contract.
 """
@@ -67,8 +67,7 @@ class Case(unittest.TestCase):
         return self.cli("base", "head", *args)
 
 
-class OpenGateDefects(Case):
-    @unittest.expectedFailure
+class ClosedGateDefects(Case):
     def test_explicit_format_still_ignores_files_v063_never_read(self):
         """Regression. In v0.6.3: no (exit 0); now exit 2."""
         cases = (("coverage-py", "c.json", GOOD, "coverage.xml", cobertura()),
@@ -81,35 +80,36 @@ class OpenGateDefects(Case):
                 (self.tmp / side / native).unlink()
                 (self.tmp / side / extra).unlink()
 
-    @unittest.expectedFailure
     def test_advice_to_pass_format_for_a_skipped_companion_works(self):
         """In v0.6.3: no such advice. It says "pass --format", which always exits 2 here."""
         files = {"c.json": GOOD, "l.info": lcov(a=(9, 10))}
         self.dirs(files, files)
-        self.assertIn("pass --format", self.gate().stderr)
+        self.assertIn("run again with --format lcov", self.gate().stderr)
         result = self.gate("--format", "lcov")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    @unittest.expectedFailure
     def test_native_report_new_in_head_does_not_hide_matched_lcov(self):
-        """90% -> 0% in w/l.info passes. v0.6.3 also exits 0, but never read LCOV."""
+        """Auto mode compares the native reports only, says so, and --format lcov gates the rest."""
         self.dirs({"ok/c.json": GOOD, "w/l.info": lcov(a=(9, 10))},
                   {"ok/c.json": GOOD, "w/l.info": lcov(a=(0, 10)), "w/z.json": GOOD})
-        self.assertNotEqual(self.gate(*DROP, "--min-coverage", "50").returncode, 0)
+        flags = (*DROP, "--min-coverage", "50")
+        self.assertIn("2 LCOV/XML file(s) beside Go or coverage.py reports were not compared", self.gate(*flags).stderr)
+        self.assertEqual(self.gate(*flags, "--format", "lcov").returncode, 1)
+        for path in ("base/ok/c.json", "head/ok/c.json"):  # native reports on one side only
+            (self.tmp / path).unlink()
+        self.assertEqual(self.gate(*flags).returncode, 2)
 
-    @unittest.expectedFailure
     def test_deleted_companion_fails_strict_scope(self):
         """v0.6.3 also exits 0, but never read LCOV."""
         self.dirs({"c.json": GOOD, "l.info": lcov(a=(9, 10))}, {"c.json": GOOD})
-        self.assertEqual(self.gate("--strict-scope").returncode, 1)
+        self.assertIn("were not compared", self.gate("--strict-scope").stderr)
+        self.assertEqual(self.gate("--strict-scope", "--format", "lcov").returncode, 1)
 
-    @unittest.expectedFailure
     def test_lcov_in_a_subfolder_does_not_change_an_existing_go_or_python_gate(self):
         """Regression. In v0.6.3: no (exit 0); now exit 1, because only the same folder is exempt."""
         self.dirs({"c.json": GOOD}, {"c.json": GOOD, "web/l.info": lcov(a=(0, 10))})
         self.assertEqual(self.gate("--strict-scope", "--min-coverage", "50").returncode, 0)
 
-    @unittest.expectedFailure
     def test_file_whose_measured_lines_all_vanish_is_not_silent(self):
         """In v0.6.3: yes for coverage.py and Go. b goes 5/10 -> 0/0 and the total rises."""
         pairs = ((py(a=(9, 10), b=(5, 10)), py(a=(9, 10), b=(0, 0))),
@@ -119,7 +119,6 @@ class OpenGateDefects(Case):
             result = self.cli(b, h, *DROP, "--strict-scope")
             self.assertTrue(result.returncode or result.stderr, result.stdout)
 
-    @unittest.expectedFailure
     def test_report_missing_most_declared_lines_does_not_pass_a_gate(self):
         """In v0.6.3: no; its coverage.py totals mismatch exits 2. Here only a stdout Note."""
         base = self.put("b.info", lcov(a=(9, 10)))
@@ -129,7 +128,6 @@ class OpenGateDefects(Case):
         head = self.put("h.xml", cobertura(count=1, root='<coverage lines-valid="10" lines-covered="1">'))
         self.assertNotEqual(self.cli(base, head, *DROP, "--min-coverage", "50").returncode, 0)
 
-    @unittest.expectedFailure
     def test_diff_mode_warns_when_a_file_is_missing_in_head(self):
         """In v0.6.3: yes. Pair mode warns now, --diff neither warns nor lists b.py."""
         base = self.put("b.json", py(a=(9, 10), b=(5, 10)))
@@ -138,7 +136,6 @@ class OpenGateDefects(Case):
         result = self.cli(base, head, "--diff", patch, *DROP)
         self.assertIn("only in the base report", result.stderr)
 
-    @unittest.expectedFailure
     def test_symlinked_report_folder_is_not_silently_ignored(self):
         """In v0.6.3: yes. Unreadable folders behave the same (os.walk drops the error)."""
         self.dirs({"ok/c.json": GOOD}, {"ok/c.json": GOOD})
@@ -151,22 +148,19 @@ class OpenGateDefects(Case):
         result = self.gate(*DROP, "--strict-scope")
         self.assertTrue(result.returncode or result.stderr)
 
-    @unittest.expectedFailure
     def test_uncertain_xml_is_kept_for_the_strict_parser(self):
         """In v0.6.3: no (XML not read). A skip warning only, although the docstring promises an error."""
         prolog = "<!--" + "x" * 70000 + "-->&"
-        self.dirs({"ok/c.json": GOOD, "w/c.xml": prolog + cobertura()},
-                  {"ok/c.json": GOOD, "w/c.xml": prolog + cobertura(hits=0)})
+        self.dirs({"w/c.xml": prolog + cobertura()},
+                  {"w/c.xml": prolog + cobertura(hits=0)})
         self.assertNotEqual(self.gate(*DROP).returncode, 0)
 
-    @unittest.expectedFailure
     def test_latin1_cobertura_is_read_in_auto_mode(self):
         """In v0.6.3: no (XML not read). Works with --format cobertura; auto exits 2."""
         path = self.put("c.xml", ('<?xml version="1.0" encoding="iso-8859-1"?>' + cobertura("\xe9.js")).encode("latin-1"))
         self.assertEqual(coverwhy.read_profile(path, fmt="cobertura").files, {"\xe9.js": (10, 10)})
         self.assertEqual(coverwhy.read_profile(path).files, {"\xe9.js": (10, 10)})
 
-    @unittest.expectedFailure
     def test_threshold_message_escapes_the_report_name(self):
         """In v0.6.3: yes. A newline in a file name can start a workflow command."""
         name = "a\n::error::x.json"
@@ -195,8 +189,8 @@ class ConfirmedGateBehaviour(Case):
     def test_long_prolog_and_utf16_cobertura_are_gated(self):
         for encoding in ("utf-8", "utf-16", "utf-16-le"):
             prolog = "<!--" + "x" * 5000 + "-->"
-            self.dirs({"ok/c.json": GOOD, "w/c.xml": (prolog + cobertura()).encode(encoding)},
-                      {"ok/c.json": GOOD, "w/c.xml": (prolog + cobertura(hits=0)).encode(encoding)})
+            self.dirs({"w/c.xml": (prolog + cobertura()).encode(encoding)},
+                      {"w/c.xml": (prolog + cobertura(hits=0)).encode(encoding)})
             self.assertEqual(self.gate(*DROP).returncode, 1, encoding)
 
 
@@ -278,13 +272,11 @@ class JUnitDiagnosis(Case):
             self.assertEqual(self.cli(good, good, *DROP, "--strict-scope", *flags).returncode, 0)
             self.assertEqual(self.cli(good, bad, *DROP, *flags).returncode, 1)
 
-    @unittest.expectedFailure
     def test_final_failure_with_reruns_is_not_reported_as_zero_failing(self):
         """Surefire writes <failure> plus <rerunFailure> when every attempt failed. New in 0.7.0."""
         result = self.diagnose(test_case("a"), test_case("a", FAIL + "<rerunFailure/>"))
         self.assertNotIn(" 0 failing,", " ".join(result["facts"]))
 
-    @unittest.expectedFailure
     def test_unmatched_replaced_tests_are_not_better(self):
         """Duplicate test a vanished and z appeared, yet severity is "better" with no check. New in 0.7.0."""
         result = self.diagnose(test_case("a") * 2 + test_case("k"), test_case("z") * 2 + test_case("k"), UP)

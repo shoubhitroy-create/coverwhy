@@ -108,6 +108,7 @@ class _Frame:
     explicit: Optional[str] = None
     duration: Optional[int] = None
     retry: bool = False
+    flaky: bool = False
     attribute_outcomes: tuple[str, ...] = ()
     opaque: bool = False
     identifiable: bool = True
@@ -194,6 +195,7 @@ class _Reader:
                 return
             if name in RETRY:
                 parent.retry = True
+                parent.flaky = parent.flaky or name.startswith("flaky")
                 self.stack.append(_Frame(name, opaque=True))
                 return
             if name not in OPAQUE:
@@ -266,7 +268,8 @@ class _Reader:
                     raise ReportError("explicit testcase status conflicts with outcome elements")
             if any(outcome != frame.status for outcome in frame.attribute_outcomes):
                 raise ReportError("testcase outcome attribute lacks matching outcome element")
-            if frame.retry:
+            # <failure> plus only rerun* children means every attempt failed.
+            if frame.retry and (frame.flaky or status not in ("failure", "error")):
                 status = "unknown"
             assert frame.identity is not None
             self.cases.append(Case(frame.identity, status, frame.duration, frame.identifiable, frame.retry))

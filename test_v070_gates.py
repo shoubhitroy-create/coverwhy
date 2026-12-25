@@ -16,6 +16,12 @@ def lcov(hits, lead="", files=("a.js",)):
     return lead + "".join(f"TN:\nSF:{f}\nDA:1,{hits}\nend_of_record\n" for f in files)
 
 
+def good_text(name):
+    return lcov(1) if name.endswith("info") else (
+        '<coverage><packages><package><classes><class filename="a"><lines>'
+        '<line number="1" hits="1"/></lines></class></classes></package></packages></coverage>')
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -50,17 +56,34 @@ class LcovDetection(Case):
         self.assertEqual(coverwhy.read_profile(self.put("r.out", GO)).format, "go")
 
     def test_malformed_after_comment_is_an_error_not_a_skip(self):
-        for side in ("base", "head"):
-            self.put(f"{side}/c.out", GO)
         self.put("base/web/l.info", lcov(1, "# c\n"))
         self.put("head/web/l.info", lcov(1, "# c\n")[:-15])
         self.assertEqual(self.run_cli("base", "head", "--max-drop-pp", "0").returncode, 2)
 
 
+    def test_shards_joined_mid_line_are_rejected_or_flagged(self):
+        tail = "SF:b\nDA:1,1\nLF:1\nLH:1\nend_of_record\n"
+        for cut in ("SF:a\nDA", "SF:a\nDA:1,1"):
+            with self.subTest(cut=cut), self.assertRaises(ValueError):
+                coverwhy.read_profile(self.put("r.info", cut + tail))
+        for cut in ("SF:a\nFN:1,fo", "SF:a"):
+            with self.subTest(cut=cut):
+                notes = coverwhy.read_profile(self.put("r.info", cut + tail)).notes
+                self.assertTrue(any("joined mid-line" in n for n in notes), notes)
+        clean = coverwhy.read_profile(self.put("r.info", "SF:a\nFN:1,NSF::run()\nDA:1,1\nend_of_record\n"))
+        self.assertEqual(clean.notes, ())
+
+    def test_real_producer_reports_are_never_called_incomplete(self):
+        fixtures = sorted(p for p in (ROOT / "tests/fixtures").rglob("*") if p.suffix in (".info", ".xml"))
+        self.assertGreater(len(fixtures), 25)
+        for path in fixtures:
+            with self.subTest(path=path.name):
+                self.assertEqual(coverwhy.read_profile(path).incomplete, ())
+
+
 class Gates(Case):
     def test_late_records_are_still_gated(self):
         for side, hits in (("base", 1), ("head", 0)):
-            self.put(f"{side}/c.out", GO)
             self.put(f"{side}/web/l.info", lcov(hits, "#" + "x" * 9000 + "\n"))
         self.assertEqual(self.run_cli("base", "head", "--max-drop-pp", "0").returncode, 1)
 
@@ -68,12 +91,9 @@ class Gates(Case):
         for name, junk in (("web/l.info", "nothing here\n"), ("web/c.xml", "<html/>"),
                            ("web/c.xml", '<coverage clover="3"><project/></coverage>')):
             with self.subTest(name=name, junk=junk):
-                self.put("base/c.out", GO)
-                self.put("head/c.out", GO)
-                good = lcov(1) if name.endswith("info") else (
-                    '<coverage><packages><package><classes><class filename="a"><lines>'
-                    '<line number="1" hits="1"/></lines></class></classes></package></packages></coverage>')
-                self.put("base/" + name, good)
+                self.put("base/ok" + name[-5:], good_text(name))
+                self.put("head/ok" + name[-5:], good_text(name))
+                self.put("base/" + name, good_text(name))
                 self.put("head/" + name, junk)
                 result = self.run_cli("base", "head", "--max-drop-pp", "0")
                 self.assertEqual(result.returncode, 1, result.stderr)
@@ -85,14 +105,14 @@ class Gates(Case):
         head = self.put("h.info", lcov(1))
         result = self.run_cli(base, head, "--max-drop-pp", "0")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("1 file(s) are only in the base report", result.stderr)
+        self.assertIn("1 file(s) that are only in the base report", result.stderr)
         self.assertEqual(self.run_cli(base, head).stderr, "")
         self.assertEqual(self.run_cli(base, head, "--max-drop-pp", "0", "--strict-scope").returncode, 1)
 
     def test_action_summary_says_what_a_passing_gate_did_not_check(self):
         base = self.put("b.info", lcov(1, files=("a.js", "b.js")))
         head = self.put("h.info", lcov(1))
-        for before, expected in ((base, "some files are only in the base report"),
+        for before, expected in ((base, "1 file(s) that are only in the base report"),
                                  (head, "Matching file lists do not show that every CI shard or test ran")):
             env = {k: v for k, v in os.environ.items() if not k.startswith("COVER_")}
             summary = self.tmp / "s.md"

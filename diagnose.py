@@ -169,6 +169,9 @@ def _read_tests(test_report: dict):
         sentences.append(f"{_tests(n)} {'is' if n == 1 else 'are'} newly skipped.")
     if counts["newly_skipped"] or skipped_up:
         checks.append("Confirm the additional skipped tests are intended.")
+    if counts["ambiguous_identity"]:
+        checks.append("Some tests share a name or lack a class or file, so their changes cannot be matched; "
+                      "compare them by hand.")
     absent = counts["baseline_only"]
     if absent and head["records"]:
         sentences.append(f"{_tests(absent)} from the older report "
@@ -184,7 +187,7 @@ def _read_tests(test_report: dict):
     concern = bool(
         failing or after["unknown"] or skipped_up or new_bad or absent
         or counts["newly_skipped"] or not head["records"] or not base["records"]
-        or head["records"] < base["records"]
+        or head["records"] < base["records"] or counts["ambiguous_identity"]
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",

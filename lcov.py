@@ -1,4 +1,6 @@
 """Parse LCOV tracefiles into line coverage (branches and functions are not counted)."""
+import re
+
 import coverwhy
 
 MAX_LINE_NUMBER = 10_000_000
@@ -10,6 +12,10 @@ MAX_NOTES = 20
 # Recognised records that never affect line coverage.
 _IGNORED = {"TN", "VER", "MCDC", "MCF", "MCH"}
 _FUNCTION_SUMMARIES = {"FNF", "FNH", "BRF", "BRH"}
+
+
+# "SF:" inside a value, but not a C++ scope such as NSF::name.
+_JOINED_SECTION = re.compile(r"SF:(?!:)")
 
 
 def _is_number(value):
@@ -63,6 +69,8 @@ def parse_lcov(text):
     path = None  # open SF section
     section = {}
     summary = {}
+    records = 0  # DA records in the open section, repeats included
+    incomplete = []
 
     def note(key, message):
         nonlocal dropped_notes
@@ -81,6 +89,9 @@ def parse_lcov(text):
         tag, colon, value = line.partition(":")
         if tag != "SF":
             value = value.rstrip(" \t")
+        if tag in ("SF", "FN", "FNDA", "FNA", "TN") and _JOINED_SECTION.search(value):
+            note(("joined", number), f"line {number} contains another SF: record; two reports may have been "
+                 "joined mid-line, so lines can be counted under the wrong file")
         if not colon:
             if line.rstrip(" \t") != "end_of_record":
                 raise ValueError(f"invalid or truncated LCOV record on line {number}: {line[:60]!r}")
@@ -90,6 +101,9 @@ def parse_lcov(text):
             for key, hit in section.items():
                 merged[key] = merged.get(key, False) or hit
             actual = {"LF": len(section), "LH": sum(section.values())}
+            if summary.get("LF", 0) > records:
+                if len(incomplete) < 5:
+                    incomplete.append(f"{path}: LF declares {summary['LF']} lines but only {records} DA records are present")
             for field, claimed in summary.items():
                 if claimed != actual[field]:
                     note(
@@ -108,6 +122,7 @@ def parse_lcov(text):
                     f"invalid DA record on line {number}: expected DA:<line 1..{MAX_LINE_NUMBER}>,"
                     "<non-negative integer hits>[,<checksum>]"
                 )
+            records += 1
             section[line_no] = section.get(line_no, False) or fields[1].strip("0") != ""
             if len(fields) == 3 and fields[2]:
                 if checksums.setdefault((path, line_no), fields[2]) != fields[2]:
@@ -124,6 +139,7 @@ def parse_lcov(text):
             path = value
             section = {}
             summary = {}
+            records = 0
             if path not in files:
                 if len(files) >= MAX_FILES:
                     raise ValueError(f"LCOV report exceeds {MAX_FILES} source files")
@@ -146,7 +162,8 @@ def parse_lcov(text):
             elif tag == "BRDA" or (tag == "BRF" and value.strip("0")):
                 branches = True
         elif tag not in _IGNORED:
-            if not (tag.isascii() and tag.isalnum() and tag.isupper()):
+            # "DASF:b.js" is a cut-off record joined to the next shard's SF line.
+            if not (tag.isascii() and tag.isalnum() and tag.isupper()) or tag.endswith("SF"):
                 raise ValueError(f"invalid or truncated LCOV record on line {number}: {line[:60]!r}")
             note(("unknown", tag), f"ignored unknown record type {tag[:20]} (first on line {number})")
 
@@ -167,4 +184,5 @@ def parse_lcov(text):
         excluded={},
         branch_data_present=branches,
         notes=tuple(notes),
+        incomplete=tuple(incomplete),
     )

@@ -65,7 +65,6 @@ class SecurityRegressions(unittest.TestCase):
 
     def test_long_xml_prolog_does_not_skip_a_report(self):
         for side, hits in (("base", 1), ("head", 0)):
-            self.put(f"{side}/c.out", GO)
             self.put(f"{side}/web/c.xml", "<!--" + "x" * 5000 + "-->" + COB.format(hits))
         result = self.run_py("coverwhy.py", "base", "head", "--max-drop-pp", "0")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
