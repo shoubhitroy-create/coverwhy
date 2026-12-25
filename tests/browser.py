@@ -440,7 +440,7 @@ with sync_playwright() as w:
     p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     before_scroll = p.evaluate("scrollY")
     p.locator("#head").set_input_files([])
-    p.wait_for_function("document.getElementById('next-step').textContent.includes('Add the current report')")
+    p.get_by_text("Add the current report below", exact=False).first.wait_for(timeout=2000)
     assert p.evaluate("scrollY") > 0 and before_scroll > 0
     p.evaluate("document.getElementById('demo').click()")
     assert "Files only in the previous report" in p.locator("#facts").text_content()
