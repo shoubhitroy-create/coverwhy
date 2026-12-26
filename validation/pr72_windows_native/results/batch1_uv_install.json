@@ -1,0 +1,47 @@
+{
+  "candidate_sha": "8a2ed91a3e4dd0d042b447a6d9e122b21bf40f9a",
+  "candidate_tree": "91a857dabe06faf34439926dc9fe4c2e0be532ec",
+  "wheel_sha256": "033d3e57c0d0dc54ad117606422a0cb34b3181903cb25f04854fc05215b4fa75",
+  "checks": [
+    {
+      "label": "uv_default_py313",
+      "python": "python3.13.exe",
+      "link_mode": "default(hardlink)",
+      "install_rc": 0,
+      "install_ms": 2133,
+      "bundled_asset_st_nlink": 2,
+      "demo_rc": 0,
+      "demo_ms": 11194,
+      "demo_has_all_4_examples": true,
+      "demo_skipped_link_msg": false,
+      "demo_stderr": "",
+      "catalog_rc": 0,
+      "workbench_rc": 0,
+      "workbench_uri": "Open this local file in a modern browser: file:///C:/Users/shoub/AppData/Local/Temp/cw_pr72_uv_d_dpppji/uv_default_py313/Lib/site-packages/coverwhy_workbench_assets/product-diagnostics-workbench.html",
+      "legacy_scripts_ok": true,
+      "version": "coverwhy 0.8.0rc1",
+      "user_hardlink_guard_preserved": true,
+      "user_hardlink_scan_rc": 0
+    },
+    {
+      "label": "uv_default_py312",
+      "python": "python3.12.exe",
+      "link_mode": "default(hardlink)",
+      "install_rc": 0,
+      "install_ms": 1947,
+      "bundled_asset_st_nlink": 2,
+      "demo_rc": 0,
+      "demo_ms": 12374,
+      "demo_has_all_4_examples": true,
+      "demo_skipped_link_msg": false,
+      "demo_stderr": "",
+      "catalog_rc": 0,
+      "workbench_rc": 0,
+      "workbench_uri": "Open this local file in a modern browser: file:///C:/Users/shoub/AppData/Local/Temp/cw_pr72_uv_028ka62q/uv_default_py312/Lib/site-packages/coverwhy_workbench_assets/product-diagnostics-workbench.html",
+      "legacy_scripts_ok": true,
+      "version": "coverwhy 0.8.0rc1",
+      "user_hardlink_guard_preserved": true,
+      "user_hardlink_scan_rc": 0
+    }
+  ]
+}

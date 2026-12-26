@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "engine": "sqlite",
+  "tables": {
+    "orders": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "pk": true
+        },
+        {
+          "name": "total",
+          "type": "INTEGER",
+          "notnull": true,
+          "pk": false
+        }
+      ]
+    }
+  }
+}

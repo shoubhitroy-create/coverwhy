@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="0.305" timestamp="2026-12-27T00:11:16.550516+05:30" hostname="LAPTOP-QORUD3HB"><testcase classname="tests.test_shop" name="test_add" time="0.002" /><testcase classname="tests.test_shop" name="test_discount" time="0.002"><failure message="assert 95 == 90&#10; +  where 95 = discount(100, 10)">def test_discount():
+&gt;       assert discount(100, 10) == 90
+E       assert 95 == 90
+E        +  where 95 = discount(100, 10)
+
+tests\test_shop.py:7: AssertionError</failure></testcase></testsuite></testsuites>

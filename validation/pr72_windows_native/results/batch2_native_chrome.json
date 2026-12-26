@@ -1,0 +1,81 @@
+{
+  "candidate_sha": "8a2ed91a3e4dd0d042b447a6d9e122b21bf40f9a",
+  "candidate_tree": "91a857dabe06faf34439926dc9fe4c2e0be532ec",
+  "chrome_executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "chrome_version": "159.0.8154.110",
+  "batch2b_elapsed_ms": 6112,
+  "passed": 10,
+  "total": 10,
+  "checks": [
+    {
+      "id": "CHROME-01",
+      "title": "Initial load & mobile 390x844 layout (no horizontal overflow)",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "browser=159.0.8154.110, title='CoverWhy local diagnostics workbench', overflow_free=True"
+    },
+    {
+      "id": "CHROME-02",
+      "title": "Keyboard Tab skip-link & Enter focus transfer",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "skip='Skip to diagnostics', active_after_enter='main'"
+    },
+    {
+      "id": "CHROME-03",
+      "title": "Keyboard sample-pair load & explicit scope attestation gate",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "before='Comparison withheld until you confirm comparable capture scope.' -> after='Matching-line changes displayed; job outcome remains unknown.'"
+    },
+    {
+      "id": "CHROME-04",
+      "title": "Preview-before-download & exact downloaded text parity",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "filename=coverwhy-diagnostic-summary.txt, preview_len=1070"
+    },
+    {
+      "id": "CHROME-05",
+      "title": "Stale export invalidation + Config & PR-health presets",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "invalidated=True, config_ok=True, pr_ok=True"
+    },
+    {
+      "id": "CHROME-06",
+      "title": "File chooser upload, hostile XSS/canary redaction & input clear",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "canary_leaked=False, input_cleared=True, xss_blocked=True"
+    },
+    {
+      "id": "CHROME-07",
+      "title": "Stale async file read cannot overwrite newer selection",
+      "status": "PASS",
+      "run_batch": "batch2a",
+      "details": "active_view_remained_ci_log=True"
+    },
+    {
+      "id": "CHROME-08",
+      "title": "Malformed, duplicate-key, >512KiB, bad-UTF8 & XML rejection (CSP-safe)",
+      "status": "PASS",
+      "run_batch": "batch2b",
+      "details": "[{\"file\": \"duplicate.json\", \"error_shown\": true, \"view_cleared\": true, \"filename_leaked\": false, \"status\": \"Invalid or unsupported saved report structure.\"}, {\"file\": \"oversized.json\", \"error_shown\": true, \"view_cleared\": true, \"filename_leaked\": false, \"status\": \"File is empty or exceeds the 512 KiB browser limit; use the offline CLI.\"}, {\"file\": \"bad-utf8.json\", \"error_shown\": true, \"view_cleared\": true, \"filename_leaked\": false, \"status\": \"This file is not valid UTF-8 text; use a supported offline export.\"}, {\"file\": \"junit.xml\", \"error_shown\": true, \"view_cleared\": true, \"filename_leaked\": false, \"status\": \"Raw coverage/XML input belongs on the linked coverage and test report page; this workbench did not analyze it.\"}]"
+    },
+    {
+      "id": "CHROME-09",
+      "title": "Real drag-and-drop raw CI log scan & canary privacy",
+      "status": "PASS",
+      "run_batch": "batch2b",
+      "details": "narrow_scan_ok=True, canary_withheld=True"
+    },
+    {
+      "id": "CHROME-10",
+      "title": "Zero external network requests, zero console/page errors & final mobile layout",
+      "status": "PASS",
+      "run_batch": "batch2b",
+      "details": "external_requests=0, console_or_page_errors=0, overflow_free=True"
+    }
+  ]
+}

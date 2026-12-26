@@ -1,0 +1,71 @@
+{
+  "candidate_sha": "8a2ed91a3e4dd0d042b447a6d9e122b21bf40f9a",
+  "candidate_tree": "91a857dabe06faf34439926dc9fe4c2e0be532ec",
+  "vscode_version": "1.151.1",
+  "electron_version": "43.8.13",
+  "elapsed_ms": 5160,
+  "passed": 10,
+  "total": 10,
+  "checks": [
+    {
+      "id": "VSC-01",
+      "title": "Real native desktop VS Code Extension Development Host active",
+      "status": "PASS",
+      "details": "vscode=1.151.1, electron=43.8.13, appName=Visual Studio Code, trusted=true"
+    },
+    {
+      "id": "VSC-02",
+      "title": "Extension activates cleanly & registers all 6 commands",
+      "status": "PASS",
+      "details": "found=true, isActive=true, missing=[]"
+    },
+    {
+      "id": "VSC-03",
+      "title": "Trusted local Python .exe validated & saved in isolated profile; .cmd script wrapper rejected",
+      "status": "PASS",
+      "details": "validExeOk=true, cfgSaved=true, cmdWrapperRejected=true"
+    },
+    {
+      "id": "VSC-04",
+      "title": "Import saved coverage & PR-health JSON + render read-only CSP WebviewPanel in real host",
+      "status": "PASS",
+      "details": "importOk=true, webviewOk=true"
+    },
+    {
+      "id": "VSC-05",
+      "title": "Live backend coverage route via real Python 3.13 inside VS Code host",
+      "status": "PASS",
+      "details": "ok=true, summary_preview=Coverage comparison\nLocal backend output (saved-input scope not verified)\nRecorded coverage fraction increased. No incre"
+    },
+    {
+      "id": "VSC-06",
+      "title": "Live backend quality (genuine Ruff SARIF) & ci_log (genuine pytest log) routes",
+      "status": "PASS",
+      "details": "liveQualityOk=true, liveLogOk=true"
+    },
+    {
+      "id": "VSC-07",
+      "title": "Cancellation via AbortController aborts cleanly with PreviewError('cancelled')",
+      "status": "PASS",
+      "details": "cancelledOk=true"
+    },
+    {
+      "id": "VSC-08",
+      "title": "Source navigation opens valid workspace file & blocks traversal, .env, and absolute paths",
+      "status": "PASS",
+      "details": "validNavOk=true, traversalBlocked=true, envFileBlocked=true, absPathBlocked=true"
+    },
+    {
+      "id": "VSC-09",
+      "title": "Invalid input recovery rejects malformed JSON & unrecognized report shapes cleanly",
+      "status": "PASS",
+      "details": "malformedRejected=true, unsupportedRejected=true"
+    },
+    {
+      "id": "VSC-10",
+      "title": "coverwhyPreview.clear command executes cleanly in real host",
+      "status": "PASS",
+      "details": "clearOk=true"
+    }
+  ]
+}
