@@ -85,6 +85,63 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(health.HealthInputError):
             health.adapt("coverage", report)
 
+    def test_legacy_unversioned_adapters_reject_explicit_schema_markers(self):
+        for family in ("coverage", "benchmark", "http"):
+            for field, value in (("schema_version", 2), ("schema_version", 1),
+                                 ("schema_version", None), ("schema", "future-comparison-v2")):
+                obj = fixture(family)
+                self.assertTrue(health.adapt(family, obj).metrics)
+                obj[field] = value
+                with self.subTest(family=family, field=field, value=value), self.assertRaises(health.HealthInputError):
+                    health.adapt(family, obj)
+
+    def test_native_coverage_shape_and_impossible_per_side_totals(self):
+        # Controlled coverage.py 7.18.0 experiment: exercise both arms then
+        # only one arm of a four-executable-line function. This is the actual
+        # ordinary CoverWhy comparison shape, not a raw coverage.py input.
+        report = {
+            "before": [4, 4], "after": [3, 4], "delta_pp": -25.0, "scope_changed": False,
+            "format": "coverage-py", "unit": "executable lines",
+            "excluded_before": 0, "excluded_after": 0, "files": [
+                {"file": CANARY + ".py", "scope": "both", "before": [4, 4], "after": [3, 4],
+                 "impact_pp": -25.0, "excluded_before": 0, "excluded_after": 0}
+            ]
+        }
+        # Use the real parser's Decimal handling for numeric report fields.
+        def parse(obj):
+            return health.parse_json(json.dumps(obj).encode())
+        real = health.adapt("coverage", parse(report))
+        self.assertEqual(real.metrics[0]["value"], "4 -> 3")
+        self.assertIn("matched_files_with_covered_unit_loss", real.review)
+        # Both mutations retain the original per-file net deltas; the old
+        # delta-only check therefore accepted impossible global totals.
+        for before, after in (([4, 100], [3, 100]), ([100, 100], [99, 100])):
+            changed = parse(report)
+            changed["files"][0].update(before=before, after=after)
+            with self.subTest(before=before, after=after), self.assertRaises(health.HealthInputError):
+                health.adapt("coverage", changed)
+        # Individually plausible rows can also exceed global totals together.
+        changed = parse(report)
+        changed["files"].append({"file": "extra.py", "scope": "both", "before": [1, 1], "after": [1, 1]})
+        with self.assertRaises(health.HealthInputError):
+            health.adapt("coverage", changed)
+        with tempfile.TemporaryDirectory() as directory:
+            valid = Path(directory) / "valid.json"
+            invalid = Path(directory) / "invalid.json"
+            valid.write_text(json.dumps(report), encoding="utf-8")
+            changed = json.loads(json.dumps(report))
+            changed["files"][0].update(before=[100, 100], after=[99, 100])
+            invalid.write_text(json.dumps(changed), encoding="utf-8")
+            proc = subprocess.run([sys.executable, "-B", "-m", "coverwhy_pr_health",
+                                   "--report", "coverage", str(valid), "--report", "coverage", str(invalid),
+                                   "--expect", "coverage", "--expect", "coverage", "--same-pr-scope", "--json"],
+                                  cwd=ROOT, capture_output=True, timeout=30)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            summary = json.loads(proc.stdout)
+            self.assertEqual(summary["counts"]["review_observed"], 1)
+            self.assertEqual(summary["counts"]["invalid"], 1)
+            self.assertNotIn(CANARY.encode(), proc.stdout + proc.stderr)
+
     def test_wrong_schema_discriminators(self):
         for family in FAMILIES:
             other = "tests" if family == "coverage" else "coverage"

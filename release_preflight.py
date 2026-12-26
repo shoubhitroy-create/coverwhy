@@ -189,6 +189,62 @@ def _cli_version(text: str) -> str:
     return found[0]
 
 
+_PREVIEW_BEGIN = "<!-- coverwhy-experimental-preview:begin -->"
+_PREVIEW_END = "<!-- coverwhy-experimental-preview:end -->"
+_PREVIEW_LABEL = "Experimental preview only (not a production pin)."
+_VISIBLE_PREVIEW_LABELS = {_PREVIEW_LABEL, f"**{_PREVIEW_LABEL}**",
+                           f"<p>{_PREVIEW_LABEL}</p>", f"<p><strong>{_PREVIEW_LABEL}</strong></p>"}
+_ACTION_USE = re.compile(r"\buses:\s*['\"]?shoubhitroy-create/coverwhy@([^\s'\"<]+)", re.I)
+_INSTALL_COMMAND = re.compile(r"\bpip(?:3(?:\.\d+)?)?\s+install\b|\bpipx\s+(?:run|install)\b", re.I)
+_VERSION_PIN = re.compile(r"\bcoverwhy\s*==\s*([0-9A-Za-z][0-9A-Za-z.+!_-]*)", re.I)
+_ARCHIVE_PIN = re.compile(r"https://github\.com/shoubhitroy-create/coverwhy/archive/refs/tags/v"
+                          r"([0-9A-Za-z.+!_-]+)\.(?:zip|tar\.gz)\b", re.I)
+_UVX_PIN = re.compile(r"\buvx\s+coverwhy@([0-9A-Za-z][0-9A-Za-z.+!_-]*)", re.I)
+
+
+def _production_examples(body: str) -> str:
+    # The three primary docs may include an explicitly delimited, visibly
+    # labeled experimental sample. Do not infer scope from surrounding prose.
+    # A malformed/nested block is an error, not permission to ignore a pin.
+    production = []
+    preview = False
+    label = False
+    for line in body.splitlines():
+        token = line.strip()
+        if token == _PREVIEW_BEGIN:
+            if preview:
+                raise PreflightError("nested experimental example marker in primary documentation")
+            preview, label = True, False
+        elif token == _PREVIEW_END:
+            if not preview or not label:
+                raise PreflightError("unlabeled or unmatched experimental example in primary documentation")
+            preview = False
+        elif preview:
+            if token and not label:
+                if token not in _VISIBLE_PREVIEW_LABELS:
+                    raise PreflightError("experimental example requires its visible preview label first")
+                label = True
+        else:
+            production.append(line)
+    if preview:
+        raise PreflightError("unclosed experimental example in primary documentation")
+    return "\n".join(production)
+
+
+def _check_primary_examples(body: str, version: str, commit: str) -> None:
+    for line in body.splitlines():
+        for match in _ACTION_USE.finditer(line):
+            annotation = re.search(r"#\s*v([^\s<]+)", line[match.end():])
+            if match.group(1) != commit or (annotation and annotation.group(1) != version):
+                raise PreflightError("primary production Action example has an inconsistent release pin")
+        pins = _UVX_PIN.findall(line)
+        if _INSTALL_COMMAND.search(line):
+            pins.extend(_VERSION_PIN.findall(line))
+            pins.extend(_ARCHIVE_PIN.findall(line))
+        if any(pin != version for pin in pins):
+            raise PreflightError("primary production installation example has an inconsistent release pin")
+
+
 def check_public_pins(root: Path, version: str, commit: str) -> None:
     # The named examples must still point to the existing confirmed release.
     # Historical version references elsewhere are intentional. This local tag
@@ -197,20 +253,20 @@ def check_public_pins(root: Path, version: str, commit: str) -> None:
     if tag != commit:
         raise PreflightError("current public tag does not match the declared existing release commit")
     action = f"uses: shoubhitroy-create/coverwhy@{commit} # v{version}"
-    readme = (root / "README.md").read_text(encoding="utf-8")
-    quickstart = (root / "docs/quickstart.md").read_text(encoding="utf-8")
-    page = (root / "docs/index.html").read_text(encoding="utf-8")
-    marker = re.findall(r'const RELEASED_VERSION="([^"\r\n]+)";', page)
+    readme = _production_examples((root / "README.md").read_text(encoding="utf-8"))
+    quickstart = _production_examples((root / "docs/quickstart.md").read_text(encoding="utf-8"))
+    full_page = (root / "docs/index.html").read_text(encoding="utf-8")
+    page = _production_examples(full_page)
+    # The executable browser version constant is not a preview example.
+    marker = re.findall(r'const RELEASED_VERSION="([^"\r\n]+)";', full_page)
     if (marker != [version] or f"pip install coverwhy=={version}" not in readme
             or f"pip install coverwhy=={version}" not in page
             or any(action not in body for body in (readme, quickstart, page))):
         raise PreflightError("primary production pins were changed before a confirmed release")
-    # Reject another SHA/tag in current executable examples; old examples
-    # expressed as historical prose elsewhere are not interpreted here.
+    # Look for mixed explicit pins even when the correct sample is still
+    # present and the conflicting command has no version comment.
     for body in (readme, quickstart, page):
-        entries = re.findall(r"uses: shoubhitroy-create/coverwhy@([^\s]+)\s+# v([^\s<]+)", body)
-        if any(pair != (commit, version) for pair in entries):
-            raise PreflightError("primary production Action example has an inconsistent release pin")
+        _check_primary_examples(body, version, commit)
 
 
 def check_host(cell: str) -> dict[str, Any]:

@@ -144,6 +144,13 @@ def _version_1(report: dict[str, Any], *, advisory: bool = True) -> None:
         _require(report.get("advisory_only") is True)
 
 
+def _legacy_unversioned(report: dict[str, Any]) -> None:
+    # These deployed producer shapes predate an explicit schema marker.
+    # An explicitly versioned successor is not this contract, even if its
+    # selected fields happen to resemble the legacy shape.
+    _require("schema_version" not in report and "schema" not in report)
+
+
 def _nullable_bool(value: Any) -> Optional[bool]:
     return None if value is None else _bool(value)
 
@@ -171,6 +178,7 @@ class Observation:
 def _coverage(report: dict[str, Any]) -> Observation:
     # This unversioned producer shape is the existing two-file count comparison,
     # not a directory, changed-line, or native input coverage report.
+    _legacy_unversioned(report)
     _require("mode" not in report or report["mode"] not in ("directory", "diff"))
     left, right = _array(report.get("before")), _array(report.get("after"))
     _require(len(left) == len(right) == 2)
@@ -183,6 +191,7 @@ def _coverage(report: dict[str, Any]) -> Observation:
     files = _array(report.get("files"))
     seen: set[str] = set()
     cd = td = losses = scoped = 0
+    listed_base_covered = listed_base_total = listed_head_covered = listed_head_total = 0
     for raw in files:
         row = _obj(raw)
         name = row.get("file")
@@ -198,8 +207,16 @@ def _coverage(report: dict[str, Any]) -> Observation:
                  and (row_scope != "head-only" or x == n == 0))
         cd += y - x
         td += m - n
+        listed_base_covered += x
+        listed_base_total += n
+        listed_head_covered += y
+        listed_head_total += m
         losses += int(row_scope == "both" and y < x)
         scoped += int(row_scope != "both")
+    # Equal rows may be omitted, but the listed nonnegative per-side counts
+    # can never exceed the corresponding whole-report totals.
+    _require(listed_base_covered <= covered and listed_base_total <= total
+             and listed_head_covered <= new_covered and listed_head_total <= new_total)
     _require(cd == new_covered - covered and td == new_total - total and bool(scoped) == scope)
     if "format" in report:
         _choice(report["format"], ("go", "coverage-py", "lcov", "cobertura"))
@@ -394,6 +411,7 @@ def _security(report: dict[str, Any]) -> Observation:
 
 
 def _benchmark(report: dict[str, Any]) -> Observation:
+    _legacy_unversioned(report)
     fmt = _choice(report.get("format"), ("pytest-benchmark", "google-benchmark"))
     clock = _choice(report.get("clock"), ("wall", "cpu"))
     _require(fmt != "pytest-benchmark" or clock == "wall")
@@ -531,6 +549,7 @@ def _package(report: dict[str, Any]) -> Observation:
 def _http(report: dict[str, Any]) -> Observation:
     # The original source preview HAR comparison is unversioned. Require its
     # actual comparison shape rather than accepting generic status-count JSON.
+    _legacy_unversioned(report)
     _require(isinstance(report.get("basis"), str))
     before, after = _obj(report.get("before")), _obj(report.get("after"))
     nb, nc = _count(before.get("listed_requests")), _count(after.get("listed_requests"))

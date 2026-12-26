@@ -72,7 +72,12 @@ They do not represent independent usage or a shared real PR. See
 [the example README](../examples/pr-health/README.md).
 
 For unversioned coverage, benchmark and HAR results, the selected fields
-and shape are checked specifically. Versioned adapters require their exact
+and shape are checked specifically. An explicit top-level schema marker on
+one of these legacy unversioned inputs denotes an unsupported contract;
+the tool does not guess its meaning from familiar-looking fields. Coverage
+changed-file rows may omit unchanged files, but their per-side covered and
+measured count sums cannot exceed the whole-report totals.
+Versioned adapters require their exact
 supported schema marker and known discriminators. Count partitions, supported
 categories and other explicit relationships are checked wherever the
 selected fields permit. This is input validation, not authentication or
