@@ -1,0 +1,11 @@
+{
+  "title": "Welcome {name}",
+  "checkout": "Checkout",
+  "new": "New message",
+  "cart": {
+    "items": {
+      "one": "{n} item",
+      "other": "{n} items"
+    }
+  }
+}

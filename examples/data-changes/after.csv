@@ -1,0 +1,8 @@
+part,warehouse,availability,cost,audited
+A,north,12,2.50,true
+B,south,31,5,true
+C,north,20,7.25,false
+C,north,21,7.25,false
+E,south,-1,1.75,true
+G,south,0,not measured,true
+F,south,,1,false
