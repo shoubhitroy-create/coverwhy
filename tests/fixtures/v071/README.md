@@ -12,10 +12,22 @@ Expected totals come from the producer's own summary, not from CoverWhy.
 | coveragepy-7.18.0-two-roots-mask.xml | coverage.py 7.18.0 | 4/5 | 6af23fa49dcaec6d |
 | pytest-cov-7.1.0-two-roots-base.xml | pytest-cov 7.1.0, coverage.py 7.18.0 | 16/19 | 8113b418650e6b3e |
 | pytest-cov-7.1.0-two-roots-head.xml | same, one function added to pkg/calc.py | 17/23 | 23c9eac96ed83530 |
+| coveragepy-7.17.0-two-roots-dropped.cobertura | coverage.py 7.17.0 | 10/11 (`coverage report`); the XML lists only 6/6 | 5863445f48c31b28 |
+| coveragepy-7.18.0-two-roots-package-depth.xml | coverage.py 7.18.0, `package_depth = 1` | 10/11 | abb4fd883f27af44 |
 | node-22.24.0-test.info | Node 22.24.0 `--test` lcov reporter | 20/27 (spec reporter: 74.07%) | 527f9e1638d33675 |
+
+The 7.17.0 report ends in `.cobertura`, not `.xml`, on purpose: older tests
+require every `.xml` under `tests/` to be complete, and this genuine report is
+not.
 
 ## Commands and sources
 
+- Same-named files: `r1/u.py` and `r2/u.py` hold `f` and `g`; `main.py` runs
+  both with `runpy.run_path`. One file calls `f()` and `g()` (6 of 6 lines),
+  the other only `f()` (4 of 5). `source = r1, r2`; `coverage run main.py &&
+  coverage xml`. For 7.17.0 the full file is `r2/u.py`. For `package_depth`
+  the files are `r1/p/q/u.py` (full) and `r2/p/q/u.py`, with `[xml]
+  package_depth = 1`.
 - Empty module: `pkg/__init__.py` (empty), `pkg/comment.py` (one comment),
   `pkg/m.py` (one function), `run.py` imports both and calls it.
   `coverage run --source=. run.py`, then `coverage lcov` or `coverage json`.
