@@ -834,12 +834,24 @@ def _candidate_source(
     return src_text
 
 
+def _without_bom(hunk: Hunk) -> Hunk:
+    """Python drops a UTF-8 byte order mark when it reads source; Git keeps it on line 1."""
+    def text(number: int, value: str) -> str:
+        return value[1:] if number == 1 and value.startswith("\ufeff") else value
+
+    return hunk._replace(
+        added_lines=tuple((n, text(n, t)) for n, t in hunk.added_lines),
+        context_lines=tuple((o, n, text(n, t)) for o, n, t in hunk.context_lines),
+    )
+
+
 def _added_lines(
     hunks: Tuple[Hunk, ...], head: Optional[FileLines], new_key: Optional[str],
     root: Optional[Path], warnings: List[str],
     *, uncertain_executed: FrozenSet[int] = frozenset(),
 ) -> dict:
     """Resolve direct measurements first, then conservative multiline mappings."""
+    hunks = tuple(_without_bom(hunk) for hunk in hunks)
     added = [line for hunk in hunks for line in hunk.added_lines]
     result: dict = {
         "changed_covered": [], "changed_missed": [], "changed_excluded": [],
