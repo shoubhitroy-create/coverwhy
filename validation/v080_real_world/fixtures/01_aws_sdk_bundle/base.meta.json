@@ -1,0 +1,42 @@
+{
+  "inputs": {
+    "src/index.js": {
+      "bytes": 16620,
+      "imports": []
+    },
+    "node_modules/@aws-sdk/client-ec2/dist-es/EC2Client.js": {
+      "bytes": 31200,
+      "imports": []
+    },
+    "node_modules/@aws-sdk/client-ec2/dist-es/EC2.js": {
+      "bytes": 1158676,
+      "imports": []
+    }
+  },
+  "outputs": {
+    "dist/barebones.js": {
+      "bytes": 47820,
+      "entryPoint": "src/index.js",
+      "imports": [],
+      "exports": [],
+      "inputs": {
+        "src/index.js": {
+          "bytesInOutput": 16620
+        },
+        "node_modules/@aws-sdk/client-ec2/dist-es/EC2Client.js": {
+          "bytesInOutput": 31200
+        }
+      }
+    },
+    "dist/aggregate.js": {
+      "bytes": 1158676,
+      "imports": [],
+      "exports": [],
+      "inputs": {
+        "node_modules/@aws-sdk/client-ec2/dist-es/EC2.js": {
+          "bytesInOutput": 1158676
+        }
+      }
+    }
+  }
+}

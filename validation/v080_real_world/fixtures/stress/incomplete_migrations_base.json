@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "complete": false,
+  "order": {
+    "kind": "none"
+  },
+  "migrations": [
+    {
+      "id": "0001_logs",
+      "path": "migrations/0001_logs.sql",
+      "sha256": "f3d5eca0b095b98b84dcf2a1d3d7f0a2c9d76e4e7be1a6f64abf6c3970130350"
+    }
+  ]
+}

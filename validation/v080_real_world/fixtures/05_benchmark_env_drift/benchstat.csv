@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: example.test/elevator
+cpu: AMD EPYC 7763
+,before.txt,,after.txt,,,
+,sec/op,CI,sec/op,CI,vs base,P
+Dispatch10e50s-4,3.4269e-05,1%,3.9771e-05,2%,+16.06%,p=0.000 n=10
+MultiGroupStep-4,1.2000e-05,1%,1.3488e-05,1%,+12.40%,p=0.000 n=10
+geomean,2.0279e-05,,2.3161e-05,,+14.21%,
