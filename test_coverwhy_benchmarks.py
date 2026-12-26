@@ -435,7 +435,12 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "saved.json"
             path.write_text(json.dumps({"benchmarks":[pyrow()]}))
-            broken = Mock()
+            # Python 3.14 argparse probes stdout's real descriptor for color
+            # support before reaching the deliberately failing report write.
+            broken = Mock(spec=io.TextIOBase)
+            broken.fileno.return_value = 1
+            broken.isatty.return_value = False
+            broken.encoding = "utf-8"
             broken.write.side_effect = OSError(errno.ENOSPC, "simulated full output")
             with patch.object(module.sys, "stdout", broken), patch.object(module.sys, "stderr", io.StringIO()) as errors, \
                     patch.object(module, "_stdout_is_pipe", return_value=False), \
