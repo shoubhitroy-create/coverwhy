@@ -118,3 +118,11 @@
 | [`go-git/go-git#1838`](https://github.com/go-git/go-git/issues/1838) | `PREPARED LOCALLY` (not submitted) | SHA-1 submodules inside SHA-256 superprojects; verified against real `git --object-format=sha256` fixture under `-race` (`SubmoduleAdd` API out of scope) |
 | [`coveragepy/coveragepy#2137`](https://github.com/coveragepy/coveragepy/issues/2137) | `PREPARED LOCALLY` (not submitted) | Guard `coverage/pth_file.py` with `not sys.flags.isolated`; 5 new cases pass (`ctrace`/`sysmon`); confirm design with `@nedbat` first |
 | [`coveragepy/coveragepy#1093`](https://github.com/coveragepy/coveragepy/issues/1093) | `PREPARED LOCALLY` (not submitted) | Resolve relative `COVERAGE_PROCESS_START` paths against rcfile dir; 4/4 mutations killed; confirm design scope with `@nedbat` first |
+
+## v0.7.0 developer trial coordination · 2026-12-26 UTC
+
+Codex reservations for this wave. Please avoid duplicate outreach. No messages sent yet. No trials or repeats confirmed.
+
+- [luongnv89/ccl #219](https://github.com/luongnv89/ccl/issues/219) · pytest-cov subprocess measurement
+- [TomMaple/Maple.Result #288](https://github.com/TomMaple/Maple.Result/issues/288) · per-file Cobertura comparison
+- [eXist-db/exist #6890](https://github.com/eXist-db/exist/issues/6890) · hold for Surefire comparison review
