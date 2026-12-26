@@ -19,6 +19,8 @@ $ coverwhy-tests diagnose results.xml
 
 > The `coverwhy-tests` commands in this table are part of the **0.8.0 candidate and are not published yet**. [How to try them, how to get a report from your test runner, and the limits](docs/test-reports.md). [What changes for users of 0.7.1](docs/migration-v0.8.0.md). The coverage comparison is in the published version.
 
+**Additional local product preview (unpublished):** this source candidate also contains an optional offline `coverwhy-platform` launcher, doctor, saved CI/PR evidence workflows, selected browser/editor previews and specialist saved-report diagnostics. [Start here](docs/product-platform-preview.md) · [50 additional use cases](docs/50-local-use-cases.md) · [Support and release boundaries](docs/product-support-and-release.md). These are experimental local-source/local-install capabilities, not a promise that the current PyPI package, Marketplace Action or live browser page includes them.
+
 CoverWhy adds an explanation next to your test runner and CI checks. It does not replace them, and it does not claim to know why a test failed.
 
 ## Why did coverage change?

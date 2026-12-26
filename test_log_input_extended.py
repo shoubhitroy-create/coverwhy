@@ -115,12 +115,42 @@ class ExtendedInputTest(unittest.TestCase):
             self.read(payload, member="TEST_ONLY_VALUE")
 
     def test_zip_unsafe_names_any_member(self):
-        for name in ("../private", "a/../x", "/absolute", "C:/x", "a\\b", "a//x", "NUL.txt",
+        for name in ("../private", "a/../x", "/absolute", "C:/x", "a//x", "NUL.txt",
                      "x.", "x ", "a/./x", "a\u202e.log"):
             with self.subTest(name=name):
                 payload = self.archive([("safe", b"safe\n"), (name, b"data")])
                 with self.assertRaisesRegex(LogInputError, "unsafe member"):
                     self.read(payload, member="safe")
+
+    def test_zip_raw_backslash_member_rejected_on_all_platforms(self):
+        # Windows zipfile writers normalize backslashes before encoding. Build
+        # a valid two-member archive, then alter the exact same-length local
+        # and/or central name of the UNSELECTED second member to raw a\\b.
+        # The selected safe log must still be rejected for an unsafe archive.
+        clean = self.archive([("safe", b"safe\n"), ("a/b", b"data")])
+        with zipfile.ZipFile(io.BytesIO(clean)) as archive:
+            local = archive.infolist()[1].header_offset + 30
+        central_first = clean.index(b"PK\x01\x02")
+        central = clean.index(b"PK\x01\x02", central_first + 4) + 46
+        self.assertEqual(clean[local:local + 3], b"a/b")
+        self.assertEqual(clean[central:central + 3], b"a/b")
+        self.assertEqual(self.read(clean, member="safe").lines, ["safe"])
+        for changed, expected in (((local,), "names disagree"), ((central,), "unsafe member"),
+                                  ((local, central), "unsafe member")):
+            with self.subTest(changed=changed):
+                data = bytearray(clean)
+                for start in changed:
+                    data[start:start + 3] = b"a\\b"
+                    self.assertEqual(bytes(data[start:start + 3]), b"a\\b")
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    # orig_filename preserves the raw decoded central field
+                    # even where ZipInfo.filename normalizes separators.
+                    self.assertEqual(archive.infolist()[1].orig_filename,
+                                     "a\\b" if central in changed else "a/b")
+                with self.assertRaisesRegex(LogInputError, expected):
+                    self.read(bytes(data), member="safe")
+                with self.assertRaisesRegex(LogInputError, expected):
+                    ext.list_zip_members(str(self.path))
 
     def test_zip_duplicates_and_normalized_aliases(self):
         for names in (("job", "job"), ("JOB", "job"), ("e\u0301", "é"), ("dir/", "dir")):

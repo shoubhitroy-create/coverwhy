@@ -20,6 +20,7 @@ MAX_FILES = 32                  # Both sides combined for comparisons.
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_LINES = 250_000
 MAX_TOP_MARKERS = 5
+_WINDOWS_IO = os.name == "nt"
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", re.ASCII)
 _URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 _LIMITS = [
@@ -125,22 +126,45 @@ def _manifest(m: Mapping[str, str], slots: Mapping[str, int], side: str) -> dict
     return result
 
 
+def _same_regular_file(a: os.stat_result, b: os.stat_result) -> bool:
+    return (stat.S_ISREG(b.st_mode) and not (getattr(b, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+            and os.path.samestat(a, b) and a.st_size == b.st_size
+            and a.st_nlink == b.st_nlink)
+
+
 def _stable_file(a: os.stat_result, b: os.stat_result) -> bool:
-    return (stat.S_ISREG(b.st_mode) and os.path.samestat(a, b)
-            and a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+    return (_same_regular_file(a, b) and a.st_mtime_ns == b.st_mtime_ns
             and a.st_ctime_ns == b.st_ctime_ns)
 
 
 def _read_job(path: str, expected: os.stat_result, budget: _Budget) -> dict[str, Any]:
-    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-             | getattr(os, "O_NONBLOCK", 0))
-    with _BudgetReader(os.open(path, flags), budget) as stream:
-        if not _stable_file(expected, os.fstat(stream.fileno())):
+    if _WINDOWS_IO:
+        # Use the workspace reader's native no-write/no-delete share mode and
+        # OPEN_REPARSE_POINT. A fresh Windows file's lstat and fstat timestamps
+        # may differ even when both APIs identify the same unchanged file.
+        from coverwhy_workspace.safeio import _windows_lock
+        fd = _windows_lock(path, False)
+    else:
+        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0))
+        fd = os.open(path, flags)
+    with _BudgetReader(fd, budget) as stream:
+        opened = os.fstat(stream.fileno())
+        if _WINDOWS_IO:
+            # Compare identity/size across APIs, but timestamps within each
+            # API under the held file handle. Revalidate the named entry as
+            # well as the descriptor after reading.
+            stable = _same_regular_file(expected, opened) and _stable_file(expected, _stat(path))
+        else:
+            stable = _stable_file(expected, opened)
+        if not stable:
             raise MatrixInputError("file changed while opening")
         # Reuse exactly the PR62 UTF-8, control handling, redaction and
         # per-file limit implementation. Do not duplicate that parser.
         lines = _read(stream)
-        if not _stable_file(expected, os.fstat(stream.fileno())):
+        if (not _stable_file(opened, os.fstat(stream.fileno()))
+                or not _stable_file(expected, _stat(path))):
             raise MatrixInputError("file changed during reading")
     if not lines or not any(line.strip() for line in lines):
         raise MatrixInputError("log contains no nonblank text")

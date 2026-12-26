@@ -1,0 +1,174 @@
+{
+  "schema": "coverwhy-response-contract-v1",
+  "scope": "synthetic-local-producer",
+  "cases": [
+    {
+      "case": "account",
+      "expected_status": [
+        200
+      ],
+      "fields": [
+        {
+          "path": [],
+          "type": "object",
+          "required": true,
+          "additional_keys": "deny"
+        },
+        {
+          "path": [
+            "id"
+          ],
+          "type": "integer",
+          "required": true,
+          "minimum": 1
+        },
+        {
+          "path": [
+            "name"
+          ],
+          "type": "string",
+          "required": true,
+          "min_length": 1
+        },
+        {
+          "path": [
+            "plan"
+          ],
+          "type": "string",
+          "required": true,
+          "enum": [
+            "free",
+            "paid"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "inventory",
+      "fields": [
+        {
+          "path": [],
+          "type": "object",
+          "required": true,
+          "additional_keys": "deny"
+        },
+        {
+          "path": [
+            "items"
+          ],
+          "type": "array",
+          "required": true,
+          "min_length": 1
+        },
+        {
+          "path": [
+            "items",
+            0
+          ],
+          "type": "object",
+          "required": true,
+          "additional_keys": "deny"
+        },
+        {
+          "path": [
+            "items",
+            0,
+            "id"
+          ],
+          "type": "integer",
+          "required": true,
+          "minimum": 1
+        },
+        {
+          "path": [
+            "items",
+            0,
+            "price"
+          ],
+          "type": "number",
+          "required": true,
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "path": [
+            "quantity"
+          ],
+          "type": "integer",
+          "required": true,
+          "minimum": 0
+        },
+        {
+          "path": [
+            "description"
+          ],
+          "type": "string",
+          "required": false
+        },
+        {
+          "path": [
+            "items",
+            0,
+            "currency"
+          ],
+          "type": "string",
+          "required": true,
+          "enum": [
+            "USD",
+            "EUR"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "profile",
+      "fields": [
+        {
+          "path": [],
+          "type": "object",
+          "required": true
+        },
+        {
+          "path": [
+            "profile"
+          ],
+          "type": "object",
+          "required": true,
+          "nullable": true
+        },
+        {
+          "path": [
+            "profile",
+            "display_name"
+          ],
+          "type": "string",
+          "required": true,
+          "min_length": 1
+        }
+      ]
+    },
+    {
+      "case": "health",
+      "expected_status": [
+        200
+      ],
+      "fields": [
+        {
+          "path": [],
+          "type": "object",
+          "required": true
+        },
+        {
+          "path": [
+            "ready"
+          ],
+          "type": "boolean",
+          "required": true,
+          "enum": [
+            true
+          ]
+        }
+      ]
+    }
+  ]
+}

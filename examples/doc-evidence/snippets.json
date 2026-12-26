@@ -1,0 +1,37 @@
+{
+  "complete": true,
+  "schema": "coverwhy-doc-snippets-v1",
+  "scope": "synthetic-doc-set",
+  "snippets": [
+    {
+      "fingerprint": "81a4091052d6a9abf7206e540eab15ca1a9ed086c2d455e393ea91cd3a3475d1",
+      "id": "quickstart",
+      "required": true
+    },
+    {
+      "fingerprint": "169408e163cd85915d3a91a85c65f036f796bb7cf4ff8ecc171c3a4c914e4cc2",
+      "id": "changed",
+      "required": true
+    },
+    {
+      "fingerprint": "043c01b1503e172bf43113176a3741b44803661187ad3e4fa2feebfe763a242b",
+      "id": "unrun",
+      "required": true
+    },
+    {
+      "fingerprint": "3f5e5ec37c5deadef1cd5b2433dcd497b1c0ff8e15fb9b1beaee47190d8e44a7",
+      "id": "passed",
+      "required": true
+    },
+    {
+      "fingerprint": "f6f8d2864c23f4cf2dba765726708e2c169c1f692100e0ea469fc8ad7e3db11f",
+      "id": "slow",
+      "required": false
+    },
+    {
+      "fingerprint": "453c8d016990c5deaa8fcb797c08916f4d2c7e2cc7ee3ce5ddd9094eda167e35",
+      "id": "optional",
+      "required": false
+    }
+  ]
+}

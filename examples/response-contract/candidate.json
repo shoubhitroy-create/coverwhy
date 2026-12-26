@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "body": {
+        "debug": false,
+        "id": 1,
+        "name": "Example",
+        "plan": "expired"
+      },
+      "case": "account",
+      "status": 200
+    },
+    {
+      "body": {
+        "items": [
+          {
+            "id": 7,
+            "price": 1.25
+          }
+        ],
+        "quantity": 1
+      },
+      "case": "inventory",
+      "status": 200
+    },
+    {
+      "body": {
+        "profile": {}
+      },
+      "case": "profile",
+      "status": 200
+    },
+    {
+      "body": {
+        "ready": true
+      },
+      "case": "health",
+      "status": 500
+    }
+  ],
+  "complete": true,
+  "schema": "coverwhy-response-cases-v1",
+  "scope": "synthetic-local-producer"
+}

@@ -4,7 +4,9 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +15,8 @@ import unittest
 from unittest import mock
 
 import coverwhy_platform as platform
-from coverwhy_preview_resources import example_path, workbench_path
+import coverwhy_preview_resources as resources
+from coverwhy_preview_resources import example_path, workbench_path, workspace_examples
 from coverwhy_workspace.formats import identify
 
 
@@ -181,6 +184,136 @@ class PlatformTests(unittest.TestCase):
         self.assertIn(str(ROOT / "editor" / "coverwhy-vscode"), result.stdout)
         entry = next(row for row in platform.catalog()["workflows"] if row["command"] == "editor")
         self.assertEqual(entry["availability"], "source checkout only")
+
+    def _workspace_asset_fixture(self, root: Path, *, hardlink: bool) -> dict[str, Path]:
+        paths = {}
+        for index, relative in enumerate(resources._WORKSPACE_REPORTS):
+            source = Path(root) / "cache" / str(index)
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes(example_path(relative).read_bytes())
+            dest = root / "assets" / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if hardlink:
+                try:
+                    os.link(source, dest)
+                except OSError:
+                    self.skipTest("hardlinks unavailable on the test filesystem")
+            else:
+                dest.write_bytes(source.read_bytes())
+            paths[relative] = dest
+        return paths
+
+    def test_reviewed_workspace_inventory_matches_packaging_and_exact_bytes(self) -> None:
+        manifest = json.loads((ROOT / "tests/platform_package_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(resources._WORKSPACE_REPORTS), 12)
+        for relative, (size, digest) in resources._WORKSPACE_REPORTS.items():
+            self.assertIn("coverwhy_preview_assets/" + relative, manifest["files"])
+            data = example_path(relative).read_bytes()
+            self.assertEqual(len(data), size)
+            self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+
+    def test_actual_hardlinked_bundle_demo_and_confirmed_doctor_pairs(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cw-bundled-hardlinks-") as directory:
+            root = Path(directory).resolve()
+            paths = self._workspace_asset_fixture(root, hardlink=True)
+            self.assertTrue(all(path.stat().st_nlink > 1 for path in paths.values()))
+            linked = paths["workspace-kits/python/head/coverage.json"]
+            # Actual ordinary-user discovery still rejects the same hardlinked
+            # file when explicitly selected, despite its valid report bytes.
+            observed = self.run_module("coverwhy_platform", "workspace", "scan", str(linked.parent), "--json")
+            self.assertEqual(observed.returncode, 0, observed.stderr)
+            scan = json.loads(observed.stdout)
+            self.assertEqual(scan["reports"], [])
+            self.assertEqual(scan["omitted"]["link or special file"], 2)
+            rejected = self.run_module("coverwhy_platform", "doctor", "--file", str(linked), "--json")
+            self.assertEqual(rejected.returncode, 2, rejected.stderr)
+            self.assertEqual(json.loads(rejected.stdout)["status"], "blocked")
+
+            def asset(relative: str) -> Path:
+                return paths[relative] if relative in paths else example_path(relative)
+
+            @contextlib.contextmanager
+            def linked_demo_kits():
+                # Limit the mock to the materializer lifetime, so modules
+                # lazily imported by the other demo routes cannot retain it.
+                with mock.patch.object(resources, "example_path", side_effect=asset):
+                    with workspace_examples() as kits:
+                        yield kits
+
+            # Regression through real platform demo, not only the copy helper.
+            out = io.StringIO()
+            with mock.patch.object(platform, "workspace_examples", linked_demo_kits), contextlib.redirect_stdout(out):
+                self.assertEqual(platform.main(["demo"]), 0)
+            self.assertIn("Found 2 usable report(s).", out.getvalue())
+            self.assertIn("Doctor: 3 of 3 recorded statements covered", out.getvalue())
+            self.assertIn("Candidate expected inventory matched 7/7 files.", out.getvalue())
+
+            with mock.patch.object(resources, "example_path", side_effect=asset):
+                with workspace_examples() as kits:
+                    copied = kits.parent
+                    self.assertEqual(set(p.relative_to(copied).as_posix() for p in copied.rglob("*") if p.is_file()), set(paths))
+                    for relative, src in paths.items():
+                        dest = copied.joinpath(*relative.split("/"))
+                        self.assertEqual(dest.stat().st_nlink, 1)
+                        self.assertFalse(dest.samefile(src))
+                        self.assertEqual(dest.read_bytes(), src.read_bytes())
+                    for kit in ("go", "python", "jest", "java", "dotnet"):
+                        # Explicitly synthetic reviewed pair confirmation, never
+                        # dispatching a proposed command or weakening input policy.
+                        args = ("doctor", "--pair", str(kits / kit / "base"), str(kits / kit / "head"))
+                        plan = self.run_module("coverwhy_platform", *args, "--json", "--local-view")
+                        self.assertEqual(plan.returncode, 0, plan.stderr)
+                        pairs = json.loads(plan.stdout)["pairs"]
+                        self.assertEqual(len(pairs), 2 if kit == "python" else 1)
+                        for pair in pairs:
+                            self.assertTrue(pair["selectable"])
+                            result = self.run_module("coverwhy_platform", *args, "--select", str(pair["id"]), "--confirm-scope",
+                                                     "--verify", pair["baseline"]["sha256"], pair["candidate"]["sha256"], "--json")
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            compared = json.loads(result.stdout)
+                            self.assertEqual(compared["status"], "compared")
+                            self.assertTrue(compared["exact_bytes_revalidated"])
+                self.assertFalse(copied.exists())
+                self.assertTrue(all(path.stat().st_nlink > 1 for path in paths.values()))
+
+    def test_tampered_bundled_bytes_fail_closed_and_clean_temp(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cw-bundled-integrity-") as directory:
+            root = Path(directory).resolve()
+            paths = self._workspace_asset_fixture(root, hardlink=False)
+            target = paths["workspace-kits/python/head/reports/junit.xml"]
+            real = target.read_bytes()
+            target.write_bytes(bytes([real[0] ^ 1]) + real[1:])
+            created = []
+            real_temp = tempfile.TemporaryDirectory
+
+            def tracked_temp(*args, **kwargs):
+                temporary = real_temp(*args, **kwargs)
+                created.append(Path(temporary.name))
+                return temporary
+
+            with mock.patch.object(resources, "example_path", side_effect=paths.__getitem__), mock.patch.object(resources.tempfile, "TemporaryDirectory", side_effect=tracked_temp):
+                with self.assertRaisesRegex(ValueError, "reviewed inventory"):
+                    with workspace_examples():
+                        self.fail("modified bytes were accepted")
+            self.assertEqual(len(created), 1)
+            self.assertFalse(created[0].exists())
+
+    def test_bundled_symlink_is_not_accepted_even_if_bytes_match(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cw-bundled-symlink-") as directory:
+            root = Path(directory).resolve()
+            paths = self._workspace_asset_fixture(root, hardlink=False)
+            target = paths["workspace-kits/go/head/coverage.out"]
+            copy = root / "same-bytes.out"
+            copy.write_bytes(target.read_bytes())
+            target.unlink()
+            try:
+                target.symlink_to(copy)
+            except OSError:
+                self.skipTest("symlink creation unavailable")
+            with mock.patch.object(resources, "example_path", side_effect=paths.__getitem__):
+                with self.assertRaises((ValueError, OSError)):
+                    with workspace_examples():
+                        self.fail("symlinked bundled fixture was accepted")
 
     def test_source_demo_invokes_real_workflows(self) -> None:
         response = self.run_module("coverwhy_platform", "demo")

@@ -1,0 +1,430 @@
+{
+  "schema": "coverwhy-run-receipts-v1",
+  "series": [
+    {
+      "id": "workload-count",
+      "kind": "number",
+      "unit": "count",
+      "required": true,
+      "source": {
+        "kind": "explicit"
+      }
+    },
+    {
+      "id": "marker",
+      "kind": "observation",
+      "unit": "observation",
+      "required": false,
+      "source": {
+        "kind": "explicit"
+      }
+    },
+    {
+      "id": "test-failures",
+      "kind": "number",
+      "unit": "count",
+      "required": true,
+      "source": {
+        "kind": "pr-health",
+        "family": "tests",
+        "metric": "candidate_failed_tests",
+        "component": "value"
+      }
+    },
+    {
+      "id": "test-review-state",
+      "kind": "observation",
+      "unit": "observation",
+      "required": false,
+      "source": {
+        "kind": "pr-health",
+        "family": "tests",
+        "component": "status"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "id": "synthetic-run-1",
+      "revision": "1111111111111111111111111111111111111111",
+      "observed_at": "2026-01-01T00:01:00Z",
+      "scope": "controlled-example",
+      "complete": true,
+      "known_good": true,
+      "observations": [
+        {
+          "series": "workload-count",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "10"
+        },
+        {
+          "series": "marker",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "observed_absent"
+        },
+        {
+          "series": "test-failures",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        },
+        {
+          "series": "test-review-state",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        }
+      ],
+      "pr_health": {
+        "schema": "coverwhy-pr-health-v1",
+        "advisory_only": true,
+        "scope_attested_by_user": true,
+        "overall_status": "observations_only",
+        "rows": [
+          {
+            "slot": 1,
+            "family": "tests",
+            "status": "no_selected_change_observed",
+            "metrics": [
+              {
+                "code": "test_records",
+                "label": "Test records",
+                "value": "415 -> 415"
+              },
+              {
+                "code": "candidate_failed_tests",
+                "label": "Candidate failure/error records",
+                "value": 0
+              },
+              {
+                "code": "new_test_regressions",
+                "label": "Matched test regressions",
+                "value": 0
+              },
+              {
+                "code": "new_test_skips",
+                "label": "Newly skipped matched tests",
+                "value": 0
+              },
+              {
+                "code": "missing_test_identities",
+                "label": "Baseline-only test identities",
+                "value": 0
+              }
+            ],
+            "review_reasons": [],
+            "change_reasons": [],
+            "uncertainty_reasons": [],
+            "provenance": "not_requested"
+          }
+        ],
+        "counts": {
+          "review_observed": 0,
+          "needs_evidence": 0,
+          "changes_observed": 0,
+          "no_selected_change_observed": 1,
+          "missing": 0,
+          "invalid": 0
+        }
+      }
+    },
+    {
+      "id": "synthetic-run-2",
+      "revision": "2222222222222222222222222222222222222222",
+      "observed_at": "2026-01-01T00:02:00Z",
+      "scope": "controlled-example",
+      "complete": true,
+      "known_good": false,
+      "observations": [
+        {
+          "series": "marker",
+          "status": "unknown",
+          "identity_attested": false,
+          "comparable": false
+        }
+      ]
+    },
+    {
+      "id": "synthetic-run-3",
+      "revision": "3333333333333333333333333333333333333333",
+      "observed_at": "2026-01-01T00:03:00Z",
+      "scope": "controlled-example",
+      "complete": true,
+      "known_good": false,
+      "observations": [
+        {
+          "series": "workload-count",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "13"
+        },
+        {
+          "series": "marker",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "observed_present"
+        },
+        {
+          "series": "test-failures",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        },
+        {
+          "series": "test-review-state",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        }
+      ],
+      "pr_health": {
+        "schema": "coverwhy-pr-health-v1",
+        "advisory_only": true,
+        "scope_attested_by_user": true,
+        "overall_status": "review_observations_present",
+        "rows": [
+          {
+            "slot": 1,
+            "family": "tests",
+            "status": "review_observed",
+            "metrics": [
+              {
+                "code": "test_records",
+                "label": "Test records",
+                "value": "415 -> 415"
+              },
+              {
+                "code": "candidate_failed_tests",
+                "label": "Candidate failure/error records",
+                "value": 1
+              },
+              {
+                "code": "new_test_regressions",
+                "label": "Matched test regressions",
+                "value": 1
+              },
+              {
+                "code": "new_test_skips",
+                "label": "Newly skipped matched tests",
+                "value": 0
+              },
+              {
+                "code": "missing_test_identities",
+                "label": "Baseline-only test identities",
+                "value": 0
+              }
+            ],
+            "review_reasons": [
+              "candidate_test_failure_records",
+              "matched_test_regression"
+            ],
+            "change_reasons": [],
+            "uncertainty_reasons": [],
+            "provenance": "not_requested"
+          }
+        ],
+        "counts": {
+          "review_observed": 1,
+          "needs_evidence": 0,
+          "changes_observed": 0,
+          "no_selected_change_observed": 0,
+          "missing": 0,
+          "invalid": 0
+        }
+      }
+    },
+    {
+      "id": "synthetic-run-4",
+      "revision": "4444444444444444444444444444444444444444",
+      "observed_at": "2026-01-01T00:04:00Z",
+      "scope": "controlled-example",
+      "complete": true,
+      "known_good": false,
+      "observations": [
+        {
+          "series": "workload-count",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "10"
+        },
+        {
+          "series": "marker",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "observed_absent"
+        },
+        {
+          "series": "test-failures",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        },
+        {
+          "series": "test-review-state",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        }
+      ],
+      "pr_health": {
+        "schema": "coverwhy-pr-health-v1",
+        "advisory_only": true,
+        "scope_attested_by_user": true,
+        "overall_status": "observations_only",
+        "rows": [
+          {
+            "slot": 1,
+            "family": "tests",
+            "status": "no_selected_change_observed",
+            "metrics": [
+              {
+                "code": "test_records",
+                "label": "Test records",
+                "value": "415 -> 415"
+              },
+              {
+                "code": "candidate_failed_tests",
+                "label": "Candidate failure/error records",
+                "value": 0
+              },
+              {
+                "code": "new_test_regressions",
+                "label": "Matched test regressions",
+                "value": 0
+              },
+              {
+                "code": "new_test_skips",
+                "label": "Newly skipped matched tests",
+                "value": 0
+              },
+              {
+                "code": "missing_test_identities",
+                "label": "Baseline-only test identities",
+                "value": 0
+              }
+            ],
+            "review_reasons": [],
+            "change_reasons": [],
+            "uncertainty_reasons": [],
+            "provenance": "not_requested"
+          }
+        ],
+        "counts": {
+          "review_observed": 0,
+          "needs_evidence": 0,
+          "changes_observed": 0,
+          "no_selected_change_observed": 1,
+          "missing": 0,
+          "invalid": 0
+        }
+      }
+    },
+    {
+      "id": "synthetic-run-5",
+      "revision": "5555555555555555555555555555555555555555",
+      "observed_at": "2026-01-01T00:05:00Z",
+      "scope": "controlled-example",
+      "complete": true,
+      "known_good": false,
+      "observations": [
+        {
+          "series": "workload-count",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "13"
+        },
+        {
+          "series": "marker",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "value": "observed_present"
+        },
+        {
+          "series": "test-failures",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        },
+        {
+          "series": "test-review-state",
+          "status": "observed",
+          "identity_attested": true,
+          "comparable": true,
+          "health_slot": 1
+        }
+      ],
+      "pr_health": {
+        "schema": "coverwhy-pr-health-v1",
+        "advisory_only": true,
+        "scope_attested_by_user": true,
+        "overall_status": "review_observations_present",
+        "rows": [
+          {
+            "slot": 1,
+            "family": "tests",
+            "status": "review_observed",
+            "metrics": [
+              {
+                "code": "test_records",
+                "label": "Test records",
+                "value": "415 -> 415"
+              },
+              {
+                "code": "candidate_failed_tests",
+                "label": "Candidate failure/error records",
+                "value": 1
+              },
+              {
+                "code": "new_test_regressions",
+                "label": "Matched test regressions",
+                "value": 1
+              },
+              {
+                "code": "new_test_skips",
+                "label": "Newly skipped matched tests",
+                "value": 0
+              },
+              {
+                "code": "missing_test_identities",
+                "label": "Baseline-only test identities",
+                "value": 0
+              }
+            ],
+            "review_reasons": [
+              "candidate_test_failure_records",
+              "matched_test_regression"
+            ],
+            "change_reasons": [],
+            "uncertainty_reasons": [],
+            "provenance": "not_requested"
+          }
+        ],
+        "counts": {
+          "review_observed": 1,
+          "needs_evidence": 0,
+          "changes_observed": 0,
+          "no_selected_change_observed": 0,
+          "missing": 0,
+          "invalid": 0
+        }
+      }
+    }
+  ]
+}

@@ -119,6 +119,10 @@ jobs:
           python -m pip install --quiet ruff mypy
           ruff check --select=F,B,W coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
           mypy --ignore-missing-imports coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py testhealth.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
+      - name: Check additional offline evidence modules
+        run: |
+          ruff check --select=F,B,W coverwhy_platform.py coverwhy_command_changes.py coverwhy_environment_changes.py coverwhy_evidence_timeline.py coverwhy_response_contract.py coverwhy_doc_evidence.py coverwhy_build_changes.py coverwhy_architecture_changes.py coverwhy_eval_changes.py coverwhy_context_changes.py coverwhy_crash_changes.py coverwhy_compatibility_matrix.py coverwhy_lineage_changes.py test_platform_additional_workflows.py
+          mypy --ignore-missing-imports coverwhy_platform.py coverwhy_command_changes.py coverwhy_environment_changes.py coverwhy_evidence_timeline.py coverwhy_response_contract.py coverwhy_doc_evidence.py coverwhy_build_changes.py coverwhy_architecture_changes.py coverwhy_eval_changes.py coverwhy_context_changes.py coverwhy_crash_changes.py coverwhy_compatibility_matrix.py coverwhy_lineage_changes.py
       - name: Go multi-package and multi-module smoke test
         run: |
           set -eu

@@ -17,6 +17,23 @@ CoverWhy is now useful with a single failing test report. No new runtime depende
 - Action: optional `tests-head` and `tests-base` inputs add an explanation to the job summary. They never change the result of the job's coverage checks.
 - CI runs pytest, Vitest, Jest, Node.js, gotestsum, Maven, Gradle and .NET and checks what CoverWhy says about their reports.
 
+### Integrated product preview (local candidate only)
+
+- A fixed optional `coverwhy-platform` entrypoint connects existing
+  commands, local report discovery, doctor, saved CI and PR evidence,
+  specialist diagnostics and explicit local UI previews.
+- Twelve additional saved-evidence diagnostic routes join the existing
+  technical/runtime diagnostic families. [50 additional use cases](docs/50-local-use-cases.md)
+  counts distinct developer questions including the new practical
+  interfaces, not formats, flags, or adoption claims.
+- The local package uses explicit reviewed runtime/asset inventory,
+  retains the existing version metadata and console entrypoints, and
+  adds no runtime dependencies. See the
+  [support and release boundaries](docs/product-support-and-release.md);
+  normalized inputs and preview interfaces remain experimental.
+  Native Windows/macOS verification and publication are distinct
+  release gates, not claims established by these candidate notes.
+
 ### Fixed
 - The strict comparison ended with a traceback and exit 1 for reports in a multi-byte encoding such as Shift_JIS. It now exits 2, like other unreadable reports.
 

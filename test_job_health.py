@@ -1,4 +1,6 @@
 """Contract, malformed evidence, privacy, comparison and timeline properties."""
+import errno
+import io
 import json
 from pathlib import Path
 import random
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from job_health import InputError, MAX_BYTES, MAX_JOBS, MAX_STEPS, compare, load_json, parse_json, parse_snapshot, summarize
 
@@ -322,9 +325,46 @@ class CliTests(unittest.TestCase):
         child = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert child.stdout is not None
         child.stdout.close()
+        # Windows communicate starts a reader thread for each non-None pipe;
+        # stdout is already intentionally closed, so do not start its reader.
+        child.stdout = None
         _, stderr = child.communicate(input=payload, timeout=10)
-        self.assertEqual(child.returncode, 0)
+        self.assertEqual(child.returncode, 0, stderr)
         self.assertNotIn(b"BrokenPipeError", stderr)
+        self.assertNotIn(b"Traceback", stderr)
+
+    def test_ordinary_output_failure_remains_error(self):
+        from job_health import main
+        payload = json.dumps({"total_count": 1, "jobs": [gh()]}).encode()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "saved.json"
+            path.write_bytes(payload)
+            for code in (errno.EIO, errno.ENOSPC):
+                # Python 3.14 argparse probes fileno/isatty while setting
+                # up the parser; give the double realistic stream behavior.
+                fake = Mock(spec=io.TextIOBase)
+                fake.fileno.return_value = 1
+                fake.isatty.return_value = False
+                fake.encoding = "utf-8"
+                fake.write.side_effect = OSError(code, "private output path")
+                stderr = io.StringIO()
+                with patch("job_health.sys.stdout", fake), patch("job_health.sys.stderr", stderr), patch(
+                    "job_health._discard_failed_stdout"
+                ):
+                    self.assertEqual(main(["--format", "github", "--json", str(path)]), 2)
+                self.assertIn("cannot write report output", stderr.getvalue())
+                self.assertNotIn("private output path", stderr.getvalue())
+
+    def test_windows_closed_pipe_errno_only_for_pipe(self):
+        from job_health import _broken_stdout_error
+        with patch("job_health.os.name", "nt"):
+            self.assertTrue(_broken_stdout_error(OSError(errno.EINVAL, "pipe closed"), True))
+            self.assertFalse(_broken_stdout_error(OSError(errno.EINVAL, "not a pipe"), False))
+            self.assertFalse(_broken_stdout_error(OSError(errno.EIO, "device error"), True))
+            self.assertFalse(_broken_stdout_error(OSError(errno.ENOSPC, "disk full"), False))
+        with patch("job_health.os.name", "posix"):
+            self.assertFalse(_broken_stdout_error(OSError(errno.EINVAL, "ordinary error"), True))
+        self.assertTrue(_broken_stdout_error(BrokenPipeError(errno.EPIPE, "closed"), False))
 
     def test_parse_error_no_secret_or_traceback(self):
         payload=b'{"token": "ghp_private_token", INVALID}'

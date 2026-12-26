@@ -84,5 +84,13 @@ the same job. Files must remain stable during the read. Blank, malformed,
 oversized, device, link and directory input is rejected; there is no stdin,
 archive, URL, auto-pairing or output-file option.
 
+The reader checks the selected file's identity and size against preflight
+metadata, and rechecks the open descriptor and named entry before returning
+observations. On Windows it holds the file with write and delete sharing
+disabled and compares timestamps within the same metadata API, since a fresh
+file's path and descriptor timestamps can differ. A changed or inaccessible
+saved file is an input error, not a missing job. This is not a filesystem
+isolation boundary; choose trusted local input directories.
+
 An analysis exits with 0 even if it finds markers. Invalid input exits with 2.
 **Do not make this command a test, coverage, or merge gate.**

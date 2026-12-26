@@ -1,0 +1,44 @@
+{
+  "declared": {
+    "artifacts": {
+      "build-package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "configs": {
+      "test-profile": "linux-unit"
+    },
+    "locks": {
+      "project-lock": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "schema": "coverwhy-environment-declared-v1",
+    "tools": {
+      "node": "20.1.0"
+    }
+  },
+  "runtime": {
+    "byte_order": "little",
+    "filesystem_encoding": "utf-8",
+    "filesystem_errors": "surrogateescape",
+    "flags": {
+      "dev_mode": false,
+      "dont_write_bytecode": false,
+      "hash_randomization": false,
+      "ignore_environment": false,
+      "isolated": false,
+      "no_site": false,
+      "optimize": 0,
+      "utf8_mode": false
+    },
+    "interpreter_architecture": "x86_64",
+    "locale_ctype": "C.UTF-8",
+    "locale_numeric": "C",
+    "locale_time": "C",
+    "os_family": "linux",
+    "path_style": "posix",
+    "pointer_bits": 64,
+    "preferred_encoding": "utf-8",
+    "python_implementation": "cpython",
+    "python_version": "3.12.1",
+    "stdout_encoding": "utf-8"
+  },
+  "schema": "coverwhy-environment-v1"
+}

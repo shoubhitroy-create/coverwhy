@@ -1,7 +1,8 @@
 # Start here: CoverWhy local product preview
 
 This is an **integrated experimental source and local-install preview**, not a
-published version, a merged release, or a deployment permission. The existing
+published version, a merged release, or a deployment permission. See the
+[support and release verification contract](product-support-and-release.md). The existing
 coverage, JUnit and baseline commands retain their previous behavior. Use a
 trusted checkout or a locally built reviewed wheel. Do not run a Python module
 from an unfamiliar repository that can shadow installed module names.
@@ -24,6 +25,12 @@ runtime and distribution evidence. The doctor, CI doctor and PR health
 examples show current facts, an inconclusive job outcome and explicitly
 missing required evidence without approving a merge. It runs no project tests, executable
 artifact, build script, website request, database connection or deployment.
+The demo's exact, inventoried workspace report bytes are verified and copied
+into a fresh private temporary directory before discovery/doctor use, then
+removed. This supports hardlinked package-manager installations (including
+uv) without relaxing the existing rejection of hardlinked, symlinked or
+special files in **user-selected** workspaces. The demo does not copy or
+materialize arbitrary user inputs.
 
 The installed preview uses `coverwhy-platform` in place of
 `python -m coverwhy_platform`. The catalog is a fixed, versioned description
@@ -44,6 +51,40 @@ of available workflows, not a scan of a user's computer.
 | editor | `coverwhy-platform editor` | [Source-only VS Code preview](../editor/coverwhy-vscode/README.md). Trusted source checkout required, no auto-install or Marketplace release. |
 | baseline | `coverwhy-platform baseline verify --help` | Existing local baseline checks; network-fetch operation deliberately excluded from platform launcher. The original `coverwhy-baseline` remains unchanged. |
 
+## Twelve more saved-evidence workflows
+
+See the [50 additional use cases](50-local-use-cases.md) for the exact
+developer problem inventory, examples and evidence limitations. These
+specialist routes use explicit supported inputs; several require a
+caller-prepared normalized interchange rather than a native collector.
+
+| Route | What to inspect |
+|---|---|
+| [command-behavior](command-behavior-changes.md) | Paired execution termination, output and explicit expected behavior. |
+| [environment](environment-changes.md) | Recorded interpreter/tool/provenance drift or selected requirements. |
+| [timeline](evidence-timeline.md) | Ordered evidence receipts and eligible earlier reference. |
+| [response-contract](response-contract-preview.md) | Saved response compliance and observed contract evolution. |
+| [documentation](documentation-evidence-preview.md) | Saved link checks, declared implementation inventory and snippet outcomes. |
+| [build-evidence](build-rebuild-evidence.md) | Saved output rebuild records, build graph and explicit cache observations. |
+| [architecture](architecture-changes.md) | Logical source graph changes, cycles, boundaries and paths. |
+| [eval](eval-changes.md) | Paired evaluation samples, stable cohorts and recorded accounting. |
+| [context](context-changes.md) | Exact declared diagnostic locations and co-location in recorded Git changes. |
+| [crash](crash-changes-preview.md) | Recorded error-event families, context and affected fractions. |
+| [compatibility](release-compatibility-matrix.md) | Exact candidate and platform/check evidence gaps. |
+| [lineage](lineage-changes.md) | Pipeline execution, recorded metadata consistency and declared downstream paths. |
+
+For example, from a trusted source checkout:
+
+```sh
+python -m coverwhy_platform context examples/context-changes/change.patch examples/context-changes/context.json
+python -m coverwhy_platform compatibility examples/compatibility-matrix/contract.json examples/compatibility-matrix/after.json --before examples/compatibility-matrix/before.json
+python -m coverwhy_platform lineage compare examples/pipeline-lineage/before.synthetic.json examples/pipeline-lineage/filter.synthetic.json
+```
+
+The examples include an actual controlled Git patch and controlled CSV
+transformation receipts, alongside synthetic normalized metadata. The
+matrix example does not represent actual native runner verification.
+
 Pass existing route-specific flags unchanged. The launcher dispatches only
 explicit reviewed Python modules; it never evaluates a shell command or
 executes a suggested workspace pairing. A saved inventory/digest is not
@@ -51,6 +92,15 @@ proof of report provenance or comparable run scope. Confirm revisions,
 workload, instrumentation, filters, shards and run completeness before a
 comparison. Some old commands can write an explicitly requested local
 manifest or HTML output; their existing controls remain intact.
+
+The platform's explicit `tests diagnose`, `tests compare`, `tests history`,
+`tests changes` and `tests demo` commands retain that meaning even if a local
+file has the same name. Existing strict two-file comparison and gates are
+unchanged. For a literal baseline filename such as `compare`, disambiguate
+within the platform launcher with
+`coverwhy-platform tests --json -- compare candidate.xml` (options before
+the separator). The original `coverwhy-tests compare candidate.xml --json`
+still recognizes a regular file literally named `compare` as its baseline.
 
 Successful advisory output is not a passing test or a safe deployment.
 Legacy coverage and strict test-health gates keep their exact prior exit
@@ -116,6 +166,15 @@ as a release. The exact package verifier checks reviewed source bytes,
 module/asset inventory, original license text, entrypoints, Python
 compatibility, dependency-free metadata and every wheel RECORD digest.
 The existing public PyPI package is not changed by this work.
+
+The isolated packaging workflow retains its existing Linux/Windows
+checks and adds actual Intel macOS (Python 3.12/3.13) and Apple-silicon
+macOS (Python 3.12) wheel/sdist/installed launcher smoke cells. Each
+records the tested Git commit, interpreter and runtime architecture;
+native macOS cells fail if the interpreter/runtime does not match the
+expected architecture. These are verification requirements, not a claim
+that a queued or cancelled runner executed the checks. Existing platform
+and interpreter coverage is not removed.
 
 ## Privacy and offline boundary
 

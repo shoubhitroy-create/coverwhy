@@ -1,0 +1,770 @@
+{
+  "schema": "coverwhy-eval-review-v1",
+  "advisory_only": true,
+  "base": {
+    "rows": 6,
+    "distinct_ids": 6,
+    "unique_sample_rows": 6,
+    "duplicate_identity_groups": 0,
+    "rows_in_duplicate_groups": 0,
+    "expected_distinct_samples": 6,
+    "declared_count_mismatch": false,
+    "complete_by_caller": true,
+    "inventory_eligible_for_complete_claim": true,
+    "unique_sample_status_counts": {
+      "graded": 6,
+      "ungraded": 0,
+      "error": 0,
+      "skipped": 0
+    },
+    "unique_scored_samples": 6,
+    "unique_grade_counts": {
+      "pass": 3,
+      "fail": 3,
+      "unavailable": 0
+    },
+    "unique_mean_score": {
+      "numerator": "11",
+      "denominator": "20"
+    },
+    "unique_unscored_samples": 0
+  },
+  "candidate": {
+    "rows": 6,
+    "distinct_ids": 6,
+    "unique_sample_rows": 6,
+    "duplicate_identity_groups": 0,
+    "rows_in_duplicate_groups": 0,
+    "expected_distinct_samples": 6,
+    "declared_count_mismatch": false,
+    "complete_by_caller": true,
+    "inventory_eligible_for_complete_claim": true,
+    "unique_sample_status_counts": {
+      "graded": 6,
+      "ungraded": 0,
+      "error": 0,
+      "skipped": 0
+    },
+    "unique_scored_samples": 6,
+    "unique_grade_counts": {
+      "pass": 3,
+      "fail": 3,
+      "unavailable": 0
+    },
+    "unique_mean_score": {
+      "numerator": "11",
+      "denominator": "20"
+    },
+    "unique_unscored_samples": 0
+  },
+  "scope": {
+    "status": "caller_attested_metadata_match",
+    "caller_attested": true,
+    "metadata_mismatches": [],
+    "independently_verified": false
+  },
+  "recorded_variant_changes": {
+    "model_identity_or_version_changed": true,
+    "prompt_version_changed": true,
+    "settings_id_changed": false
+  },
+  "base_score_scale": {
+    "minimum": "0",
+    "maximum": "1",
+    "direction": "higher"
+  },
+  "candidate_score_scale": {
+    "minimum": "0",
+    "maximum": "1",
+    "direction": "higher"
+  },
+  "comparison": {
+    "identities": {
+      "paired_unique_samples": 6,
+      "base_only_unique_samples": 0,
+      "candidate_only_unique_samples": 0,
+      "ambiguous_duplicate_groups": 0,
+      "base_records_in_ambiguous_groups": 0,
+      "candidate_records_in_ambiguous_groups": 0,
+      "eligible_for_complete_claim": true
+    },
+    "score": {
+      "paired_samples": 6,
+      "unscored_pairs": 0,
+      "mean_base": {
+        "numerator": "11",
+        "denominator": "20"
+      },
+      "mean_candidate": {
+        "numerator": "11",
+        "denominator": "20"
+      },
+      "mean_delta": {
+        "numerator": "0",
+        "denominator": "1"
+      },
+      "directional_mean_improvement": {
+        "numerator": "0",
+        "denominator": "1"
+      },
+      "regressions": 3,
+      "improvements": 3,
+      "equal": 0
+    },
+    "grades": {
+      "paired_samples": 6,
+      "ungraded_pairs": 0,
+      "pass_to_fail": 1,
+      "fail_to_pass": 1,
+      "pass_to_pass": 2,
+      "fail_to_fail": 2
+    },
+    "cohorts": {
+      "dimension_counts": [
+        {
+          "dimension": 1,
+          "paired_samples_missing_membership": 0,
+          "paired_samples_membership_changed": 0
+        }
+      ],
+      "observed_cohorts": 2,
+      "declining_paired_cohorts": 1,
+      "declines_despite_non_decreasing_global_paired_mean": 1,
+      "paired_score_count_review_floor": 3,
+      "scored_cohort_scope_eligible_for_complete_claim": true,
+      "rows": [
+        {
+          "cohort": 1,
+          "dimension": 1,
+          "base_unique_members": 3,
+          "candidate_unique_members": 3,
+          "matched_same_cohort_samples": 3,
+          "base_members_not_paired_in_cohort": 0,
+          "candidate_members_not_paired_in_cohort": 0,
+          "base_member_position_examples": [
+            1,
+            2,
+            3
+          ],
+          "candidate_member_position_examples": [
+            1,
+            2,
+            3
+          ],
+          "score": {
+            "paired_samples": 3,
+            "unscored_pairs": 0,
+            "mean_base": {
+              "numerator": "4",
+              "denominator": "5"
+            },
+            "mean_candidate": {
+              "numerator": "7",
+              "denominator": "10"
+            },
+            "mean_delta": {
+              "numerator": "-1",
+              "denominator": "10"
+            },
+            "directional_mean_improvement": {
+              "numerator": "-1",
+              "denominator": "10"
+            },
+            "regressions": 3,
+            "improvements": 0,
+            "equal": 0
+          },
+          "grades": {
+            "paired_samples": 3,
+            "ungraded_pairs": 0,
+            "pass_to_fail": 1,
+            "fail_to_pass": 0,
+            "pass_to_pass": 2,
+            "fail_to_fail": 0
+          },
+          "directional_decline_observed": true,
+          "decline_despite_non_decreasing_global_paired_mean": true,
+          "evidence_limits": []
+        },
+        {
+          "cohort": 2,
+          "dimension": 1,
+          "base_unique_members": 3,
+          "candidate_unique_members": 3,
+          "matched_same_cohort_samples": 3,
+          "base_members_not_paired_in_cohort": 0,
+          "candidate_members_not_paired_in_cohort": 0,
+          "base_member_position_examples": [
+            4,
+            5,
+            6
+          ],
+          "candidate_member_position_examples": [
+            4,
+            5,
+            6
+          ],
+          "score": {
+            "paired_samples": 3,
+            "unscored_pairs": 0,
+            "mean_base": {
+              "numerator": "3",
+              "denominator": "10"
+            },
+            "mean_candidate": {
+              "numerator": "2",
+              "denominator": "5"
+            },
+            "mean_delta": {
+              "numerator": "1",
+              "denominator": "10"
+            },
+            "directional_mean_improvement": {
+              "numerator": "1",
+              "denominator": "10"
+            },
+            "regressions": 0,
+            "improvements": 3,
+            "equal": 0
+          },
+          "grades": {
+            "paired_samples": 3,
+            "ungraded_pairs": 0,
+            "pass_to_fail": 0,
+            "fail_to_pass": 1,
+            "pass_to_pass": 0,
+            "fail_to_fail": 2
+          },
+          "directional_decline_observed": false,
+          "decline_despite_non_decreasing_global_paired_mean": false,
+          "evidence_limits": []
+        }
+      ]
+    },
+    "usage": {
+      "input_tokens": {
+        "status": "recorded_comparison_available",
+        "unit_or_currency": "tokens",
+        "paired_measurements": 6,
+        "unavailable_pairs": 0,
+        "mean_base": {
+          "numerator": "10",
+          "denominator": "1"
+        },
+        "mean_candidate": {
+          "numerator": "11",
+          "denominator": "1"
+        },
+        "mean_delta": {
+          "numerator": "1",
+          "denominator": "1"
+        },
+        "larger_recorded_values": 6,
+        "smaller_recorded_values": 0,
+        "equal_recorded_values": 0,
+        "largest_recorded_increases": [
+          {
+            "base_position": 1,
+            "candidate_position": 1,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          },
+          {
+            "base_position": 2,
+            "candidate_position": 2,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          },
+          {
+            "base_position": 3,
+            "candidate_position": 3,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          },
+          {
+            "base_position": 4,
+            "candidate_position": 4,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          },
+          {
+            "base_position": 5,
+            "candidate_position": 5,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          },
+          {
+            "base_position": 6,
+            "candidate_position": 6,
+            "before": "10",
+            "after": "11",
+            "delta": "1"
+          }
+        ],
+        "largest_recorded_decreases": []
+      },
+      "output_tokens": {
+        "status": "recorded_comparison_available",
+        "unit_or_currency": "tokens",
+        "paired_measurements": 6,
+        "unavailable_pairs": 0,
+        "mean_base": {
+          "numerator": "5",
+          "denominator": "1"
+        },
+        "mean_candidate": {
+          "numerator": "6",
+          "denominator": "1"
+        },
+        "mean_delta": {
+          "numerator": "1",
+          "denominator": "1"
+        },
+        "larger_recorded_values": 6,
+        "smaller_recorded_values": 0,
+        "equal_recorded_values": 0,
+        "largest_recorded_increases": [
+          {
+            "base_position": 1,
+            "candidate_position": 1,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          },
+          {
+            "base_position": 2,
+            "candidate_position": 2,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          },
+          {
+            "base_position": 3,
+            "candidate_position": 3,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          },
+          {
+            "base_position": 4,
+            "candidate_position": 4,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          },
+          {
+            "base_position": 5,
+            "candidate_position": 5,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          },
+          {
+            "base_position": 6,
+            "candidate_position": 6,
+            "before": "5",
+            "after": "6",
+            "delta": "1"
+          }
+        ],
+        "largest_recorded_decreases": []
+      },
+      "cost": {
+        "status": "recorded_comparison_available",
+        "unit_or_currency": "USD",
+        "paired_measurements": 6,
+        "unavailable_pairs": 0,
+        "mean_base": {
+          "numerator": "1",
+          "denominator": "1000"
+        },
+        "mean_candidate": {
+          "numerator": "11",
+          "denominator": "10000"
+        },
+        "mean_delta": {
+          "numerator": "1",
+          "denominator": "10000"
+        },
+        "larger_recorded_values": 6,
+        "smaller_recorded_values": 0,
+        "equal_recorded_values": 0,
+        "largest_recorded_increases": [
+          {
+            "base_position": 1,
+            "candidate_position": 1,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          },
+          {
+            "base_position": 2,
+            "candidate_position": 2,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          },
+          {
+            "base_position": 3,
+            "candidate_position": 3,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          },
+          {
+            "base_position": 4,
+            "candidate_position": 4,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          },
+          {
+            "base_position": 5,
+            "candidate_position": 5,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          },
+          {
+            "base_position": 6,
+            "candidate_position": 6,
+            "before": "0.001",
+            "after": "0.0011",
+            "delta": "0.0001"
+          }
+        ],
+        "largest_recorded_decreases": []
+      },
+      "latency": {
+        "status": "recorded_comparison_available",
+        "unit_or_currency": "ms",
+        "paired_measurements": 6,
+        "unavailable_pairs": 0,
+        "mean_base": {
+          "numerator": "20",
+          "denominator": "1"
+        },
+        "mean_candidate": {
+          "numerator": "25",
+          "denominator": "1"
+        },
+        "mean_delta": {
+          "numerator": "5",
+          "denominator": "1"
+        },
+        "larger_recorded_values": 6,
+        "smaller_recorded_values": 0,
+        "equal_recorded_values": 0,
+        "largest_recorded_increases": [
+          {
+            "base_position": 1,
+            "candidate_position": 1,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          },
+          {
+            "base_position": 2,
+            "candidate_position": 2,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          },
+          {
+            "base_position": 3,
+            "candidate_position": 3,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          },
+          {
+            "base_position": 4,
+            "candidate_position": 4,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          },
+          {
+            "base_position": 5,
+            "candidate_position": 5,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          },
+          {
+            "base_position": 6,
+            "candidate_position": 6,
+            "before": "20",
+            "after": "25",
+            "delta": "5"
+          }
+        ],
+        "largest_recorded_decreases": []
+      }
+    },
+    "changed_or_unavailable_sample_rows": [
+      {
+        "sample": 1,
+        "base_positions": [
+          1
+        ],
+        "candidate_positions": [
+          1
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "regression",
+        "score_delta": "-0.1",
+        "base_score": "0.8",
+        "candidate_score": "0.7",
+        "base_grade": "pass",
+        "candidate_grade": "fail",
+        "grade_status": "pass_to_fail",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      },
+      {
+        "sample": 2,
+        "base_positions": [
+          2
+        ],
+        "candidate_positions": [
+          2
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "regression",
+        "score_delta": "-0.1",
+        "base_score": "0.9",
+        "candidate_score": "0.8",
+        "base_grade": "pass",
+        "candidate_grade": "pass",
+        "grade_status": "pass_to_pass",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      },
+      {
+        "sample": 3,
+        "base_positions": [
+          3
+        ],
+        "candidate_positions": [
+          3
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "regression",
+        "score_delta": "-0.1",
+        "base_score": "0.7",
+        "candidate_score": "0.6",
+        "base_grade": "pass",
+        "candidate_grade": "pass",
+        "grade_status": "pass_to_pass",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      },
+      {
+        "sample": 4,
+        "base_positions": [
+          4
+        ],
+        "candidate_positions": [
+          4
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "improvement",
+        "score_delta": "0.1",
+        "base_score": "0.2",
+        "candidate_score": "0.3",
+        "base_grade": "fail",
+        "candidate_grade": "pass",
+        "grade_status": "fail_to_pass",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      },
+      {
+        "sample": 5,
+        "base_positions": [
+          5
+        ],
+        "candidate_positions": [
+          5
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "improvement",
+        "score_delta": "0.1",
+        "base_score": "0.3",
+        "candidate_score": "0.4",
+        "base_grade": "fail",
+        "candidate_grade": "fail",
+        "grade_status": "fail_to_fail",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      },
+      {
+        "sample": 6,
+        "base_positions": [
+          6
+        ],
+        "candidate_positions": [
+          6
+        ],
+        "base_records": 1,
+        "candidate_records": 1,
+        "status": "paired_unique",
+        "base_evaluation_status": "graded",
+        "candidate_evaluation_status": "graded",
+        "score_status": "improvement",
+        "score_delta": "0.1",
+        "base_score": "0.4",
+        "candidate_score": "0.5",
+        "base_grade": "fail",
+        "candidate_grade": "fail",
+        "grade_status": "fail_to_fail",
+        "cohort_membership_changed": false,
+        "recorded_resource_deltas": {
+          "input_tokens": "1",
+          "output_tokens": "1",
+          "cost": "0.0001",
+          "latency": "5"
+        }
+      }
+    ],
+    "omitted_sample_rows": 0
+  },
+  "limits": [
+    "These are explicit saved result observations, not model executions, accuracy measurements independently verified by CoverWhy, statistical significance, fairness, or deployment approval.",
+    "Dataset, revision, split, rubric, settings, measurement and completion are caller-recorded metadata; equality and attestation do not authenticate them.",
+    "Only exact unique sample identities are paired. Duplicate, missing, unscored, ungraded, skipped and failed evaluation records are not zero or successful grades.",
+    "Observed numeric means are exact rational descriptions of the paired available samples. Opposing sample changes can cancel; cohort membership and missing data limit interpretation.",
+    "A decline within a matched cohort is not evidence of unfairness, model causation or population-level quality. Cohorts across grouping dimensions overlap and must not be summed.",
+    "Token counts, cost (recorded amounts) and latency use separately declared accounting contracts. No costs are estimated, units converted, or resource increases attributed to a model.",
+    "Review contracts are explicit advisory checks only. Incomplete required evidence prevents a within-limit verdict. A result is not a release gate.",
+    "No raw sample IDs, prompts, responses, evaluator messages, dataset/model names, grouping labels or input paths are rendered. Numeric aggregates may still be private."
+  ],
+  "review_contract": {
+    "status": "review_observation_outside_bound",
+    "checks": [
+      {
+        "check": "max_candidate_ungraded",
+        "status": "within_reported_bound",
+        "limit": {
+          "numerator": "0",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "0",
+          "denominator": "1"
+        }
+      },
+      {
+        "check": "max_masked_cohort_declines",
+        "status": "outside_requested_bound",
+        "limit": {
+          "numerator": "0",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "1",
+          "denominator": "1"
+        }
+      },
+      {
+        "check": "max_mean_score_regression",
+        "status": "within_reported_bound",
+        "limit": {
+          "numerator": "0",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "0",
+          "denominator": "1"
+        }
+      },
+      {
+        "check": "max_paired_grade_regressions",
+        "status": "outside_requested_bound",
+        "limit": {
+          "numerator": "0",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "1",
+          "denominator": "1"
+        }
+      },
+      {
+        "check": "max_paired_score_regressions",
+        "status": "outside_requested_bound",
+        "limit": {
+          "numerator": "0",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "3",
+          "denominator": "1"
+        }
+      },
+      {
+        "check": "min_paired_scored_samples",
+        "status": "within_reported_bound",
+        "limit": {
+          "numerator": "6",
+          "denominator": "1"
+        },
+        "comparable_observation": {
+          "numerator": "6",
+          "denominator": "1"
+        }
+      }
+    ],
+    "advisory_only": true
+  }
+}

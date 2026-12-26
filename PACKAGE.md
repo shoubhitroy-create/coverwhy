@@ -11,6 +11,29 @@ coverwhy-tests history a.xml b.xml c.xml  # which failures keep coming back?
 
 These commands explain and always exit 0 when they have a result. Keep your test runner as the gate. They run offline, with no account and no AI. [Guide and limits](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-reports.md).
 
+## Local product preview (release-candidate source build)
+
+The integrated local preview optionally exposes:
+
+```sh
+coverwhy-platform catalog
+coverwhy-platform demo
+coverwhy-platform WORKFLOW --help
+```
+
+This launcher connects existing local comparisons, first-run report
+guidance, saved CI and PR evidence, and explicitly supported experimental
+diagnostics. Its specialty workflows are advisory and many need
+caller-prepared saved interchange; they do not collect data from live
+services or approve deployments. The original coverage and strict
+two-report JUnit gate options retain their prior behavior. For exact
+support, verification and use-case limits, read
+`docs/product-platform-preview.md` and `docs/product-support-and-release.md`
+in the matching trusted source checkout. The browser workbench is local;
+the VS Code development-host preview requires source and is not installed
+by the Python package. This candidate's package metadata does not provide
+evidence of a published release.
+
 ## Coverage
 
 Your coverage report went from 40% to 80%. Did more code get tested?

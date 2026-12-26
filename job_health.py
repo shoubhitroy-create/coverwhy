@@ -10,9 +10,11 @@ Durations are wall-clock observations in whole milliseconds, not active work.
 from __future__ import annotations
 
 import argparse
+import contextlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
+import errno
 import json
 import os
 import re
@@ -658,6 +660,46 @@ def _render_compare(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _stdout_is_pipe() -> bool:
+    try:
+        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
+    # Windows CRT writes to an anonymous pipe whose reader closed can raise
+    # EINVAL rather than BrokenPipeError. Restrict that mapping to pipe
+    # handles so real file/device output errors are not reported as success.
+    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
+            or os.name == "nt" and pipe and (
+                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
+
+
+def _discard_failed_stdout() -> None:
+    """Quarantine a failed buffered stream before interpreter shutdown.
+
+    Merely dup2'ing fd 1 may leave a Windows TextIOWrapper/BufferedWriter
+    with an unwritten buffer or an unusable handle. Drain/close the original
+    if possible, and replace the interpreter's stdout reference with a live
+    null stream so the shutdown flush cannot turn the intended exit into 120.
+    """
+    old = sys.stdout
+    sink = open(os.devnull, "w", encoding="utf-8")
+    with contextlib.suppress(AttributeError, OSError, ValueError):
+        os.dup2(sink.fileno(), old.fileno())
+    with contextlib.suppress(OSError, ValueError):
+        old.flush()
+    # Keep sink alive through interpreter finalization, even when close or
+    # flush of the old wrapper fails. Do not let its destructor retry via
+    # sys.stdout/sys.__stdout__.
+    sys.stdout = sink
+    if sys.__stdout__ is old:
+        sys.__stdout__ = sink  # type: ignore[misc]  # intentionally replace broken original stream
+    with contextlib.suppress(OSError, ValueError):
+        old.close()
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--format", choices=["github", "gitlab"], required=True,
@@ -676,17 +718,19 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             result = compare(snapshots[0], snapshots[1])
             renderer = _render_compare
-        print(json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2) if args.json else renderer(result),
-              flush=True)
+        output = json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2) if args.json else renderer(result)
+        pipe = _stdout_is_pipe()
+        try:
+            print(output, flush=True)
+        except OSError as exc:
+            _discard_failed_stdout()
+            if not _broken_stdout_error(exc, pipe):
+                print("Job health: cannot write report output.", file=sys.stderr)
+                return 2
         return 0  # diagnostic only, never a gate!
     except InputError as exc:
         print(f"Job health: {exc}", file=sys.stderr)
         return 2
-    except BrokenPipeError:
-        # Prevent a shutdown flush from producing a second BrokenPipeError.
-        with open(os.devnull, "w") as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
-        return 0
 
 
 if __name__ == "__main__":

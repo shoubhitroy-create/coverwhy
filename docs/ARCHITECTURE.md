@@ -1,6 +1,15 @@
 # CoverWhy Architecture
 
-CoverWhy is intentionally small: eleven zero-dependency Python 3.9+ modules and one offline HTML/JS page.
+The original coverage and test-report core is a small zero-dependency
+Python 3.9+ engine and offline page, illustrated below. The separate
+integrated product preview adds a fixed launcher, explicit saved-evidence
+schemas and local interfaces without changing the core gate contracts.
+Its larger module and asset inventory, layered dependency boundary,
+experimental support and future release acceptance are documented in
+[the support and release contract](product-support-and-release.md)
+and [local platform guide](product-platform-preview.md). The
+core diagram and responsibility table describe the original engine,
+not an exhaustive inventory of every preview module.
 
 ```mermaid
 flowchart LR

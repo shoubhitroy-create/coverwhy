@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from typing import Any, Optional
 
-from coverwhy_preview_resources import example_path, workbench_path
+from coverwhy_preview_resources import example_path, workbench_path, workspace_examples
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,42 @@ WORKFLOWS = {
     "runtime": Workflow("coverwhy_expansion_preview", "Compare runtime, deployment and data evidence",
                         "Explicit saved package/profile/telemetry/database/HAR/web/config/CSV/locale inputs",
                         "Advisory observations; no live service or deployment verdict"),
+    "command-behavior": Workflow("coverwhy_command_changes", "Compare recorded CLI termination and output behavior",
+                         "Explicit matching saved execution receipts and optional behavior contract",
+                         "Advisory; never executes recorded commands"),
+    "environment": Workflow("coverwhy_environment_changes", "Review recorded environment drift and requirements",
+                         "Saved descriptors or an explicitly requested allowlisted current-interpreter snapshot",
+                         "Advisory; no arbitrary settings or environment-variable scan"),
+    "timeline": Workflow("coverwhy_evidence_timeline", "Find observed departures and eligible prior references",
+                         "Explicit chronologically ordered comparable evidence receipts",
+                         "Advisory; no causation or inferred Git history"),
+    "response-contract": Workflow("coverwhy_response_contract", "Validate saved response observations against declarations",
+                         "Explicit saved response examples and narrow declared contract",
+                         "Advisory; no live service or general schema validation"),
+    "documentation": Workflow("coverwhy_doc_evidence", "Review recorded documentation checks and drift",
+                         "Saved link outcomes, declaration inventories and snippet validation receipts",
+                         "Advisory; no link fetching or snippet execution"),
+    "build-evidence": Workflow("coverwhy_build_changes", "Explain recorded output rebuild and cache changes",
+                         "Saved Ninja logs and optional explicit graph/cache metadata",
+                         "Advisory; no build execution or guessed cache hits"),
+    "architecture": Workflow("coverwhy_architecture_changes", "Review recorded source graph changes and dependency paths",
+                         "Explicit saved logical source graph and optional boundary policy",
+                         "Advisory; no source scanning or runtime import claim"),
+    "eval": Workflow("coverwhy_eval_changes", "Review paired saved evaluation results and accounting",
+                         "Explicit local result interchange with dataset/settings scope",
+                         "Advisory; no model call, universal accuracy or fairness claim"),
+    "context": Workflow("coverwhy_context_changes", "Relate explicitly bound diagnostic findings to recorded patch facts",
+                         "Saved Git patch and exact canonical report binding manifest",
+                         "Advisory; no fuzzy joins, source reads, or root cause claim"),
+    "crash": Workflow("coverwhy_crash_changes", "Compare recorded error families and affected population evidence",
+                         "Explicit sanitized event interchange and declared capture/population scope",
+                         "Advisory; no native crash collection or cause claim"),
+    "compatibility": Workflow("coverwhy_compatibility_matrix", "Audit exact release-candidate native matrix evidence",
+                         "Explicit expected platform/check matrix and saved candidate/provider/receipt evidence",
+                         "Advisory; unavailable and unverified are not passes"),
+    "lineage": Workflow("coverwhy_lineage_changes", "Review recorded pipeline execution and artifact lineage",
+                         "Explicit saved pipeline receipt, required stage/output/partition declarations and metadata",
+                         "Advisory; no artifact access, transformation replay or stale-output claim"),
 }
 
 _PRIVACY = (
@@ -138,11 +174,15 @@ def _demo() -> int:
         return int(result)
     if _write("\nExample 2: discover the two reports in a saved Python workspace\n"):
         return 2
-    result = workspace_main(["scan", str(example_path("workspace-kits/python/head"))])
-    if result:
-        return int(result)
     try:
-        current = _demo_result("doctor", [str(example_path("workspace-kits/go/head"))])
+        # Package managers such as uv may hardlink trusted static assets.
+        # Only the reviewed demo reports are copied into fresh private local
+        # files; ordinary workspace/doctor input validation is unchanged.
+        with workspace_examples() as kits:
+            result = workspace_main(["scan", str(kits / "python" / "head")])
+            if result:
+                return int(result)
+            current = _demo_result("doctor", [str(kits / "go" / "head")])
         ci = _demo_result("ci", [str(example_path("ci-doctor/before-test.txt"))])
         health = _demo_result("pr-health", ["--expect", "coverage", "--expect", "tests", "--expect", "security",
                                           "--report", "coverage", str(example_path("pr-health/coverage.json")),
@@ -156,7 +196,7 @@ def _demo() -> int:
             f"PR health: {health['counts']['review_observed']} review observation rows, "
             f"{health['counts']['missing']} expected evidence row missing. No merge verdict.\n"
         )
-    except (ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError):
         print("Bundled orchestration example could not be processed.", file=sys.stderr)
         return 2
     if _write(lines + "\nExample 4: nine local runtime/deployment diagnostic workflows\n"):
@@ -216,6 +256,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("The platform baseline route supports local operations only. Existing coverwhy-baseline is unchanged.",
                   file=sys.stderr)
             return 2
+    if command == "tests" and rest:
+        # The platform's explicitly selected advisory commands must not
+        # change meaning when an unrelated file in cwd has the same name.
+        # The original coverwhy-tests entrypoint retains its legacy
+        # two-file/file-name disambiguation; "--" escapes a literal name here.
+        from testhealth import COMMANDS as test_advisory_commands
+
+        if rest[0] in test_advisory_commands:
+            from coverwhy_tests_cli import main as advisory_tests_main
+
+            return int(advisory_tests_main(rest))
     # Only fixed reviewed modules can be imported. Each owning CLI interprets
     # its own argv (including --); no shell, dynamic file imports or rewriting.
     selected = importlib.import_module(workflow.module)

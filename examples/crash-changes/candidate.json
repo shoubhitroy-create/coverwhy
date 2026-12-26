@@ -1,0 +1,123 @@
+{
+  "capture": {
+    "complete": true,
+    "sampling": "unsampled",
+    "window_seconds": 60
+  },
+  "environments": [
+    "prod",
+    "stage"
+  ],
+  "events": [
+    {
+      "context_keys": [
+        "context-2"
+      ],
+      "environment": "prod",
+      "event_id": "head-0",
+      "frame_keys": [
+        "frame-2"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-A",
+        "kind": "fingerprint"
+      },
+      "severity": "fatal"
+    },
+    {
+      "context_keys": [
+        "context-2"
+      ],
+      "environment": "prod",
+      "event_id": "head-1",
+      "frame_keys": [
+        "frame-2"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-A",
+        "kind": "fingerprint"
+      },
+      "severity": "fatal"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "head-2",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-C",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "head-3",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-C",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "head-4",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-C",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "head-5",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": false,
+      "identity": {
+        "key": "family-C",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    }
+  ],
+  "population": {
+    "attested_by_caller": true,
+    "sessions": {
+      "affected": 5,
+      "total": 50
+    },
+    "users": {
+      "affected": 3,
+      "total": 25
+    }
+  },
+  "release": "candidate",
+  "schema": "coverwhy-crash-events-v1",
+  "scope": "synthetic-scope"
+}

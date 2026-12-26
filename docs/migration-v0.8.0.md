@@ -24,3 +24,16 @@ You do not have to change anything. Existing commands, flags, JSON keys, exit co
 ## Going back
 
 Install 0.7.1 and remove the new Action inputs. No data or settings are stored anywhere.
+
+
+## Optional integrated product preview (unpublished)
+
+The isolated integrated source/local-wheel preview also introduces the
+optional `coverwhy-platform` launcher documented in the
+[local platform guide](product-platform-preview.md). Existing direct
+entrypoints are retained, with existing strict gate behavior distinct
+from new advisory modes. The preview does not require changing a published
+v0.7.1 invocation or pin and is not a replacement for the official release.
+See the [support boundaries and release verification](product-support-and-release.md)
+for the explicit experimental input/UI contracts and required native
+verification before a future version or release is announced.

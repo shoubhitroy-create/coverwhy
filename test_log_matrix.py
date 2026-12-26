@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import stat
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import log_matrix
@@ -200,12 +202,87 @@ class MatrixTest(unittest.TestCase):
 
         def alter(stream):
             lines = original(stream)
-            with open(a, "ab") as handle:
-                handle.write(b"more\n")
+            if os.name == "nt":
+                # The native locked descriptor prevents write sharing for the
+                # read itself; attempted modification must fail, not occur.
+                with self.assertRaises(OSError):
+                    with open(a, "ab") as handle:
+                        handle.write(b"more\n")
+            else:
+                with open(a, "ab") as handle:
+                    handle.write(b"more\n")
             return lines
 
-        with patch.object(log_matrix, "_read", alter), self.assertRaisesRegex(MatrixInputError, "changed during"):
-            summarize_jobs({"a": a})
+        with patch.object(log_matrix, "_read", alter):
+            if os.name == "nt":
+                report = summarize_jobs({"a": a})
+                self.assertEqual(report["matrix"]["jobs"][0]["matched_lines"], 1)
+                self.assertEqual(Path(a).read_bytes(), (FAIL + "\n").encode("utf-8"))
+            else:
+                with self.assertRaisesRegex(MatrixInputError, "changed during"):
+                    summarize_jobs({"a": a})
+
+    def test_windows_path_and_handle_timestamps_have_separate_domains(self):
+        path = self.write(FAIL)
+        expected = os.lstat(path)
+        opened = self._metadata(expected, st_mtime_ns=expected.st_mtime_ns + 100,
+                                st_ctime_ns=expected.st_ctime_ns + 200)
+        # Simulate the exact Windows API discrepancy on every interpreter.
+        # The real Windows branch and native share mode are exercised by the
+        # ordinary test files and write-mutation test on the hosted job.
+        def simulated_lock(name, directory):
+            self.assertEqual(name, path)
+            self.assertFalse(directory)
+            return os.open(name, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+
+        self.assertFalse(log_matrix._stable_file(expected, opened))
+        with patch.object(log_matrix, "_WINDOWS_IO", True), \
+                patch("coverwhy_workspace.safeio._windows_lock", side_effect=simulated_lock) as lock, \
+                patch.object(log_matrix, "_stat", side_effect=[expected, expected]) as named, \
+                patch.object(log_matrix.os, "fstat", side_effect=[opened, opened]) as handle:
+            result = log_matrix._read_job(path, expected, log_matrix._Budget())
+        self.assertEqual(result["matched_lines"], 1)
+        self.assertEqual((lock.call_count, named.call_count, handle.call_count), (1, 2, 2))
+
+    @staticmethod
+    def _metadata(info, **changes):
+        fields = {name: getattr(info, name) for name in
+                  ("st_mode", "st_dev", "st_ino", "st_size", "st_nlink", "st_mtime_ns", "st_ctime_ns")}
+        fields["st_file_attributes"] = getattr(info, "st_file_attributes", 0)
+        fields.update(changes)
+        return SimpleNamespace(**fields)
+
+    def test_windows_lock_and_metadata_checks_fail_closed(self):
+        path = self.write(FAIL)
+        first = os.lstat(path)
+        opened = self._metadata(first, st_mtime_ns=first.st_mtime_ns + 100)
+        # Equal-size replacements, changed identity/size/link count, reparse
+        # points, and same-API timestamps still fail despite the permitted
+        # cross-API timestamp discrepancy.
+        cases = [
+            ("opening", self._metadata(opened, st_ino=opened.st_ino + 1), opened, first, first),
+            ("opening", self._metadata(opened, st_size=opened.st_size + 1), opened, first, first),
+            ("opening", self._metadata(opened, st_nlink=opened.st_nlink + 1), opened, first, first),
+            ("opening", self._metadata(opened, st_mode=stat.S_IFDIR), opened, first, first),
+            ("opening", self._metadata(opened, st_file_attributes=0x400), opened, first, first),
+            ("opening", opened, opened, self._metadata(first, st_mtime_ns=first.st_mtime_ns + 1), first),
+            ("during", opened, self._metadata(opened, st_ctime_ns=opened.st_ctime_ns + 1), first, first),
+            ("during", opened, opened, first, self._metadata(first, st_ino=first.st_ino + 1)),
+            ("during", opened, opened, first, self._metadata(first, st_nlink=first.st_nlink + 1)),
+        ]
+        for i, (phase, start_handle, end_handle, start_path, end_path) in enumerate(cases):
+            with self.subTest(case=i), patch.object(log_matrix, "_WINDOWS_IO", True), \
+                    patch("coverwhy_workspace.safeio._windows_lock", side_effect=lambda name, directory:
+                          os.open(name, os.O_RDONLY | getattr(os, "O_BINARY", 0))), \
+                    patch.object(log_matrix, "_stat", side_effect=[start_path, end_path]), \
+                    patch.object(log_matrix.os, "fstat", side_effect=[start_handle, end_handle]), \
+                    self.assertRaisesRegex(MatrixInputError, f"changed {('while ' if phase == 'opening' else '') + phase}"):
+                log_matrix._read_job(path, first, log_matrix._Budget())
+
+        with patch.object(log_matrix, "_WINDOWS_IO", True), \
+                patch("coverwhy_workspace.safeio._windows_lock", side_effect=PermissionError), \
+                self.assertRaisesRegex(MatrixInputError, "cannot read file"):
+            summarize_jobs({"a": path})
 
     def test_cli_real_unittest_runner_and_no_producer_identity_leak(self):
         # Native unittest generates its real text; no simulated exit flags.

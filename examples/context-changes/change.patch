@@ -1,0 +1,56 @@
+diff --git a/src/a.py b/src/a.py
+index c81958403b59c4784f26adbbc01dc7f4764be66d..40462365a0f240591c7a457b54644bb5599ea8ea 100644
+--- a/src/a.py
++++ b/src/a.py
+@@ -1,8 +1,6 @@
+ import math
+ 
+ def calculate():
+-    value = 1
++    value = 2
++    value += 1
+     return value
+-
+-def removed():
+-    return 0
+diff --git a/src/created.py b/src/created.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..20019c8229ae53579d8fa71f99407681f3ba62b6
+--- /dev/null
++++ b/src/created.py
+@@ -0,0 +1,2 @@
++def added():
++    return 10
+diff --git a/src/data.bin b/src/data.bin
+index 2fc0ef68833f5a3bc7523bcff36410c37ecde40c..19f1e564863aea953288d4a197350e890317508b 100644
+GIT binary patch
+literal 8
+PcmZQzW=TvdNi6~Z21)`N
+
+literal 9
+QcmZQzWJ*d+%P&d=00@!-cK`qY
+
+diff --git a/src/deleted.py b/src/deleted.py
+deleted file mode 100644
+index 8e6efd962cb6831fdf72990d41a9a67ea9742890..0000000000000000000000000000000000000000
+--- a/src/deleted.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def obsolete():
+-    return False
+diff --git a/src/rename_old.py b/src/rename_new.py
+similarity index 91%
+rename from src/rename_old.py
+rename to src/rename_new.py
+index ad7267e8d6347e3eec5971d3299ae9b21accee47..a2e8f0e01ea4bd1567c8c1f7470740e8d422e09c 100644
+--- a/src/rename_old.py
++++ b/src/rename_new.py
+@@ -2,7 +2,7 @@ constant_1 = 1
+ constant_2 = 2
+ constant_3 = 3
+ constant_4 = 4
+-constant_5 = 5
++constant_5 = 55
+ constant_6 = 6
+ constant_7 = 7
+ constant_8 = 8
