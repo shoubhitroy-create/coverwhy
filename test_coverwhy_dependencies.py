@@ -1,0 +1,311 @@
+"""Local tests for dependency snapshots. No package installation or network."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import coverwhy_dependencies as dep
+
+
+def npm(entries, *, version=3, root=None):
+    return json.dumps({"lockfileVersion": version, "packages": {"": root or {}, **entries}})
+
+
+def package(version="1.0.0", **kwargs):
+    return {"version": version, **kwargs}
+
+
+class DependencyTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name, "base")
+        self.candidate = Path(folder.name, "candidate")
+
+    def compare(self, left, right, *, policy=None):
+        self.base.write_text(left, encoding="utf-8")
+        self.candidate.write_text(right, encoding="utf-8")
+        return dep.compare_snapshots(dep.read_snapshot(str(self.base)),
+                                     dep.read_snapshot(str(self.candidate)), policy=policy)
+
+    def command(self, left, right, *options):
+        self.base.write_text(left, encoding="utf-8")
+        self.candidate.write_text(right, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "-m", "coverwhy_dependencies", "compare", str(self.base), str(self.candidate), *options],
+            capture_output=True, check=False,
+        )
+
+    def test_npm_nested_scoped_duplicates_are_not_collapsed(self):
+        before = npm({"node_modules/@scope/lib": package("1.0.0"),
+                      "node_modules/other/node_modules/@scope/lib": package("2.0.0"),
+                      "node_modules/other": package()})
+        after = npm({"node_modules/@scope/lib": package("1.1.0"),
+                     "node_modules/other/node_modules/@scope/lib": package("2.0.0"),
+                     "node_modules/other": package()})
+        report = self.compare(before, after)
+        self.assertEqual(report["counts"]["upgraded"], 1)
+        self.assertEqual(report["counts"]["unchanged"], 2)
+        group = report["duplicate_installations"][0]
+        self.assertEqual(group["name"], "@scope/lib")
+        self.assertEqual(group["before"]["versions"], ["1.0.0", "2.0.0"])
+        self.assertEqual(group["after"]["versions"], ["1.1.0", "2.0.0"])
+        self.assertNotIn("node_modules", json.dumps(report))
+
+    def test_move_is_location_add_remove_not_upgrade(self):
+        report = self.compare(npm({"node_modules/a": package()}),
+                              npm({"node_modules/x/node_modules/a": package("2.0.0")}))
+        self.assertEqual(report["counts"]["added"], 1)
+        self.assertEqual(report["counts"]["removed"], 1)
+        self.assertEqual(report["counts"]["upgraded"], 0)
+
+    def test_root_declarations_direct_scope_changes(self):
+        entry = {"node_modules/a": package(), "node_modules/z/node_modules/a": package()}
+        before = npm(entry, root={"dependencies": {"a": "^1.0"}})
+        after = npm(entry, root={"devDependencies": {"a": "^1.0"}})
+        report = self.compare(before, after)
+        self.assertEqual(report["counts"]["unchanged"], 2)
+        self.assertEqual(report["metadata_changed_records"], 1)
+        row = report["changes"][0]
+        self.assertEqual(row["directness_before"], "root_declared")
+        self.assertEqual(row["scope_before"], ["runtime"])
+        self.assertEqual(row["scope_after"], ["development"])
+        self.assertEqual(report["root_declaration_changes"][0]["scope_after"], ["development"])
+        group = report["duplicate_installations"][0]
+        self.assertTrue(group["recorded_set_or_count_changed"])
+        self.assertEqual(group["before"]["scope_counts"], {"root_declared:runtime": 1, "nonroot_location": 1})
+
+    def test_nested_recorded_scope_flags_and_duplicate_drift(self):
+        before = npm({"node_modules/a": package(), "node_modules/x/node_modules/a": package(dev=True)})
+        after = npm({"node_modules/a": package(), "node_modules/x/node_modules/a": package(optional=True)})
+        report = self.compare(before, after)
+        self.assertEqual(report["changes"][0]["recorded_flags_before"], ["dev"])
+        self.assertEqual(report["changes"][0]["recorded_flags_after"], ["optional"])
+        self.assertTrue(report["duplicate_installations"][0]["recorded_set_or_count_changed"])
+        self.assertEqual(report["duplicate_installations"][0]["before"]["flag_counts"], {"dev": 1})
+        with self.assertRaises(dep.DependencyInputError):
+            self.compare(npm({"node_modules/a": package(dev="false")}), npm({}))
+
+    def test_workspace_target_mismatch_rejected(self):
+        entries = {"node_modules/a": {"link": True, "resolved": "packages/a", "version": "2.0.0"},
+                   "packages/a": package("1.0.0")}
+        with self.assertRaisesRegex(dep.DependencyInputError, "version disagrees"):
+            self.compare(npm(entries), npm({}))
+
+    def test_missing_optional_root_declarations_are_reported(self):
+        report = self.compare(npm({}, root={"optionalDependencies": {"platform-pkg": "1"}}),
+                              npm({}, root={"optionalDependencies": {"platform-pkg": "2"}}))
+        self.assertEqual(report["base_records"], 0)
+        self.assertEqual(report["root_declaration_changes"][0]["name"], "platform-pkg")
+
+    def test_alias_package_identity_change_uncomparable(self):
+        report = self.compare(npm({"node_modules/alias": package(name="one")}),
+                              npm({"node_modules/alias": package("2.0.0", name="two")}))
+        self.assertEqual(report["counts"]["uncomparable"], 1)
+        self.assertEqual(report["changes"][0]["version_basis"], "recorded_package_identity_changed")
+
+    def test_opaque_versions_and_sources_never_emitted(self):
+        before = npm({"node_modules/a": package("git+https://private-token@host.test/p", resolved="PRIVATE_SOURCE_A",
+                                               integrity="PRIVATE_HASH_A")})
+        after = npm({"node_modules/a": package("file:private-path", resolved="PRIVATE_SOURCE_B",
+                                              integrity="PRIVATE_HASH_B")})
+        run = self.command(before, after, "--json", "--deny-source-changes", "--deny-downgrades")
+        self.assertEqual(run.returncode, 0)
+        for secret in (b"private-token", b"private-path", b"PRIVATE_SOURCE", b"PRIVATE_HASH", b"host.test"):
+            self.assertNotIn(secret, run.stdout + run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["counts"]["uncomparable"], 1)
+        row = report["changes"][0]
+        self.assertIsNone(row["version_before"])
+        self.assertEqual(row["source_change"], "different")
+        self.assertEqual(row["integrity_change"], "different")
+        self.assertEqual(report["policy"]["status"], "violated")
+        self.assertEqual(report["policy"]["checks"][0]["status"], "inconclusive")
+
+    def test_opaque_duplicate_versions_detect_set_drift(self):
+        before = npm({"node_modules/a": package("file:A"), "node_modules/b/node_modules/a": package("file:B")})
+        after = npm({"node_modules/a": package("file:C"), "node_modules/b/node_modules/a": package("file:B")})
+        report = self.compare(before, after)
+        self.assertTrue(report["duplicate_installations"][0]["recorded_set_or_count_changed"])
+        self.assertNotIn("file:", json.dumps(report))
+
+    def test_source_integrity_recorded_changes_without_version(self):
+        report = self.compare(npm({"node_modules/a": package(resolved="a")}),
+                              npm({"node_modules/a": package(integrity="b")}))
+        self.assertEqual(report["counts"]["unchanged"], 1)
+        self.assertEqual(report["metadata_changed_records"], 1)
+        self.assertEqual(report["changes"][0]["source_change"], "no_longer_recorded")
+        self.assertEqual(report["changes"][0]["integrity_change"], "became_recorded")
+
+    def test_semver_numeric_and_prerelease_order(self):
+        for a, b, expected in (
+            ("1.9.0", "1.10.0", "upgraded"),
+            ("2.0.0", "1.99.99", "downgraded"),
+            ("1.0.0-rc.2", "1.0.0-rc.10", "upgraded"),
+            ("1.0.0-rc", "1.0.0", "upgraded"),
+            ("1.0.0", "1.0.0-beta", "downgraded"),
+            ("1.0.0+build.1", "1.0.0+build.2", "changed"),
+            ("1.0.0-01", "1.0.0", "uncomparable"),
+            ("2.0", "2.0.0", "uncomparable"),
+        ):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(dep._change(a, b, "npm")[0], expected)
+
+    def test_python_numeric_pep_subset(self):
+        for a, b, expected in (
+            ("1.0", "1.0.0", "changed"), ("1.0rc1", "1.0", "upgraded"),
+            ("1.0.dev1", "1.0a1", "upgraded"),
+            ("1.0", "1.0.post1.dev1", "upgraded"), ("1.0.post1.dev1", "1.0.post1", "upgraded"),
+            ("1.0b2", "1.0a9", "downgraded"), ("1.0+local", "1.1+local", "uncomparable"),
+            ("1!1.0", "2!1.0", "uncomparable"),
+        ):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(dep._change(a, b, "python")[0], expected)
+
+    def test_python_normalize_name_and_detect_add_remove(self):
+        report = self.compare("Some_Pkg==1.0\nRemoved==3\n# comment\n",
+                              "some-pkg==2.0\nadded==1.0 # note\n")
+        self.assertEqual(report["counts"]["upgraded"], 1)
+        self.assertEqual(report["counts"]["added"], 1)
+        self.assertEqual(report["counts"]["removed"], 1)
+        row = next(r for r in report["changes"] if r["name"] == "some-pkg")
+        self.assertEqual(row["directness_before"], "unknown")
+        self.assertEqual(row["directness_after"], "unknown")
+
+    def test_python_rejects_options_and_unpinned(self):
+        for line in ("-r secret.txt", "--index-url https://host.test/a", "-e .", "project @ https://host.test/",
+                     "project>=1", "project", "project==1.*", "project===1", "x==1; os_name == 'nt'",
+                     "project[extra]==1", "-c x", "bad--==1", "project==nonsense", "project==1..2"):
+            with self.subTest(line=line):
+                run = self.command("good==1\n", "good==2\n" + line + "\n", "--json")
+                self.assertEqual(run.returncode, 2)
+                self.assertIn(b"line 2", run.stderr)
+                self.assertNotIn(line.encode(), run.stderr)
+                self.assertEqual(run.stdout, b"")
+
+    def test_python_duplicate_normalized_names(self):
+        with self.assertRaisesRegex(dep.DependencyInputError, "duplicate"):
+            self.compare("a_pkg==1\na-pkg==1\n", "a-pkg==2")
+
+    def test_npm_duplicate_json_key_and_unsupported_version(self):
+        for data in ('{"lockfileVersion":3,"packages":{"":{},"":{}}}',
+                     '{"lockfileVersion":1,"packages":{"":{}}}', '{"lockfileVersion":true,"packages":{"":{}}}',
+                     '{"lockfileVersion":3,"packages":{}}', '{"lockfileVersion":3,"packages":{"":{},"x":NaN}}'):
+            with self.subTest(data=data), self.assertRaises(dep.DependencyInputError):
+                self.compare(data, npm({}))
+
+    def test_npm_invalid_metadata_or_locations_are_not_skipped(self):
+        for key, value in (
+            ("node_modules/a", {"version": 1.0}),
+            ("node_modules/a", {"name": "a"}),
+            ("node_modules/a", {"link": "true"}),
+            ("node_modules/a", {"link": True}),
+            ("../x", package(name="a")),
+            ("/absolute", package(name="a")),
+            ("node_modules/@scope", package()),
+            ("node_modules/a/b", package()),
+            ("node_modules/a", package(resolved="contains\ncontrol")),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(dep.DependencyInputError):
+                self.compare(npm({key: value}), npm({}))
+
+    def test_npm_ambiguous_case_locations(self):
+        with self.assertRaisesRegex(dep.DependencyInputError, "ambiguous"):
+            self.compare(npm({"node_modules/A": package(), "node_modules/a": package()}), npm({}))
+
+    def test_npm_link_not_followed_to_filesystem(self):
+        with patch.object(dep.os, "open", wraps=dep.os.open) as spy:
+            report = self.compare(npm({"node_modules/a": {"link": True, "resolved": "../private-target"}}),
+                                  npm({"node_modules/a": {"link": True, "resolved": "../private-target"}}))
+            self.assertEqual(spy.call_count, 2)
+        self.assertEqual(report["counts"]["uncomparable"], 1)
+        self.assertNotIn("private-target", json.dumps(report))
+
+    def test_hostile_json_depth_and_input_limit(self):
+        with self.assertRaises(dep.DependencyInputError):
+            self.compare('{"x":' + "[" * 3000 + "0" + "]" * 3000 + "}", npm({}))
+        with patch.object(dep, "MAX_BYTES", 8), self.assertRaises(dep.DependencyInputError):
+            self.compare("long_name==1", "x==1")
+
+    def test_entry_limit_fails_without_partial_policy(self):
+        with patch.object(dep, "MAX_ENTRIES", 1), self.assertRaisesRegex(dep.DependencyInputError, "limit"):
+            self.compare("a==1\nb==2\n", "a==1", policy={"max_added": 0})
+
+    def test_ecosystem_mismatch(self):
+        with self.assertRaisesRegex(dep.DependencyInputError, "same dependency"):
+            self.compare(npm({}), "a==1")
+
+    def test_declared_policy_is_advisory_no_default_gate(self):
+        report = self.compare("a==2", "a==1\nb==1")
+        self.assertIsNone(report["policy"])
+        run = self.command("a==2", "a==1\nb==1", "--max-added", "0", "--deny-downgrades", "--json")
+        self.assertEqual(run.returncode, 0)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["policy"]["status"], "violated")
+        self.assertEqual([r["status"] for r in report["policy"]["checks"]], ["violated", "violated"])
+
+    def test_policy_unknown_instead_of_false_success(self):
+        report = self.compare("a==1.0+local", "a==2.0+other", policy={"deny_downgrades": True})
+        self.assertEqual(report["policy"]["status"], "inconclusive")
+        report = self.compare("a==1", "a==1", policy={"deny_source_changes": True})
+        self.assertEqual(report["policy"]["status"], "inconclusive")
+        report = self.compare(npm({"node_modules/a": package()}), npm({"node_modules/a": package()}),
+                              policy={"deny_source_changes": True})
+        self.assertEqual(report["policy"]["status"], "inconclusive")
+
+    def test_invalid_policy_rules(self):
+        for policy in ({"unknown": 1}, {"max_added": -1}, {"max_added": True}, {"deny_downgrades": 1}):
+            with self.subTest(policy=policy), self.assertRaises(dep.DependencyInputError):
+                self.compare("a==1", "a==2", policy=policy)
+
+    def test_native_producer_npm_v2_v3_examples(self):
+        directory = Path(__file__).parent / "examples" / "dependencies"
+        report = dep.compare_snapshots(
+            dep.read_snapshot(str(directory / "base.package-lock.json")),
+            dep.read_snapshot(str(directory / "candidate.package-lock.json")),
+        )
+        self.assertEqual(report["base_lockfile_version"], 2)
+        self.assertEqual(report["candidate_lockfile_version"], 3)
+        self.assertEqual(report["counts_by_location"]["installed_or_pinned"]["upgraded"], 1)
+        self.assertEqual(report["counts_by_location"]["workspace_definitions"]["upgraded"], 1)
+        self.assertEqual(report["duplicate_installations"], [])
+        self.assertNotIn("packages/fixture-dep", json.dumps(report))
+
+    def test_native_producer_pip_freeze_examples(self):
+        directory = Path(__file__).parent / "examples" / "dependencies"
+        report = dep.compare_snapshots(dep.read_snapshot(str(directory / "base.requirements.txt")),
+                                       dep.read_snapshot(str(directory / "candidate.requirements.txt")))
+        self.assertEqual(report["counts"]["upgraded"], 1)
+        self.assertEqual(report["counts"]["added"], 1)
+
+    def test_symlink_rejected(self):
+        self.base.write_text("example==1")
+        try:
+            self.candidate.symlink_to(self.base)
+        except (OSError, NotImplementedError):
+            self.skipTest("host cannot create symlinks")
+        with self.assertRaisesRegex(dep.DependencyInputError, "regular"):
+            dep.read_snapshot(str(self.candidate))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no native FIFO support")
+    def test_fifo_rejected_before_open(self):
+        os.mkfifo(self.base)
+        with patch.object(dep.os, "open", side_effect=AssertionError("must not open FIFO")):
+            with self.assertRaisesRegex(dep.DependencyInputError, "regular"):
+                dep.read_snapshot(str(self.base))
+
+    def test_secret_path_error_curated(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "coverwhy_dependencies", "compare", "TEST_PRIVATE_PATH", str(self.candidate)],
+            capture_output=True, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn(b"TEST_PRIVATE_PATH", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
