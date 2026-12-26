@@ -270,26 +270,24 @@ def _parse_diff_git_header(rest: str) -> Tuple[str, str]:
         while i < n and rest[i] == " ":
             i += 1
     if len(parts) == 2:
-        old_p = _strip_diff_prefix(parts[0], "a/")
-        new_p = _strip_diff_prefix(parts[1], "b/")
-        if old_p is None or new_p is None:
+        if "/dev/null" in parts or parts[0] == "a/" or parts[1] == "b/":
             raise ValueError(f"invalid path in 'diff --git {rest}'")
-        return old_p, new_p
+        return parts[0], parts[1]
     # Git quotes each path independently: spaces alone do not trigger quoting,
     # while e.g. a non-ASCII path can be C-quoted. That quote delimits the pair.
     left_quoted = re.fullmatch(r'("a/(?:[^"\\]|\\.)+") (b/[^"]+)', rest)
     if left_quoted:
-        return _unescape_git_path(left_quoted[1])[2:], left_quoted[2][2:]
+        return _unescape_git_path(left_quoted[1]), left_quoted[2]
     right_quoted = re.fullmatch(r'(a/[^"]+) ("b/(?:[^"\\]|\\.)+")', rest)
     if right_quoted:
-        return right_quoted[1][2:], _unescape_git_path(right_quoted[2])[2:]
+        return right_quoted[1], _unescape_git_path(right_quoted[2])
     # Fallback for unquoted paths containing spaces: split on " b/" when unique
     idx = rest.find(" b/")
     if idx != -1 and rest.startswith("a/") and rest.find(" b/", idx + 1) == -1:
         old_p = rest[2:idx]
         new_p = rest[idx + 3 :]
         if old_p and new_p:
-            return old_p, new_p
+            return "a/" + old_p, "b/" + new_p
     raise ValueError(f"cannot parse 'diff --git {rest}' header")
 
 
@@ -429,11 +427,13 @@ class _LineMapper:
         return None
 
 
-def _file_headers(lines: List[str], idx: int) -> Tuple[Optional[str], Optional[str]]:
-    old_path = _parse_header_path(lines[idx][4:], "a/")
+def _file_headers(
+    lines: List[str], idx: int, prefixes: Tuple[str, str] = ("a/", "b/"),
+) -> Tuple[Optional[str], Optional[str]]:
+    old_path = _parse_header_path(lines[idx][4:], prefixes[0])
     if idx + 1 >= len(lines) or not lines[idx + 1].startswith("+++ "):
         raise ValueError(f"missing '+++' header after '{lines[idx]}' on line {idx + 2}")
-    return old_path, _parse_header_path(lines[idx + 1][4:], "b/")
+    return old_path, _parse_header_path(lines[idx + 1][4:], prefixes[1])
 
 
 def _git_status(paths: Tuple[str, str], headers: Optional[Tuple[Optional[str], Optional[str]]],
@@ -492,6 +492,34 @@ def _reject_mnemonic_prefixes(header: str, paths: Optional[Tuple[str, str]], met
             )
 
 
+def _git_prefixes(paths: Tuple[str, str], metadata: Dict[str, str]) -> Tuple[str, str]:
+    """Return the path prefixes a "diff --git" header proves: git's a/ b/, or none.
+
+    Git writes one name on both sides except for renames and copies, whose
+    "rename from/to" lines give the names without any prefix. So equal sides carry
+    no prefix (--no-prefix, even for folders called a or b). Anything else must be
+    exactly a/ and b/; custom or reversed prefixes would name the wrong files.
+    """
+    old, new = paths
+    moved = next((s for s in ("rename", "copy") if s + " from" in metadata or s + " to" in metadata), None)
+    if moved:
+        source, target = metadata.get(moved + " from"), metadata.get(moved + " to")
+        if source is None or target is None or not (old.endswith(source) and new.endswith(target)):
+            return "a/", "b/"  # _git_status reports the incomplete or contradictory lines.
+        found = old[:len(old) - len(source)], new[:len(new) - len(target)]
+        if found in (("a/", "b/"), ("", "")):
+            return found
+    elif old == new:
+        return "", ""
+    elif old.startswith("a/") and new.startswith("b/"):
+        return "a/", "b/"
+    raise ValueError(
+        f"cannot tell which path prefixes 'diff --git {old} {new}' uses; only git's a/ b/ or none are read. "
+        "Regenerate the patch without -R using: git diff --default-prefix "
+        "(git older than 2.41: git diff --src-prefix=a/ --dst-prefix=b/)"
+    )
+
+
 def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     """Return one file, its copy flag (also for binary copies), and the next index."""
     line = lines[idx]
@@ -530,7 +558,7 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
                 break
             if headers is not None:
                 raise ValueError("duplicate ---/+++ file headers in Git diff entry")
-            headers = _file_headers(lines, idx)
+            headers = _file_headers(lines, idx, ("", ""))
             idx += 2
             continue
         if not cur.strip():
@@ -557,6 +585,17 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
 
     if paths is not None:
         _reject_mnemonic_prefixes(header, paths, metadata)
+        prefixes = _git_prefixes(paths, metadata)
+        old_name, new_name = (
+            path[len(prefix):] if path.startswith(prefix) else path for path, prefix in zip(paths, prefixes)
+        )
+        paths = old_name, new_name
+        if headers is not None:
+            old_header, new_header = (
+                path[len(prefix):] if path is not None and path.startswith(prefix) else path
+                for path, prefix in zip(headers, prefixes)
+            )
+            headers = old_header, new_header
     action = _git_status(paths, headers, metadata) if paths is not None else ""
     pair = headers if headers is not None else paths
     assert pair is not None
