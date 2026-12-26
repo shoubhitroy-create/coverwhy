@@ -290,7 +290,17 @@ function pyFixed(v,places){
   const exact=v.toFixed(100),cut=exact.indexOf(".")+1+places;
   return /^50*$/.test(exact.slice(cut))&&Number(exact[cut-1])%2===0?exact.slice(0,cut):v.toFixed(places);
 }
-const fmtPct=pct=>pct===null?"N/A":pyFixed(pct,2)+"%";
+// Mirrors _percent_text: two decimals, but only an exact 0 or 100 (boundary) may read as 0 or 100.
+function percentText(pct,boundary){
+  if(boundary)return pyFixed(pct,2);
+  for(let places=2;places<=12;places++){
+    const text=pyFixed(pct,places);
+    if(Number(text)!==0&&Number(text)!==100)return text;
+  }
+  return pct>50?"99.999999999999":"0.000000000001";
+}
+const countText=(covered,total)=>percentText(100*covered/total,covered===0||covered===total);
+const fmtPct=pct=>pct===null?"N/A":percentText(pct,pct===0||pct===100)+"%";
 const isPlainObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
 const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
@@ -518,6 +528,8 @@ function parse(text){
   for(const [i,line] of lines.entries()){
     const match=/^(.+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)$/.exec(line);
     if(!match)throw Error("Invalid block on line "+(i+2));
+    if(match[6].length>19||match[7].length>19)
+      throw Error("statement or hit count on line "+(i+2)+" has more than 19 digits; Go cannot produce it");
     const name=match[1], nums=match.slice(2,7).map(Number),[a,b,c,d,n]=nums;
     if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))
       throw Error("Invalid location or count on line "+(i+2));
@@ -1355,7 +1367,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td>${hasExcl?`<td class="num">${r.excluded||0}</td>`:""}<td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
       `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
-      `<div class="kpi"><small>Total</small><strong>${pyFixed(report.pct,2)}%</strong></div>`+
+      `<div class="kpi"><small>Total</small><strong>${countText(...report.total)}%</strong></div>`+
       `<div class="kpi"><small>${esc(unit)}</small><strong>${cov}/${tot}</strong></div>`+
       (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_total}</strong></div>`:"")+
       `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
@@ -1387,8 +1399,8 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     `<ul>${d.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`+
     (d.checks.length?`<p>Next checks:</p><ul>${d.checks.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:"")+
     `<p>Limits: ${esc(d.limits)}</p></div><div class="kpis">`+
-    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${pyFixed(100*x/n,2)}%</strong></div>`+
-    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${pyFixed(100*y/m,2)}%</strong></div>`+
+    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${countText(x,n)}%</strong></div>`+
+    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${countText(y,m)}%</strong></div>`+
     `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
     (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_before||0} → ${report.excluded_after||0}</strong></div>`:"")+
     `<div class="kpi"><small>File list</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
@@ -1480,7 +1492,7 @@ function renderReport(r,label){
   const unit=(r.unit||"statements").toUpperCase();
   const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
   $("kind").textContent=label+" · "+unit;
-  $("change").textContent=isSingle?(pyFixed(r.pct,2)+"%"):pp(r.delta_pp);
+  $("change").textContent=isSingle?(countText(...r.total)+"%"):pp(r.delta_pp);
   const kpis=$("kpis");kpis.replaceChildren();
   const makeKpi=(title,val,cls="")=>{
     const card=add(kpis,"div","","kpi");
@@ -1494,7 +1506,7 @@ function renderReport(r,label){
   const v=$("verdict");
   let d;
   if(isSingle){
-    d={code:"single",severity:"neutral",headline:pyFixed(r.pct,2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
+    d={code:"single",severity:"neutral",headline:countText(...r.total)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
       facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
   }else d=diagnose(r);
   state.severity=d.severity;
@@ -1512,12 +1524,12 @@ function renderReport(r,label){
   $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
     v.hidden=true;
-    makeKpi("Total",pyFixed(r.pct,2)+"%");
+    makeKpi("Total",countText(...r.total)+"%");
     makeKpi(unit,r.total[0]+"/"+r.total[1]);
     if(hasExcl)makeKpi("Excluded",String(r.excluded_total));
     makeKpi("Packages",String(r.packages.length));
     makeKpi("Files",String(r.files.length));
-    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+pyFixed(r.pct,2)+"%)");
+    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+countText(...r.total)+"%)");
     add(add($("bars"),"div","","track"),"div","","fill").style.width=r.pct+"%";
     $("notice").hidden=true;
     $("explain").textContent="Sorted lowest coverage first.";
@@ -1525,14 +1537,14 @@ function renderReport(r,label){
     const [x,n]=r.before,[y,m]=r.after;
     v.hidden=false;
     v.textContent=explainDelta(r);
-    makeKpi("Previous",pyFixed(100*x/n,2)+"%");
-    makeKpi("Current",pyFixed(100*y/m,2)+"%");
+    makeKpi("Previous",countText(x,n)+"%");
+    makeKpi("Current",countText(y,m)+"%");
     makeKpi("Delta",pp(r.delta_pp),TONES[d.severity]);
     if(hasExcl)makeKpi("Excluded",(r.excluded_before||0)+" → "+(r.excluded_after||0));
     makeKpi("File list",r.scope_changed?"Changed":"Unchanged");
     for(const [lbl,[a,b]] of [["Previous",r.before],["Current",r.after]]){
       const pct=100*a/b;
-      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pyFixed(pct,2)+"%)");
+      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+countText(a,b)+"%)");
       const tone=lbl==="Previous"?" base":d.severity==="better"?" good":"";
       add(add($("bars"),"div","","track"),"div","","fill"+tone).style.width=pct+"%";
     }

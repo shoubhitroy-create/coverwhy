@@ -740,6 +740,21 @@ with sync_playwright() as w:
     assert p.evaluate("v => v.map(pp)", values) == [
         ("+" if v > 0 else "") + f"{v:+.3f}".lstrip("+") + " pp" for v in values]
 
+    # Only an exact 0 or 100 reads as 0 or 100, with the CLI's digits
+    near = [(99999, 100000), (1, 100000), (19999, 20000), (9999, 10000), (10**15 - 1, 10**15),
+            (1, 10**15), (7, 7), (0, 7), (199999, 200000), (1, 200000), (1, 3)]
+    assert p.evaluate("t => t.map(([x, n]) => countText(x, n))", near) == [
+        coverwhy._percent_text(100 * x / n, x in (0, n)) for x, n in near]
+    assert p.evaluate("t => t.map(([x, n]) => fmtPct(100 * x / n))", near) == [
+        coverwhy.format_pct(100 * x / n) for x, n in near]
+    p.locator("#clear").click()
+    p.locator("#head").set_input_files([{"name": "near.info", "mimeType": "text/plain", "buffer": (
+        "SF:a\n" + "".join(f"DA:{i},{int(i > 1)}\n" for i in range(1, 100001)) + "end_of_record\n").encode()}])
+    p.locator("#change", has_text="99.999%").wait_for(timeout=2000)
+    assert "100.00%" not in p.locator("article").text_content()
+    near_html = save("#save-html")
+    assert "99.999%" in near_html and "100.00%" not in near_html
+
     # Path notes and the delta match the CLI in every format
     pairs = ((["src\\a.py", "src\\b.py"], ["src/a.py", "src/b.py"]), (["src/a.py"], ["/ci/src/a.py"]),
              (["/x/a.py"], ["/y/a.py"]), (["src\\a.py"], ["src/c.py"]))
