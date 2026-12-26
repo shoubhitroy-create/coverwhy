@@ -1581,7 +1581,9 @@ def _escape_unprintable_output():
     """Show names a legacy console encoding lacks as escapes instead of crashing."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None and getattr(stream, "errors", None) == "strict":
+        # Windows redirected streams may use surrogateescape, which still
+        # raises for valid Unicode names outside the stream's code page.
+        if reconfigure is not None and getattr(stream, "errors", None) in ("strict", "surrogateescape"):
             reconfigure(errors="backslashreplace")
 
 
