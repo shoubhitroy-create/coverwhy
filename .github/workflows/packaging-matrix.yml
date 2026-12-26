@@ -65,7 +65,7 @@ jobs:
           with zipfile.ZipFile(wheels[0]) as zf:
               names = zf.namelist()
               top_py = sorted(n for n in names if "/" not in n and n.endswith(".py"))
-              assert top_py == ["baseline.py", "cobertura.py", "coverwhy.py", "diagnose.py", "lcov.py", "pydiff.py", "testhealth.py"], f"unexpected modules: {top_py}"
+              assert top_py == ["baseline.py", "cobertura.py", "coverwhy.py", "coverwhy_samples.py", "coverwhy_tests_cli.py", "coverwhy_triage.py", "diagnose.py", "lcov.py", "pydiff.py", "testhealth.py"], f"unexpected modules: {top_py}"
               meta_name = next(n for n in names if n.endswith(".dist-info/METADATA"))
               meta = zf.read(meta_name).decode("utf-8")
               req_dist = [line for line in meta.splitlines() if line.startswith("Requires-Dist:")]
@@ -94,7 +94,7 @@ jobs:
           cd "$RUNNER_TEMP"
           VER="$("$BIN/coverwhy" --version)"
           echo "version=$VER"
-          test "$VER" = "coverwhy 0.7.1"
+          test "$VER" = "coverwhy 0.8.0rc1"
           "$BIN/coverwhy-baseline" --help > /dev/null
 
           # Real walkthrough fixtures
@@ -193,6 +193,8 @@ jobs:
           # Uninstall & reinstall from sdist
           "$BIN/pip" uninstall -y --quiet coverwhy
           "$BIN/pip" install --quiet --no-deps "$RUNNER_TEMP"/dist/*.tar.gz
-          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.7.1"
+          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.8.0rc1"
           "$BIN/coverwhy-tests" --help > /dev/null
+          "$BIN/coverwhy-tests" demo | grep -F "14 of 100 tests failed. 12 of them report the same error"
+          "$BIN/coverwhy-tests" diagnose "$RUNNER_TEMP/jh-head/head.xml" | grep -F "1 of 2 tests failed"
           echo "ALL PACKAGING CHECKS PASSED"

@@ -33,7 +33,7 @@ with sync_playwright() as w:
     p.on("console", lambda m: m.type == "error" and errors.append(m.text))
     requests = []
     p.on("request", lambda r: requests.append(r.url))
-    p.goto(Path("docs/index.html").resolve().as_uri())
+    p.goto(Path("docs/index.html").resolve().as_uri() + "#coverage")
 
     # Chromium's renderer allows 10 downloads per second per frame and silently drops
     # the rest (kBurstDownloadLimit in blink's local_frame.cc). It is a rate limit, not a
@@ -66,7 +66,7 @@ with sync_playwright() as w:
     assert not p.locator("#files").evaluate("d => d.open")
 
     # Keyboard: Tab reaches "Try the demo"; Enter moves focus to the result
-    for _ in range(5):
+    for _ in range(12):
         p.keyboard.press("Tab")
         if p.evaluate("document.activeElement.id") == "try":
             break
@@ -101,7 +101,7 @@ with sync_playwright() as w:
     open_all()
 
     # Initial Go deleted-file demo & 360px mobile layout check
-    print(p.locator("article").inner_text()[:260])
+    print(p.locator("#report").inner_text()[:260])
     assert p.evaluate("document.documentElement.scrollWidth") == 360
     assert "Net covered statements unchanged" in p.locator("#verdict").inner_text()
     assert "Statement identity is unknown" in p.locator("#verdict").inner_text()
@@ -163,7 +163,7 @@ with sync_playwright() as w:
     p.locator("#head").set_input_files("examples/python-base.json")
     p.get_by_text("SINGLE PROFILE · EXECUTABLE LINES").wait_for(timeout=2000)
     assert "N/A" in p.locator("#list").inner_text()
-    assert "NaN" not in p.locator("article").inner_text()
+    assert "NaN" not in p.locator("#report").inner_text()
 
     # Incompatible mixed Go + Python reports must fail clearly
     p.locator("#base").set_input_files("examples/base.out")
@@ -198,7 +198,7 @@ with sync_playwright() as w:
         p.locator("#head").set_input_files(str(zero))
         p.get_by_text("SINGLE PROFILE · STATEMENTS").wait_for(timeout=2000)
         assert "N/A" in p.locator("#list").inner_text()
-        assert "NaN" not in p.locator("article").inner_text()
+        assert "NaN" not in p.locator("#report").inner_text()
 
         # Duplicate JSON key detection in browser JS
         dup = Path(tmp) / "dup.json"
@@ -743,7 +743,7 @@ with sync_playwright() as w:
     p.locator("#head").set_input_files([{"name": "near.info", "mimeType": "text/plain", "buffer": (
         "SF:a\n" + "".join(f"DA:{i},{int(i > 1)}\n" for i in range(1, 100001)) + "end_of_record\n").encode()}])
     p.locator("#change", has_text="99.999%").wait_for(timeout=2000)
-    assert "100.00%" not in p.locator("article").text_content()
+    assert "100.00%" not in p.locator("#report").text_content()
     near_html = save("#save-html")
     assert "99.999%" in near_html and "100.00%" not in near_html
 

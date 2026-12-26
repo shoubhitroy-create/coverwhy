@@ -87,7 +87,7 @@ jobs:
         run: |
           python -c '
           import ast, pathlib
-          for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py", "lcov.py", "cobertura.py", "diagnose.py", "testhealth.py"):
+          for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py", "lcov.py", "cobertura.py", "diagnose.py", "testhealth.py", "coverwhy_triage.py", "coverwhy_tests_cli.py", "coverwhy_samples.py"):
               ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
           print("Python 3.9 AST check passed")
           '
@@ -115,8 +115,8 @@ jobs:
       - name: Run ruff and mypy
         run: |
           python -m pip install --quiet ruff mypy
-          ruff check --select=F,B,W coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py
-          mypy --ignore-missing-imports coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py
+          ruff check --select=F,B,W coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
+          mypy --ignore-missing-imports coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py testhealth.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
       - name: Go multi-package and multi-module smoke test
         run: |
           set -eu
@@ -211,6 +211,19 @@ jobs:
           test "$DELTA" = ""
           test "$AFTER_PCT" = 75.00
           test "$FAILED" = false
+      - name: Exercise composite action (test results only)
+        id: tests-only
+        uses: ./
+        with:
+          tests-base: tests/fixtures/junit/pytest.base.junit
+          tests-head: tests/fixtures/junit/pytest.head.junit
+      - name: Check test-result outputs
+        env:
+          FAILING: ${{ steps.tests-only.outputs.tests-failing }}
+          MISSING: ${{ steps.tests-only.outputs.tests-missing }}
+        run: |
+          test "$FAILING" = 1
+          test "$MISSING" = 2
       - name: Test installed command, sdist/wheel build, twine check, and real coverage.py
         run: |
           python -m venv /tmp/coverwhy-env
@@ -228,3 +241,5 @@ jobs:
           /tmp/coverwhy-env/bin/pip install --quiet playwright==1.56.0
           PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser.py
           PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser_first_use.py
+          PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser_tests_parity.py
+          PYTHONPATH=. /tmp/coverwhy-env/bin/python tests/browser_tests_view.py

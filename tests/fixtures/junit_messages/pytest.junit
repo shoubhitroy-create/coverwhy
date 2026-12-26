@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="2" failures="12" skipped="2" tests="21" time="1.067" timestamp="2026-12-26T20:12:27.687628+05:30" hostname="host"><testcase classname="test_shop" name="test_api[50001]" time="0.001"><failure message="ConnectionError: could not connect to http://localhost:50001/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50001
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50001
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50001/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_api[50002]" time="0.000"><failure message="ConnectionError: could not connect to http://localhost:50002/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50002
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50002
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50002/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_api[50003]" time="0.000"><failure message="ConnectionError: could not connect to http://localhost:50003/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50003
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50003
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50003/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_equal" time="0.001"><failure message="AssertionError: assert {'total': 3} == {'total': 4}&#10;  &#10;  Differing items:&#10;  {'total': 3} != {'total': 4}&#10;  Use -v to get more diff">&gt;   def test_equal(): assert {"total": 3} == {"total": 4}
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert {'total': 3} == {'total': 4}
+E     
+E     Differing items:
+E     {'total': 3} != {'total': 4}
+E     Use -v to get more diff
+
+test_shop.py:12: AssertionError</failure></testcase><testcase classname="test_shop" name="test_equal2" time="0.000"><failure message="AssertionError: cart total is wrong&#10;assert 1 == 2">&gt;   def test_equal2(): assert 1 == 2, "cart total is wrong"
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: cart total is wrong
+E   assert 1 == 2
+
+test_shop.py:13: AssertionError</failure></testcase><testcase classname="test_shop" name="test_key" time="0.000"><failure message="KeyError: 'missing'">&gt;   def test_key(): {}["missing"]
+                    ^^^^^^^^^^^^^
+E   KeyError: 'missing'
+
+test_shop.py:14: KeyError</failure></testcase><testcase classname="test_shop" name="test_setup" time="0.000"><error message="failed on setup with &quot;ConnectionRefusedError: [Errno 111] Connection refused: db at 127.0.0.1:54321&quot;">@pytest.fixture
+    def db():
+&gt;       raise ConnectionRefusedError(111, "Connection refused: db at 127.0.0.1:54321")
+E       ConnectionRefusedError: [Errno 111] Connection refused: db at 127.0.0.1:54321
+
+test_shop.py:4: ConnectionRefusedError</error></testcase><testcase classname="test_shop" name="test_teardown" time="0.000"><error message="failed on teardown with &quot;RuntimeError: cleanup failed&quot;">@pytest.fixture
+    def bad_teardown():
+        yield 1
+&gt;       raise RuntimeError("cleanup failed")
+E       RuntimeError: cleanup failed
+
+test_shop.py:8: RuntimeError</error></testcase><testcase classname="test_shop" name="test_bare" time="0.000"><failure message="assert False">&gt;   def test_bare(): assert False
+                     ^^^^^^^^^^^^
+E   assert False
+
+test_shop.py:17: AssertionError</failure></testcase><testcase classname="test_shop" name="test_noargs" time="0.000"><failure message="ValueError">&gt;   def test_noargs(): raise ValueError
+                       ^^^^^^^^^^^^^^^^
+E   ValueError
+
+test_shop.py:18: ValueError</failure></testcase><testcase classname="test_shop" name="test_slow" time="1.002"><failure message="Failed: Timeout (&gt;1.0s) from pytest-timeout.">@pytest.mark.timeout(1)
+    def test_slow():
+&gt;       import time; time.sleep(5)
+                     ^^^^^^^^^^^^^
+E       Failed: Timeout (&gt;1.0s) from pytest-timeout.
+
+test_shop.py:21: Failed</failure></testcase><testcase classname="test_shop" name="test_skip" time="0.000"><skipped type="pytest.skip" message="needs docker">/work/shop/py/test_shop.py:22: needs docker</skipped></testcase><testcase classname="test_shop" name="test_x" time="0.000"><skipped type="pytest.xfail" message="bug 12" /></testcase><testcase classname="test_shop" name="test_ok[a\nb]" time="0.000" /><testcase classname="test_shop" name="test_ok[\xe9\u2603]" time="0.000" /><testcase classname="test_shop" name="test_ok[&lt;&amp;&gt;]" time="0.000" /><testcase classname="test_shop.TestU" name="test_sub" time="0.005"><failure message="AssertionError: 1 != 0">self = &lt;test_shop.TestU testMethod=test_sub&gt;
+
+    def test_sub(self):
+        for i in range(3):
+&gt;           with self.subTest(i=i): self.assertEqual(i,0)
+                                    ^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: 1 != 0
+
+test_shop.py:32: AssertionError</failure><failure message="AssertionError: 2 != 0">self = &lt;test_shop.TestU testMethod=test_sub&gt;
+
+    def test_sub(self):
+        for i in range(3):
+&gt;           with self.subTest(i=i): self.assertEqual(i,0)
+                                    ^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: 2 != 0
+
+test_shop.py:32: AssertionError</failure></testcase><testcase classname="test_shop.TestU" name="test_u" time="0.001"><failure message="AssertionError: Lists differ: [1, 2] != [1, 3]&#10;&#10;First differing element 1:&#10;2&#10;3&#10;&#10;- [1, 2]&#10;?     ^&#10;&#10;+ [1, 3]&#10;?     ^">self = &lt;test_shop.TestU testMethod=test_u&gt;
+
+&gt;   def test_u(self): self.assertEqual([1,2],[1,3])
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Lists differ: [1, 2] != [1, 3]
+E   
+E   First differing element 1:
+E   2
+E   3
+E   
+E   - [1, 2]
+E   ?     ^
+E   
+E   + [1, 3]
+E   ?     ^
+
+test_shop.py:29: AssertionError</failure></testcase></testsuite></testsuites>
