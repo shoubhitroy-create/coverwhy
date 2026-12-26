@@ -48,7 +48,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain the difference in the run summary
-        uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c # v0.6.4
+        uses: shoubhitroy-create/coverwhy@2548f26e808fe3e44eaa362243ef70e82a9cfcb3 # v0.7.0
         with:
           base: base.out
           head: head.out
@@ -69,12 +69,12 @@ The composite action above accepts profile **files**, not directories. For multi
 coverwhy reports/base reports/head --by-package --html coverage.html
 ```
 
-Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.6.4 safety release in a virtual environment:
+Open the HTML for matched module comparisons and a list of unmatched profiles. A head-only profile means **no comparable baseline**, not “the module improved from 0%.” If adapting the multi-module example for an organization requiring immutable dependencies, also pin its checkout, setup, artifact-upload and CoverWhy install references. For CLI installation of the v0.7.0 release in a virtual environment:
 
 ```bash
-python3 -m pip install coverwhy==0.6.4
-# Or the v0.6.4 release archive:
-# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.6.4.zip'
+python3 -m pip install coverwhy==0.7.0
+# Or the v0.7.0 release archive:
+# python3 -m pip install 'https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.7.0.zip'
 ```
 
 Suggested project README or workflows README text: “Open the PR’s **Coverage diff** Actions run and read its **Summary**. Reporting uses local Go profiles and needs no service token. To adopt a hosted coverage service later, keep the profile-generation steps and configure that service separately.”

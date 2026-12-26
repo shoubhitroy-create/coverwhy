@@ -91,7 +91,6 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .meta{font-size:13px;color:#41635f}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 code{font-size:13px}
-.preview{display:inline-block;font:600 12px/1.4 system-ui;color:#5c3207;background:#fff2d9;border:1px solid #a96500;border-radius:6px;padding:1px 7px}
 .next-step{margin:12px 0 6px;font-size:16px}
 footer{margin:24px 0;font-size:13px;color:#41635f}
 @media(max-width:640px){
@@ -192,7 +191,6 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 
 <h2 id="yours">Compare your own reports</h2>
 <p class="meta">Choose one report to see its totals, or two from the same project to see what changed. Use the same format and settings: Go coverprofile, Python coverage.py JSON, LCOV or Cobertura XML.</p>
-<p class="meta" data-unreleased>LCOV and Cobertura work on this page. <span class="preview">Preview: not in the published CLI yet</span></p>
 <section class="drop-grid" aria-label="Coverage reports">
   <label class="drop" id="drop-base">
     Previous report (before the change)
@@ -219,8 +217,8 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
           <option value="auto">Auto-detect</option>
           <option value="go">Go coverprofile</option>
           <option value="coverage-py">Python coverage.py JSON</option>
-          <option value="lcov">LCOV tracefile (Preview: not in the published CLI yet)</option>
-          <option value="cobertura">Cobertura XML (Preview: not in the published CLI yet)</option>
+          <option value="lcov">LCOV tracefile</option>
+          <option value="cobertura">Cobertura XML</option>
         </select>
       </div>
       <label class="inline"><input type="checkbox" id="norm"> Normalize separators (\ → /)</label>
@@ -238,24 +236,24 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   <h3>Go</h3><pre>go test -coverprofile=cover.out ./...</pre>
   <h3>Python (coverage.py)</h3><pre>coverage run -m pytest
 coverage json -o coverage.json</pre>
-  <h3>LCOV (for example Vitest or Jest) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>npx vitest run --coverage --coverage.reporter=lcov
+  <h3>LCOV (for example Vitest or Jest)</h3><pre>npx vitest run --coverage --coverage.reporter=lcov
 npx jest --coverage --coverageReporters=lcov</pre>
-  <h3>Cobertura XML (for example .NET, gcovr or coverage.py) <span class="preview">Preview: not in the published CLI yet</span></h3><pre>dotnet test --collect:"XPlat Code Coverage"
+  <h3>Cobertura XML (for example .NET, gcovr or coverage.py)</h3><pre>dotnet test --collect:"XPlat Code Coverage"
 gcovr --cobertura coverage.xml
 coverage xml -o coverage.xml</pre>
 </details>
 
 <details class="help" id="cli">
   <summary>Use it from the command line or in CI</summary>
-  <h3>Published CLI (Go and coverage.py)</h3><pre id="install">pip install coverwhy==0.6.4
-coverwhy base.out head.out</pre>
+  <h3>Published CLI: Go, coverage.py JSON, LCOV and Cobertura</h3><pre id="install">pip install coverwhy==0.7.0
+coverwhy base.out head.out --explain</pre>
   <ul id="cli-features">
-    <li><code>--explain</code>: the plain-language answer <span class="preview">Preview: not in the published CLI yet</span></li>
-    <li><code>--tests</code>: test outcome changes next to coverage <span class="preview">Preview: not in the published CLI yet</span></li>
-    <li>LCOV reports <span class="preview">Preview: not in the published CLI yet</span></li>
-    <li>Cobertura XML reports <span class="preview">Preview: not in the published CLI yet</span></li>
+    <li><code>--explain</code>: the plain-language answer</li>
+    <li><code>--tests</code>: test outcome changes next to coverage</li>
+    <li>LCOV reports</li>
+    <li>Cobertura XML reports</li>
   </ul>
-  <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@3c348968d019f052c1a48a5209b70c7186bc3d2c # v0.6.4
+  <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@2548f26e808fe3e44eaa362243ef70e82a9cfcb3 # v0.7.0
   with:
     base: base.out
     head: head.out</pre>
@@ -270,10 +268,8 @@ coverwhy base.out head.out</pre>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-// ROLLOUT SWITCH: the newest coverwhy version on PyPI. Change it only after that version is live there.
-// Below 0.7.0 the page labels LCOV, Cobertura, --explain and --tests as a preview.
-const RELEASED_VERSION="0.6.4";
-const PREVIEW=!(RELEASED_VERSION.split(".").map(Number).reduce((a,n)=>a*1000+n,0)>=7000);
+// Version of the CLI offered by this page; update only after publication.
+const RELEASED_VERSION="0.7.0";
 const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};
 const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON",lcov:"LCOV tracefile",cobertura:"Cobertura XML"};
 const MAX_REPORT_BYTES=32*1024*1024;
@@ -1629,11 +1625,6 @@ $("clear").onclick=()=>{
   $("jump-to-result").hidden=true;
   $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
-$("install").textContent="pip install coverwhy=="+RELEASED_VERSION+"\ncoverwhy base.out head.out"+(PREVIEW?"":" --explain");
-if(!PREVIEW){
-  for(const e of document.querySelectorAll(".preview,[data-unreleased]"))e.remove();
-  for(const o of $("format").options)if(LABELS[o.value])o.textContent=LABELS[o.value];
-}
 $("demo").click();
 </script>
 </html>

@@ -4,20 +4,20 @@ Short answers to common installation, report-generation, CI, and interpretation 
 
 ## Installation & Environment Errors
 
-These installation examples target v0.6.4. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3.
+These installation examples target v0.7.0. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3.
 
 ### `command not found: coverwhy`
 - **Why:** The virtual environment's `bin/` (or `Scripts\`) directory is not active on `PATH`, or `coverwhy` is not installed yet.
 - **Fix (Unix / macOS):**
   ```bash
-  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.6.4
+  python3 -m venv .venv && .venv/bin/pip install coverwhy==0.7.0
   .venv/bin/coverwhy --version
   # Or isolated one-off/global CLI:
-  pipx install coverwhy==0.6.4
+  pipx install coverwhy==0.7.0
   ```
 - **Fix (Windows PowerShell):**
   ```powershell
-  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.6.4
+  py -3 -m venv .venv; .\.venv\Scripts\pip.exe install coverwhy==0.7.0
   .\.venv\Scripts\coverwhy.exe --version
   ```
 
@@ -47,7 +47,7 @@ These installation examples target v0.6.4. Do not use the optional `coverwhy-bas
 - `--strict-scope` is opt-in. Remove it if scope changes are expected, or check the listed `base-only` / `head-only` entries.
 
 ### Directory threshold reports an unmeasurable or missing head report
-- On v0.6.4, a base report replaced by a non-report head file fails requested thresholds (exit `1`); regenerate the head report rather than treating it as zero coverage.
+- Since v0.6.4, a base report replaced by a non-report head file fails requested thresholds (exit `1`); regenerate the head report rather than treating it as zero coverage.
 - Truly absent head reports warn during threshold evaluation; use `--strict-scope` when missing reports must fail the check. Unreadable folders fail the comparison (exit `2`).
 
 ### Path mismatch (`base-only` + `head-only` for the same file)
@@ -68,7 +68,7 @@ These installation examples target v0.6.4. Do not use the optional `coverwhy-bas
 - On `coverage.py < 7.13.1` with `branch_coverage: true`, `excluded_lines` can occasionally overlap `executed_lines` — fixed in CoverWhy `0.6.0` (on PyPI). See the [Python compatibility case study](case-studies/python-coverage-compatibility.md).
 
 ### `XML coverage reports are not supported` / `LCOV reports are not supported` (v0.6.4 and earlier)
-- CoverWhy supports Go coverprofiles (`.out`, `.cov`) and Python `coverage.py` JSON (`.json`).
+- Upgrade to 0.7.0 for LCOV and Cobertura XML. Versions through 0.6.4 accept Go coverprofiles and coverage.py JSON. Other XML formats are not coverage reports.
 - Generate JSON from `coverage.py` with `coverage json -o coverage.json`.
 
 ### `separator normalization collision` (exit `2`)

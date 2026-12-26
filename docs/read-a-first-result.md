@@ -35,13 +35,12 @@ If using two separate checkouts, identical file names need to be recorded relati
 
 In a [recorded comparison](../examples/diagnosis-demos/05-tests-changed-too/README.md), coverage rose from **898/958 to 900/958 lines**, but the test reports showed **43 newly skipped tests**. The next useful question wasn't “How do we raise coverage?” It was “Were those skips expected?” Review one named skip and its reason in the test logs. The reports don't prove the skips caused the coverage change.
 
-With your own earlier and later folders, pick the command that fits your version:
-
-- **Released 0.6.4:** `coverwhy earlier/coverage.json later/coverage.json` compares coverage.py JSON (or pass the two Go reports); `coverwhy-tests earlier/tests.xml later/tests.xml` compares compatible JUnit reports separately. Neither command changes your test suite.
-- **Source checkout containing the combined diagnostic:** run the following from the CoverWhy repository root, replacing the paths with your reports. On Windows, use `py` in place of `python` if that's your Python launcher. Both test XML files must be from the corresponding coverage runs. The same command also accepts two LCOV files, or two Cobertura files, in place of the two JSON files.
+With CoverWhy 0.7.0 installed, compare reports from the same two runs. Use a pair of coverage.py JSON, Go, LCOV or Cobertura reports and, optionally, a corresponding pair of JUnit XML reports:
 
 ```sh
-python coverwhy.py earlier/coverage.json later/coverage.json --explain --tests earlier/tests.xml later/tests.xml
+coverwhy earlier/coverage.json later/coverage.json --explain --tests earlier/tests.xml later/tests.xml
 ```
+
+To compare just the test results, run `coverwhy-tests earlier/tests.xml later/tests.xml`.
 
 No JUnit capture? Drop `--tests earlier/tests.xml later/tests.xml`; don't interpret the absence of test data as “all tests passed.” The test-health result is advisory; keep your normal test runner and CI gates. CoverWhy explains the recorded change, not whether a PR is safe to merge.
