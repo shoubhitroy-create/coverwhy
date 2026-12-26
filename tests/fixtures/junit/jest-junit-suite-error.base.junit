@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="3" failures="0" errors="0" time="1.162">
+  <testsuite name="c" errors="0" failures="0" skipped="0" timestamp="2026-01-01T00:00:00" time="0.449" tests="2">
+    <testcase classname="c in c" name="c in c" time="0.022">
+    </testcase>
+    <testcase classname="c also in c" name="c also in c" time="0">
+    </testcase>
+  </testsuite>
+  <testsuite name="d" errors="0" failures="0" skipped="0" timestamp="2026-01-01T00:00:00" time="0.071" tests="1">
+    <testcase classname="d a" name="d a" time="0.001">
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -15,14 +15,14 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 
 ## Copyable workflows
 
-> **REST artifact download:** Use `coverwhy-baseline fetch-artifact` only with **`v0.6.3` or later** (published on PyPI and GitHub Releases). Do not use the REST download option on earlier versions. The pinned cache-restore and local verification examples below do not invoke this command.
+> **REST artifact download:** Use `coverwhy-baseline fetch-artifact` only with **`v0.6.3` or later**. Do not use the REST download option on earlier versions. The pinned cache-restore and local verification examples below do not invoke this command.
 
 | Language | Save on `push: main` | Compare on `pull_request` |
 | --- | --- | --- |
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |
 | **Python** (`executable-line-coverage`) | [`examples/cached-baseline-python-save.yml`](../examples/cached-baseline-python-save.yml) | [`examples/cached-baseline-python-pr.yml`](../examples/cached-baseline-python-pr.yml) |
 
-All four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and are pinned consistently to immutable `v0.6.2` commit SHA `bc50f37efe829a8dfab87a5bd0df11233ce9faca`. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
+All four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and are pinned consistently to immutable `v0.6.4` commit SHA `3c348968d019f052c1a48a5209b70c7186bc3d2c`. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
 
 The save workflows upload exactly `manifest.json` and `report.out` (Go) or
 `report.json` (Python). The pinned
@@ -67,7 +67,7 @@ Do not rename old artifacts or change their schema field to bypass validation.
 These are declared config identities, not proof of the precise execution
 environment. Include applicable toolchain, lockfiles, installed dependency and
 nonsecret environment identity as inputs when required; never include secrets.
-All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.6.2`); update producer and consumer pins together when upgrading from v1.
+All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.6.4`); update producer and consumer pins together when upgrading from v1.
 
 ## Verification statuses & fallback behavior
 
@@ -93,7 +93,7 @@ All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.6.2`);
 2. **GitHub Actions `fetch-artifact` permission restrictions & pagination:** Some organizations block `actions: read` for fork PRs (returning `permission_denied` and triggering explicit fallback). `fetch-artifact` paginates up to `10` pages (`100` items/page) and fails loudly rather than silently returning partial results if exceeded.
 3. **Config & lockfile drift causes safe misses:** Updating Go/Python, `coverage.py`, `pytest`, `go.mod`/`go.sum`, `pyproject.toml`/lockfiles, `.coverwhy.coveragerc`, or test flags changes `config_hash`, intentionally forcing a cache miss and fallback rather than comparing incompatible runs. The Go PR template runs `setup-go` from `baseline/go.mod`; if a PR bumps the `go` directive, adjust candidate toolchain setup accordingly.
 4. **PR base drift:** The workflows compare against `github.event.pull_request.base.sha` (the commit the PR targets on GitHub). If `main` advances rapidly, update/rebase PRs when exact tip-of-`main` comparison is desired.
-5. **Self-hosted runner residue:** Both PR workflows run `rm -rf .coverwhy-baseline` before `actions/cache/restore`. For `fetch-artifact`, choose a fresh, dedicated path (nonexistent or an empty regular directory, with no symlink or Windows reparse-point path components). Existing nonempty directories, including previously fetched bundles, are rejected without deleting their contents. Use a new unique path for each fetch and consume only the verified `report_path` returned by the command. Never use the working directory, its ancestors, or a filesystem root as an artifact destination. Do not let other processes mutate the destination or its staging parent concurrently; these checks are not a security boundary against another process with write access to the same workspace.
+5. **Self-hosted runner residue:** Both PR workflows run `rm -rf .coverwhy-baseline` before `actions/cache/restore`. For `fetch-artifact`, choose a fresh, dedicated path (nonexistent or an empty regular directory, with no symlink or Windows reparse-point path components). On macOS, `/tmp` and `/var` are system links, so use a path in the workspace, `$RUNNER_TEMP`, or `/private/tmp/...` instead. Existing nonempty directories, including previously fetched bundles, are rejected without deleting their contents. Use a new unique path for each fetch and consume only the verified `report_path` returned by the command. Never use the working directory, its ancestors, or a filesystem root as an artifact destination. Do not let other processes mutate the destination or its staging parent concurrently; these checks are not a security boundary against another process with write access to the same workspace.
 6. **Single-profile bundle per key:** Multi-module Go repos should either cache one merged report per module key or continue using [`examples/multi-module.yml`](../examples/multi-module.yml).
 7. **Exact metric honesty:** Python branch data (`branch_data_present: true`) is recorded in the manifest, while `metric` stays `executable-line-coverage`. CoverWhy never treats branch coverage as line coverage or compares Go statements against Python lines.
 8. **Hidden-directory artifact uploads (`include-hidden-files: true`):** `actions/upload-artifact` v4.4+ (verified on both `v4.6.2` and `v7.0.2`) defaults to `include-hidden-files: false` and excludes `.coverwhy-baseline/` unless `include-hidden-files: true` is set (included in both `examples/cached-baseline-*-save.yml` templates). When consuming a fetched bundle, pass the exact `report_path` returned by `coverwhy-baseline fetch-artifact` / `verify` (e.g., `.fetched-go/report.out`, `.fetched-py/report.json`) rather than hardcoding the original filename.

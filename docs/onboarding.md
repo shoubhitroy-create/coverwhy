@@ -6,15 +6,14 @@ Everything runs locally — no uploads, no tokens, no third-party services.
 
 ## Minute 1 — Try the browser demo (zero install)
 
-1. Open **https://shoubhitroy-create.github.io/coverwhy/** (or open `docs/index.html` locally).
-2. Click **Python deleted file** (`35.71% -> 83.33%`, zero new lines executed).
-3. Click **Go deleted file** (`40.00% -> 80.00%`, zero new statements covered).
-4. Compare **Python `# pragma: no cover`** against **Real new test**.
-5. Drag in one or two of your own Go `.out`/`.cov` or Python `coverage.json` files (up to 10 MiB; strict `default-src 'none'` CSP, zero network requests).
+1. Open the [browser demo](https://shoubhitroy-create.github.io/coverwhy/) or open `docs/index.html` from this checkout. Select **Try the demo** in the candidate (on the older page, choose the Go example showing 40% → 80%).
+2. Read the two counts: **8 → 8 covered statements, 20 → 10 measured statements**. The percentage doubled without an increase in the number covered.
+3. Open **Show files and packages** on the candidate page. One untested file is missing from the later report. Was the file removed, or did the test job leave it out? Check the file change and CI settings; the counts can't decide that for you.
+4. Have your own two reports, or wondering about skipped tests? Follow **[What should I check next?](read-a-first-result.md)**. JUnit test results are compared in the CLI, not in the browser.
 
 ## Minute 2 — Install the CLI (Python 3.9+, zero dependencies)
 
-Use v0.6.4 once available on PyPI and GitHub Releases; the optional artifact-download command requires v0.6.3 or newer.
+Use v0.6.4; the optional artifact-download command requires v0.6.3 or later.
 
 ```bash
 python3 -m venv /tmp/coverwhy-try
@@ -44,16 +43,14 @@ git worktree remove /tmp/cw-head
 
 ### Python (`coverage.py` JSON)
 
-Pass `relative_files = true` so paths match cleanly across two checkouts:
+Run the same existing project coverage configuration in both checkouts. If the reports contain absolute checkout paths, set `relative_files = true` under your existing coverage run configuration in both revisions and regenerate the pair. Do not replace your selection or omit settings.
 
 ```bash
-printf '[run]\nrelative_files = true\n' > /tmp/cw.coveragerc
-
 git worktree add /tmp/cw-base BASE
 git worktree add /tmp/cw-head HEAD
 
-(cd /tmp/cw-base && coverage run --rcfile=/tmp/cw.coveragerc -m pytest && coverage json --rcfile=/tmp/cw.coveragerc -o /tmp/base.json)
-(cd /tmp/cw-head && coverage run --rcfile=/tmp/cw.coveragerc -m pytest && coverage json --rcfile=/tmp/cw.coveragerc -o /tmp/head.json)
+(cd /tmp/cw-base && coverage run -m pytest && coverage json -o /tmp/base.json)
+(cd /tmp/cw-head && coverage run -m pytest && coverage json -o /tmp/head.json)
 
 # Count-only file + package breakdown:
 /tmp/coverwhy-try/bin/coverwhy /tmp/base.json /tmp/head.json --by-package

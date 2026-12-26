@@ -1,6 +1,6 @@
 # CoverWhy Architecture
 
-CoverWhy is intentionally small: four zero-dependency Python 3.9+ modules and one offline HTML/JS page.
+CoverWhy is intentionally small: eight zero-dependency Python 3.9+ modules and one offline HTML/JS page.
 
 ```mermaid
 flowchart LR
@@ -24,12 +24,16 @@ flowchart LR
 | `coverwhy.py` | Go coverprofile streaming parser (packed integer keys/values), strict Python `coverage.py` JSON parser (incl. `< 7.13.1` compat), path normalization, glob exclusion, weighted `impact_pp`, exact `Fraction` thresholds, directory compare, text/JSON/CSP-HTML output. | `parse()`, `parse_coverage_py_json()`, `compare()`, `inspect_profile()`, `evaluate_thresholds()`, `main()` |
 | `pydiff.py` | Strict Git unified diff parser (renames, copies, quoted octal paths, hunk validation), line-mapper, optional `--source-root` AST/tokenize multiline continuation mapping, honest `null` changed-line % when unmapped. | `parse_coverage_py_lines()`, `parse_git_diff()`, `compare_python_diff()`, `render_python_diff_html()` |
 | `baseline.py` | `coverwhy-baseline` CLI for fork-safe cached baselines: config hashing, immutable SHA-256 manifest creation & verification, freshness/skew checks, zip-slip/cumulative zip-bomb/symlink/special-mode guards, cross-origin redirect auth stripping. | `compute_config_hash()`, `create_baseline_manifest()`, `verify_baseline()`, `_safe_extract_bundle_zip()`, `fetch_github_artifact()`, `main()` |
+| `lcov.py` | LCOV tracefile line records (unreleased). | `parse_lcov()` |
+| `cobertura.py` | Cobertura XML line records, no DTD or entities (unreleased). | `parse_cobertura()` |
+| `diagnose.py` | Plain-language diagnosis from counts and optional JUnit results; advisory only (unreleased). | `diagnose()`, `render_text()` |
+| `testhealth.py` | `coverwhy-tests`: bounded JUnit XML parser and comparison of test records (experimental). | `read_report()`, `compare_reports()`, `main()` |
 | `summary.py` | GitHub Action composite wrapper invoked via `python3 -I` with all inputs passed through `env:`. Produces bounded (`MAX_ROWS=30`, `MAX_PATH=200`), `html.escape()`'d Markdown tables for `$GITHUB_STEP_SUMMARY`. | `_cell()`, `_write_outputs()`, `main()` |
 | `docs/index.html` | Single-file offline browser port with exact CLI parity (10 MiB input cap, zero external requests, `textContent` DOM helper, CSP `default-src 'none'`). | `parseCoveragePyJson()`, `compareProfiles()`, `buildStaticHtml()` |
 
 ## Core Invariants
 
-1. **Zero runtime dependencies** — Python 3.9+ standard library only in all four `.py` modules.
+1. **Zero runtime dependencies** — Python 3.9+ standard library only in every runtime module.
 2. **No silent metric mixing** — Go statement coverage and Python executable-line coverage are tagged separately (`format` / `unit`) and rejected with exit `2` when mixed; `branch_coverage: true` is flagged rather than blended into executable lines.
 3. **Exact accounting & thresholds** — `sum(row["impact_pp"]) == delta_pp` (computed in exact `Fraction` arithmetic before rounding to float at output); thresholds never round before comparison.
 4. **Honest uncertainty** — count-only verdicts state line/statement identity is unknown without source/diff data; `--diff` sets `changed_line_coverage_pct = None` whenever any changed line is unmapped.

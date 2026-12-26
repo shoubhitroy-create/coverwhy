@@ -1,0 +1,76 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+ <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="34">
+  <testcase classname="tests.test_timeutils" name="test_daterange_years" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_years_step" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_infinite" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_with_same_start_stop" />
+  <testcase classname="tests.test_timeutils" name="test_isoparse_basic" />
+  <testcase classname="tests.test_timeutils" name="test_isoparse_fractional_seconds" />
+  <testcase classname="tests.test_timeutils" name="test_isoparse_fraction_overprecise" />
+  <testcase classname="tests.test_timeutils" name="test_isoparse_timezone_suffix" />
+  <testcase classname="tests.test_timeutils" name="test_dt_to_timestamp_naive_tzinfo" />
+  <testcase classname="tests.test_timeutils" name="test_parse_timedelta_rejects_garbage" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_month_step_clamps_day" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_step_does_not_advance" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_wrong_direction" />
+  <testcase classname="tests.test_timeutils" name="test_daterange_datetime_hourly" />
+  <testcase classname="tests.test_timeutils" name="test_relative_time_defaults_to_matching_timezone" />
+  <testcase classname="tests.test_timeutils" name="test_us_timezone_dst_fold" />
+  <testcase classname="tests.test_timeutils" name="test_us_timezone_fromutc_sets_fold" />
+  <testcase classname="tests.test_formatutils" name="test_pos_infer" />
+  <testcase classname="tests.test_formatutils" name="test_get_fstr_args" />
+  <testcase classname="tests.test_formatutils" name="test_split_fstr" />
+  <testcase classname="tests.test_formatutils" name="test_tokenize_format_str" />
+  <testcase classname="tests.test_formatutils" name="test_deferredvalue" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_iterator" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_iterator_mid_last_line_seek_terminates" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_iterator_rel_seek_negative" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_explicit_end_seek" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_relative_seek_binary_matches_text" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines_uses_file_encoding" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines_uses_explicit_binary_encoding" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines_keeps_text_stream_attached" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines_leading_empty_lines" />
+  <testcase classname="tests.test_jsonutils" name="test_reverse_iter_lines_stringio" />
+  <testcase classname="tests.test_jsonutils" name="test_jsonl_iterator_text_cur_byte_pos" />
+ </testsuite>
+ <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="35">
+  <testcase classname="tests.test_namedutils" name="test_namedlist" />
+  <testcase classname="tests.test_namedutils" name="test_namedlist_pickle" />
+  <testcase classname="tests.test_namedutils" name="test_namedtuple_pickle" />
+  <testcase classname="tests.test_namedutils" name="test_empty_field_name_raises_value_error[namedtuple]" />
+  <testcase classname="tests.test_namedutils" name="test_empty_field_name_raises_value_error[namedlist]" />
+  <testcase classname="tests.test_namedutils" name="test_empty_type_name_raises_value_error[namedtuple]" />
+  <testcase classname="tests.test_namedutils" name="test_empty_type_name_raises_value_error[namedlist]" />
+  <testcase classname="tests.test_namedutils" name="test_invalid_character_still_raises_value_error[namedtuple]" />
+  <testcase classname="tests.test_namedutils" name="test_invalid_character_still_raises_value_error[namedlist]" />
+  <testcase classname="tests.test_namedutils" name="test_non_identifier_alnum_name[namedtuple]" />
+  <testcase classname="tests.test_namedutils" name="test_non_identifier_alnum_name[namedlist]" />
+  <testcase classname="tests.test_mathutils" name="test_clamp_examples" />
+  <testcase classname="tests.test_mathutils" name="test_clamp_transparent" />
+  <testcase classname="tests.test_mathutils" name="test_ceil_basic" />
+  <testcase classname="tests.test_mathutils" name="test_ceil_sorted" />
+  <testcase classname="tests.test_mathutils" name="test_ceil_oor_lower" />
+  <testcase classname="tests.test_mathutils" name="test_ceil_oor_upper" />
+  <testcase classname="tests.test_mathutils" name="test_floor_basic" />
+  <testcase classname="tests.test_mathutils" name="test_floor_sorted" />
+  <testcase classname="tests.test_mathutils" name="test_floor_oor_upper" />
+  <testcase classname="tests.test_mathutils" name="test_floor_oor_lower" />
+  <testcase classname="tests.test_mathutils" name="test_bits" />
+  <testcase classname="tests.test_mathutils" name="test_bits_len_bound" />
+  <testcase classname="tests.test_mathutils" name="test_empty_bits_conversions" />
+  <testcase classname="tests.test_mathutils" name="test_empty_bits_rejects_non_hex_inputs" />
+  <testcase classname="tests.test_mathutils" name="test_bits_negative_len" />
+  <testcase classname="tests.test_mathutils" name="test_bits_rshift_past_width" />
+  <testcase classname="tests.test_statsutils" name="test_stats_basic" />
+  <testcase classname="tests.test_statsutils" name="test_pearson_type_covers_kappa_ge_zero" />
+  <testcase classname="tests.test_statsutils" name="test_mode" />
+  <testcase classname="tests.test_statsutils" name="test_pearson_type_zero_denominator" />
+  <testcase classname="tests.test_statsutils" name="test_histogram_zero_interquartile_range" />
+  <testcase classname="tests.test_statsutils" name="test_sorted_measures_keep_data_order" />
+  <testcase classname="tests.test_statsutils" name="test_clear_cache_resets_is_sorted" />
+  <testcase classname="tests.test_statsutils" name="test_format_histogram_counts_all_zero" />
+ </testsuite>
+</testsuites>

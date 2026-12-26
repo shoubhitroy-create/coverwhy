@@ -426,7 +426,7 @@ class PythonCoverageSupport(unittest.TestCase):
             )
             self.assertTrue(inspect_profile(branch_prof)["branch_data_ignored"])
 
-    def test_nan_infinity_and_xml_lcov_hints(self):
+    def test_nan_infinity_and_empty_xml_lcov_rejected(self):
         for token in ("NaN", "Infinity", "-Infinity"):
             raw = (
                 '{"meta": {"format": 3}, "files": {"a.py": {"executed_lines": [1], '
@@ -438,12 +438,12 @@ class PythonCoverageSupport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             xml_p = Path(tmp) / "cov.xml"
             xml_p.write_text('<?xml version="1.0"?><coverage/>', encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "XML coverage reports are not supported"):
+            with self.assertRaises(ValueError):
                 read_profile(xml_p)
 
             lcov_p = Path(tmp) / "lcov.info"
             lcov_p.write_text("TN:\nSF:src/a.js\nend_of_record\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "LCOV reports are not supported"):
+            with self.assertRaises(ValueError):
                 read_profile(lcov_p)
 
     def test_explain_delta_and_format_aware_scope_hint(self):

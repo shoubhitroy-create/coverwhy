@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<testsuite name="Cucumber" time="0.051" tests="5" skipped="1" failures="1" errors="0" timestamp="2026-01-01T00:00:00">
+  <testcase classname="shop" name="stays" time="0.014">
+    <system-out>removed</system-out>
+  </testcase>
+  <testcase classname="shop" name="breaks" time="0.002">
+    <failure type="AssertionError" message="removed">removed</failure>
+    <system-out>removed</system-out>
+  </testcase>
+  <testcase classname="shop" name="gets skipped" time="0.001">
+    <skipped/>
+    <system-out>removed</system-out>
+  </testcase>
+  <testcase classname="shop" name="new name" time="0.016">
+    <system-out>removed</system-out>
+  </testcase>
+  <testcase classname="shop" name="recovers" time="0">
+    <system-out>removed</system-out>
+  </testcase>
+</testsuite>

@@ -1,0 +1,34 @@
+<testsuites id="" name="" tests="12" failures="2" skipped="0" errors="0" time="3.612106">
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="a" tests="6" failures="1" skipped="0" time="0.099" errors="0">
+<testcase name="shop › stays" classname="shop.spec.js" time="0.015">
+</testcase>
+<testcase name="shop › breaks" classname="shop.spec.js" time="0.018">
+</testcase>
+<testcase name="shop › gets_skipped" classname="shop.spec.js" time="0.011">
+</testcase>
+<testcase name="shop › removed" classname="shop.spec.js" time="0.018">
+</testcase>
+<testcase name="shop › old_name" classname="shop.spec.js" time="0.018">
+</testcase>
+<testcase name="shop › recovers" classname="shop.spec.js" time="0.019">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+</testsuite>
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="b" tests="6" failures="1" skipped="0" time="0.079" errors="0">
+<testcase name="shop › stays" classname="shop.spec.js" time="0.01">
+</testcase>
+<testcase name="shop › breaks" classname="shop.spec.js" time="0.023">
+</testcase>
+<testcase name="shop › gets_skipped" classname="shop.spec.js" time="0.01">
+</testcase>
+<testcase name="shop › removed" classname="shop.spec.js" time="0.02">
+</testcase>
+<testcase name="shop › old_name" classname="shop.spec.js" time="0.006">
+</testcase>
+<testcase name="shop › recovers" classname="shop.spec.js" time="0.01">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+</testsuite>
+</testsuites>

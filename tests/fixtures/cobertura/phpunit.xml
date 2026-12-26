@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE coverage SYSTEM "http://cobertura.sourceforge.net/xml/coverage-04.dtd">
+<coverage line-rate="0.6" branch-rate="0" lines-covered="3" lines-valid="5" branches-covered="0" branches-valid="0" complexity="4" version="0.4" timestamp="1798226923">
+  <sources>
+    <source>/work/php/src</source>
+  </sources>
+  <packages>
+    <package name="Calc.php" line-rate="0.6" branch-rate="0" complexity="4">
+      <classes>
+        <class name="Calc" filename="Calc.php" line-rate="0.75" branch-rate="0" complexity="3">
+          <methods>
+            <method name="add" signature="$a, $b" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="6" hits="1"/>
+              </lines>
+            </method>
+            <method name="sign" signature="$x" line-rate="0.66666666666667" branch-rate="0" complexity="2">
+              <lines>
+                <line number="11" hits="1"/>
+                <line number="12" hits="1"/>
+                <line number="14" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="6" hits="1"/>
+            <line number="11" hits="1"/>
+            <line number="12" hits="1"/>
+            <line number="14" hits="0"/>
+          </lines>
+        </class>
+        <class name="Calc.php" filename="Calc.php" line-rate="0" branch-rate="0" complexity="1">
+          <methods>
+            <method name="unused_helper" signature="unused_helper()" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="20" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="20" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

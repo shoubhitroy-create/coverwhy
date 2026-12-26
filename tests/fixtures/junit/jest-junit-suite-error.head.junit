@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="1" failures="0" errors="1" time="1.217">
+  <testsuite name="c.test.js" errors="1" failures="0" skipped="0" timestamp="2026-01-01T00:00:00" time="0" tests="0">
+    <testcase classname="Test suite failed to run" name="c.test.js" time="0">
+      <error>removed</error>
+    </testcase>
+    <testcase classname="Test suite failed to run" name="c.test.js" time="0">
+      <failure>removed</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="d" errors="0" failures="0" skipped="0" timestamp="2026-01-01T00:00:00" time="0.159" tests="1">
+    <testcase classname="d a" name="d a" time="0.019">
+    </testcase>
+  </testsuite>
+</testsuites>

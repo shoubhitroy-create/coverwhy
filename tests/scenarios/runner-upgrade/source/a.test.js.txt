@@ -1,0 +1,6 @@
+import { test, expect } from 'vitest'
+import { add, sign } from '../src/math.js'
+import { greet } from '../src/str.js'
+test('add', () => expect(add(1, 2)).toBe(3))
+test('sign', () => expect(sign(1)).toBe('pos'))
+test('greet', () => expect(greet('x')).toBe('hi x'))
