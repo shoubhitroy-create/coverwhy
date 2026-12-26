@@ -8,6 +8,8 @@ MAX_RECORDS = 5_000_000
 MAX_FILES = 100_000
 MAX_COUNT_DIGITS = 100
 MAX_NOTES = 20
+# A base64 MD5 without padding. coverage.py before 7.6.2 always adds one, on DA:0 that of the file's last line.
+_CHECKSUM = re.compile(r"[A-Za-z0-9+/]{22}")
 
 # Recognised records that never affect line coverage.
 _IGNORED = {"TN", "VER", "MCDC", "MCF", "MCH"}
@@ -104,6 +106,7 @@ def parse_lcov(text):
     section = {}
     summary = {}
     records = 0  # DA records in the open section, repeats included
+    zero_hit = False  # the open section has a DA:0 record
     incomplete = []
 
     def note(key, message):
@@ -135,15 +138,21 @@ def parse_lcov(text):
                 raise ValueError(f"invalid or truncated LCOV record on line {number}: {line[:60]!r}")
             if path is None:
                 raise ValueError(f"end_of_record without SF on line {number}")
+            if zero_hit:
+                if section:
+                    raise ValueError(f"DA:0 beside other DA records before line {number}: line numbers start at 1")
+                note(("zero-line",), f"{path}: ignored DA:0, which coverage.py before 7.6.2 writes for an "
+                     "empty module (noted once per report)")
             merged = files[path]
             for key, hit in section.items():
                 merged[key] = merged.get(key, False) or hit
             actual = {"LF": len(section), "LH": sum(section.values())}
-            if summary.get("LF", 0) > records:
+            if summary.get("LF", 0) > records + zero_hit:
                 incomplete.append((path, f"{path}: LF declares {summary['LF']} lines but only {records} "
                                          "DA records are present"))
             for field, claimed in summary.items():
-                if claimed != actual[field]:
+                # The ignored DA:0 may or may not be included in LF and LH.
+                if claimed != actual[field] and not (zero_hit and claimed == 1):
                     note(
                         (path, field),
                         f"{path}: {field} says {claimed} but line records give {actual[field]}; "
@@ -154,6 +163,11 @@ def parse_lcov(text):
             if path is None:
                 raise ValueError(f"DA record outside an SF section on line {number}")
             fields = value.split(",")
+            # Only as coverage.py writes it: line 0, a nonzero count and a checksum.
+            if (len(fields) == 3 and fields[0] == "0" and _is_number(fields[1]) and fields[1].strip("0")
+                    and _CHECKSUM.fullmatch(fields[2])):
+                zero_hit = True
+                continue
             line_no = _line_number(fields[0])
             if len(fields) not in (2, 3) or line_no is None or not _is_number(fields[1]):
                 raise ValueError(
@@ -178,6 +192,7 @@ def parse_lcov(text):
             section = {}
             summary = {}
             records = 0
+            zero_hit = False
             if path not in files:
                 if len(files) >= MAX_FILES:
                     raise ValueError(f"LCOV report exceeds {MAX_FILES} source files")
@@ -192,7 +207,7 @@ def parse_lcov(text):
             if tag in summary:
                 note((path, "repeat", tag), f"{path}: repeated {tag} record; checking the last one")
             summary[tag] = int(value)
-            if summary[tag]:
+            if summary[tag] > (1 if zero_hit else 0):
                 declared.add(path)
         elif tag in _FUNCTION_SUMMARIES or tag in ("FN", "FNDA", "FNL", "FNA", "BRDA"):
             if path is None:
