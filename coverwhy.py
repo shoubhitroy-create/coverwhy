@@ -21,6 +21,8 @@ _FORMAT_SUFFIXES = {"lcov": {".info", ".lcov"}, "cobertura": {".xml"}}
 PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
 FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
+# Go's own profile reader holds counts in 64-bit integers, which have at most 19 digits.
+MAX_GO_COUNT_DIGITS = 19
 UNITS = {
     "go": "statements",
     "coverage-py": "executable lines",
@@ -95,6 +97,9 @@ def parse(lines):
         if not match:
             raise ValueError(f"invalid block on line {number}")
         name, a_s, b_s, c_s, d_s, size_s, hits_s = match.groups()
+        if len(size_s) > MAX_GO_COUNT_DIGITS or len(hits_s) > MAX_GO_COUNT_DIGITS:
+            raise ValueError(f"statement or hit count on line {number} has more than "
+                             f"{MAX_GO_COUNT_DIGITS} digits; Go cannot produce it")
         a, b, c, d, size, hits = int(a_s), int(b_s), int(c_s), int(d_s), int(size_s), int(hits_s)
         if a < 1 or b < 1 or c < 1 or d < 1 or (a, b) > (c, d) or not name.isprintable():
             raise ValueError(f"invalid location on line {number}")
