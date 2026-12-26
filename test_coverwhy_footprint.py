@@ -1,4 +1,6 @@
 """Footprint evidence import, accounting, matching and adversarial cases."""
+import errno
+import io
 import json
 from pathlib import Path
 import random
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from coverwhy_footprint import (
     InputError, MAX_BYTES, MAX_FILES, MAX_MODULES, MAX_TOTAL, attach_measurements,
@@ -320,9 +323,54 @@ class PrivacyCliTests(unittest.TestCase):
         proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         assert proc.stdout is not None
         proc.stdout.close()
+        proc.stdout = None  # read end remains closed; do not start a reader thread on it
         _,err=proc.communicate(input=b'{"inputs":{},"outputs":{}}',timeout=10)
-        self.assertEqual(proc.returncode,0)
+        self.assertEqual(proc.returncode,0,err)
         self.assertNotIn(b"BrokenPipeError",err)
+        self.assertNotIn(b"Traceback",err)
+
+
+    def test_windows_pipe_error_classification_is_not_general_output_success(self):
+        import coverwhy_footprint as module
+        with patch.object(module.os, "name", "nt"):
+            err = OSError(errno.EINVAL, "simulated closed Windows CRT pipe")
+            self.assertTrue(module._broken_stdout_error(err, True))
+            self.assertFalse(module._broken_stdout_error(err, False))
+            self.assertFalse(module._broken_stdout_error(OSError(errno.ENOSPC, "disk full"), True))
+        self.assertTrue(module._broken_stdout_error(BrokenPipeError(errno.EPIPE, "closed"), False))
+
+    def test_failed_buffer_is_quarantined_even_when_redirect_does_not_fix_it(self):
+        import coverwhy_footprint as module
+        stale = Mock()
+        stale.fileno.return_value = 1
+        stale.flush.side_effect = OSError(errno.EINVAL, "simulated persistent Windows buffer")
+        stale.close.side_effect = OSError(errno.EINVAL, "simulated bad handle")
+        sink = Mock()
+        sink.fileno.return_value = 9
+        with patch.object(module.sys, "stdout", stale), patch.object(module.sys, "__stdout__", stale), \
+                patch.object(module, "open", return_value=sink, create=True), \
+                patch.object(module.os, "dup2") as redirect:
+            module._discard_failed_stdout()
+            redirect.assert_called_once_with(9, 1)
+            stale.flush.assert_called_once()
+            stale.close.assert_called_once()
+            self.assertIs(module.sys.stdout, sink)
+            self.assertIs(module.sys.__stdout__, sink)
+
+    def test_ordinary_output_failure_remains_error(self):
+        import coverwhy_footprint as module
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "saved.json"
+            path.write_text(json.dumps({"inputs":{},"outputs":{}}))
+            broken = Mock()
+            broken.write.side_effect = OSError(errno.ENOSPC, "simulated full output")
+            with patch.object(module.sys, "stdout", broken), patch.object(module.sys, "stderr", io.StringIO()) as errors, \
+                    patch.object(module, "_stdout_is_pipe", return_value=False), \
+                    patch.object(module, "_discard_failed_stdout") as discard:
+                code = module.main(["--format", "esbuild", str(path)])
+                self.assertEqual(code, 2)
+                self.assertIn("Cannot write report output", errors.getvalue())
+                discard.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -135,10 +135,30 @@ class SymbolTests(unittest.TestCase):
         self.assertEqual(result["symbols"][0]["size_delta_bytes"], MAX_DETAILS+49)
         self.assertEqual(result["match_counts"]["size_changed"], MAX_DETAILS+49)
 
+    def test_native_gnu_246_negative_computed_boundary_symbol_is_unavailable(self):
+        # Exact row emitted by GNU nm 2.46-3ubuntu2 POSIX --size-sort for
+        # the synthetic C fixture. No negative byte or fabricated zero delta.
+        a = parse_symbols(b"__TMC_END__ D 16408 -4\nbuffer B 16432 16\n")
+        b = parse_symbols(b"__TMC_END__ D 16408 4\nbuffer B 16432 20\n")
+        self.assertIsNone(a[0].size)
+        self.assertTrue(a[0].negative_reported_size)
+        report = compare_symbols(a, b, confirmed=True, show=True, max_symbol_growth=5)
+        self.assertEqual(report["base"]["negative_reported_size_records"], 1)
+        self.assertEqual(report["base"]["unknown_size_records"], 1)
+        self.assertEqual(report["base"]["zero_size_records"], 0)
+        symbols = {row["symbol"]: row for row in report["symbols"]}
+        boundary = symbols["__TMC_END__"]
+        self.assertTrue(boundary["base_negative_reported_size"])
+        self.assertIsNone(boundary["base_size_bytes"])
+        self.assertIsNone(boundary["size_delta_bytes"])
+        self.assertEqual(boundary["state"], "size_unavailable")
+        self.assertEqual(symbols["buffer"]["size_delta_bytes"], 4)
+        self.assertEqual(report["budget"]["status"], "incomplete_scope")
+
     def test_reject_invalid_format_or_numeric(self):
         for raw in (
             b"00000001 00000002 T symbol\n", b"one symbol T 1 5\n",
-            b"a U 1 1\n", b"a T\n", b"a T 1 -2\n", b"a T 0x10 2\n",
+            b"a U 1 1\n", b"a T\n", b"a T -1 2\n", b"a T 1 -0\n", b"a T 1 -9223372036854775809\n", b"a T 0x10 2\n",
             b"a T 18446744073709551615 2\n", b"a T 0 9007199254740992\n", b"a T 1 5 extra\n",
             b"file.o:\na T 10 1\n", b"\n",
         ):

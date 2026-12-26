@@ -27,7 +27,7 @@ _ADDR_MAX = (1 << 64) - 1
 _DECIMAL = re.compile(r"[0-9]{1,20}", re.ASCII)
 _HEX = re.compile(r"[0-9a-fA-F]{1,16}", re.ASCII)
 _SECTION = re.compile(r"[ \t]*([0-9]{1,20})[ \t]+([0-9]{1,20})[ \t]+([0-9]{1,20})[ \t]+([0-9]{1,20})[ \t]+([0-9a-fA-F]{1,16})\t(.+)")
-_NM = re.compile(r"([^ \t]+)[ \t]+([A-Za-z?])(?:[ \t]+([0-9]{1,20})(?:[ \t]+([0-9]{1,20}))?)?[ \t]*")
+_NM = re.compile(r"([^ \t]+)[ \t]+([A-Za-z?])(?:[ \t]+([0-9]{1,20})(?:[ \t]+(-?[0-9]{1,20}))?)?[ \t]*")
 _DIGEST = re.compile(r"(?:sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128})", re.ASCII)
 _OCI = "application/vnd.oci.image.manifest.v1+json"
 _DOCKER = "application/vnd.docker.distribution.manifest.v2+json"
@@ -48,7 +48,7 @@ _SECTION_NOTE = ("GNU size Berkeley columns are reported aggregate section bytes
                  "BSS is reported separately because it records uninitialized storage; text+data is not a complete file size. "
                  "These are not measurements of running-process memory or file transfer.")
 _SYMBOL_NOTE = ("Per-symbol values are producer-reported sizes, not unique file bytes. Symbols can alias or overlap, "
-                "and offsets in relocatable objects can overlap across sections. Do not sum the symbol size deltas "
+                "and offsets in relocatable objects can overlap across sections. Negative displayed sizes are unavailable evidence. Do not sum the symbol size deltas "
                 "to infer section growth or attribute a cause. Missing or undefined sizes are not zero.")
 _OCI_NOTE = ("Compares recorded unique layer digests and descriptor sizes, not image pulls, extracted size, local disk usage, "
              "runtime memory or network transfer. Layer order and repeated occurrences are distinct from unique digest bytes. "
@@ -80,6 +80,7 @@ class Symbol:
     kind: str
     address: Optional[int]
     size: Optional[int]
+    negative_reported_size: bool = False
 
     @property
     def identity(self) -> tuple[str, str]:
@@ -216,14 +217,26 @@ def parse_symbols(raw: bytes) -> list[Symbol]:
         name = _name(match[1], n)
         kind = match[2]
         address = _num(match[3], n, _ADDR_MAX) if match[3] else None
-        size = _num(match[4], n) if match[4] else None
-        if kind == "U" and (address is not None or size is not None):
+        displayed_size = match[4]
+        negative_size = bool(displayed_size and displayed_size.startswith("-"))
+        if negative_size:
+            # GNU nm 2.46 --size-sort can print a negative computed
+            # boundary-symbol size (e.g. __TMC_END__ D 16408 -4).
+            # Negative bytes have no usable size meaning: retain the
+            # discrepancy as unavailable evidence, never as zero/growth.
+            assert displayed_size is not None
+            if _num(displayed_size[1:], n, 1 << 63) == 0:
+                _fail(n, "invalid signed symbol size")
+            size = None
+        else:
+            size = _num(displayed_size, n) if displayed_size else None
+        if kind == "U" and (address is not None or displayed_size is not None):
             _fail(n, "undefined symbol unexpectedly has numeric fields")
         if address is None and kind not in "Uwv?":
             _fail(n, "defined symbol is missing its address")
         if address is not None and size is not None and address + size > _ADDR_MAX + 1:
             _fail(n, "symbol interval exceeds supported address range")
-        rows.append(Symbol(name, kind, address, size))
+        rows.append(Symbol(name, kind, address, size, negative_size))
         if len(rows) > MAX_SYMBOLS:
             _fail(n, "too many symbol records")
     if not rows:
@@ -419,6 +432,7 @@ def _symbol_summary(rows: list[Symbol]) -> dict[str, int]:
             "weak_records": sum(r.weak for r in rows), "undefined_records": sum(r.undefined for r in rows),
             "zero_size_records": sum(r.size == 0 and not r.undefined for r in rows),
             "unknown_size_records": sum(r.size is None and not r.undefined for r in rows),
+            "negative_reported_size_records": sum(r.negative_reported_size for r in rows),
             "observed_overlapping_interval_records": overlap,
             "repeated_identical_interval_groups": sum(n > 1 for n in start_pairs.values())}
 
@@ -459,6 +473,8 @@ def compare_symbols(base: list[Symbol], candidate: list[Symbol], *, confirmed: b
             "candidate_size_bytes": new.size if new is not None and not new.undefined else None,
             "base_undefined": old.undefined if old is not None else None,
             "candidate_undefined": new.undefined if new is not None else None,
+            "base_negative_reported_size": old.negative_reported_size if old is not None else None,
+            "candidate_negative_reported_size": new.negative_reported_size if new is not None else None,
             "weak_type": ident[1] in "WwVv", "size_delta_bytes": delta,
         }
         if show:
@@ -564,6 +580,7 @@ def format_report(report: dict[str, Any]) -> str:
             group = report[side]
             lines.append(f"- {side}: {group['records']} records; {group['weak_records']} weak, "
                          f"{group['undefined_records']} undefined, {group['unknown_size_records']} unknown-size, "
+                         f"including {group['negative_reported_size_records']} negative reported-size records, "
                          f"{group['zero_size_records']} explicit-zero; {group['ambiguous_name_type_pairs']} ambiguous pairs; "
                          f"{group['observed_overlapping_interval_records']} numeric intervals overlap earlier records.")
         lines.extend(f"- {key}: {value}" for key, value in sorted(report["match_counts"].items()))

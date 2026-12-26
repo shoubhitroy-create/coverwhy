@@ -397,6 +397,7 @@ class CliTests(unittest.TestCase):
         proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         assert proc.stdout is not None
         proc.stdout.close()
+        proc.stdout = None  # read end remains closed; do not start a reader thread on it
         _,err=proc.communicate(input=payload,timeout=10)
         self.assertEqual(proc.returncode,0,err)
         self.assertNotIn(b"BrokenPipeError",err)

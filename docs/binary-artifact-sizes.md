@@ -56,7 +56,11 @@ python -m coverwhy_binary_sizes symbols before.nm.txt after.nm.txt --confirm-com
 One binary's non-demangled POSIX decimal listing, no file/target headings.
 Use matching flags. `--size-sort` is compatible with its positive-size rows,
 but may omit undefined/unknown/zero-sized records; a missing row does not prove
-the symbol is absent. Pairs require the exact printed name and type; duplicate
+the symbol is absent. GNU Binutils 2.46 has also been observed to emit a
+negative computed boundary-symbol size in this format. A bounded negative
+displayed size is counted as unavailable size evidence (with its own count),
+not negative bytes, zero size, or a measurable delta. It cannot establish
+a complete within-budget result. Pairs require the exact printed name and type; duplicate
 pairs are ambiguous, weak/undefined/explicit-zero/unknown-size states are
 distinct, and addresses are not used to match snapshots. Reported interval
 overlap and same-address-and-size groups are warnings, not verified alias
