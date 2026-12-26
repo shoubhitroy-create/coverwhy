@@ -3,10 +3,8 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import contextlib
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
-import errno
 from fractions import Fraction
 import json
 import os
@@ -15,6 +13,12 @@ import stat
 import sys
 from typing import Any, NoReturn, Optional
 import unicodedata
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 50_000
@@ -542,33 +546,6 @@ def render_text(report: dict[str, Any]) -> str:
             rows.append(f"  {item['frame_id']} {json.dumps(item['frame'], ensure_ascii=True)}")
     rows.extend(f"Note: {note}" for note in report["notes"])
     return "\n".join(rows) + "\n"
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _discard_failed_stdout() -> None:
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError, ValueError):
-        old.flush()
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]  # replace failed stream before shutdown
-    with contextlib.suppress(OSError, ValueError):
-        old.close()
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
-            or os.name == "nt" and pipe and (
-                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
 
 
 def main(argv: Optional[list[str]] = None) -> int:

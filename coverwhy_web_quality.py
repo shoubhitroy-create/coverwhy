@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-import errno
 import collections
 import dataclasses
 from decimal import Decimal, InvalidOperation, localcontext
@@ -15,6 +13,12 @@ import stat
 import sys
 import unicodedata
 from typing import Any, NoReturn, Optional
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_TOKENS = 750_000
@@ -825,34 +829,6 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, "coverwhy-web-quality: invalid arguments; see --help\n")
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
-            or os.name == "nt" and pipe and (
-                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
-
-
-def _discard_failed_stdout() -> None:
-    """Quarantine the failed buffered stream before shutdown (including Windows)."""
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError, ValueError):
-        old.flush()
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]  # replace failed original stream intentionally
-    with contextlib.suppress(OSError, ValueError):
-        old.close()
 
 
 def main(argv: Optional[list[str]] = None) -> int:

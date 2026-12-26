@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import argparse
 import bisect
-import contextlib
 import csv
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
-import errno
 import hashlib
 import io
 import json
@@ -23,6 +21,12 @@ import re
 import stat
 import sys
 from typing import Any, NoReturn, Optional
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_SCHEMA_BYTES = 128 * 1024
@@ -668,32 +672,6 @@ def _render(report: dict[str,Any]) -> str:
                 lines.append(f"  Observed numeric delta: median {delta['median']}; sum {delta['sum']}.")
     lines.append(report["basis"])
     return "\n".join(lines)
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError,OSError,ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError,pipe: bool) -> bool:
-    return (isinstance(error,BrokenPipeError) or error.errno==errno.EPIPE or os.name=="nt" and pipe and (
-        error.errno==errno.EINVAL or getattr(error,"winerror",None) in (109,232,233)))
-
-
-def _discard_failed_stdout() -> None:
-    old=sys.stdout
-    sink=open(os.devnull,"w",encoding="utf-8")
-    with contextlib.suppress(AttributeError,OSError,ValueError):
-        os.dup2(sink.fileno(),old.fileno())
-    with contextlib.suppress(OSError,ValueError):
-        old.flush()
-    sys.stdout=sink
-    if sys.__stdout__ is old:
-        sys.__stdout__=sink  # type: ignore[misc]  # preserve live sink after failed buffered stdout
-    with contextlib.suppress(OSError,ValueError):
-        old.close()
 
 
 class _Parser(argparse.ArgumentParser):

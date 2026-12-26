@@ -315,6 +315,7 @@
     "coverwhy_profile_changes.py": "coverwhy_profile_changes.py",
     "coverwhy_quality.py": "coverwhy_quality.py",
     "coverwhy_response_contract.py": "coverwhy_response_contract.py",
+    "coverwhy_safe_output.py": "coverwhy_safe_output.py",
     "coverwhy_samples.py": "coverwhy_samples.py",
     "coverwhy_sbom.py": "coverwhy_sbom.py",
     "coverwhy_security_changes.py": "coverwhy_security_changes.py",

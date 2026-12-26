@@ -382,7 +382,7 @@ class DatabaseOutputTests(unittest.TestCase):
         sink = Mock(spec=io.TextIOBase)
         sink.fileno.return_value = 9
         with patch.object(db.sys, "stdout", stale), patch.object(db.sys, "__stdout__", stale), \
-                patch.object(db, "open", return_value=sink, create=True), \
+                patch("coverwhy_safe_output.open", return_value=sink, create=True), \
                 patch.object(db.os, "dup2") as redirect:
             db._discard_failed_stdout()
             redirect.assert_called_once_with(9, 1)

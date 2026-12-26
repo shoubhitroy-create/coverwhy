@@ -18,6 +18,10 @@ import stat
 import sys
 from typing import Any, NoReturn, Optional, Sequence
 
+from coverwhy_safe_output import (
+    stdout_is_pipe as _stdout_is_pipe,
+)
+
 MAX_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_NODES = 40_000
@@ -812,13 +816,6 @@ class _PrivateParser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, "coverwhy-i18n-changes: invalid arguments; use --help for usage\n")
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
 
 
 def _emit(output: str, status: int) -> int:

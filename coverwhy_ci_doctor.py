@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import contextlib
 from dataclasses import dataclass
-import errno
 import json
 import os
 from pathlib import Path
@@ -32,6 +30,12 @@ from log_matrix import _view as matrix_view
 from log_run_failure import analyze_run_failure
 from log_timing import analyze_timing
 from triage_output import _CHECKS
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_UNITS = 16
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
@@ -765,32 +769,6 @@ def _text(report: dict[str, Any]) -> str:
     output.append("Full positional evidence: --json. Compact private-by-default report: --support.")
     output.append("No cause, job success from log absence, or executed repair is inferred.")
     return "\n".join(output)
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE or os.name == "nt" and pipe and (
-        error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
-
-
-def _discard_failed_stdout() -> None:
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError, ValueError):
-        old.flush()
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]  # keep null stream alive through shutdown
-    with contextlib.suppress(OSError, ValueError):
-        old.close()
 
 
 class Parser(argparse.ArgumentParser):

@@ -8,20 +8,22 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import contextlib
 from dataclasses import dataclass
-import errno
 import json
 from math import gcd
-import os
 import re
-import stat
 import sys
 from typing import Any, NoReturn, Optional, Sequence
 
 from job_health import InputError as JsonInputError, load_json
 from log_input import LogInputError
 from log_input_extended import _bounded_read, _open_regular
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -792,32 +794,6 @@ def _text(report: dict[str, Any]) -> str:
     lines.extend("- "+action for action in report["suggested_local_checks"][:4])
     lines.append(report["basis"])
     return "\n".join(lines)
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError,OSError,ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    return (isinstance(error,BrokenPipeError) or error.errno==errno.EPIPE or os.name=="nt" and pipe and (
-        error.errno==errno.EINVAL or getattr(error,"winerror",None) in (109,232,233)))
-
-
-def _discard_failed_stdout() -> None:
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError,OSError,ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError,ValueError):
-        old.flush()
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]  # keep live sink through interpreter shutdown
-    with contextlib.suppress(OSError,ValueError):
-        old.close()
 
 
 class Parser(argparse.ArgumentParser):
