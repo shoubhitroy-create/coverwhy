@@ -78,6 +78,7 @@ def hand_cases():
     yield "summed totals", "<testsuites>" + suite(ok, ' tests="1"') + suite(ok + ok, ' tests="4"') + suite(ok) + "</testsuites>"
     yield "unknown children", suite("".join(case(f"t{i}", f"<{tag} message='x'/>") for i, tag in enumerate(("warning", "ignored", "Failure", "attachments"))) + case("f", failure("x") + "<warning/>"))
     yield "classes like names", suite("".join(case(n, attrs=f'classname="{c}"') for n, c in (("test_login", "tests.test_login"), ("a b", "a b"), ("b", "a b"), ("x y", "y"), ("t", "test"))))
+    yield "nested mocha", "<testsuite name='when empty'>" + case("Cart when empty opens", attrs='classname="opens"') + case("when empty closes", attrs='classname="closes"') + "</testsuite>"
     yield "jacoco doctype", '<!DOCTYPE report PUBLIC "a" "b"><report/>'
     yield "html doctype", "<!DOCTYPE html><html/>"
     yield "too deep", "<testsuite>" * 40 + "</testsuite>" * 40
@@ -97,6 +98,7 @@ def hand_cases():
         ("Assert.Equal() Failure: Values differ\nExpected: 2\nActual:   1", ""), ("x" * 400, ""), ("\U0001f600" * 299 + "ab", ""), ("\U0001f600" * 301, ""),
         ("worker 'gw0' crashed while running 'x'", ""), ("Timeout of 30ms exceeded", ""), ("deadline exceeded", ""), ("SIGSEGV", ""),
         ("\u2028weird\u0085line", ""), ("E  only", ""), ("connect 10.0.0.1:80 localhost:65535 ::1", ""), ("Failed", "\n\n   \n"), ("\u0130 TIMED OUT", ""),
+        ("expected: retry in 30 seconds", ""), ("No space left on device 99887766", ""), ("a:\nleft: 1000000\nTimeout: 5000ms\ntook 3s", ""), ("took 5s got 3s in 9s", ""),
         ("x.y.AssertionFailedError: \nexpected: 5L\n but was: 1L", "\tat a.B.c(B.java:1)"), ("SomeError:\n====\nvalue\nmore", ""), ("SomeError:\n at x", ""),
         ("", "Error: expect(received).toBe(expected)\n\nExpected: 5\nReceived: 1000000 after 5.1s"), ("Failed asserting that 1000000 is identical to 5.", ""),
         ("expected timeout of 5s, got 30s in 4.5s", ""), ("a" * 400 + "x", ""), ("x:\n" + "\n".join(f"line {i}" for i in range(20)), ""),

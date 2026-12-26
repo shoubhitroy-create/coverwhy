@@ -191,7 +191,7 @@ class Action(Base):
         done, text, _ = self.action(**self.COVERAGE, TESTS_HEAD="bad.xml")
         self.assertEqual(done.returncode, 0)  # advisory: the coverage result stands, with a visible warning
         self.assertIn("**Warning:** test results were not read", text)
-        for given in ({"TESTS_HEAD": "none.xml"}, {"TESTS_BASE": "none.xml", "TESTS_HEAD": "new.xml"}, {"TESTS_BASE": "old.xml"}):
+        for given in ({"TESTS_HEAD": "none.xml"}, {"TESTS_HEAD": "x" * 5000}, {"TESTS_BASE": "none.xml", "TESTS_HEAD": "new.xml"}, {"TESTS_BASE": "old.xml"}):
             for minimum, code in (("10", 0), ("99", 1)):
                 with self.subTest(given, minimum=minimum):
                     done, text, _ = self.action(**self.COVERAGE, MIN_COVERAGE=minimum, **given)

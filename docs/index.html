@@ -1857,7 +1857,7 @@ function wireDrop(zoneId,inputId){
   zone.addEventListener("drop",e=>{
     e.preventDefault();zone.classList.remove("over");
     if(isFolderDrop(e)){
-      revision++;state.mode="read-error";state.lastReport=null;picked[inputId]=null;input.value="";
+      revision++;state.mode="read-error";state.lastReport=null;picked[inputId]=null;setActiveDemo(null);input.value="";
       $(inputId+"-hint").textContent=HINT;$("report").hidden=true;$("jump-to-result").hidden=true;$("sr-status").textContent="";
       $("err").textContent=(inputId==="base"?"Previous":"Current")+" report: "+FOLDER_DROP;
       return;
@@ -1962,16 +1962,18 @@ const MASKS=[
   ["id",/\b(?=[0-9a-f]{0,63}[0-9])[0-9a-f]{12,64}\b/gi,"<id>"],
   ["long number",/\b[0-9]{6,20}\b/gi,"<number>"],
 ];
-const VALUES=/==|!=|\b(?:expected|expecting|actual|got|want|received|left|right|asserting|but was|which is)\b/i;
-const WAITED=/\b(after|in|took|within) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b/gi;
+const VALUES=/==|!=|\b(?:expected|expecting|actual|got|want|asserting|but was|which is)\b|\b(?:received|left|right):/i;
+const WAITED=/\b(after|in|took|within|timeout:) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b/gi;
+const maskWaits=text=>text.split(" | ").map(part=>{
+  const at=part.search(VALUES),end=at<0?part.length:at;
+  return part.slice(0,end).replace(WAITED,"$1 <duration>")+part.slice(end);
+}).join(" | ");
 function maskText(text){
   const used=[],keep=VALUES.test(text);
-  for(let [label,pattern,put] of MASKS){
-    if(keep&&["duration","long number","time"].includes(label)){
-      if(label!=="duration")continue;
-      pattern=WAITED;put="$1 <duration>";
-    }
-    const next=text.replace(pattern,put);
+  for(const [label,pattern,put] of MASKS){
+    const values=keep&&["duration","long number","time"].includes(label);
+    if(values&&label!=="duration")continue;
+    const next=values?maskWaits(text):text.replace(pattern,put);
     if(next!==text&&!used.includes(label))used.push(label);
     text=next;
   }
@@ -2497,7 +2499,7 @@ const tN=(count,noun,plural="")=>count===1?"1 "+noun:count+" "+(plural||noun+"s"
 const isAre=count=>count===1?"is":"are";
 function groupOf([suites,classname,file,name]){
   const inner=([...suites].reverse().find(s=>pyStrip(s[1]))||["",""])[1];
-  const repeated=classname===name||classname.endsWith(" "+name)||name===inner+" "+classname;
+  const repeated=classname===name||classname.endsWith(" "+name)||(" "+name).endsWith(" "+inner+" "+classname);
   if(pyStrip(classname)&&classname!=="test"&&!repeated)return tLine(classname);
   for(let i=suites.length-1;i>=0;i--)if(pyStrip(suites[i][1]))return tLine(suites[i][1]);
   return tLine(pyStrip(classname)&&classname!=="test"?classname:file)||"(no suite name)";
@@ -2770,7 +2772,8 @@ function compareRuns(older,newer){
     }
     else if(isFail(x.status)&&isFail(y.status)){
       lists.still_failing.push(row);
-      if(oldSign&&newSign&&signKey(oldSign)!==signKey(newSign))lists.message_changed.push({...row,error_before:signTitle(oldSign)});
+      if(oldSign&&newSign&&signKey(oldSign)!==signKey(newSign))lists.message_changed.push({...row,
+        error_before:signTitle(oldSign)+(signTitle(oldSign)===signTitle(newSign)?" (the difference is in a part that is not shown)":"")});
     }else if(isFail(x.status)&&y.status==="passed")lists.fixed.push(row);
     else if(y.status==="skipped"&&x.status!=="skipped")lists.newly_skipped.push(row);
     else if(x.status==="skipped"&&y.status!=="skipped")lists.no_longer_skipped.push(row);
@@ -3028,8 +3031,10 @@ function section(title,open){
 // How many listed tests match the filter. A test can be in several sections, and one name can stand for several tests.
 const matches=new Map();
 function countMatches(rows){
+  // In one report no test is in two sections, so tests of the same name in two sections are different tests.
+  const section=testState.result.schema.endsWith("diagnose")?matches.size+" ":"";
   for(const [id,count] of tally(rows.map(r=>typeof r==="string"?r:JSON.stringify([r.suite,r.classname,r.file,r.name]))))
-    matches.set(id,Math.max(count,matches.get(id)||0));
+    matches.set(section+id,Math.max(count,matches.get(section+id)||0));
   return rows;
 }
 const hit=(query,...values)=>!query||values.some(v=>v&&v.toLowerCase().includes(query));
@@ -3059,8 +3064,9 @@ function drawGroups(title,clusters,query){
   }
   if(boxes>PAGE_ROWS)add(box,"p",(boxes-PAGE_ROWS)+" smaller groups are not shown. Filter by name, or download the JSON for all of them.","meta");
 }
-function drawTests(title,rows,query,open=false){
-  const wanted=countMatches(rows.filter(r=>rowHit(query,r)));
+function drawTests(title,rows,query,open=false,counted=false){
+  const wanted=rows.filter(r=>rowHit(query,r));
+  if(!counted)countMatches(wanted);
   if(wanted.length)rowList(section(title+": "+wanted.length,open||Boolean(query)),wanted,drawTest);
 }
 function drawNotes(title,texts,open){
@@ -3100,7 +3106,7 @@ function drawSections(){
     }
     const skips=r.skips.map(s=>[s,s.tests.filter(t=>hit(query,s.reason)||rowHit(query,t))]).filter(([,tests])=>tests.length);
     countMatches(skips.flatMap(([,tests])=>tests));
-    for(const [s,tests] of skips.slice(0,PAGE_ROWS))drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),tests,"",Boolean(query));
+    for(const [s,tests] of skips.slice(0,PAGE_ROWS))drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),tests,"",Boolean(query),true);
     if(skips.length>PAGE_ROWS)add($("t-sections"),"p",(skips.length-PAGE_ROWS)+" more reasons for skipped tests are not shown. Filter by name, or download the JSON for all of them.","meta");
     drawTests("Outcome unknown",r.unknown,query);
     if(!query)drawNotes("Slowest tests (one measurement each)",slowLines(r),false);

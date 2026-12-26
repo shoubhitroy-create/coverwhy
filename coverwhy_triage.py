@@ -78,8 +78,8 @@ _MASK_RES = tuple((label, re.compile(pattern, re.ASCII | re.IGNORECASE), new) fo
 
 
 # In a comparison these are the values that failed, not noise.
-_VALUES = re.compile(r"==|!=|\b(?:expected|expecting|actual|got|want|received|left|right|asserting|but was|which is)\b", re.ASCII | re.IGNORECASE)
-_WAITED = re.compile(r"\b(after|in|took|within) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b",
+_VALUES = re.compile(r"==|!=|\b(?:expected|expecting|actual|got|want|asserting|but was|which is)\b|\b(?:received|left|right):", re.ASCII | re.IGNORECASE)
+_WAITED = re.compile(r"\b(after|in|took|within|timeout:) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b",
                      re.ASCII | re.IGNORECASE)
 _VALUE_MASKS = ("duration", "long number", "time")
 
@@ -91,12 +91,24 @@ def _mask(text: str) -> Tuple[str, Tuple[str, ...]]:
         if keep and label in _VALUE_MASKS:
             if label != "duration":
                 continue
-            # "after 4050 ms" is a waiting time even in a comparison.
-            pattern, new = _WAITED, r"\1 <duration>"
-        text, count = pattern.subn(new, text)
+            text, count = _mask_waits(text)
+        else:
+            text, count = pattern.subn(new, text)
         if count and label not in used:
             used.append(label)
     return text, tuple(used)
+
+
+def _mask_waits(text: str) -> Tuple[str, int]:
+    """In a comparison, "timed out after 4050 ms: expected 5 s" has a waiting time and then a value."""
+    parts, total = text.split(" | "), 0
+    for index, part in enumerate(parts):
+        value = _VALUES.search(part)
+        end = value.start() if value else len(part)
+        waited, count = _WAITED.subn(r"\1 <duration>", part[:end])
+        parts[index] = waited + part[end:]
+        total += count
+    return " | ".join(parts), total
 
 
 def _condense(text: str) -> str:
@@ -804,7 +816,7 @@ def group_of(key: Identity) -> str:
     suites, classname, file, name = key
     # Some JavaScript reporters repeat the test's name, or a part of it, as its class.
     inner = next((suite for _, suite, _ in reversed(suites) if suite.strip()), "")
-    repeated = classname == name or classname.endswith(" " + name) or name == f"{inner} {classname}"
+    repeated = classname == name or classname.endswith(" " + name) or f" {name}".endswith(f" {inner} {classname}")
     if classname.strip() and classname != "test" and not repeated:
         return _line(classname)
     for _, suite, _ in reversed(suites):
@@ -1141,7 +1153,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         elif x.status in FAILING and y.status in FAILING:
             lists["still_failing"].append(row)
             if old_sign and new_sign and old_sign.key != new_sign.key:
-                lists["message_changed"].append({**row, "error_before": old_sign.title})
+                unseen = " (the difference is in a part that is not shown)" if old_sign.title == new_sign.title else ""
+                lists["message_changed"].append({**row, "error_before": old_sign.title + unseen})
         elif x.status in FAILING and y.status == "passed":
             lists["fixed"].append(row)
         elif y.status == "skipped" and x.status != "skipped":

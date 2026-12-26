@@ -152,6 +152,7 @@ class Signatures(Base):
                 ("phpunit", fail("Failed asserting that 1000000 is identical to 5."), fail("Failed asserting that 2000000 is identical to 5.")),
                 ("go, fourth of eight lines", fail("Failed", go.format("x")), fail("Failed", go.format("y"))),
                 ("long lines", fail("a" * 400 + "x"), fail("a" * 400 + "y")),
+                ("waiting time as a value", fail("AssertionError: expected: retry in 30 seconds"), fail("AssertionError: expected: retry in 60 seconds")),
                 ("timeouts as values", fail("AssertionError: expected timeout of 5s, got 30s"), fail("AssertionError: expected timeout of 5s, got 60s"))):
             with self.subTest(tool):
                 self.assertEqual(self.groups(a, b), 2)
@@ -161,10 +162,20 @@ class Signatures(Base):
         shapes = ROOT / "tests/fixtures/junit"
         result = triage.compare_runs(*(triage.read_run(shapes / f"mocha-junit-reporter.{side}.junit") for side in ("base", "head")))
         self.assertEqual(result["scope"]["vanished_groups"], [])
+        self.assertEqual(triage.group_of(((("testsuite", "when empty", ""),), "opens", "", "Cart when empty opens")), "when empty")
+
+    def test_difference_past_the_shortened_part_is_explained(self):
+        row = self.two([case("a", fail("a" * 400 + "x"))], [case("a", fail("a" * 400 + "y"))])["outcomes"]["message_changed"][0]
+        self.assertIn("not shown", row["error_before"])
 
     def test_changing_waiting_time_is_the_same_error(self):
         text = "Timed out retrying after {}ms: Expected to find element"
         self.assertEqual(self.groups(fail(text.format(4000)), fail(text.format(4050))), 1)
+        for text, a, b in (("OSError: No space left on device (request {})", 99887766, 11223344),
+                           ("RuntimeError: worker received SIGTERM at 2026-12-26T10:{}:01", "00", "07"),
+                           ("Error: expect(locator).toBeVisible() failed\nExpected: visible\nTimeout: {}ms", 5000, 10000)):
+            with self.subTest(text):
+                self.assertEqual(self.groups(fail(text.format(a)), fail(text.format(b))), 1)
 
 
 class Headlines(Base):

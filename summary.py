@@ -184,7 +184,7 @@ def _tests(base, head):
             raise ReportError("tests-base needs tests-head")
         run = triage.read_run(head)
         result = triage.compare_runs(triage.read_run(base), run) if base else triage.diagnose_run(run)
-    except ReportError as exc:
+    except (ReportError, OSError) as exc:
         print(f"Test results were not read: {_printable(exc)}", file=sys.stderr)
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
             print(f"\n## Test results\n\n**Warning:** test results were not read: {_cell(exc, MAX_MESSAGE)}", file=out)

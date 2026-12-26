@@ -133,6 +133,10 @@ def uploads(page):
     expect(page.locator("#t-matches")).to_have_text("120 matches")
     page.get_by_role("button", name="Show more").first.press("Enter")
     assert page.evaluate("document.activeElement.tagName") == "LI"
+    page.locator("#f-one").set_input_files(xml("two.xml", suite(bad("same", "x"), "<testcase classname='c' name='same'><skipped/></testcase>")))
+    expect(page.locator("#t-headline")).to_contain_text("1 of 2 tests failed")
+    page.locator("#t-search").fill("same")
+    expect(page.locator("#t-matches")).to_have_text("2 matches")
     # Two class files of one run are not taken for two runs
     page.locator("input[name=mode][value=one]").check()
     page.locator("#f-one").set_input_files([xml("a.xml", suite(ok("a"))), xml("b.xml", suite(ok("b")))])
