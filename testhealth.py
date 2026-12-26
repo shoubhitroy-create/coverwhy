@@ -637,8 +637,15 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
     return "\n".join(lines)
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # Arguments may be file names that the log reader would obey as commands.
+        text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+        super().error(text.replace("##[", "#\\x23["))
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _Parser(description=__doc__)
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--json", action="store_true", help="emit versioned JSON")

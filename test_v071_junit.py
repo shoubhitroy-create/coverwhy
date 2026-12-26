@@ -247,6 +247,15 @@ class RunnerCommandsInNames(unittest.TestCase):
         self.assertEqual(json.loads(row.partition(": ")[2])["identity"]["name"], self.NAME)
         self.assertEqual(json.loads(raw)["changes"][0]["identity"]["name"], self.NAME)
 
+    def test_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+            testhealth.main(["b", "h", "x\n::error::argv ##[error]y"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("unrecognized arguments", err.getvalue())
+        self.assertNotIn("##[", err.getvalue())
+        self.assertEqual([line for line in err.getvalue().splitlines() if line.startswith("::")], [])
+
     def test_error_line(self):
         with mock.patch.object(testhealth, "read_report", side_effect=testhealth.ReportError("##[error]x")):
             code, _, err = self.run_main("b", "h")
