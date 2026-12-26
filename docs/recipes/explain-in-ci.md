@@ -1,6 +1,6 @@
-# Explain a coverage change in CI (unreleased)
+# Explain a coverage change in CI
 
-Needs the proposed v0.7.0; the published 0.6.3 has neither flag.
+Install CoverWhy 0.7.0 or later for `--explain` and `--tests`.
 
 Run this after both reports exist. It is advisory unless you also set a threshold.
 

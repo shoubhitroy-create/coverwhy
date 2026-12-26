@@ -13,7 +13,7 @@ Coverage goes from 40% to 80%, but no extra code was tested. An untested file is
 
 ## 2. Try your own two reports
 
-**Preview: not in the published CLI yet.** This applies to LCOV files (from Vitest and Jest) and Cobertura files (from .NET). They work on the page, but the installable command-line tool cannot read them.
+Both the browser and the published CLI accept Go coverprofiles, coverage.py JSON, LCOV and Cobertura XML. The browser does not accept JUnit test reports.
 
 You need one report from the old code and one from the new code. Run the same tests with the same settings both times.
 

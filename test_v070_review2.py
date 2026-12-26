@@ -5,7 +5,6 @@ expectedFailure marks an open defect; the test states the wanted or documented b
 import contextlib
 import importlib.util
 import io
-import json
 import os
 import random
 import re
@@ -292,13 +291,14 @@ class DocumentClaims(unittest.TestCase):
         self.assertNotIn("Directory comparisons that contain Go or coverage.py reports are unchanged;",
                          self.read("CHANGELOG.md"))
 
-    def test_links_and_preview_labels(self):
+    def test_links_and_release_labels(self):
         for name in ("docs/formats.md", "docs/try-it.md", "docs/design/v0.7.0-release-plan.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\((?!http|#)([^)#]+)", text):
                 self.assertTrue((ROOT / name).parent.joinpath(link).exists(), (name, link))
-        self.assertIn('RELEASED_VERSION="0.6.4"', self.read("docs/index.html"))
-        self.assertIn("Preview: not in the published CLI yet", self.read("README.md"))
+        self.assertIn('RELEASED_VERSION="0.7.0"', self.read("docs/index.html"))
+        self.assertIn("pip install coverwhy==0.7.0", self.read("README.md"))
+        self.assertNotIn("Preview: not in the published CLI yet", self.read("README.md"))
 
 
 if __name__ == "__main__":

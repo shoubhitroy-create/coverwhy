@@ -2,9 +2,7 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [Unreleased] - proposed 0.7.0
-
-Not tagged or published.
+## [0.7.0] - 2026-12-26
 
 ### Added
 - First-run guidance: distinguish changes in the list of measured files from changes in coverage, see tests beside coverage without assuming causation, and recover when a test XML report is selected instead of a coverage report.

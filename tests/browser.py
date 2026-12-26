@@ -9,44 +9,24 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-import cobertura
 import coverwhy
 import diagnose
-import lcov
 
 PREVIEW_LABEL = "Preview: not in the published CLI yet"
-UNRELEASED = re.compile(r"--explain|--tests\b|LCOV|Cobertura|lcov|cobertura")
 
 
 def check_published_claims(name, text, released):
-    """Unreleased CLI features carry the preview label and are never shown as installable."""
     for version in re.findall(r"install coverwhy==([\w.]+)", text):
-        assert version == released, f"{name}: install command for unpublished {version}"
+        assert version == released, f"{name}: wrong published install version {version}"
     for version in re.findall(r"tags/v([\w.]+)\.zip", text):
-        assert version == released, f"{name}: archive for unpublished {version}"
-    labelled = {}  # heading level -> that section carries the label
-    in_code = False
-    lines = text.splitlines()
-    for number, line in enumerate(lines, 1):
-        if line.startswith("```"):
-            in_code = not in_code
-            continue
-        # Only a source checkout (python3 coverwhy.py) may run a preview option.
-        if re.match(r"\s*coverwhy(-tests)?\s", line) and in_code:
-            assert not UNRELEASED.search(line), f"{name}:{number}: unreleased command: {line}"
-        heading = re.match(r"(#+) ", line)
-        if heading and not in_code:
-            level = len(heading[1])
-            labelled = {k: v for k, v in labelled.items() if k < level}
-            # The label must open the section, before any command.
-            labelled[level] = next((x for x in lines[number:] if x.strip()), "").startswith(f"**{PREVIEW_LABEL}.**")
-        if UNRELEASED.search(line) and not any(labelled.values()):
-            if PREVIEW_LABEL not in line and not (heading and labelled[level]):
-                raise AssertionError(f"{name}:{number}: preview label missing: {line}")
+        assert version == released, f"{name}: wrong published archive {version}"
+    assert PREVIEW_LABEL not in text, f"{name}: stale pre-release warning"
 
 
 with sync_playwright() as w:
-    b = w.chromium.launch(channel="chrome")
+    executable = os.getenv("COVERWHY_CHROME")
+    launch = {"executable_path": executable} if executable else {"channel": "chrome"}
+    b = w.chromium.launch(**launch)
     p = b.new_page(viewport={"width": 360, "height": 780})
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
@@ -642,45 +622,18 @@ with sync_playwright() as w:
         wanted = diagnose.diagnose(coverwhy.compare(*[coverwhy.parse_profile(x) for x in data]))
         assert p.evaluate("d => diagnose(compareProfiles(...d.map(x => parseProfile(x))))", data) == wanted
 
-    # Rollout: while the published CLI lacks v0.7.0 features, page and docs must say so
+    # The real production page, even before scripts execute, advertises the published CLI.
     html = Path("docs/index.html").read_text(encoding="utf-8")
-    released = re.search(r'^const RELEASED_VERSION="([^"]+)";$', html, re.M)[1]
-    assert p.evaluate("PREVIEW") == (tuple(map(int, released.split(".")[:2])) < (0, 7))
-    if p.evaluate("PREVIEW"):
-        open_all()
-        assert p.locator("#install").inner_text().splitlines() == [
-            f"pip install coverwhy=={released}", "coverwhy base.out head.out"]
-        # Innermost visible elements that name an unreleased feature: each is labelled itself or by its block
-        unlabelled = p.evaluate("""([pattern, label]) => {
-            const re = new RegExp(pattern), bad = [];
-            for (const e of document.querySelectorAll("main li, main p, main h2, main h3, main option, main pre, main summary")) {
-                if (e.closest("article") || !re.test(e.textContent)) continue;
-                const near = e.textContent + (e.tagName === "PRE" ? e.previousElementSibling.textContent : "")
-                    + (e.nextElementSibling?.hasAttribute("data-unreleased") ? e.nextElementSibling.textContent : "");
-                if (!near.includes(label)) bad.push(e.textContent);
-            }
-            return bad;
-        }""", [UNRELEASED.pattern, PREVIEW_LABEL])
-        assert not unlabelled, unlabelled
-        assert p.locator("#cli-features li").count() == 4
-        assert p.locator("#format option", has_text=PREVIEW_LABEL).count() == 2
-        assert all(x.is_visible() for x in p.locator(".preview").all())
-        no_overflow()
-        for name in ("README.md", "docs/try-it.md"):
-            check_published_claims(name, Path(name).read_text(encoding="utf-8"), released)
-
-    # Changing only that constant releases the features
-    with tempfile.TemporaryDirectory() as tmp:
-        done = Path(tmp) / "released.html"
-        done.write_text(html.replace(f'const RELEASED_VERSION="{released}";', 'const RELEASED_VERSION="0.7.0";'),
-                        encoding="utf-8")
-        after = b.new_page()
-        after.goto(done.as_uri())
-        assert PREVIEW_LABEL not in after.locator("main").text_content()
-        assert after.locator("#install").text_content() == (
-            "pip install coverwhy==0.7.0\ncoverwhy base.out head.out --explain")
-        assert after.locator("#format option").all_text_contents()[3:] == ["LCOV tracefile", "Cobertura XML"]
-        after.close()
+    released = coverwhy.__version__
+    assert p.evaluate("RELEASED_VERSION") == released
+    assert PREVIEW_LABEL not in html
+    open_all()
+    assert p.locator("#install").inner_text().splitlines() == [
+        f"pip install coverwhy=={released}", "coverwhy base.out head.out --explain"]
+    assert p.locator("#format option").all_text_contents()[3:] == ["LCOV tracefile", "Cobertura XML"]
+    no_overflow()
+    for name in ("README.md", "docs/try-it.md"):
+        check_published_claims(name, Path(name).read_text(encoding="utf-8"), released)
 
     # Optional accessibility audit: AXE_PATH=.../axe-core/axe.min.js (npm pack axe-core). Never shipped.
     if os.environ.get("AXE_PATH"):
@@ -703,5 +656,5 @@ with sync_playwright() as w:
         "Browser checks passed: 100 Go + 100 Python parity pairs, 360px mobile, "
         "single-profile N/A, mixed-metric rejection, duplicate-key detection, "
         "branch notice, XSS HTML export, stale-upload guard, presets, LCOV/Cobertura fixtures, "
-        f"diagnosis parity, {len(cases)} fuzzing cases, LCOV detection, 40 repeated saves, preview labels, next steps, drag and drop, keyboard, no network"
+        f"diagnosis parity, {len(cases)} fuzzing cases, LCOV detection, 40 repeated saves, release labels, next steps, drag and drop, keyboard, no network"
     )

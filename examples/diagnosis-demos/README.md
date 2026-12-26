@@ -2,7 +2,7 @@
 
 Five reproducible cases where a coverage percentage moved, with the reports to compare yourself.
 
-> Needs the unreleased v0.7.0 code in this repository. The projects used here are public examples that we ran ourselves at pinned commits. They do not use, endorse or have any link to CoverWhy.
+> The examples use CoverWhy v0.7.0. The projects used here are public examples that we ran ourselves at pinned commits. They do not use, endorse or have any link to CoverWhy.
 
 | Demo | In one line |
 | --- | --- |
