@@ -1,0 +1,6 @@
+2026-01-02T10:00:00Z ##[group]Test
+2026-01-02T10:00:01Z Collected 18 tests
+2026-01-02T10:00:02Z ModuleNotFoundError: No module named 'demo_plugin'
+2026-01-02T10:00:03Z FAILED tests/test_demo.py::test_one
+2026-01-02T10:00:04Z FAILED tests/test_demo.py::test_two
+2026-01-02T10:00:08.250Z ##[endgroup]
