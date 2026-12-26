@@ -22,6 +22,10 @@ _FORMAT_SUFFIXES = {"lcov": {".info", ".lcov"}, "cobertura": {".xml"}}
 PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
 FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
+# Largest line or column number accepted in Go and coverage.py reports. Go holds them as
+# uint32 (internal/coverage.CoverableUnit). Without a limit, chosen larger integers can
+# share one hash value and make parsing take quadratic time.
+MAX_POSITION = 2**32 - 1
 UNITS = {
     "go": "statements",
     "coverage-py": "executable lines",
@@ -71,6 +75,8 @@ def _validate_line_list(raw, field, file_path, allow_zero=False):
     for item in raw:
         if not _is_int(item) or item < (0 if allow_zero else 1):
             raise ValueError(f"{file_path!r}: {field} contains invalid line number {item!r}")
+        if item > MAX_POSITION:
+            raise ValueError(f"{file_path!r}: {field} contains a line number above the limit of {MAX_POSITION}")
         if item in seen:
             raise ValueError(f"{file_path!r}: {field} contains duplicate line number {item}")
         seen.add(item)
@@ -108,6 +114,8 @@ def parse(lines):
         if a < 65536 and b < 65536 and c < 65536 and d < 65536:
             key = (a << 48) | (b << 32) | (c << 16) | d
         else:
+            if a > MAX_POSITION or b > MAX_POSITION or c > MAX_POSITION or d > MAX_POSITION:
+                raise ValueError(f"line {number} has a line or column number above the limit of {MAX_POSITION}")
             key = (a, b, c, d)
         seen = 1 if hits > 0 else 0
         packed = (size << 1) | seen
@@ -498,20 +506,27 @@ def package_of(path):
     return normalized.rsplit("/", 1)[0] or "/"
 
 
-def _matches_any(name, patterns):
+def _compile_globs(patterns):
+    """Compile each glob once, matching as fnmatch.fnmatchcase does.
+
+    fnmatch keeps only 256 compiled patterns before Python 3.11, so longer
+    --exclude lists would be recompiled for every file.
+    """
+    return [(re.compile(fnmatch.translate(p)).match,
+             re.compile(fnmatch.translate(p.replace(chr(92), "/"))).match) for p in patterns]
+
+
+def _matches_any(name, compiled):
     normalized = name.replace(chr(92), "/")
-    for pattern in patterns:
-        norm_pattern = pattern.replace(chr(92), "/")
-        if fnmatch.fnmatchcase(name, pattern) or fnmatch.fnmatchcase(normalized, norm_pattern):
-            return True
-    return False
+    return any(match(name) or match_normalized(normalized) for match, match_normalized in compiled)
 
 
 def filter_files(files, exclude=(), unit="statements"):
     patterns = [p for p in exclude if p]
     if not patterns:
         return dict(files)
-    kept = {name: counts for name, counts in files.items() if not _matches_any(name, patterns)}
+    compiled = _compile_globs(patterns)
+    kept = {name: counts for name, counts in files.items() if not _matches_any(name, compiled)}
     if not kept:
         raise ValueError(f"no measurable {unit} after exclusions")
     return kept
