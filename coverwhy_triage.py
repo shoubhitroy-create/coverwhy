@@ -1109,6 +1109,9 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     steps: List[str] = []
     if unreliable:
         steps.append("Make both runs with the same test tool, settings and folder names, so that tests keep their names.")
+    if any("file" in row["differs"] for row in renames):
+        steps.append("The test file paths differ between the runs. If only the project folder differs, give both folders on the command line "
+                     "with --base-file-root and --head-file-root.")
     if clusters:
         steps.append(f"Look at {clusters[0]['tests'][0]['test']} first" + (f"; {clusters[0]['count'] - 1} more "
                      f"{'reports' if clusters[0]['count'] == 2 else 'report'} the same error." if clusters[0]["count"] > 1 and clusters[0]["has_message"] else "."))

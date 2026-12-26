@@ -317,6 +317,11 @@ class TwoRuns(Base):
         self.assertEqual([r["name"] for r in result["slower"]], ["t1"])  # t2 is below the smallest time worth comparing
         self.assertEqual([r["name"] for r in result["faster"]], ["t3"])
 
+    def test_different_project_folders_are_explained(self):
+        old, new = (suite(*(case(n, attrs=f'file="{root}/t.js"') for n in "abc")) for root in ("/base", "/head"))
+        result = self.two(old, new)
+        self.assertIn("--base-file-root", " ".join(result["next_steps"]))
+
     def test_file_roots(self):
         old = self.run_of(suite(case("a", attrs='file="/base/t.js"')), file_root="/base")
         new = self.run_of(suite(case("a", "failure", attrs='file="/head/t.js"')), file_root="/head")

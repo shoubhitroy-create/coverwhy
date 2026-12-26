@@ -173,6 +173,8 @@ def main():
     if producer not in PRODUCERS:
         raise SystemExit("usage: triage_native.py " + "|".join(PRODUCERS) + " [KEEP_DIR]")
     with tempfile.TemporaryDirectory() as folder:
+        # Node writes the full path of each test file, and the two runs are in two folders.
+        folder = os.path.realpath(folder)
         paths = []
         for side, bad in (("old", False), ("new", True)):
             root = Path(folder, side)
@@ -184,7 +186,8 @@ def main():
                 target.mkdir(parents=True, exist_ok=True)
                 for file in sorted(path.glob("*.xml")) if path.is_dir() else [path]:
                     shutil.copy(file, target / file.name)
-        old, new = map(triage.read_run, paths)
+        old, new = (triage.read_run(path, file_root=str(Path(folder, side)) if os.name == "posix" else None)
+                    for side, path in zip(("old", "new"), paths))
         one, two = triage.diagnose_run(new), triage.compare_runs(old, new)
         if os.environ.get("CI"):
             # Real reports, so that the log shows exactly what each tool writes.

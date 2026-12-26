@@ -2727,6 +2727,7 @@ function compareRuns(older,newer){
       noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
   const steps=[];
   if(unreliable)steps.push("Make both runs with the same test tool, settings and folder names, so that tests keep their names.");
+  if(renames.some(r=>r.differs.includes("file")))steps.push("The test file paths differ between the runs. If only the project folder differs, give both folders on the command line with --base-file-root and --head-file-root.");
   if(clusters.length){
     const c=clusters[0];
     steps.push("Look at "+c.tests[0].test+" first"+(c.count>1&&c.has_message?"; "+(c.count-1)+" more "+(c.count===2?"reports":"report")+" the same error.":"."));
