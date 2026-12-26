@@ -1055,7 +1055,7 @@ def _distinct_values(lower, upper, places):
     for precision in range(places, 13):
         scale = 10 ** precision
         low, high = round(lower * scale), round(upper * scale)
-        if low != high:
+        if low != high and (low or not lower):  # a nonzero value must not read as zero
             return _fixed_decimal(low, precision), _fixed_decimal(high, precision)
     return str(lower), str(upper)
 
@@ -1398,7 +1398,7 @@ def _html_single_section(report):
     parts = [
         "<h1>CoverWhy · Coverage Report</h1>",
         '<section><div class="kpis">'
-        f'<div class="kpi"><small>Total</small><strong>{report["pct"]:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Total</small><strong>{format_pct(report["pct"])}</strong></div>'
         f'<div class="kpi"><small>{_html_escape(unit.title())}</small><strong>{cov}/{tot}</strong></div>'
         f"{excl_kpi}"
         f'<div class="kpi"><small>Packages</small><strong>{len(report["packages"])}</strong></div>'

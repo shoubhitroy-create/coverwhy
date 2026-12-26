@@ -418,10 +418,10 @@ class PythonCoverageSupport(unittest.TestCase):
             branch_prof = read_profile(branch_path)
             self.assertTrue(branch_prof.branch_data_present)
             self.assertEqual(
-                branch_prof.files["sample_pkg/math_ops.py"],
+                branch_prof.files[os.path.join("sample_pkg", "math_ops.py")],
                 (
-                    branch_raw["files"]["sample_pkg/math_ops.py"]["summary"]["covered_lines"],
-                    branch_raw["files"]["sample_pkg/math_ops.py"]["summary"]["num_statements"],
+                    branch_raw["files"][os.path.join("sample_pkg", "math_ops.py")]["summary"]["covered_lines"],
+                    branch_raw["files"][os.path.join("sample_pkg", "math_ops.py")]["summary"]["num_statements"],
                 ),
             )
             self.assertTrue(inspect_profile(branch_prof)["branch_data_ignored"])
