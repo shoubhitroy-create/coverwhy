@@ -23,6 +23,8 @@ _FORMAT_SUFFIXES = {"lcov": {".info", ".lcov"}, "cobertura": {".xml"}}
 PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
 FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
+# Go's own profile reader holds counts in 64-bit integers, which have at most 19 digits.
+MAX_GO_COUNT_DIGITS = 19
 UNITS = {
     "go": "statements",
     "coverage-py": "executable lines",
@@ -99,6 +101,9 @@ def parse(lines):
         if not match:
             raise ValueError(f"invalid block on line {number}")
         name, a_s, b_s, c_s, d_s, size_s, hits_s = match.groups()
+        if len(size_s) > MAX_GO_COUNT_DIGITS or len(hits_s) > MAX_GO_COUNT_DIGITS:
+            raise ValueError(f"statement or hit count on line {number} has more than "
+                             f"{MAX_GO_COUNT_DIGITS} digits; Go cannot produce it")
         a, b, c, d, size, hits = int(a_s), int(b_s), int(c_s), int(d_s), int(size_s), int(hits_s)
         if a < 1 or b < 1 or c < 1 or d < 1 or (a, b) > (c, d) or not name.isprintable():
             raise ValueError(f"invalid location on line {number}")
@@ -927,6 +932,10 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
 
 def parse_threshold(raw, *, name, maximum=None):
     text = str(raw).strip()
+    # Fraction() builds 10**exponent in full, so a few typed characters can hang the run.
+    exponent = re.search(r"[eE][+-]?(\d+)$", text)
+    if len(text) > 100 or (exponent and int(exponent[1]) > 100):
+        raise ValueError(f"invalid {name} value: use at most 100 characters and an exponent from -100 to 100")
     if not text or "_" in text:
         raise ValueError(f"invalid {name} value: {raw!r}")
     try:
@@ -1028,13 +1037,24 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
     return _check_pair_thresholds(report, min_cov, max_drop)
 
 
+def _percent_text(pct, boundary):
+    """Two decimals, but only an exact 0 or 100 (boundary) may read as 0 or 100."""
+    if boundary:
+        return f"{pct:.2f}"
+    for places in range(2, 13):
+        text = f"{pct:.{places}f}"
+        if float(text) not in (0, 100):
+            return text
+    return "99.999999999999" if pct > 50 else "0.000000000001"
+
+
 def _format_score(pair):
     a, b = pair
-    return f"{a}/{b} ({100 * a / b:.2f}%)"
+    return f"{a}/{b} ({_percent_text(100 * a / b, a in (0, b))}%)"
 
 
 def format_pct(pct):
-    return "N/A" if pct is None else f"{pct:.2f}%"
+    return "N/A" if pct is None else f"{_percent_text(pct, pct in (0, 100))}%"
 
 
 def _report_unit(report):
@@ -1352,8 +1372,8 @@ def _html_pair_section(report, heading=None):
         parts.append(f"<h2>{_html_escape(heading)}</h2>")
     parts.append(
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{_percent_text(100 * x / n, x in (0, n))}%</strong></div>'
+        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{_percent_text(100 * y / m, y in (0, m))}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{delta:+.3f} pp</strong></div>'
         f"{excl_kpi}"
         f'<div class="kpi"><small>{scope_label}</small><strong>{"Changed" if report["scope_changed"] else "Unchanged"}</strong></div>'
@@ -1456,7 +1476,8 @@ def _python_diff_report(args):
 
     base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
     head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
-    diff_text = args.diff.read_text(encoding="utf-8-sig")
+    # Not read_text(): universal newlines would turn a bare CR inside a line into a line break.
+    diff_text = args.diff.read_bytes().decode("utf-8-sig")
     try:
         diff_entries = pydiff.parse_git_diff(diff_text)
     except ValueError as error:
