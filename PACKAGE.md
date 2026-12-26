@@ -1,5 +1,18 @@
 # CoverWhy
 
+Find out what changed in your tests. Give CoverWhy a JUnit XML report from your test runner:
+
+```sh
+coverwhy-tests demo                       # an example, no files needed
+coverwhy-tests diagnose results.xml       # which failures share an error?
+coverwhy-tests compare old.xml new.xml    # what broke, and what went missing?
+coverwhy-tests history a.xml b.xml c.xml  # which failures keep coming back?
+```
+
+These commands explain and always exit 0 when they have a result. Keep your test runner as the gate. They run offline, with no account and no AI. [Guide and limits](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-reports.md).
+
+## Coverage
+
 Your coverage report went from 40% to 80%. Did more code get tested?
 If both reports show eight covered statements, the number went up because less code was measured. CoverWhy shows the counts and which files moved, so you can decide what to check next.
 

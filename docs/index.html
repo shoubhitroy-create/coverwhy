@@ -3,11 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Why did coverage change? Compare Go, coverage.py, LCOV or Cobertura reports in your browser and get the answer in plain words. Nothing is uploaded.">
-<meta property="og:title" content="CoverWhy · Why did coverage change?">
-<meta property="og:description" content="Coverage went from 40% to 80% and not one more statement was tested. CoverWhy shows why, in plain words.">
+<meta name="description" content="Find out what changed in your tests. Open a JUnit test report or a coverage report in your browser and get the answer in plain words. Nothing is uploaded.">
+<meta property="og:title" content="CoverWhy · Find out what changed in your tests">
+<meta property="og:description" content="Which failures belong together, which tests went missing, and what coverage really did. In plain words, on your own computer.">
 <meta property="og:type" content="website">
-<title>CoverWhy · Why did coverage change?</title>
+<title>CoverWhy · Find out what changed in your tests</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.5 system-ui,sans-serif;overflow-x:hidden}
@@ -37,7 +37,8 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0;colo
 .diagnosis{border-left:6px solid #53697f;background:#eef2f6;color:#1f3347;border-radius:4px 10px 10px 4px;padding:12px 16px;margin:8px 0 12px;overflow-wrap:anywhere}
 .diagnosis h2{margin:2px 0 8px;font-size:clamp(18px,2.6vw,23px);line-height:1.3}
 .diagnosis h2:focus{outline-offset:4px}
-.diagnosis .label{font:700 12px monospace;letter-spacing:.08em;text-transform:uppercase}
+.part>summary,.group>summary,.file{overflow-wrap:anywhere}
+.diagnosis .label{margin-bottom:7px;font:700 12px monospace;letter-spacing:.08em;text-transform:uppercase}
 .diagnosis ul{margin:0;padding-left:20px}
 .diagnosis details p{margin:6px 0}
 .diagnosis[data-severity="caution"]{border-color:#a96500;background:#fff2d9;color:#5c3207}
@@ -85,16 +86,40 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .fill.warn{background:#b97400}
 .notice{background:#fff2d9;color:#764210;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
 .verdict{background:#eef2f6;color:#1f3347;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
-#err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
+#err,.err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
 .file{border-top:1px solid #dae6de;padding:11px 0;overflow-wrap:anywhere}
 .file code{font-size:13px;display:block;margin-bottom:2px}
 .meta{font-size:13px;color:#41635f}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 code{font-size:13px}
 .next-step{margin:12px 0 6px;font-size:16px}
+.modes{border:0;padding:0;margin:18px 0 10px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.modes legend{font-weight:650;padding:0;margin-bottom:8px}
+.modes label{display:flex;gap:9px;background:#fff;border:1px solid #9fb5a7;border-radius:10px;padding:11px 12px;cursor:pointer;font-size:13px;line-height:1.35}
+.modes label:has(input:checked){border-color:#11594f;box-shadow:inset 0 0 0 1px #11594f;background:#eaf6f2}
+.modes input{margin:2px 0 0;width:16px;height:16px;accent-color:#11594f;flex:none}
+.modes b{display:block;font-size:15px}
+.presets{margin:0 0 16px}
+.presets .meta{margin:0}
+#t-zones{margin-top:14px}
+#t-report .diagnosis{margin-top:4px}
+.diagnosis h2.long{font-size:17px;line-height:1.45}
+.next-step ol{margin:4px 0 0;padding-left:22px}
+.part{border-top:1px solid #dae6de;padding:6px 0}
+.part>summary{font-size:15px}
+.group{border:1px solid #d6e0d9;border-radius:10px;padding:6px 12px;margin:8px 0;background:#fbfcfa}
+.group>summary b{margin-right:8px}
+.group>summary code{overflow-wrap:anywhere;font-weight:500}
+.tag{font:600 11px monospace;border:1px solid #9fb5a7;border-radius:6px;padding:1px 6px;margin-right:8px}
+ul.tests{margin:6px 0;padding-left:20px;overflow-wrap:anywhere}
+ul.tests li{margin:3px 0}
+ul.tests .meta{display:block}
 footer{margin:24px 0;font-size:13px;color:#41635f}
+@media(max-width:820px){.modes{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){
   main{padding:14px}
+  .modes{grid-template-columns:1fr;gap:8px}
+  button.demo-btn,input[type=text]{min-height:44px}
   .drop-grid{grid-template-columns:1fr}
   .kpis{grid-template-columns:1fr 1fr}
   .drop,article,.controls{padding:14px}
@@ -108,6 +133,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 }
 </style>
 <main>
+<p class="sr-only" id="sr-status" role="status"></p>
 <header>
   <strong class="brand">CoverWhy</strong>
   <nav class="links">
@@ -116,7 +142,95 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
     <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
   </nav>
 </header>
-<h1>Why did coverage change?</h1>
+<h1>Find out what changed in your tests.</h1>
+<p class="lead">Open a report from your test runner. CoverWhy groups failures that share an error, shows tests that went missing, and checks what coverage really did. Your files never leave this page.</p>
+<fieldset class="modes" id="modes">
+  <legend>What do you have?</legend>
+  <label><input type="radio" name="mode" value="one" checked><span><b>One test report</b>Which failures belong together?</span></label>
+  <label><input type="radio" name="mode" value="two"><span><b>Two test runs</b>What broke, and what went missing?</span></label>
+  <label><input type="radio" name="mode" value="coverage"><span><b>Coverage</b>Why did the percentage change?</span></label>
+  <label><input type="radio" name="mode" value="both"><span><b>Tests and coverage</b>The whole change in one summary</span></label>
+</fieldset>
+<section class="demos presets" aria-label="Examples with invented data">
+  <span class="meta">Or try an example:</span>
+  <div class="demo-btns">
+    <button type="button" class="demo-btn" id="p-failures" aria-pressed="false">Repeated failure</button>
+    <button type="button" class="demo-btn" id="p-vanished" aria-pressed="false">Vanished tests</button>
+    <button type="button" class="demo-btn" id="p-coverage" aria-pressed="false">Suspicious coverage increase</button>
+    <button type="button" class="demo-btn" id="p-both" aria-pressed="false">Tests and coverage changed</button>
+  </div>
+</section>
+
+<div id="tests-view">
+<section class="drop-grid" id="t-zones" aria-label="Your reports">
+  <label class="drop" id="z-one">Test report (JUnit XML)
+    <input type="file" id="f-one" multiple>
+    <span class="hint" id="h-one"></span></label>
+  <label class="drop" id="z-old">Older test run
+    <input type="file" id="f-old" multiple>
+    <span class="hint" id="h-old"></span></label>
+  <label class="drop" id="z-new">Newer test run
+    <input type="file" id="f-new" multiple>
+    <span class="hint" id="h-new"></span></label>
+  <label class="drop" id="z-cold">Older coverage report
+    <input type="file" id="f-cold">
+    <span class="hint" id="h-cold"></span></label>
+  <label class="drop" id="z-cnew">Newer coverage report
+    <input type="file" id="f-cnew">
+    <span class="hint" id="h-cnew"></span></label>
+</section>
+<p class="meta" id="t-help"></p>
+<div class="err" id="t-err" role="alert" tabindex="-1"></div>
+<div class="actions">
+  <button type="button" class="secondary" id="t-switch" hidden></button>
+  <button type="button" class="secondary" id="t-swap" hidden>Swap older and newer</button>
+  <button type="button" class="secondary" id="t-clear">Clear files</button>
+</div>
+
+<article id="t-report" aria-label="Test result" hidden>
+  <small class="eyebrow" id="t-kind"></small>
+  <section class="diagnosis" id="t-diagnosis" aria-labelledby="t-headline">
+    <div class="label" id="t-severity"></div>
+    <h2 id="t-headline" tabindex="-1"></h2>
+    <div class="next-step"><b>What to do next</b><ol id="t-next"></ol></div>
+  </section>
+  <div class="notice" id="t-offer" hidden><span id="t-offer-text"></span> <button type="button" class="secondary" id="t-offer-button"></button></div>
+  <div class="kpis" id="t-kpis"></div>
+  <label class="field-lbl" for="t-search">Filter by test, error or file name</label>
+  <input type="text" id="t-search" autocomplete="off" spellcheck="false">
+  <p class="meta" id="t-matches" role="status"></p>
+  <div id="t-sections"></div>
+  <p class="meta" id="t-limits"></p>
+  <div class="actions">
+    <button type="button" class="secondary" id="t-save-text">Download text</button>
+    <button type="button" class="secondary" id="t-save">Download JSON</button>
+  </div>
+</article>
+
+<details class="help" id="t-make">
+  <summary>How to get a test report</summary>
+  <p>Most test runners can write JUnit XML. Run your tests with one of these, then choose the file here.</p>
+  <p><b>Python (pytest)</b></p><pre>pytest --junitxml=results.xml</pre>
+  <p><b>JavaScript (Vitest, Jest with the jest-junit package, Node.js)</b></p><pre>npx vitest run --reporter=junit --outputFile=results.xml
+npx jest --reporters=jest-junit   # writes junit.xml
+node --test --test-reporter=junit --test-reporter-destination=results.xml</pre>
+  <p><b>Go (with gotestsum)</b></p><pre>gotestsum --junitfile results.xml ./...</pre>
+  <p><b>Java (Maven, Gradle)</b></p><pre>mvn test       # choose all files in target/surefire-reports
+gradle test    # choose all files in build/test-results/test</pre>
+  <p><b>.NET (with the JunitXml.TestLogger package)</b></p><pre>dotnet test --logger "junit;LogFilePath=results.xml"</pre>
+</details>
+<details class="help" id="t-cli">
+  <summary>The same result in a terminal or in CI</summary>
+  <p id="t-preview"><b>Not published yet:</b> these commands are part of the 0.8.0 candidate. The published version does not have them.</p>
+  <pre>coverwhy-tests diagnose results.xml
+coverwhy-tests compare old.xml new.xml
+coverwhy-tests history monday.xml tuesday.xml wednesday.xml
+coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre>
+</details>
+</div>
+
+<div id="coverage-view" hidden>
+<h2>Why did coverage change?</h2>
 <p class="lead">A coverage percentage can go up without any more code being tested. Compare two reports and CoverWhy tells you what happened, in plain words. Your files never leave this page.</p>
 <div class="hero">
   <button type="button" id="try">Try the demo</button>
@@ -141,7 +255,6 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   </details>
 </section>
 
-<p class="sr-only" id="sr-status" role="status"></p>
 
 <article id="report" aria-label="Result">
   <section class="diagnosis" id="diagnosis" aria-labelledby="headline">
@@ -189,7 +302,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   </div>
 </article>
 
-<h2 id="yours">Compare your own reports</h2>
+<h2 id="yours" tabindex="-1">Compare your own reports</h2>
 <p class="meta">Choose one report to see its totals, or two from the same project to see what changed. Use the same format and settings: Go coverprofile, Python coverage.py JSON, LCOV or Cobertura XML.</p>
 <section class="drop-grid" aria-label="Coverage reports">
   <label class="drop" id="drop-base">
@@ -258,6 +371,7 @@ coverwhy base.out head.out --explain</pre>
     base: base.out
     head: head.out</pre>
 </details>
+</div>
 
 <footer>
   <a href="https://github.com/shoubhitroy-create/coverwhy/discussions/30">Was this clear? Feedback is optional (GitHub)</a> ·
@@ -960,7 +1074,7 @@ function parseCobertura(bytes){
   if(root.localName!=="coverage"){
     if(["testsuite","testsuites"].includes(root.localName))
       xmlFail("root element is <"+root.localName+">: this looks like JUnit test results, not coverage. Compare test results with coverwhy-tests BASE.xml HEAD.xml, or add --tests BASE.xml HEAD.xml to a comparison of two coverage reports",
-        "This looks like JUnit test results, not coverage. Choose a coverage report here. To compare two JUnit files locally, run: coverwhy-tests previous.xml current.xml.");
+        "This looks like JUnit test results, not coverage. Choose “One test report” or “Two test runs” at the top of this page for this file.");
     xmlFail("root element is not <coverage>");
   }
   const files=new Map(), classes=new Map();
@@ -1802,6 +1916,1426 @@ $("clear").onclick=()=>{
   $("jump-to-result").hidden=true;
   $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
+
+// ---------------------------------------------------------------- test reports
+// Port of coverwhy_triage.py, except history. tests/browser_tests_parity.py requires the same JSON from both.
+const T_LIMITS={bytes:32*1024*1024,depth:32,elements:500000,cases:100000,identity:2048,identityTotal:32*1024*1024,text:8192,line:300,example:1500};
+const SCALE=10n**12n;
+const isFail=s=>s==="failure"||s==="error";
+class ReportError extends Error{}
+const cpLength=v=>/[\ud800-\udfff]/.test(v)?Array.from(v).length:v.length;
+// The first n characters, counted like Python counts them.
+const cpHead=(v,n)=>v.length<=n?v:/[\ud800-\udfff]/.test(v.slice(0,2*n))?Array.from(v.slice(0,2*n)).slice(0,n).join(""):v.slice(0,n);
+const T_CONTROL=/[\0-\x1f\x7f-\x9f\u2028\u2029]/g;
+const T_INVISIBLE=/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\ud800-\udfff\u{e0000}-\u{e007f}]/gu;
+const T_COLOUR=/\x1b?\[[0-9]{1,3}(?:;[0-9]{1,3}){0,4}m(?!\])/g;
+const stripSpaces=v=>v.replace(/^ +/,"").replace(/(?<! ) +$/,"");
+const cleanChars=v=>v.replace(T_COLOUR,"").replace(T_CONTROL," ").replace(T_INVISIBLE,"");
+const tLine=v=>stripSpaces(cleanChars(v).replace(/[ \u00a0]+/g," "));
+const tClip=(v,limit)=>v.length<=limit||cpLength(v.slice(0,2*limit+2))<=limit?v:cpHead(v,limit-3)+"...";
+function tLines(value){
+  const result=[];
+  for(const raw of value.split(/\r\n|\r|\n/)){
+    const line=raw?tLine(raw):"";
+    if(line)result.push(raw.startsWith("E  ")&&line.startsWith("E ")?"E  "+line.slice(2):line);
+  }
+  return result;
+}
+const MASKS=[
+  ["id",/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,"<id>"],
+  ["time",/\b[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]{1,9})?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?/gi,"<time>"],
+  ["temporary path",/(?:\/private)?\/(?:tmp|var\/folders)\/[^ "'(),;]{1,1000}/gi,"<temporary path>"],
+  ["temporary path",/\b[a-z]:\\(?:[^\\ "']{1,100}\\){1,12}te?mp\\[^ "'(),;]{1,1000}/gi,"<temporary path>"],
+  ["address",/\b0x[0-9a-f]{6,16}\b/gi,"<address>"],
+  ["address",/@[0-9a-f]{5,16}\b/gi,"@<address>"],
+  ["port",/\b(localhost|(?:[0-9]{1,3}\.){3}[0-9]{1,3}):[0-9]{2,5}\b/gi,"$1:<port>"],
+  ["duration",/\b[0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b/gi,"<duration>"],
+  ["line number",/(\.[a-z]{1,5}):[0-9]{1,7}(?::[0-9]{1,7})?\b/gi,"$1:<line>"],
+  ["id",/\b(?=[0-9a-f]{0,63}[0-9])[0-9a-f]{12,64}\b/gi,"<id>"],
+  ["long number",/\b[0-9]{6,20}\b/gi,"<number>"],
+];
+const VALUES=/==|!=|\b(?:expected|actual|got|want)\b/i;
+function maskText(text){
+  const used=[],keep=VALUES.test(text);
+  for(const [label,pattern,put] of MASKS){
+    if(keep&&["duration","long number","time"].includes(label))continue;
+    const next=text.replace(pattern,put);
+    if(next!==text&&!used.includes(label))used.push(label);
+    text=next;
+  }
+  return [text,used];
+}
+const GENERIC_TYPES=new Set(["","failure","failed","fail","error","none","null","testcodefailure"]);
+const GENERIC_MESSAGES=new Set(["","failure","failed","fail","error","none","null","true","false","test failed","test failure","skipped","skip"]);
+const PHASES=new Map([["collection failure","collection"],["build error","build"]]);
+const ERROR_NAME=/^(?:Uncaught |Unhandled |Caused by: |cause: )?([A-Za-z_$][A-Za-z0-9_$]{0,120}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,120}){0,12})(?: \[[A-Z0-9_]{1,60}\])?(?: ?: ?(.*))?$/;
+const ERROR_WORD=/(?:Error|Exception|Failure|Failed|Timeout|Interrupt|Exit|Fault|Panic|Throwable)[A-Za-z0-9_$]{0,20}$/;
+const FRAME=/^(?:at [^ ]|File "|\u276f |\u2771 |\.\.\. [0-9]|Traceback \(|=== |--- (?:FAIL|PASS|SKIP)|goroutine [0-9])/;
+const RULE=/^[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+$/;
+const PYTEST_E=/^E {2}([^ ].*)$/, TESTIFY=/^Error: +([^ ].*)$/, GO_LINE=/^[A-Za-z0-9_.\-/]{1,300}\.go:[0-9]{1,7}: (.*)$/;
+const CRASH_LINE=/^(?:panic: |fatal error: |Segmentation fault|Fatal Python error: )/;
+const PHASE_WRAP=/^failed on (setup|teardown) with "(.*)$/;
+const MATCHER=/^(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.|[Ee]xpected\b|Expecting\b|Value of:|Multiple Failures \(|.{0,290}:$)/u;
+const HEADER=/^(?:[^ ]{1,300}:[0-9]{1,7}(?::[0-9]{1,7})?:?|unknown file:?|thread '.{0,250}' (?:\([0-9]{1,20}\) )?panicked at .{1,300})$/u;
+const JAVA_FRAME=/^at ([A-Za-z0-9_.$<>/@]{1,250})\(/;
+const FRAMEWORK=/^(?:org\.junit|junit\.|org\.opentest4j|org\.assertj|org\.hamcrest|org\.testng|java\.|jdk\.|sun\.|java\.base\/)/;
+const LOCATED=/^[^ ]{1,300}:[0-9]{1,7}:[0-9]{1,7} /u;
+const TIMEOUT_TEXT=/\btimed out\b|\btimeout (?:of|\()|exceeded timeout|deadline exceeded|time limit exceeded/i;
+const CRASH_TEXT=/\bpanic: |\bfatal error: |segmentation fault|\bSIG(?:SEGV|ABRT|KILL|BUS|ILL)\b|core dumped|\bcrashed while running\b|\bVM terminated\b|\bVM crash/i;
+const ASSERT_TYPE=/assert|comparisonfailure|^expect\.|^Xunit\.Sdk\./i;
+const ASSERT_TEXT=/^(?:assert |expect\(|Assert\.|Expected values to be |Failed asserting )/;
+const signKey=s=>JSON.stringify([s.type||"",s.text,s.phase||""]);
+function signTitle(s){
+  const body=s.type&&s.text?s.type+": "+s.text:s.type||s.text;
+  if(!body)return "No error message recorded";
+  return s.phase?"["+s.phase+"] "+body:body;
+}
+const isNoise=line=>FRAME.test(line)||RULE.test(line);
+const onlyNames=(line,name)=>cpLength(name)>=2&&line.includes(name)&&
+  (line===name||line.includes(" \u203a ")||line.endsWith("::"+name)||(line.includes("::"+name)&&!line.slice(0,line.indexOf("::"+name)).includes(" "))||(LOCATED.test(line)&&line.endsWith(" "+name)));
+function splitType(text){
+  const m=ERROR_NAME.exec(text);
+  return m&&ERROR_WORD.test(m[1])?[m[1],stripSpaces(m[2]||"")]:[null,text];
+}
+function fromBody(lines,name){
+  const wanted=(rows,re)=>rows.map(l=>re.exec(l)).filter(Boolean).map(m=>m[1]);
+  let at=lines.findIndex(l=>PYTEST_E.test(l));
+  if(at>=0)return [PYTEST_E.exec(lines[at])[1],wanted(lines.slice(at+1,at+12),PYTEST_E)];
+  if(lines.some(l=>l.startsWith("Error Trace:"))){
+    at=lines.findIndex(l=>TESTIFY.test(l));
+    if(at>=0)return [TESTIFY.exec(lines[at])[1],lines.slice(at+1,at+12)];
+  }
+  at=lines.findIndex(l=>CRASH_LINE.test(l));
+  if(at>=0)return [lines[at],[]];
+  const located=wanted(lines,GO_LINE).filter(Boolean);
+  if(located.length)return [[...new Set(located.slice(-6))].join(" | "),[]];
+  if(lines.length&&lines[0].startsWith("Traceback (")){
+    at=lines.findIndex(l=>splitType(l)[0]);
+    if(at>=0)return [lines[at],lines.slice(at+1,at+12)];
+  }
+  const useful=lines.map((_,i)=>i).filter(i=>!isNoise(lines[i]));
+  const named=useful.filter(i=>!onlyNames(lines[i],name));
+  const pick=named.length?named:useful;
+  return pick.length?[lines[pick[0]],lines.slice(pick[0]+1,pick[0]+12)]:["",[]];
+}
+function failureKind(type,text,phase){
+  if(phase)return phase;
+  if(text.toLowerCase().includes("test timed out"))return "timeout";
+  if(CRASH_TEXT.test(text))return "crash";
+  if(type&&type.toLowerCase().includes("timeout"))return "timeout";
+  if((type&&ASSERT_TYPE.test(type))||ASSERT_TEXT.test(text))return "assertion";
+  if(TIMEOUT_TEXT.test(text))return "timeout";
+  return type?"exception":"unclassified";
+}
+function signFailure(typeAttr,message,body,name){
+  const messageLines=tLines(message),bodyLines=tLines(body);
+  let first=messageLines[0]||"",rest=messageLines.slice(1);
+  if(isNoise(first)){
+    const [found,following]=fromBody(messageLines,name);
+    if(found){first=found;rest=following;}
+  }
+  let phase=PHASES.get(first.toLowerCase())||null;
+  const generic=()=>GENERIC_MESSAGES.has(first.toLowerCase());
+  if(phase||generic()||onlyNames(first,name)){
+    const [found,following]=fromBody(bodyLines,name);
+    if(found||generic()||phase){first=found;rest=following;}
+  }
+  if(HEADER.test(first)){
+    if(!rest.length){
+      const start=bodyLines.findIndex(l=>HEADER.test(l));
+      rest=bodyLines.slice(start+1,start+12);
+    }
+    const useful=rest.find(l=>!isNoise(l)&&!HEADER.test(l));
+    if(useful!==undefined){rest=rest.slice(rest.indexOf(useful)+1);first=useful;}
+  }
+  if(generic())first="";
+  const wrapped=PHASE_WRAP.exec(first);
+  if(wrapped){
+    phase=wrapped[1];first=wrapped[2];
+    if(first.endsWith('"')&&!rest.length)first=first.slice(0,-1);
+  }
+  let given=cpHead(tLine(typeAttr),250);
+  if(GENERIC_TYPES.has(given.toLowerCase())&&given!=="Error")given="";
+  let [foundType,text]=splitType(first);
+  if(given&&foundType&&!(given===foundType||given.endsWith("."+foundType)||foundType.endsWith("."+given)))text=first;
+  let type=given||foundType;
+  if(text&&!type){
+    for(const line of bodyLines.slice(0,60)){
+      if(line.includes("[ERR_TEST_FAILURE]"))continue;
+      const [other,tail]=splitType(line);
+      if(other&&tail&&(tail===text||text.startsWith(tail))){type=other;break;}
+    }
+  }
+  if(text&&bodyLines.includes("with expansion:"))text+=" | "+(bodyLines[bodyLines.indexOf("with expansion:")+1]||"");
+  else if(text&&(MATCHER.test(text)||(type&&ASSERT_TYPE.test(type))||ASSERT_TEXT.test(text))){
+    const extra=[];
+    for(const line of rest){
+      if(isNoise(line)){if(FRAME.test(line))break;continue;}
+      if(line.includes(text))break;
+      if(HEADER.test(line)||line.startsWith("Use -v to get "))continue;
+      extra.push(line);
+      if(extra.length===6)break;
+    }
+    text=[text,...extra].join(" | ");
+  }
+  if(!text&&type){
+    for(const line of bodyLines){
+      const frame=JAVA_FRAME.exec(line);
+      if(frame&&!FRAMEWORK.test(frame[1])){text="(no message) at "+frame[1];break;}
+    }
+  }
+  const [masked,used]=maskText(text),shown=tClip(masked,T_LIMITS.line);
+  return [{type:type||null,text:shown,phase,kind:failureKind(type||null,shown,phase),masked:used},tClip(text,T_LIMITS.line)];
+}
+function skipReason(typeAttr,message,body){
+  const lines=tLines(message);
+  let first=lines[0]||"";
+  if(isNoise(first))first=fromBody(lines,"")[0]||first;
+  if(GENERIC_MESSAGES.has(first.toLowerCase()))first=fromBody(tLines(body),"")[0];
+  if(GENERIC_MESSAGES.has(first.toLowerCase()))first="";
+  if(typeAttr==="pytest.xfail")return tClip("expected failure"+(first?": "+first:""),200);
+  return tClip(first,200);
+}
+// Fixed-point seconds with 12 digits, rounded half to even, like testhealth._number.
+function secondsOf(value){
+  const m=/^(?:([0-9]{1,10})(?:\.([0-9]{1,40}))?|\.([0-9]{1,40}))(?:[eE]-([0-9]{1,2}))?$/.exec(value);
+  if(!m)return null;
+  const fraction=m[2]||m[3]||"";
+  const num=BigInt((m[1]||"")+fraction)*SCALE,den=10n**BigInt(fraction.length+Number(m[4]||0));
+  const whole=num/den,twice=2n*(num%den);
+  return twice>den||(twice===den&&whole%2n===1n)?whole+1n:whole;
+}
+function decimalOf(v){
+  const whole=v/SCALE,rest=v%SCALE;
+  return whole+(rest?"."+String(rest).padStart(12,"0").replace(/0+$/,""):"");
+}
+
+// XML events for one report. Stops at the first error and says whether the text simply ended there.
+class XmlStop extends Error{constructor(ended,at){super("");this.ended=ended;this.at=at;}}
+const XML_BAD=/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const XML_NAME="[A-Za-z_:\\u00c0-\\uffff][-A-Za-z0-9._:\\u00b7-\\uffff]*";
+const XML_ENTITIES={amp:"&",lt:"<",gt:">",quot:'"',apos:"'"};
+function xmlEvents(text,on){
+  const open=[],tag=new RegExp("<("+XML_NAME+")","y"),close=new RegExp("</("+XML_NAME+")[ \\t\\r\\n]*>","y");
+  const attribute=new RegExp("[ \\t\\r\\n]+("+XML_NAME+")[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:\"([^<\"]*)\"|'([^<']*)')","y");
+  const finish=/[ \t\r\n]*(\/?)>/y;
+  let at=0,done=false;
+  const stop=(ended,where)=>{throw new XmlStop(ended,where);};
+  const decode=(raw,where,inAttribute)=>{
+    if(XML_BAD.test(raw))stop(false,where+raw.search(XML_BAD));
+    let value=raw.includes("\r")?raw.replace(/\r\n?/g,"\n"):raw;
+    if(inAttribute&&/[\t\n]/.test(value))value=value.replace(/[\t\n]/g," ");
+    if(!value.includes("&"))return value;
+    return value.replace(/&([^;&]{0,40};?)/g,(_,body)=>{
+      const name=body.endsWith(";")?body.slice(0,-1):null;
+      if(name!==null&&Object.prototype.hasOwnProperty.call(XML_ENTITIES,name))return XML_ENTITIES[name];
+      const code=name===null?NaN:/^#[0-9]{1,10}$/.test(name)?Number(name.slice(1)):/^#x[0-9A-Fa-f]{1,8}$/.test(name)?parseInt(name.slice(2),16):NaN;
+      if(!(code===9||code===10||code===13||(code>=32&&code<=0xd7ff)||(code>=0xe000&&code<=0xfffd)||(code>=0x10000&&code<=0x10ffff)))stop(false,where);
+      return String.fromCodePoint(code);
+    });
+  };
+  // Does the markup that starts here run past the end of the text?
+  const runsOut=from=>{
+    let quote="";
+    for(let i=from;i<text.length;i++){
+      const c=text[i];
+      if(quote){if(c===quote)quote="";else if(c==="<")return false;}
+      else if(c==='"'||c==="'")quote=c;
+      else if(c===">")return false;
+    }
+    return true;
+  };
+  const skipTo=(mark,from)=>{const end=text.indexOf(mark,from);if(end<0)stop(true,text.length);return end;};
+  if(/^<\?xml[ \t\r\n]/.test(text))at=skipTo("?>",0)+2;
+  for(;;){
+    const lt=text.indexOf("<",at),raw=text.slice(at,lt<0?text.length:lt);
+    if(raw){
+      if(!open.length){if(/[^ \t\r\n]/.test(raw))stop(false,at);}
+      else{
+        if(raw.includes("]]>"))stop(false,at);
+        // A reference that the end of the file cuts in two is a short file, not a wrong one.
+        if(lt<0&&/&[^;&\s]{0,40}$/.test(raw))stop(true,text.length);
+        on.data(decode(raw,at,false));
+      }
+    }
+    if(lt<0){if(done)return;stop(true,text.length);}
+    at=lt;
+    if(text.startsWith("<!--",at)){
+      const end=skipTo("--",at+4);
+      if(text[end+2]!==">")stop(end+2>=text.length,at);
+      if(XML_BAD.test(text.slice(at,end)))stop(false,at);
+      at=end+3;
+    }else if(text.startsWith("<![CDATA[",at)){
+      if(!open.length)stop(false,at);
+      const end=skipTo("]]>",at+9),body=text.slice(at+9,end);
+      if(XML_BAD.test(body))stop(false,at+9+body.search(XML_BAD));
+      if(body)on.data(body.replace(/\r\n?/g,"\n"));
+      at=end+3;
+    }else if(text.startsWith("<!DOCTYPE",at)&&!done&&!open.length){
+      const named=/^<!DOCTYPE[ \t\r\n]+([^ \t\r\n>\[]{1,100})/.exec(text.slice(at,at+200));
+      if(named&&ROOT_HINTS.has(named[1]))throw new ReportError(ROOT_HINTS.get(named[1]));
+      throw new ReportError("the XML declares a document type or entities, which are not read for safety");
+    }else if(text.startsWith("<?",at)){
+      const end=skipTo("?>",at+2);
+      if(!new RegExp("^"+XML_NAME+"(?:[ \\t\\r\\n]|$)").test(text.slice(at+2,end))||/^xml(?:[ \t\r\n]|$)/i.test(text.slice(at+2,end)))stop(false,at);
+      at=end+2;
+    }else if(text[at+1]==="/"){
+      close.lastIndex=at;
+      const m=close.exec(text);
+      if(!m)stop(new RegExp("^</(?:"+XML_NAME+"[ \\t\\r\\n]*)?$").test(text.slice(at,at+5000)),at);
+      if(open.pop()!==m[1])stop(false,at);
+      on.end();
+      at=close.lastIndex;
+      if(!open.length)done=true;
+    }else{
+      tag.lastIndex=at;
+      const m=tag.exec(text);
+      if(!m)stop(at+1>=text.length||runsOut(at),at);
+      if(done)stop(false,at);
+      const attrs=new Map();
+      let pos=tag.lastIndex;
+      for(;;){
+        attribute.lastIndex=pos;
+        const a=attribute.exec(text);
+        if(!a)break;
+        if(attrs.has(a[1]))stop(false,at);
+        attrs.set(a[1],decode(a[2]===undefined?a[3]:a[2],at,true));
+        pos=attribute.lastIndex;
+      }
+      finish.lastIndex=pos;
+      const f=finish.exec(text);
+      if(!f)stop(runsOut(at),at);
+      open.push(m[1]);
+      on.start(m[1],attrs);
+      if(f[1]){open.pop();on.end();if(!open.length)done=true;}
+      at=finish.lastIndex;
+    }
+  }
+}
+
+const PASS_WORDS=new Set(["passed","pass","success","successful","ok","run","completed","executed"]);
+const STATUS_WORDS=[["failure",new Set(["failed","failure","fail"])],["error",new Set(["error","errored","broken"])],
+  ["skipped",new Set(["skipped","skip","disabled","notrun","ignored","pending","suppressed","todo"])]];
+const ROOT_HINTS=new Map([
+  ["coverage","this is a coverage report, not test results. Compare coverage with: coverwhy OLD NEW"],
+  ["report","this looks like a JaCoCo coverage report, not test results"],
+  ["TestRun","this is a Visual Studio TRX report. Write JUnit XML instead, for example with the JunitXml.TestLogger package: dotnet test --logger junit"],
+  ["test-run","this is an NUnit 3 report. Write JUnit XML instead, for example with the JunitXml.TestLogger package"],
+  ["test-results","this is an NUnit 2 report. Write JUnit XML instead"],
+  ["assemblies","this is an xUnit.net report. Write JUnit XML instead, for example with the JunitXml.TestLogger package"],
+  ["testng-results","this is a TestNG report. TestNG also writes JUnit XML, in the junitreports folder"],
+  ["html","this is an HTML page. Choose the XML file that the test runner wrote"]]);
+const RETRY_TAGS=["rerunFailure","rerunError","flakyFailure","flakyError"];
+const newRun=()=>({cases:[],details:[],problems:{},examples:new Map(),declaredTests:null,declaredFailing:null,suiteErrors:[],crashLines:[],
+  cuts:[],shortTests:0,shortFailing:0,unread:[],ignored:0,files:0,identityChars:0,bytes:[]});
+const problem=(run,code)=>{run.problems[code]=(run.problems[code]||0)+1;};
+
+function collector(run){
+  const stack=[];
+  let elements=0,top=null;
+  const nameOf=value=>{
+    if(value.search(T_CONTROL)>=0)value=value.replace(T_CONTROL,c=>({"\n":"\\n","\t":"\\t","\r":"\\r"})[c]||"\\x"+c.charCodeAt(0).toString(16).padStart(2,"0"));
+    return cpLength(value)>T_LIMITS.identity?[cpHead(value,T_LIMITS.identity),false]:[value,true];
+  };
+  const countOf=(attrs,name)=>{
+    if(!attrs.has(name))return null;
+    if(/^[0-9]{1,9}$/.test(attrs.get(name)))return Number(attrs.get(name));
+    problem(run,"bad_total");
+    return null;
+  };
+  const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,belowTests:0,belowFailing:0,belowKnown:false,
+    attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
+  const reading=(role,attrs)=>make("text",[],{role,text:[],room:T_LIMITS.text,
+    first:role==="suite_error"?[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text)]:null});
+  function stated(attrs){
+    if(["failure","error","skipped"].some(k=>attrs.has(k))){problem(run,"odd_status");return "unknown";}
+    const words=["status","result"].filter(k=>attrs.has(k)).map(k=>stripSpaces(attrs.get(k)).toLowerCase());
+    for(const [status,known] of STATUS_WORDS)if(words.some(w=>known.has(w)))return status;
+    if(words.some(w=>w&&!PASS_WORDS.has(w))){problem(run,"odd_status");return "unknown";}
+    return "passed";
+  }
+  function addCase(node){
+    const attrs=node.attrs;
+    let [name,whole]=nameOf(attrs.get("name")||"");
+    const [classname,wholeClass]=nameOf(attrs.get("classname")||""),[file,wholeFile]=nameOf(attrs.get("file")||"");
+    let identifiable=Boolean(pyStrip(classname)||pyStrip(file))&&node.suites.every(([,s,p])=>pyStrip(s)||pyStrip(p));
+    if(!pyStrip(name)){problem(run,"unnamed");name="(unnamed test)";identifiable=false;}
+    if(!(whole&&wholeClass&&wholeFile)){problem(run,"long_name");identifiable=false;}
+    run.identityChars+=cpLength(name)+cpLength(classname)+cpLength(file)+node.suites.reduce((n,[,s,p])=>n+cpLength(s)+cpLength(p),0);
+    if(run.identityChars>T_LIMITS.identityTotal)throw new ReportError("the test names in the report are too long in total");
+    let duration=null;
+    if(attrs.has("time")){
+      let value=stripSpaces(attrs.get("time"));
+      if(/^[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?$/.test(value))value=value.replaceAll(",","");
+      duration=secondsOf(value);
+      if(duration===null&&value)problem(run,"bad_time");
+    }
+    const failing=node.outcomes.filter(o=>o!=="skipped");
+    let status;
+    if(failing.length){
+      status=failing[0];
+      if(new Set(node.outcomes).size>1)problem(run,"mixed_outcome");
+    }else{
+      status=node.outcomes.length?"skipped":stated(attrs);
+      if(node.odd&&status==="passed"){status="unknown";problem(run,"unknown_child");}
+    }
+    if(node.retried&&(node.flaky||!isFail(status)))status="unknown";
+    let detail={signature:null,message:"",reason:""};
+    if(isFail(status)){
+      const [type,message,body]=node.first||["","",""],[signature,raw]=signFailure(type,message,body,name);
+      detail={signature,message:raw,reason:""};
+      const key=signKey(signature);
+      if(!run.examples.has(key))run.examples.set(key,exampleOf(message,body));
+    }else if(status==="skipped"&&node.first)detail.reason=skipReason(...node.first);
+    const key=[node.suites,classname,file,name];
+    run.cases.push({key,id:JSON.stringify(key),status,duration,identifiable});
+    run.details.push(detail);
+    return isFail(status)?1:0;
+  }
+  return {
+    run,get top(){return top;},stack,
+    data(value){
+      const node=stack[stack.length-1];
+      if(node&&node.text&&node.room>0){node.text.push(cpHead(value,node.room));node.room-=cpLength(value);}
+    },
+    start(tagName,attrs){
+      if(++elements>T_LIMITS.elements)throw new ReportError("the report has more than "+T_LIMITS.elements+" elements");
+      if(stack.length>=T_LIMITS.depth)throw new ReportError("the report is nested deeper than "+T_LIMITS.depth+" levels");
+      const local=tagName.slice(tagName.lastIndexOf(":")+1),parent=stack[stack.length-1];
+      const suite=local==="testsuite"||local==="testsuites";
+      if(!parent&&!suite)throw new ReportError(ROOT_HINTS.get(local)||"this is not a JUnit report: it must start with <testsuites> or <testsuite>");
+      if(parent&&parent.kind==="text"){stack.push(make("text"));return;}
+      if(suite){
+        let suites=parent?parent.suites:[];
+        const [name]=nameOf(attrs.get("name")||""),[pack]=nameOf(attrs.get("package")||"");
+        if(local==="testsuite"||name||pack)suites=[...suites,[local,name,pack]];
+        const failures=countOf(attrs,"failures"),errors=countOf(attrs,"errors");
+        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0)});
+        if(!parent)top=node;
+        stack.push(node);
+        return;
+      }
+      if(local==="testcase"){
+        if(parent.kind==="case")problem(run,"nested_test");
+        if(run.cases.length>=T_LIMITS.cases)throw new ReportError("the report has more than "+T_LIMITS.cases+" tests");
+        stack.push(make("case",parent.suites,{attrs}));
+        return;
+      }
+      if(parent.kind==="case"&&(local==="failure"||local==="error"||local==="skipped")){
+        parent.outcomes.push(local);
+        const firstFailing=local!=="skipped"&&parent.outcomes.slice(0,-1).every(o=>o==="skipped");
+        if(parent.first===null||firstFailing){
+          parent.first=[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text),""];
+          stack.push(reading("outcome",attrs));
+        }else stack.push(make("text"));
+        return;
+      }
+      if(parent.kind==="case"&&RETRY_TAGS.includes(local)){
+        parent.retried=true;parent.flaky=parent.flaky||local.startsWith("flaky");
+        stack.push(make("text"));return;
+      }
+      if(parent.kind==="suite"&&isFail(local)){stack.push(reading("suite_error",attrs));return;}
+      if(parent.kind==="suite"&&(local==="system-out"||local==="system-err")){stack.push(reading("output",attrs));return;}
+      const opaque=["properties","system-out","system-err"].includes(local);
+      if(opaque||parent.kind==="case"){
+        if(!opaque&&local!=="attachments"&&local!=="attachment")parent.odd=true;
+        stack.push(make("text"));return;
+      }
+      problem(run,"unknown_element");
+      stack.push(make("other",parent.suites));
+    },
+    end(){
+      const node=stack.pop(),parent=stack[stack.length-1];
+      if(node.kind==="text"){
+        const body=node.text?node.text.join(""):"";
+        if(node.role==="outcome")parent.first[2]=body;
+        else if(node.role==="suite_error"){
+          const [signature,raw]=signFailure(node.first[0],node.first[1],body,"");
+          problem(run,"suite_error");
+          if(run.suiteErrors.length<20)run.suiteErrors.push(tClip(signature.type&&raw?signature.type+": "+raw:raw||signTitle(signature),T_LIMITS.line));
+        }else if(node.role==="output"){
+          const line=tLines(body).find(l=>CRASH_LINE.test(l));
+          if(line&&run.crashLines.length<20)run.crashLines.push(tClip(line,T_LIMITS.line));
+        }
+        return;
+      }
+      if(node.kind==="case"){
+        parent.recordedFailing+=addCase(node);
+        parent.recorded++;
+        return;
+      }
+      if(node.kind==="suite"&&((node.tests!==null&&node.tests!==node.recorded)||(node.failing!==null&&node.failing!==node.recordedFailing)))problem(run,"suite_total");
+      if(parent){
+        parent.recorded+=node.recorded;parent.recordedFailing+=node.recordedFailing;
+        if(node.kind==="suite"){
+          parent.belowTests+=node.tests===null?node.recorded:node.tests;
+          parent.belowFailing+=node.failing===null?node.recordedFailing:node.failing;
+          parent.belowKnown=parent.belowKnown||node.tests!==null;
+        }
+      }
+    }
+  };
+}
+function exampleOf(message,body){
+  const lines=(pyStrip(body)?body:message).split(/\r\n|\r|\n/).map(l=>cleanChars(l).replace(/(?<! ) +$/,""));
+  while(lines.length&&!stripSpaces(lines[0]))lines.shift();
+  return tClip(lines.slice(0,30).join("\n").replace(/(?<![ \n])[ \n]+$/,""),T_LIMITS.example);
+}
+const NOT_XML="the file is not readable XML; a JUnit XML report was expected";
+// Encodings with one byte per character, which is what the CLI can read too.
+function otherEncoding(bytes){
+  const label=/encoding\s*=\s*["']([^"']*)["']/.exec(String.fromCharCode(...bytes.subarray(0,400)))[1];
+  try{
+    const decoder=new TextDecoder(label,{fatal:true});
+    if(/^(?:ibm866|iso-8859-|koi8-|macintosh|windows-|x-mac-)/.test(decoder.encoding))return decoder.decode(bytes);
+  }catch(e){/* unknown name or wrong bytes */}
+  throw new ReportError("the file uses a text encoding that cannot be read here; save it as UTF-8");
+}
+// Text of a report. Damaged UTF-8 is read up to the damage, as the CLI does.
+function reportText(bytes){
+  try{return [decodeXml(bytes),""];}
+  catch(e){
+    if(e.message.includes("unsupported encoding"))return [otherEncoding(bytes),""];
+    if(!e.message.includes("malformed text encoding"))throw new ReportError(NOT_XML);
+  }
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let text="",at=0,damage="short"; // unless the loop meets a wrong byte, only the last character is cut off
+  try{for(;at<bytes.length;at+=65536)text+=decoder.decode(bytes.subarray(at,at+65536),{stream:true});}
+  catch(e){
+    damage="wrong";
+    let low=0,high=Math.min(65536,bytes.length-at);
+    const valid=n=>{try{return [new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,at+n),{stream:true})];}catch(_){return null;}};
+    while(low<high){const mid=(low+high+1)>>1;if(valid(mid))low=mid;else high=mid-1;}
+    text=valid(low)[0];
+  }
+  return [text,damage];
+}
+function readReportFile(run,bytes,fileName){
+  if(bytes.length>T_LIMITS.bytes)throw new ReportError("the file is larger than "+T_LIMITS.bytes/1024/1024+" MiB");
+  if(!bytes.length)throw new ReportError("the file is empty");
+  const before=run.cases.length,on=collector(run),[text,damaged]=reportText(bytes);
+  let cut=false;
+  try{
+    try{xmlEvents(text,on);if(damaged)throw new XmlStop(false,text.length);}
+    catch(e){if(e instanceof XmlStop&&damaged)e.ended=damaged==="short";throw e;}
+  }catch(e){
+    if(!(e instanceof XmlStop))throw e;
+    if(run.cases.length===before)throw new ReportError(NOT_XML);
+    let line=1;
+    for(let i=text.indexOf("\n");i>=0&&i<e.at;i=text.indexOf("\n",i+1))line++;
+    let story=e.ended?"ends early":"stops being valid XML at line "+line;
+    const node=[...on.stack].reverse().find(n=>n.kind==="case");
+    if(node&&node.attrs.get("name"))story+=", inside the test "+tClip(tLine(node.attrs.get("name")),160);
+    cut=true;
+    run.cuts.push([story,run.cases.length-before,tClip(tLine(fileName),160)]);
+  }
+  const top=on.top;
+  if(top&&!cut){
+    const listed=run.cases.slice(before),own=[["declaredTests","shortTests",top.tests,top.belowTests,listed.length],
+      ["declaredFailing","shortFailing",top.failing,top.belowFailing,listed.filter(c=>isFail(c.status)).length]];
+    for(const [field,short,value,below,count] of own){
+      const total=value!==null?value:top.belowKnown?below:null;
+      if(total!==null){run[field]=(run[field]||0)+total;run[short]+=Math.max(0,total-count);}
+      else if(run.cases.length>before&&field==="declaredTests")problem(run,"no_totals");
+    }
+  }
+  run.files++;
+  run.bytes.push(bytes);
+}
+function looksLikeJunit(bytes){
+  const text=String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","").replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,"");
+  const root=/<([A-Za-z_][A-Za-z0-9_.:-]*)[ \t\n\r\f\v/>]/.exec(text);
+  return text.includes("<!--")||!root||["testsuite","testsuites"].includes(root[1].slice(root[1].lastIndexOf(":")+1));
+}
+// items: [{name, bytes}] of one run. Several files behave like a folder on the command line.
+function readRun(items){
+  const run=newRun();
+  if(items.length===1){readReportFile(run,items[0].bytes,items[0].name);return run;}
+  for(const item of items){
+    if(!looksLikeJunit(item.bytes)){run.ignored++;continue;}
+    try{readReportFile(run,item.bytes,item.name);}
+    catch(e){
+      if(!(e instanceof ReportError)||run.cases.length>=T_LIMITS.cases)throw e;
+      run.unread.push(tClip(tLine(item.name),160)+": "+e.message);
+    }
+  }
+  if(!run.files&&run.unread.length)throw new ReportError("nothing could be read: "+run.unread[0]);
+  if(!run.files)throw new ReportError("none of these files is a JUnit XML report");
+  return run;
+}
+
+const tN=(count,noun,plural="")=>count===1?"1 "+noun:count+" "+(plural||noun+"s");
+const isAre=count=>count===1?"is":"are";
+function groupOf([suites,classname,file,name]){
+  const repeated=classname===name||classname.endsWith(" "+name)||name.endsWith(" "+classname);
+  if(pyStrip(classname)&&classname!=="test"&&!repeated)return tLine(classname);
+  for(let i=suites.length-1;i>=0;i--)if(pyStrip(suites[i][1]))return tLine(suites[i][1]);
+  return tLine(pyStrip(classname)&&classname!=="test"?classname:file)||"(no suite name)";
+}
+function labelOf(key){
+  const name=tClip(tLine(key[3]),T_LIMITS.line),group=groupOf(key);
+  if(group==="(no suite name)"||name.startsWith(group))return name;
+  return tClip(group+"::"+name,2*T_LIMITS.line);
+}
+function testRow(key,status=null,duration=null){
+  const row={test:labelOf(key),name:tLine(key[3]),classname:tLine(key[1])||null,file:tLine(key[2])||null,
+    suite:key[0].filter(s=>pyStrip(s[1])).map(s=>tLine(s[1]))};
+  if(status!==null){row.status=status;row.seconds=duration===null?null:decimalOf(duration);}
+  return row;
+}
+function countsOf(cases){
+  const n=status=>cases.reduce((sum,c)=>sum+(c.status===status),0);
+  return {tests:cases.length,passed:n("passed"),failed:n("failure"),errors:n("error"),skipped:n("skipped"),unknown:n("unknown")};
+}
+// Counts by name, in order of first appearance.
+function tally(names){
+  const counts=new Map();
+  for(const name of names)counts.set(name,(counts.get(name)||0)+1);
+  return counts;
+}
+const byCount=map=>[...map].sort((a,b)=>b[1]-a[1]);
+const PROBLEM_TEXT=[
+  ["suite_error",n=>(n===1?"1 error is":n+" errors are")+" reported for a whole suite, not for a test"],
+  ["unnamed",n=>(n===1?"1 test has":n+" tests have")+" no name"],
+  ["long_name",n=>(n===1?"1 test name is":n+" test names are")+" longer than the limit and shortened"],
+  ["bad_time",n=>(n===1?"1 test has":n+" tests have")+" a time that is not a number; those times are left out"],
+  ["odd_status",n=>(n===1?"1 test has":n+" tests have")+" a status this tool does not know; counted as unknown, not as passed"],
+  ["mixed_outcome",n=>(n===1?"1 test has":n+" tests have")+" both a failure and another outcome; counted as failing"],
+  ["nested_test",n=>(n===1?"1 test is":n+" tests are")+" written inside another test; each is counted on its own"],
+  ["unknown_child",n=>(n===1?"1 test has":n+" tests have")+" an element inside that this tool does not know; counted as unknown, not as passed"],
+  ["bad_total",n=>(n===1?"1 declared total is":n+" declared totals are")+" not a number and ignored"],
+  ["unknown_element",n=>(n===1?"1 element is":n+" elements are")+" not part of JUnit XML and skipped over"]];
+function completeness(run){
+  const notes=[],note=(code,text)=>notes.push({code,text});
+  const recorded=run.cases.length,failing=run.cases.filter(c=>isFail(c.status)).length;
+  const declared=run.declaredTests,declaredFailing=run.declaredFailing;
+  let incomplete=false,suspect=false;
+  const several=run.files+run.unread.length>1,no=n=>n+" "+(n===1?"has":"have")+" no record. ";
+  for(const [text,count,name] of run.cuts.slice(0,20)){
+    incomplete=true;
+    note("cut_off","The file "+(several?name+" ":"")+text+". Only the "+tN(count,"test")+" before that point could be read. The test run may have crashed or been stopped while writing the report.");
+  }
+  for(const text of run.unread.slice(0,20)){incomplete=true;note("unread_file","One report file could not be read and is left out: "+text+".");}
+  const more=Math.max(0,run.cuts.length-20)+Math.max(0,run.unread.length-20);
+  if(more)note("unread_file",tN(more,"more file")+" could not be read completely.");
+  if(!run.cuts.length){
+    if(declared!==null&&run.shortTests&&declared-recorded!==run.shortTests){
+      suspect=true;
+      note("missing_tests","Some of the files say more tests than they list: "+no(run.shortTests)+"The run may have stopped early, or the tool may count retries or subtests differently.");
+    }else if(declared!==null&&declared>recorded){
+      suspect=true;
+      note("missing_tests","The report says "+tN(declared,"test")+" but lists "+recorded+"; "+(declared-recorded)+" "+(declared-recorded===1?"has":"have")+
+        " no record. The run may have stopped early, or the tool may count retries or subtests differently.");
+    }else if(declared!==null&&declared<recorded)
+      note("extra_tests","The report says "+tN(declared,"test")+" but lists "+recorded+". Some tools count retries, subtests or skipped tests differently. The listed tests are used here.");
+    if(declaredFailing!==null&&run.shortFailing&&declaredFailing-failing!==run.shortFailing){
+      suspect=true;
+      note("missing_failures","Some of the files say more failures than they list: "+no(run.shortFailing)+"Check the test log.");
+    }else if(declaredFailing!==null&&declaredFailing>failing){
+      suspect=true;
+      note("missing_failures","The report says "+tN(declaredFailing,"failure")+" but lists "+failing+". Check the test log for failures that have no record here.");
+    }else if(declaredFailing!==null&&declaredFailing<failing)
+      note("extra_failures","The report says "+tN(declaredFailing,"failure")+" but lists "+failing+". The listed tests are used here.");
+    const odd=run.problems.suite_total||0;
+    if(odd&&!notes.length)note("suite_totals","The totals of "+tN(odd,"suite")+" do not match the tests listed in "+(odd===1?"it":"them")+", although the overall totals agree.");
+  }
+  if(run.crashLines.length||run.problems.suite_error)suspect=true;
+  for(const text of run.crashLines)note("crash_output","A suite's output contains \u201c"+text+"\u201d. Tests after a crash may not have run, and may not be listed.");
+  for(const [code,text] of PROBLEM_TEXT){
+    const n=run.problems[code]||0;
+    if(n)note(code,text(n)+(code==="suite_error"?": "+run.suiteErrors.slice(0,3).join("; "):"")+".");
+  }
+  const status=incomplete?"incomplete":suspect?"possibly_incomplete":
+    notes.some(n=>["extra_tests","extra_failures","suite_totals"].includes(n.code))?"inconsistent":
+    declared===null||run.problems.no_totals?"not_declared":"consistent";
+  return {status,declared_tests:declared,recorded_tests:recorded,declared_failing:declaredFailing,recorded_failing:failing,notes};
+}
+function clustersOf(rows,examples){
+  const groups=new Map();
+  for(const row of rows){
+    const key=signKey(row[1].signature);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  const silent=members=>{const s=members[0][1].signature;return s.type||s.text||s.phase?0:1;};
+  return [...groups].sort((a,b)=>b[1].length-a[1].length||silent(a[1])-silent(b[1])).map(([key,members])=>{
+    const s=members[0][1].signature;
+    const masked=[...new Set(members.flatMap(m=>m[1].signature.masked))].sort(byCodePoint);
+    return {signature:signTitle(s),type:s.type,kind:s.kind,count:members.length,
+      failures:members.filter(m=>m[0].status==="failure").length,errors:members.filter(m=>m[0].status==="error").length,
+      has_message:Boolean(s.type||s.text),masked,
+      groups:byCount(tally(members.map(m=>groupOf(m[0].key)))).map(([name,count])=>({name,count})),
+      example:examples.get(key)||"",
+      tests:members.map(([c,d])=>({...testRow(c.key,c.status,c.duration),...(masked.length?{message:d.message}:{})}))};
+  });
+}
+const BLOCKING=["collection","build","setup","crash"];
+function sameError(count,total,cluster){
+  if(!cluster.has_message)return (total===1?"It has":count===total?"They all have":count+" of them have")+" no error message in the report.";
+  if(total===1)return "It reports: "+cluster.signature;
+  if(count===total)return (total===2?"Both":"All of them")+" report the same error: "+cluster.signature;
+  if(count>1)return count+" of them report the same error: "+cluster.signature;
+  return "No two of them report the same error.";
+}
+const endSentence=v=>/[.!?]$/.test(v)?v:v+".";
+function diagnoseRun(run){
+  const counts=countsOf(run.cases),pairs=run.cases.map((c,i)=>[c,run.details[i]]);
+  const clusters=clustersOf(pairs.filter(([c])=>isFail(c.status)),run.examples),checks=completeness(run);
+  const failing=counts.failed+counts.errors,total=counts.tests,ran=counts.passed+failing;
+  let headline;
+  if(!total)headline="This report contains no tests.";
+  else if(failing)headline=(failing===total&&total>1?"All "+total+" tests failed. ":failing+" of "+tN(total,"test")+" failed. ")+endSentence(sameError(clusters[0].count,failing,clusters[0]));
+  else if(!ran&&!counts.unknown)headline="No test ran: "+(total===1?"the only recorded test was":"all "+total+" recorded tests were")+" skipped.";
+  else{
+    const extra=[["skipped","skipped"],["unknown","with an unknown outcome"]].filter(([k])=>counts[k]).map(([k,text])=>counts[k]+" "+text);
+    headline="No failures recorded in "+tN(total,"test")+(extra.length?" ("+extra.join(", ")+")":"")+".";
+  }
+  if(checks.status==="incomplete")headline+=" The report is incomplete.";
+  if(checks.status==="possibly_incomplete"&&checks.notes.some(n=>n.code==="missing_tests"||n.code==="missing_failures"))headline+=" The report's own totals are higher than its list of tests.";
+  const outside=run.problems.suite_error||0;
+  if(outside)headline+=" "+tN(outside,"error")+" "+isAre(outside)+" reported outside the tests.";
+  if(run.crashLines.length)headline+=" The output contains a crash.";
+  const places=new Map();
+  for(const c of run.cases){
+    const name=groupOf(c.key);
+    if(!places.has(name))places.set(name,{name,failing:0,tests:0,skipped:0});
+    const row=places.get(name);
+    row.tests++;row.failing+=isFail(c.status);row.skipped+=c.status==="skipped";
+  }
+  const types=new Map();
+  for(const c of clusters)if(c.type)types.set(c.type,(types.get(c.type)||0)+c.count);
+  const skips=new Map();
+  for(const [c,d] of pairs)if(c.status==="skipped"){
+    if(!skips.has(d.reason))skips.set(d.reason,[]);
+    skips.get(d.reason).push(testRow(c.key));
+  }
+  const slowest=run.cases.filter(c=>c.duration).sort((a,b)=>a.duration<b.duration?1:a.duration>b.duration?-1:0).slice(0,5);
+  const steps=[],blocked=clusters.filter(c=>BLOCKING.includes(c.kind));
+  if(blocked.length){
+    const what={collection:"test files that could not be loaded",build:"code that did not build",setup:"test setup that failed",crash:"a crash"};
+    steps.push("First look at "+BLOCKING.filter(k=>blocked.some(c=>c.kind===k)).map(k=>what[k]).join(" and ")+" ("+
+      tN(blocked.reduce((n,c)=>n+c.count,0),"test")+"): other tests may not have run because of it.");
+  }
+  if(clusters.length){
+    const first=clusters[0];
+    if(!first.has_message)steps.push("Open the test log: the report does not say why these tests failed.");
+    else if(first.count>1)steps.push("Start with one test from the largest group, for example "+first.tests[0].test+". After a fix, run the group of "+first.count+" again.");
+    else if(!blocked.includes(first))steps.push("Start with "+first.tests[0].test+".");
+  }
+  if(checks.status==="incomplete"||checks.status==="possibly_incomplete")steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
+  if(counts.unknown)steps.push("Check "+tN(counts.unknown,"test")+" with an unknown outcome in the log; retried tests are listed this way.");
+  if(!total)steps.push("Check that the test command selected some tests and that this is the file it wrote.");
+  else if(!ran&&!counts.unknown)steps.push("Check why every test was skipped before you treat this run as a pass.");
+  return {schema:"coverwhy.tests.diagnose",schema_version:1,files:run.files,headline,counts,clusters,
+    error_types:byCount(types).map(([type,count])=>({type,count})),
+    hot_spots:[...places.values()].filter(r=>r.failing).sort((a,b)=>b.failing-a.failing),completeness:checks,
+    skips:[...skips].sort((a,b)=>b[1].length-a[1].length).map(([reason,tests])=>({reason:reason||null,count:tests.length,tests})),
+    unknown:run.cases.filter(c=>c.status==="unknown").map(c=>testRow(c.key)),
+    slowest:slowest.map(c=>testRow(c.key,c.status,c.duration)),ignored_files:run.ignored,next_steps:steps,
+    limits:"Based only on this report. Tests with the same error text may still have different causes, and the report cannot show tests that never started."};
+}
+
+function requireWhole(run,which){
+  if(run.cuts.length)throw new ReportError("the "+which+" report is incomplete, so its missing tests would look like removed tests. The file "+run.cuts[0][0]+
+    ". Look at it alone with: coverwhy-tests diagnose FILE");
+  if(run.unread.length)throw new ReportError("a file of the "+which+" run could not be read: "+run.unread[0]);
+}
+const compareNested=(a,b)=>{
+  if(typeof a==="string")return byCodePoint(a,b);
+  for(let i=0;i<Math.min(a.length,b.length);i++){const order=compareNested(a[i],b[i]);if(order)return order;}
+  return a.length-b.length;
+};
+// Mirrors testhealth._identity_shifts: hints that tests moved, never used to pair them.
+function identityShifts(absent,fresh){
+  const byScope=keys=>{
+    const scopes=new Map();
+    for(const [suites,classname,file,name] of keys){
+      const scope=[suites,classname,file],id=JSON.stringify(scope);
+      if(!scopes.has(id))scopes.set(id,{scope,id,names:new Set()});
+      scopes.get(id).names.add(name);
+    }
+    return scopes;
+  };
+  const left=byScope(absent),right=byScope(fresh),pairs=new Map(),used=new Set();
+  const pair=(a,b,n)=>{const id=a.id+"\n"+b.id,row=pairs.get(id)||{a,b,n:0};row.n+=n;pairs.set(id,row);};
+  const index=scopes=>{
+    const sets=new Map();
+    for(const s of scopes.values()){const id=JSON.stringify([...s.names].sort());if(!sets.has(id))sets.set(id,[]);sets.get(id).push(s);}
+    return sets;
+  };
+  const setsRight=index(right);
+  for(const [id,sources] of index(left)){
+    const targets=setsRight.get(id)||[];
+    if(sources.length===1&&targets.length===1&&sources[0].names.size>=2){
+      pair(sources[0],targets[0],sources[0].names.size);
+      used.add(sources[0]).add(targets[0]);
+    }
+  }
+  const byName=scopes=>{
+    const names=new Map();
+    for(const s of scopes.values())if(!used.has(s))for(const n of s.names){if(!names.has(n))names.set(n,[]);names.get(n).push(s);}
+    return names;
+  };
+  const namesRight=byName(right);
+  for(const [name,sources] of byName(left)){
+    const targets=namesRight.get(name)||[];
+    if(sources.length===1&&targets.length===1)pair(sources[0],targets[0],1);
+  }
+  return [...pairs.values()].filter(p=>p.n>=2)
+    .sort((x,y)=>y.n-x.n||compareNested(x.a.scope,y.a.scope)||compareNested(x.b.scope,y.b.scope)).slice(0,100)
+    .map(({a,b,n})=>({before:groupOf([...a.scope,"\0"]),after:groupOf([...b.scope,"\0"]),tests:n,
+      differs:["suite","classname","file"].filter((_,i)=>JSON.stringify(a.scope[i])!==JSON.stringify(b.scope[i]))}));
+}
+function sameBytes(a,b){
+  const size=run=>run.bytes.reduce((n,x)=>n+x.length,0);
+  if(size(a)!==size(b))return false;
+  let i=0,j=0,p=0,q=0;
+  while(i<a.bytes.length&&j<b.bytes.length){
+    if(p===a.bytes[i].length){i++;p=0;continue;}
+    if(q===b.bytes[j].length){j++;q=0;continue;}
+    if(a.bytes[i][p++]!==b.bytes[j][q++])return false;
+  }
+  return true;
+}
+const INTEGRITY_CONCERNS=["missing_tests","missing_failures","crash_output","suite_error","odd_status","unknown_child","skipped_link"];
+function compareRuns(older,newer){
+  requireWhole(older,"older");requireWhole(newer,"newer");
+  const grouped=run=>{const map=new Map();run.cases.forEach((c,i)=>{if(!map.has(c.id))map.set(c.id,[]);map.get(c.id).push(i);});return map;};
+  const left=grouped(older),right=grouped(newer);
+  const lists={newly_failing:[],fixed:[],still_failing:[],message_changed:[],newly_skipped:[],no_longer_skipped:[],missing:[],added:[],ambiguous:[],unknown:[]};
+  const regressed=[],absent=[],fresh=[];
+  const newErrors=new Map();
+  let matched=0,addedFailing=0,ambiguousWorse=0,ambiguousChanged=0,ambiguousMissing=0,unknownFailing=0,missingRan=0,timed=0;
+  for(const id of [...right.keys(),...[...left.keys()].filter(k=>!right.has(k))]){
+    const a=left.get(id)||[],b=right.get(id)||[],before=a.map(i=>older.cases[i]),after=b.map(i=>newer.cases[i]);
+    const key=(after[0]||before[0]).key;
+    if(a.length>1||b.length>1||![...before,...after].every(c=>c.identifiable)){
+      const worse=after.filter(c=>isFail(c.status)).length>before.filter(c=>isFail(c.status)).length;
+      const outcomes=cases=>cases.map(c=>c.status).sort().join();
+      ambiguousWorse+=worse;ambiguousChanged+=!worse&&outcomes(before)!==outcomes(after);ambiguousMissing+=!after.length;
+      lists.ambiguous.push({...testRow(key),before:before.map(c=>c.status),after:after.map(c=>c.status),more_failing:worse});
+      if(worse)for(const i of b)if(isFail(newer.cases[i].status))regressed.push([newer.cases[i],newer.details[i]]);
+      continue;
+    }
+    const x=before[0],y=after[0];
+    if(!x){
+      fresh.push(key);
+      lists.added.push(testRow(key,y.status,y.duration));
+      if(isFail(y.status)){addedFailing++;regressed.push([y,newer.details[b[0]]]);}
+      continue;
+    }
+    if(!y){
+      absent.push(key);missingRan+=x.status!=="skipped";
+      lists.missing.push(testRow(key,x.status,x.duration));
+      continue;
+    }
+    matched++;
+    const row={...testRow(key,y.status,y.duration),before:x.status};
+    const oldSign=older.details[a[0]].signature,newSign=newer.details[b[0]].signature;
+    if(newSign)row.error=signTitle(newSign);
+    if(x.status==="unknown"||y.status==="unknown"){lists.unknown.push(row);unknownFailing+=isFail(y.status);}
+    else if(isFail(y.status)&&!isFail(x.status)){
+      lists.newly_failing.push(row);
+      if(newSign.type||newSign.text)newErrors.set(signKey(newSign),(newErrors.get(signKey(newSign))||0)+1);
+    }
+    else if(isFail(x.status)&&isFail(y.status)){
+      lists.still_failing.push(row);
+      if(oldSign&&newSign&&signKey(oldSign)!==signKey(newSign))lists.message_changed.push({...row,error_before:signTitle(oldSign)});
+    }else if(isFail(x.status)&&y.status==="passed")lists.fixed.push(row);
+    else if(y.status==="skipped"&&x.status!=="skipped")lists.newly_skipped.push(row);
+    else if(x.status==="skipped"&&y.status!=="skipped")lists.no_longer_skipped.push(row);
+    if(isFail(y.status)&&!isFail(x.status))regressed.push([y,newer.details[b[0]]]);
+    timed+=x.status==="passed"&&y.status==="passed"&&x.duration!==null&&y.duration!==null;
+  }
+  const renames=identityShifts(absent,fresh),beforeCounts=countsOf(older.cases),afterCounts=countsOf(newer.cases);
+  const placesAfter=new Set(newer.cases.map(c=>groupOf(c.key)));
+  const vanished=byCount(tally(older.cases.map(c=>groupOf(c.key)))).filter(([name])=>!placesAfter.has(name))
+    .map(([name,tests])=>({name,tests}));
+  const n=Object.fromEntries(Object.entries(lists).map(([k,rows])=>[k,rows.length]));
+  const smaller=Math.min(left.size,right.size),unreliable=smaller>=2&&2*matched<smaller;
+  const failingBefore=beforeCounts.failed+beforeCounts.errors,failingAfter=afterCounts.failed+afterCounts.errors;
+  const ranBefore=beforeCounts.passed+failingBefore,ranAfter=afterCounts.passed+failingAfter;
+  const integrity=[["older",older],["newer",newer]].flatMap(([run,data])=>completeness(data).notes.map(note=>({run,...note})));
+  for(const [run,data] of [["older",older],["newer",newer]])if(data.ignored)
+    integrity.push({run,code:"ignored_files",text:tN(data.ignored,"other file")+" in the folder "+isAre(data.ignored)+" not a test report and left out."});
+  const same=sameBytes(older,newer);
+  if(same)integrity.unshift({run:"both",code:"same_file",text:"Both runs are the same report, so no change can be seen."});
+  const clusters=clustersOf(regressed,newer.examples),say=[];
+  if(same)say.push("Both runs are the same report, so there is nothing to compare.");
+  else if(!afterCounts.tests||!beforeCounts.tests)say.push("The "+(afterCounts.tests?"older":"newer")+" report contains no tests.");
+  else{
+    if(unreliable)say.push(matched?"Only "+matched+" of "+smaller+" tests could be matched between the two reports, so the test changes are not reliable."
+      :"No test could be matched between the two reports, so test changes cannot be judged.");
+    if(n.newly_failing){
+      const count=n.newly_failing,first=Math.max(0,...newErrors.values());
+      let text=tN(count,"test")+" "+(count===1?"fails":"fail")+" that did not fail before";
+      if(count>1&&first>1)text+=first<count?"; "+first+" of them report the same error":", all with the same error";
+      say.push(text+".");
+      if(n.fixed&&failingBefore===failingAfter)say.push("The number of failing tests did not change ("+failingAfter+"), but they are not the same tests.");
+    }
+    if(addedFailing)say.push(tN(addedFailing,"failing test")+" "+isAre(addedFailing)+" only in the newer report.");
+    if(ambiguousWorse)say.push(tN(ambiguousWorse,"test name")+" used more than once, or incomplete, "+(ambiguousWorse===1?"has":"have")+" more failures than before.");
+    if(unknownFailing)say.push(tN(unknownFailing,"test")+" "+(unknownFailing===1?"fails":"fail")+" now, after an unknown outcome before.");
+    if(vanished.length){
+      const lost=vanished.reduce((sum,r)=>sum+r.tests,0);
+      say.push((lost===1?"The only test":"All "+lost+" tests")+" from "+vanished.slice(0,2).map(r=>r.name).join(", ")+
+        (vanished.length>2?" and "+(vanished.length-2)+" more":"")+" "+isAre(lost)+" missing from the newer report.");
+      const others=n.missing-absent.filter(key=>!placesAfter.has(groupOf(key))).length;
+      if(others>0)say.push(others+" more "+(others===1?"test is":"tests are")+" missing.");
+    }else if(n.missing)say.push(tN(n.missing,"test")+" from the older report "+isAre(n.missing)+" missing.");
+    if(n.newly_skipped)say.push(tN(n.newly_skipped,"test")+" "+isAre(n.newly_skipped)+" newly skipped.");
+    if(ambiguousChanged)say.push(tN(ambiguousChanged,"test name")+" used more than once, or incomplete, "+(ambiguousChanged===1?"has":"have")+" other results than before.");
+    const unclear=n.unknown-unknownFailing;
+    if(unclear)say.push(tN(unclear,"test")+" "+(unclear===1?"has":"have")+" an unknown outcome in one of the runs.");
+    if(n.no_longer_skipped)say.push(tN(n.no_longer_skipped,"test")+" "+isAre(n.no_longer_skipped)+" no longer skipped.");
+    if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
+    if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with a different error.");
+    if(!say.length){
+      if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
+      const both=n.still_failing;
+      say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
+        :"No test changed its outcome ("+tN(matched,"test")+" compared).");
+    }
+  }
+  const noted=codes=>integrity.some(x=>codes.includes(x.code));
+  if(noted(["missing_tests","missing_failures"]))say.push("A report's own totals are higher than its list of tests.");
+  if(noted(["suite_error","crash_output"]))say.push("A report contains an error or a crash outside its tests.");
+  const status=n.newly_failing||addedFailing||ambiguousWorse||unknownFailing?"worse":
+    unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||!afterCounts.tests||!beforeCounts.tests||
+      noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
+  const steps=[];
+  if(unreliable)steps.push("Make both runs with the same test tool, settings and folder names, so that tests keep their names.");
+  if(renames.some(r=>r.differs.includes("file")))steps.push("The test file paths differ between the runs. If only the project folder differs, give both folders on the command line with --base-file-root and --head-file-root.");
+  if(clusters.length){
+    const c=clusters[0];
+    steps.push("Look at "+c.tests[0].test+" first"+(c.count>1&&c.has_message?"; "+(c.count-1)+" more "+(c.count===2?"reports":"report")+" the same error.":"."));
+  }
+  if(n.missing)steps.push("Find out whether the missing tests were removed, renamed or not run. Compare the test commands and CI jobs of both runs.");
+  if(n.newly_skipped)steps.push("Check that the newly skipped tests are skipped on purpose.");
+  if(n.ambiguous)steps.push("Compare tests that share a name by hand; they cannot be matched one to one.");
+  if(n.unknown)steps.push("Check tests with an unknown outcome in the log; retried tests are listed this way.");
+  const {missing,added,ambiguous,...outcomes}=lists;
+  return {schema:"coverwhy.tests.compare",schema_version:1,status,headline:say.join(" "),before:beforeCounts,after:afterCounts,
+    ran_before:ranBefore,ran_after:ranAfter,matched,matching_reliable:!unreliable,counts:n,added_failing:addedFailing,failing_after_unknown:unknownFailing,ambiguous_more_failing:ambiguousWorse,
+    ambiguous_missing:ambiguousMissing,missing_that_ran:missingRan,
+    failure_swap:Boolean(n.newly_failing&&n.fixed&&failingBefore===failingAfter),new_failure_groups:clusters,outcomes,
+    scope:{missing,added,ambiguous,vanished_groups:vanished,possible_renames:renames},integrity,
+    timing:{requested:false,tests_with_times_in_both:timed,slower:[],faster:[]},next_steps:steps,
+    limits:"Based only on the two reports. Tests are matched by exact name; a missing test may have been removed, renamed or not run. The reports do not show why a result changed."};
+}
+
+function combineChanges(coverage,tests){
+  const say=[],ranked=[],related=[];
+  let checks=[],cover=null,warn=false;
+  const list=(rank,about,text,items)=>{if(items.length)ranked.push([rank,{about,text,items}]);};
+  const [x,n]=coverage?coverage.before:[0,1],[y,m]=coverage?coverage.after:[0,1],unit=coverage&&coverage.unit||"statements";
+  const cross=BigInt(y)*BigInt(n)-BigInt(x)*BigInt(m);
+  if(coverage){
+    cover=diagnose(coverage);
+    const files=scope=>coverage.files.filter(r=>r.scope===scope),gone=files("base-only"),came=files("head-only"),[from,to]=percentages(x,n,y,m);
+    let text=cross?"Coverage "+(cross>0n?"rose":"fell")+" from "+from+" to "+to:"Coverage stayed at "+to;
+    if(cross>0n&&y<x)text+=", but fewer "+unit+" are covered ("+x+" -> "+y+")";
+    else if(cross>0n&&y===x)text+=", but no more "+unit+" are covered ("+y+")";
+    else if(cross<0n&&y>x)text+=", although more "+unit+" are covered ("+x+" -> "+y+")";
+    else if(cross<0n&&y===x)text+=", although the same number of "+unit+" is covered ("+y+")";
+    else if(y!==x)text+=" ("+x+" -> "+y+" covered "+unit+")";
+    say.push(text+".");
+    if(gone.length||came.length)say.push("The set of measured files changed ("+
+      [gone.length?tN(gone.length,"file")+" left out":"",came.length?tN(came.length,"file")+" added":""].filter(Boolean).join(", ")+").");
+    else if(m!==n)say.push((m<n?"Less":"More")+" code was measured ("+n+" -> "+m+" "+unit+").");
+    warn=Boolean(gone.length||came.length||n!==m||coverage.scope_changed);
+    list(4,"coverage","Files measured before and not now",gone.map(r=>tLine(r.file)));
+    const lower=files("both").filter(r=>r.after[0]<r.before[0]);
+    if(lower.length&&y>=x){say.push(tN(lower.length,"file")+" "+(lower.length===1?"has":"have")+" fewer covered "+unit+" than before.");warn=warn||!cross;}
+    list(5,"coverage","Files with fewer covered "+unit,lower.map(r=>tLine(r.file)));
+    checks=[...cover.checks];
+  }
+  if(tests){
+    say.push(tests.headline);
+    const names=rows=>rows.map(r=>r.test);
+    list(0,"tests","Tests that fail and did not fail before",names(tests.outcomes.newly_failing));
+    list(1,"tests","Failing tests that are only in the newer report",names(tests.scope.added.filter(r=>isFail(r.status))));
+    list(1,"tests","Tests that fail now, after an unknown outcome before",names(tests.outcomes.unknown.filter(r=>isFail(r.status))));
+    list(1,"tests","Test names used more than once, with more failures",names(tests.scope.ambiguous.filter(r=>r.more_failing)));
+    list(2,"tests","Tests in the older report only",names(tests.scope.missing));
+    list(3,"tests","Tests newly skipped",names(tests.outcomes.newly_skipped));
+    checks=[...tests.next_steps,...checks];
+  }
+  if(coverage&&tests){
+    const c=tests.counts,fewer=tests.ran_after<tests.ran_before;
+    if(fewer&&(y<x||m<n))related.push("Fewer tests ran and "+(y<x?"fewer "+unit+" are covered":"less code was measured")+".");
+    if((c.newly_failing||tests.added_failing)&&y<x)related.push("Tests started to fail and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
+    if(c.added&&y>x)related.push("Tests were added and more "+unit+" are covered.");
+    if(related.length)related.push("These changes happened between the same two runs. The reports do not show that one caused the other.");
+  }
+  if(coverage&&cross>0n&&(warn||(tests&&(tests.counts.missing||tests.counts.newly_skipped))))
+    say.push("Find out what changed in the test setup or test selection before you treat this as a testing improvement.");
+  const is=(coverage_,tests_)=>(cover&&cover.severity===coverage_)||(tests&&tests.status===tests_);
+  const status=is("worse","worse")?"worse":warn||is("caution","caution")?"caution":is("better","better")?"better":"neutral";
+  const next=[...new Set(checks)].filter(c=>!/^(?:Review the files with fewer covered |Read the Note lines )/.test(c));
+  return {schema:"coverwhy.tests.changes",schema_version:1,status,headline:say.join(" "),
+    priority:ranked.sort((a,b)=>a[0]-b[0]).map(r=>r[1]),related_observations:related,next_steps:next,coverage:cover,
+    coverage_notes:coverage?(coverage.notes||[]).map(tLine):[],tests:tests||null,
+    limits:["Based only on the given reports.",coverage?"":"Coverage was not compared.",tests?"":"Test results were not compared.",
+      "They do not show why something changed or whether the change is safe to merge."].filter(Boolean).join(" ")};
+}
+
+// ---------------------------------------------------------------- test-report page
+const PAGE_FILE=10*1024*1024, PAGE_TOTAL=32*1024*1024, PAGE_FILES=5000;
+const SLOTS={one:["one"],two:["old","new"],both:["old","new","cold","cnew"]};
+const ALL_SLOTS=["one","old","new","cold","cnew"];
+const slotNames={one:"Test report",old:"Older test run",new:"Newer test run",cold:"Older coverage report",cnew:"Newer coverage report"};
+const isCoverageSlot=slot=>slot==="cold"||slot==="cnew";
+const testState={mode:"one",files:Object.fromEntries(ALL_SLOTS.map(s=>[s,[]])),result:null,revision:0,query:""};
+
+// The same invented reports as coverwhy_samples.py.
+const passing=(prefix,count,ms=12)=>Array.from({length:count},(_,i)=>["test_"+prefix+"_"+(i+1),"","",ms+i+1]);
+function sampleJunit(modules,stamp="2026-01-05T09:00:00"){
+  const quote=v=>{
+    const t=v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    return t.includes('"')?(t.includes("'")?'"'+t.replace(/"/g,"&quot;")+'"':"'"+t+"'"):'"'+t+'"';
+  };
+  const rows=Object.entries(modules).flatMap(([module,tests])=>tests.map(t=>[module,...t]));
+  const n=kind=>rows.filter(r=>r[2]===kind).length;
+  const out=['<?xml version="1.0" encoding="utf-8"?>\n<testsuites>','<testsuite name="pytest" errors="'+n("error")+'" failures="'+n("failure")+
+    '" skipped="'+n("skipped")+'" tests="'+rows.length+'" timestamp="'+stamp+'">'];
+  for(const [module,name,outcome,message,ms] of rows){
+    const head="<testcase classname="+quote(module)+" name="+quote(name)+' time="'+Math.floor(ms/1000)+"."+String(ms%1000).padStart(3,"0")+'"';
+    out.push(outcome?head+"><"+outcome+" message="+quote(message)+"/></testcase>":head+"/>");
+  }
+  return out.join("\n")+"\n</testsuite>\n</testsuites>\n";
+}
+function sampleReports(id){
+  if(id==="p-failures"){
+    const refused=port=>"ConnectionRefusedError: [Errno 111] Connection refused: orders-db at 127.0.0.1:"+port;
+    const change=(rows,count,make)=>rows.map((row,i)=>i<count?make(row[0],i+1):row);
+    return {one:sampleJunit({
+      "tests.test_orders":change(passing("order",30),9,(t,i)=>[t,"failure",refused(50000+i),5000+i]),
+      "tests.test_cart":change(passing("cart",30),3,(t,i)=>[t,"failure",refused(50020+i),5000+i]),
+      "tests.test_users":change(passing("user",25),5,t=>[t,"skipped","needs a browser",0]),
+      "tests.test_reports":change(passing("report",15),2,t=>[t,"error","failed on setup with \"FileNotFoundError: [Errno 2] No such file or directory: 'fixtures/report.json'\"",1])})};
+  }
+  const cart=passing("cart",18),result={
+    old:sampleJunit({"tests.test_orders":passing("order",20),"tests.test_cart":cart,"tests.test_payments":passing("payment",12)}),
+    new:sampleJunit({"tests.test_orders":passing("order",20),"tests.test_cart":[["test_cart_1","skipped","slow in CI",0],...cart.slice(1)]},"2026-01-06T09:00:00")};
+  if(id==="p-both"){
+    const range=(from,to)=>Array.from({length:to-from+1},(_,i)=>from+i),sum=(rows,i)=>rows.reduce((n,r)=>n+r[i],0);
+    const cover=rows=>JSON.stringify({meta:{format:3,version:"7.18.0",branch_coverage:false},
+      files:Object.fromEntries(rows.map(([name,hit,total])=>[name,{executed_lines:range(1,hit),missing_lines:range(hit+1,total),excluded_lines:[]}])),
+      totals:{covered_lines:sum(rows,1),num_statements:sum(rows,2),missing_lines:sum(rows,2)-sum(rows,1),excluded_lines:0}});
+    const kept=[["app/orders.py",310,400],["app/cart.py",314,400]];
+    result.cold=cover([...kept,["app/payments.py",86,200]]);result.cnew=cover(kept);
+  }
+  return result;
+}
+const EXAMPLES={one:"p-failures",two:"p-vanished",both:"p-both"};
+const EXAMPLE_IDS=["p-failures","p-vanished","p-coverage","p-both"];
+
+// What a file is, by content. Only used for guidance; the parsers decide.
+function kindOf(bytes){
+  if(/<(?:[A-Za-z0-9_.-]+:)?testsuites?[\s/>]/.test(String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","")))return "tests";
+  const start=pyStrip(new TextDecoder().decode(bytes.subarray(0,4096)).replaceAll("\0","").replace(/^\uFEFF/,""));
+  if(/<coverage[\s>]/.test(start)||/^mode: (?:set|count|atomic)/.test(start)||isLcovStart(start)||(start.startsWith("{")&&start.includes('"files"')))return "coverage";
+  return "other";
+}
+const plain=value=>value===0?"0":String(value);
+function analyzeTests(mode,data){
+  const run=slot=>{
+    try{return readRun(data[slot]);}
+    catch(e){
+      if(!(e instanceof ReportError))throw e;
+      throw new ReportError(slotNames[slot]+": "+endSentence(e.message)+(e.message===NOT_XML?" See \u201cHow to get a test report\u201d below.":""));
+    }
+  };
+  const compare=()=>{
+    const runs=[run("old"),run("new")];
+    try{return compareRuns(...runs);}
+    catch(e){throw new ReportError(e.message.replace(/ Look at it alone with: .*$/," Look at it alone under \u201cOne test report\u201d."));}
+  };
+  if(mode==="one")return diagnoseRun(run("one"));
+  const tests=data.old.length&&data.new.length?compare():null;
+  if(mode==="two")return tests;
+  let coverage=null;
+  if(data.cold.length&&data.cnew.length){
+    const load=slot=>{
+      try{return parseBytes(data[slot][0].bytes,"auto",data[slot][0].name);}
+      catch(e){throw new ReportError(slotNames[slot]+": "+(e.uiHint||e.message));}
+    };
+    try{coverage=compareProfiles(load("cold"),load("cnew"),{});}
+    catch(e){throw e instanceof ReportError?e:new ReportError("Coverage reports: "+e.message);}
+  }
+  return combineChanges(coverage,tests);
+}
+
+const PAGE_ROWS=50;
+function rowList(parent,rows,draw){
+  const list=add(parent,"ul","","tests");
+  let shown=0;
+  const more=()=>{
+    for(const row of rows.slice(shown,shown+(shown?500:PAGE_ROWS)))draw(add(list,"li",""),row);
+    shown=Math.min(rows.length,shown?shown+500:PAGE_ROWS);
+    button.hidden=shown>=rows.length;
+    button.textContent="Show more ("+(rows.length-shown)+" left)";
+  };
+  const button=add(parent,"button","","secondary");
+  button.type="button";button.onclick=more;more();
+}
+function drawTest(li,row){
+  add(li,"code",row.test);
+  const details=[row.message,row.error_before&&"Before: "+row.error_before,row.error_before&&"Now: "+row.error,
+    row.before&&typeof row.before!=="string"&&"Outcomes before: "+(row.before.join(", ")||"none")+"; now: "+(row.after.join(", ")||"none")].filter(Boolean);
+  for(const text of details)add(li,"span",text,"meta");
+}
+function section(title,open){
+  const box=add($("t-sections"),"details","","part");
+  box.open=open;
+  add(box,"summary",title);
+  return box;
+}
+const matches=new Set();
+const hit=(query,...values)=>!query||values.some(v=>v&&v.toLowerCase().includes(query));
+function rowHit(query,row){
+  const found=hit(query,row.test,row.file,row.message,row.error,row.error_before);
+  if(found)matches.add(row.test);
+  return found;
+}
+
+function drawGroups(title,clusters,query){
+  const wanted=clusters.map(c=>[c,hit(query,c.signature)?c.tests.filter(t=>matches.add(t.test)):c.tests.filter(t=>rowHit(query,t))]).filter(([,tests])=>tests.length);
+  if(!wanted.length)return;
+  const box=section(title+": "+clusters.length,true);
+  let boxes=0;
+  for(const [cluster,tests] of wanted){
+    if(++boxes>PAGE_ROWS)continue;
+    const group=add(box,"details","","group");
+    group.open=boxes===1||Boolean(query);
+    const head=add(group,"summary","");
+    add(head,"b",tN(cluster.count,"test"));
+    if(!["unclassified","exception"].includes(cluster.kind)&&!cluster.signature.startsWith("["+cluster.kind+"]"))add(head,"span",cluster.kind,"tag");
+    add(head,"code",cluster.signature);
+    if(cluster.masked.length)add(group,"p","These messages differ only in: "+cluster.masked.join(", ")+".","meta");
+    rowList(group,tests,drawTest);
+    if(cluster.example){
+      const example=add(group,"details","");
+      add(example,"summary","Text of the first failure in this group");
+      add(example,"pre",cluster.example);
+    }
+  }
+  if(boxes>PAGE_ROWS)add(box,"p",(boxes-PAGE_ROWS)+" smaller groups are not shown. Filter by name, or download the JSON for all of them.","meta");
+}
+function drawTests(title,rows,query,open=false){
+  const wanted=rows.filter(r=>rowHit(query,r));
+  if(wanted.length)rowList(section(title+": "+wanted.length,open||Boolean(query)),wanted,drawTest);
+}
+function drawNotes(title,texts,open){
+  if(texts.length)rowList(section(title,open),texts,(li,text)=>{li.textContent=text;});
+}
+function drawCompare(r,query){
+  drawGroups("New failures, grouped by error",r.new_failure_groups,query);
+  drawTests("Still failing, with a different error",r.outcomes.message_changed,query,true);
+  if(!query)drawNotes("Missing classes, files or suites: "+r.scope.vanished_groups.length,r.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"),true);
+  drawTests("Only in the older run",r.scope.missing,query,true);
+  drawTests("Newly skipped",r.outcomes.newly_skipped,query,true);
+  drawTests("Fixed",r.outcomes.fixed,query);
+  drawTests("Failing in both runs",r.outcomes.still_failing,query);
+  drawTests("No longer skipped",r.outcomes.no_longer_skipped,query);
+  drawTests("Only in the newer run",r.scope.added,query);
+  drawTests("Outcome unknown in one run",r.outcomes.unknown,query);
+  drawTests("Not matched: names used more than once, or incomplete",r.scope.ambiguous,query);
+  if(!query){
+    drawNotes("Possible moves (not proven)",r.scope.possible_renames.map(m=>tN(m.tests,"test name")+" from "+m.before+" also in "+m.after),false);
+    drawNotes("Problems in the reports",r.integrity.map(n=>({older:"Older run: ",newer:"Newer run: "}[n.run]||"")+n.text),true);
+  }
+}
+function drawSections(){
+  const r=testState.result,query=testState.query;
+  $("t-sections").replaceChildren();matches.clear();
+  if(!r)return;
+  if(r.schema.endsWith("diagnose")){
+    drawGroups("Failure groups, largest first",r.clusters,query);
+    if(!query){
+      drawNotes("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")),true);
+      drawNotes("Is the report complete?",[...r.completeness.notes.map(n=>n.text),
+        ...({consistent:["Its totals match the tests it lists. That does not prove that every test ran."],not_declared:["Unknown: the report does not state how many tests there should be."]}[r.completeness.status]||[]),
+        ...(r.ignored_files?[tN(r.ignored_files,"file")+" "+isAre(r.ignored_files)+" not a test report and left out."]:[])],r.completeness.status!=="consistent");
+    }
+    const skips=r.skips.map(s=>[s,s.tests.filter(t=>hit(query,s.reason)?matches.add(t.test):rowHit(query,t))]).filter(([,tests])=>tests.length);
+    for(const [s,tests] of skips.slice(0,PAGE_ROWS))drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),tests,"",Boolean(query));
+    if(skips.length>PAGE_ROWS)add($("t-sections"),"p",(skips.length-PAGE_ROWS)+" more reasons for skipped tests are not shown. Filter by name, or download the JSON for all of them.","meta");
+    drawTests("Outcome unknown",r.unknown,query);
+    if(!query)drawNotes("Slowest tests (one measurement each)",r.slowest.map(t=>Number(t.seconds).toFixed(3)+" s  "+t.test),false);
+  }else if(r.schema.endsWith("compare"))drawCompare(r,query);
+  else{
+    if(!query)drawNotes("Possibly related (not proven)",r.related_observations,true);
+    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)],true);
+    for(const p of r.priority)if(p.about==="coverage"){
+      const items=p.items.filter(i=>hit(query,i));
+      items.forEach(i=>matches.add(i));
+      if(items.length)rowList(section(p.text+": "+items.length,true),items,(li,item)=>add(li,"code",item));
+    }
+    if(r.tests)drawCompare(r.tests,query);
+  }
+  $("t-matches").textContent=query?(matches.size?tN(matches.size,"match","matches"):"No match among failing, skipped, missing or changed tests. Tests that simply passed are not listed here."):"";
+}
+const RESULT_LABELS={worse:"Worse \u00b7 new failures or lost coverage",caution:"Caution \u00b7 check before you trust this",better:"Better",same:"No change in outcomes",neutral:"No clear change",
+  failing:"Failures found",clean:"No failures recorded",partial:"Caution \u00b7 the report may be incomplete"};
+function renderTests(result,label){
+  testState.result=result;testState.query="";
+  $("t-search").value="";$("t-err").textContent="";$("t-switch").hidden=true;
+  let status=result.status;
+  if(!status){
+    const bad=result.completeness.status.includes("incomplete"),c=result.counts;
+    status=c.failed+c.errors?"failing":bad||c.unknown||!c.passed?"partial":"clean";
+  }
+  const severity={failing:"worse",clean:"neutral",partial:"caution",same:"neutral"}[status]||status;
+  $("t-diagnosis").dataset.severity=severity;$("t-diagnosis").dataset.status=status;
+  $("t-kind").textContent=label;
+  $("t-severity").textContent=status==="partial"&&!result.completeness.status.includes("incomplete")?"Caution \u00b7 no test is known to have passed":RESULT_LABELS[status];
+  if(status==="partial"&&result.counts.passed&&!result.completeness.status.includes("incomplete"))$("t-severity").textContent="Caution \u00b7 some outcomes are unknown";
+  $("t-headline").textContent=result.headline;
+  $("t-headline").classList.toggle("long",result.headline.length>150);
+  $("sr-status").textContent=label+". "+$("t-severity").textContent+". "+result.headline;
+  $("t-next").replaceChildren();
+  const steps=result.next_steps.length?result.next_steps:["Nothing in this result needs action. If you expected a change, check that you chose the right files."];
+  for(const step of steps)add($("t-next"),"li",step);
+  const kpis=$("t-kpis");kpis.replaceChildren();
+  const kpi=(name,value,cls="")=>{const card=add(kpis,"div","","kpi");add(card,"small",name);add(card,"b",value,cls);};
+  const change=(a,b)=>a===b?plain(b):a+" \u2192 "+b;
+  const counted=result.schema.endsWith("changes")?result.tests:result;
+  if(result.coverage)kpi("Coverage",result.coverage.facts[0].replace(/^Coverage: (.*)\.$/,"$1").replace("->","\u2192"));
+  if(counted&&counted.counts&&!counted.before){
+    const c=counted.counts;
+    kpi("Tests",plain(c.tests));kpi("Passed",plain(c.passed));kpi("Failed",plain(c.failed+c.errors),c.failed+c.errors?"neg":"");kpi("Skipped",plain(c.skipped));
+    if(c.unknown)kpi("Unknown",plain(c.unknown),"warn");
+  }else if(counted){
+    const a=counted.before,b=counted.after;
+    kpi("Tests listed",change(a.tests,b.tests));kpi("Passed",change(a.passed,b.passed));
+    kpi("Failed",change(a.failed+a.errors,b.failed+b.errors),b.failed+b.errors>a.failed+a.errors?"neg":"");kpi("Skipped",change(a.skipped,b.skipped));
+    kpi("Missing",plain(counted.counts.missing),counted.counts.missing?"warn":"");
+  }
+  $("t-limits").textContent="Limits: "+result.limits;
+  drawSections();
+  $("t-report").hidden=false;
+}
+// The coverage view says base and head; here the reports are called older and newer.
+const coverageFacts=r=>r.coverage.facts.map(f=>f.replace(/^(Files only in the )(base|head) /,(_,a,b)=>a+(b==="base"?"older ":"newer ")));
+// Plain text of what the page shows, with every test.
+function testsText(r){
+  const out=[r.headline,""],names=(title,rows)=>{if(rows.length)out.push(title+": "+rows.length,...rows.map(t=>"  - "+t),"");};
+  const groups=(title,clusters)=>{
+    if(!clusters.length)return;
+    out.push(title);
+    clusters.forEach((c,i)=>out.push("  "+(i+1)+". "+tN(c.count,"test")+": "+c.signature,...c.tests.map(t=>"     - "+t.test)));
+    out.push("");
+  };
+  if(r.schema.endsWith("diagnose")){
+    groups("Failure groups, largest first",r.clusters);
+    for(const s of r.skips)names("Skipped ("+(s.reason||"no reason given")+")",s.tests.map(t=>t.test));
+    names("Outcome unknown",r.unknown.map(t=>t.test));
+    names("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")));
+    names("Report checks",r.completeness.notes.map(n=>n.text));
+  }
+  if(r.schema.endsWith("changes")){
+    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)]);
+    for(const p of r.priority)if(p.about==="coverage")names(p.text,p.items);
+    names("Possibly related (not proven)",r.related_observations);
+  }
+  const c=r.schema.endsWith("compare")?r:r.tests;
+  if(c){
+    groups("New failures, grouped by error",c.new_failure_groups);
+    names("Still failing, with a different error",c.outcomes.message_changed.map(t=>t.test+"\n      before: "+t.error_before+"\n      now: "+t.error));
+    names("Missing classes, files or suites",c.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"));
+    for(const [title,rows] of [["Only in the older run",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
+      ["Failing in both runs",c.outcomes.still_failing],["No longer skipped",c.outcomes.no_longer_skipped],["Only in the newer run",c.scope.added],
+      ["Outcome unknown in one run",c.outcomes.unknown],["Not matched: names used more than once, or incomplete",c.scope.ambiguous]])names(title,rows.map(t=>t.test));
+    names("Possible moves (not proven)",c.scope.possible_renames.map(m=>tN(m.tests,"test name")+" from "+m.before+" also in "+m.after));
+    names("Problems in the reports",c.integrity.map(n=>n.run+": "+n.text));
+  }
+  out.push("What to do next",...r.next_steps.map((s,i)=>"  "+(i+1)+". "+s),"","Limits: "+r.limits,"");
+  return out.join("\n");
+}
+
+const FILE_HINT="Drop a file here, or choose one";
+const HELP={one:"JUnit XML is a file that most test runners can write, whatever the language; the commands are at the end of this page. If your tool writes one file per class, choose all of them together.",
+  two:"Choose the JUnit XML of a run before the change and a run after it.",
+  both:"Choose two test runs, two coverage reports, or all four."};
+function clearResult(){
+  testState.result=null;$("t-offer").hidden=true;
+  $("t-report").hidden=true;$("t-sections").replaceChildren();$("t-err").textContent="";$("t-switch").hidden=true;$("sr-status").textContent="";
+}
+function showSlots(){
+  for(const slot of ALL_SLOTS){
+    $("z-"+slot).hidden=!(SLOTS[testState.mode]||[]).includes(slot);
+    const files=testState.files[slot],size=files.reduce((n,f)=>n+f.size,0);
+    // Keep the browser's own file name next to the button in step: examples, drops and moves change it too.
+    const input=$("f-"+slot);
+    if(!files.length)input.value="";
+    else if(input.files.length!==files.length||files.some((f,i)=>f!==input.files[i])){
+      const transfer=new DataTransfer();
+      for(const file of files)if(file instanceof File)transfer.items.add(file);
+      input.files=transfer.files;
+    }
+    $("h-"+slot).textContent=!files.length?FILE_HINT:(files.length===1?files[0].name:files.length+" files")+" ("+Math.max(1,Math.round(size/1024))+" KiB)";
+  }
+  $("t-help").textContent=HELP[testState.mode]||"";
+  $("t-swap").hidden=!["old","new","cold","cnew"].some(slot=>(SLOTS[testState.mode]||[]).includes(slot)&&testState.files[slot].length);
+}
+function offer(text,action){
+  $("t-switch").textContent=text;$("t-switch").onclick=action;$("t-switch").hidden=false;
+}
+async function runTests(moveFocus=false){
+  const id=++testState.revision,mode=testState.mode,slots=SLOTS[mode];
+  clearResult();showSlots();markExample("");
+  const have=slot=>testState.files[slot].length>0;
+  const pairs=mode==="both"?[["old","new"],["cold","cnew"]]:[slots];
+  if(!slots.some(have))return;
+  const waiting=pairs.filter(p=>p.some(have)&&!p.every(have)).flat().filter(s=>!have(s));
+  $("sr-status").textContent="Reading reports";$("t-err").textContent="Reading reports\u2026";
+  try{
+    const data=Object.fromEntries(ALL_SLOTS.map(s=>[s,[]]));
+    let total=0;
+    for(const slot of slots){
+      if(testState.files[slot].length>PAGE_FILES)throw new ReportError(slotNames[slot]+": more than "+PAGE_FILES+" files. Use the command line for a run this large.");
+      for(const file of testState.files[slot]){
+        total+=file.size;
+        if(file.size>PAGE_FILE||total>PAGE_TOTAL)throw new ReportError(slotNames[slot]+": the page reads files up to 10 MiB, and 32 MiB together. Use the command line for larger reports.");
+      }
+      for(const file of testState.files[slot]){
+        let bytes;
+        try{bytes=new Uint8Array(await file.arrayBuffer());}
+        catch(e){throw new ReportError(slotNames[slot]+": could not read "+file.name+"; it may have changed since you chose it. Choose it again.");}
+        if(id!==testState.revision)return;
+        data[slot].push({name:file.name,bytes});
+      }
+    }
+    for(const slot of slots){
+      const single=data[slot].length===1?data[slot][0]:null,kind=single?kindOf(single.bytes):"";
+      const file=testState.files[slot][0];
+      if(!isCoverageSlot(slot)&&kind==="coverage"){
+        offer("Open it as a coverage report",()=>openCoverage(file,slot==="old"?"base":"head"));
+        throw new ReportError(slotNames[slot]+": this is a coverage report, not a list of test results.");
+      }
+      if(isCoverageSlot(slot)&&kind==="tests"){
+        const to=slot==="cold"?"old":"new";
+        offer("Use it as the "+slotNames[to].toLowerCase(),()=>{testState.files[to]=testState.files[slot];testState.files[slot]=[];runTests(true);});
+        throw new ReportError(slotNames[slot]+": this is a test report, not a coverage report.");
+      }
+    }
+    if(waiting.length){
+      $("t-err").textContent="";
+      $("t-help").textContent=$("sr-status").textContent="Now choose: "+waiting.map(s=>slotNames[s].toLowerCase()).join(" and ")+".";
+      if(moveFocus&&document.activeElement===document.body)$("f-"+waiting[0]).focus();
+      return;
+    }
+    // Let the browser paint the message before a long calculation.
+    await new Promise(done=>setTimeout(done));
+    if(id!==testState.revision)return;
+    const result=analyzeTests(mode,data);
+    renderTests(result,"Your reports");
+    if(mode==="one"&&data.one.length===2)offerCompare(data.one);
+    if(moveFocus){$("t-headline").focus({preventScroll:true});$("t-report").scrollIntoView();}
+  }catch(e){
+    if(id!==testState.revision)return;
+    testState.result=null;$("t-report").hidden=true;$("sr-status").textContent="";
+    $("t-err").textContent=e instanceof ReportError?e.message:"This report could not be analyzed ("+e.message+").";
+    if(moveFocus&&document.activeElement===document.body)$("t-err").focus();
+  }
+}
+// Two files that list the same tests are probably two runs. Say which is taken as older: a wrong guess would turn the result around.
+function offerCompare(items){
+  let runs;
+  try{runs=items.map(item=>readRun([item]));}catch(e){return;}
+  const ids=new Set(runs[0].cases.map(c=>c.id));
+  if(!runs[1].cases.some(c=>ids.has(c.id)))return;
+  const files=[...testState.files.one],stamps=items.map(item=>(/\stimestamp\s*=\s*["']([0-9T:-]{19})/.exec(new TextDecoder().decode(item.bytes.subarray(0,65536)))||[])[1]);
+  const known=stamps[0]&&stamps[1]&&stamps[0]!==stamps[1];
+  if(known&&stamps[0]>stamps[1])files.reverse();
+  $("t-offer-text").textContent="Both files list some of the same tests. Are they two runs? Then compare them, with "+files[0].name+" as the older run"+
+    (known?" (by the start times in the files).":". You can swap them afterwards.");
+  $("t-offer-button").textContent="Compare the two files";
+  $("t-offer-button").onclick=()=>{[testState.files.old,testState.files.new]=files.map(f=>[f]);testState.files.one=[];setMode("two",true);};
+  $("t-offer").hidden=false;
+}
+function markExample(id){
+  for(const b of EXAMPLE_IDS){$(b).classList.toggle("active",b===id);$(b).setAttribute("aria-pressed",String(b===id));}
+}
+function showExample(id){
+  testState.revision++;
+  for(const slot of SLOTS[testState.mode])testState.files[slot]=[];
+  clearResult();showSlots();
+  const encoder=new TextEncoder(),data=Object.fromEntries(ALL_SLOTS.map(s=>[s,[]]));
+  for(const [slot,text] of Object.entries(sampleReports(id)))data[slot]=[{name:slot,bytes:encoder.encode(text)}];
+  renderTests(analyzeTests(testState.mode,data),"Example with invented data");
+  markExample(id);
+}
+function setMode(mode,moveFocus=false){
+  testState.mode=mode;
+  document.querySelector('input[name="mode"][value="'+mode+'"]').checked=true;
+  $("coverage-view").hidden=mode!=="coverage";
+  $("tests-view").hidden=mode==="coverage";
+  if(mode==="coverage"){testState.revision++;clearResult();markExample("");$("sr-status").textContent=state.lastReport?$("headline").textContent:"";return;}
+  if(SLOTS[mode].some(slot=>testState.files[slot].length))runTests(moveFocus);
+  else showExample(EXAMPLES[mode]);
+}
+function openCoverage(file,side){
+  setMode("coverage");
+  picked[side]=file;
+  handleFiles();
+  $("yours").focus({preventScroll:true});$("yours").scrollIntoView();
+}
+for(const slot of ALL_SLOTS){
+  const input=$("f-"+slot),zone=$("z-"+slot);
+  const take=files=>{
+    // In name order, like a folder on the command line.
+    const chosen=[...files].sort((a,b)=>byCodePoint(a.name,b.name));
+    testState.files[slot]=isCoverageSlot(slot)?chosen.slice(0,1):chosen;
+    runTests(true);
+    if(isCoverageSlot(slot)&&chosen.length>1)$("h-"+slot).textContent+=" \u00b7 only the first of the dropped files is used";
+  };
+  input.onchange=()=>take(input.files);
+  input.onclick=()=>{input.value="";};
+  input.oncancel=showSlots;
+  zone.addEventListener("dragover",e=>{e.preventDefault();zone.classList.add("over");});
+  zone.addEventListener("dragleave",()=>zone.classList.remove("over"));
+  zone.addEventListener("drop",e=>{e.preventDefault();zone.classList.remove("over");
+    const items=e.dataTransfer?[...e.dataTransfer.items]:[];
+    if(items.some(i=>{const entry=i.webkitGetAsEntry&&i.webkitGetAsEntry();return entry&&entry.isDirectory;})){
+      testState.revision++;testState.files[slot]=[];clearResult();markExample("");showSlots();
+      $("t-err").textContent=slotNames[slot]+": folders cannot be dropped here. Open the folder and drop or choose the files inside it.";
+    }else if(e.dataTransfer&&e.dataTransfer.files.length)take(e.dataTransfer.files);
+  });
+}
+for(const radio of document.querySelectorAll('input[name="mode"]'))radio.onchange=()=>setMode(radio.value);
+for(const [mode,id] of Object.entries(EXAMPLES))$(id).onclick=()=>{
+  for(const slot of SLOTS[mode])testState.files[slot]=[];
+  setMode(mode);
+};
+$("p-coverage").onclick=()=>{setMode("coverage");$("demo").click();markExample("p-coverage");};
+$("t-swap").onclick=()=>{
+  for(const [a,b] of [["old","new"],["cold","cnew"]])[testState.files[a],testState.files[b]]=[testState.files[b],testState.files[a]];
+  runTests(true);
+};
+$("t-clear").onclick=()=>{
+  testState.revision++;
+  for(const slot of ALL_SLOTS){testState.files[slot]=[];$("f-"+slot).value="";}
+  clearResult();markExample("");showSlots();
+};
+let searchTimer=0;
+$("t-search").oninput=()=>{
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{testState.query=stripSpaces($("t-search").value).toLowerCase();drawSections();},120);
+};
+$("t-save").onclick=()=>{if(testState.result)downloadBlob(JSON.stringify(testState.result,null,2),"coverwhy-tests.json","application/json");};
+$("t-save-text").onclick=()=>{if(testState.result)downloadBlob(testsText(testState.result),"coverwhy-tests.txt","text/plain;charset=utf-8");};
+for(const b of DEMO_BTNS)$(b).addEventListener("click",()=>markExample(""));
+$("clear").addEventListener("click",()=>markExample(""));
+for(const id of ["base","head"]){
+  $(id).addEventListener("change",()=>markExample(""));
+  $("drop-"+id).addEventListener("drop",()=>markExample(""));
+}
 $("demo").click();
+const modeOf=hash=>hash==="#yours"?"coverage":["one","two","both","coverage"].find(m=>"#"+m===hash);
+addEventListener("hashchange",()=>{const mode=modeOf(location.hash);if(mode&&mode!==testState.mode)setMode(mode);});
+setMode(modeOf(location.hash)||"one");
 </script>
 </html>
