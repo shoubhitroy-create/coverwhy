@@ -362,6 +362,11 @@ with sync_playwright() as w:
         assert p.evaluate("diagnose(state.lastReport)") == diagnose.diagnose(report), path
         no_overflow()
 
+    # Reports from the producers added for 0.7.1
+    for path in sorted(Path("tests/fixtures/v071").iterdir()):
+        if path.suffix != ".md":
+            parity(path)
+
     # LCOV detection: the first line that is neither blank nor a # comment decides
     record = "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
     with tempfile.TemporaryDirectory() as tmp:

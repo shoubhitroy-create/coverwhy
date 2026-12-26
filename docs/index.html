@@ -537,14 +537,15 @@ function parse(text){
   return files;
 }
 
-function validateLineList(raw,field,filePath){
+function validateLineList(raw,field,filePath,allowZero=false){
   if(!Array.isArray(raw))throw Error(JSON.stringify(filePath)+": "+field+" must be a list of positive integers.");
   const seen=new Set();
   for(const item of raw){
-    if(!isPosInt(item))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
+    if(!isPosInt(item)&&!(allowZero&&item===0))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
     if(seen.has(item))throw Error(JSON.stringify(filePath)+": "+field+" contains duplicate line number "+item+".");
     seen.add(item);
   }
+  seen.delete(0); // Line 0 is not a source line.
   return seen;
 }
 
@@ -620,7 +621,8 @@ function parseCoveragePyJson(text){
     if(!isPlainObj(entry))throw Error(JSON.stringify(filePath)+": file entry must be an object.");
     if(!Object.prototype.hasOwnProperty.call(entry,"executed_lines")||!Object.prototype.hasOwnProperty.call(entry,"missing_lines"))
       throw Error(JSON.stringify(filePath)+": missing 'executed_lines' or 'missing_lines'.");
-    const execLines=validateLineList(entry.executed_lines,"executed_lines",filePath);
+    // coverage.py < 7.13.1 on Python 3.11+ writes "executed_lines": [0] for an empty or comment-only module.
+    const execLines=validateLineList(entry.executed_lines,"executed_lines",filePath,legacy);
     const missLines=validateLineList(entry.missing_lines,"missing_lines",filePath);
     for(const ln of execLines){
       if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and missing_lines.");
@@ -697,7 +699,7 @@ function parseLcov(text){
   const joinedComment=new RegExp("[^#"+PY_SPACE+"](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))");
   const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[], incomplete=[];
   let repeatedRelative=false;
-  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0;
+  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0, zeroHit=false;
   const note=(key,message)=>{
     const id=JSON.stringify(key);
     if(noted.has(id))return;
@@ -717,19 +719,26 @@ function parseLcov(text){
     if(colon<0){
       if(line.replace(/[ \t]+$/,"")!=="end_of_record")throw Error("invalid or truncated LCOV record on line "+number);
       if(path===null)throw Error("end_of_record without SF on line "+number);
+      if(zeroHit){
+        if(section.size)throw Error("DA:0 beside other DA records before line "+number+": line numbers start at 1");
+        note(["zero-line"],path+": ignored DA:0, which coverage.py before 7.6.2 writes for an empty module (noted once per report)");
+      }
       const merged=files.get(path);
       let hitCount=0;
       for(const [key,hit] of section){merged.set(key,merged.get(key)||hit);if(hit)hitCount++;}
       const actual={LF:section.size,LH:hitCount};
-      if(Number(summary.get("LF")||0)>records)
+      if(Number(summary.get("LF")||0)>records+(zeroHit?1:0))
         incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+records+" DA records are present"]);
       for(const [field,claimed] of summary){
-        if(claimed!==String(actual[field]))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
+        // The ignored DA:0 may or may not be included in LF and LH.
+        if(claimed!==String(actual[field])&&!(zeroHit&&claimed==="1"))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
       }
       path=null;
     }else if(tag==="DA"){
       if(path===null)throw Error("DA record outside an SF section on line "+number);
       const f=value.split(",");
+      // Only as coverage.py writes it: line 0, a nonzero count and a base64 MD5.
+      if(f.length===3&&f[0]==="0"&&isNum(f[1])&&/[1-9]/.test(f[1])&&/^[A-Za-z0-9+/]{22}$/.test(f[2])){zeroHit=true;continue;}
       const lineNo=isNum(f[0])?Number(f[0]):0;
       if((f.length!==2&&f.length!==3)||lineNo<1||lineNo>10000000||!isNum(f[1]))
         throw Error("invalid DA record on line "+number+": expected DA:<line>,<non-negative integer hits>[,<checksum>]");
@@ -743,7 +752,7 @@ function parseLcov(text){
     }else if(tag==="SF"){
       if(path!==null)throw Error("SF on line "+number+" before end_of_record for "+JSON.stringify(path));
       if(!PY_TEXT.test(value)||!isPrintable(value))throw Error("empty or non-printable SF path on line "+number);
-      path=value;section=new Map();summary=new Map();records=0;
+      path=value;section=new Map();summary=new Map();records=0;zeroHit=false;
       if(!files.has(path)){
         if(files.size>=100000)throw Error("LCOV report exceeds 100000 source files");
         files.set(path,new Map());
@@ -754,7 +763,7 @@ function parseLcov(text){
       if(summary.has(tag))note([path,"repeat",tag],path+": repeated "+tag+" record; checking the last one");
       // Kept as digits: a Number would round values above 2^53.
       summary.set(tag,value.replace(/^0+(?=[0-9])/,""));
-      if(/[1-9]/.test(value))declared.add(path);
+      if(Number(value)>(zeroHit?1:0))declared.add(path);
     }else if(["FNF","FNH","BRF","BRH","FN","FNDA","FNL","FNA","BRDA"].includes(tag)){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
@@ -848,6 +857,56 @@ function stripDoctype(text){
   return text.slice(0,at)+" "+rest.slice(doctype[0].length);
 }
 
+// coverage.py's shape. Other producers name classes after types, which may repeat.
+const namedAfterFile=(classname,filename)=>classname===filename.replaceAll("\\","/").split("/").at(-1);
+
+// Mirrors _resolve_roots: classes that may be different files under different <source> roots.
+// Replaces the counts in `files` when the root totals show the classes were counted separately.
+function resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},files){
+  const rootNotes=[];
+  let incomplete=[];
+  if(sources<=1)return {rootNotes,incomplete};
+  let separate=null, unsure;
+  if(untracked){
+    // <source> came after some classes, so their names were not recorded.
+    unsure=[...shared].filter(name=>fileNamed.has(name)).sort(byCodePoint);
+  }else{
+    const entries=[...keys.values()];
+    unsure=[...new Set(entries.filter(e=>e.classes>1&&namedAfterFile(e.classname,e.filename)).map(e=>e.filename))].sort(byCodePoint);
+    const sums=new Map(), perFile=new Map();
+    for(const e of entries){
+      sums.set(e.filename,[e.covered,e.total]);
+      perFile.set(e.filename,(perFile.get(e.filename)||0)+1);
+    }
+    // Beside a differently named class there is no telling which file that one belongs to.
+    if(unsure.every(name=>perFile.get(name)===1))separate=new Map(unsure.map(name=>[name,sums.get(name)]));
+  }
+  if(unsure.length){
+    const merged=[0,0];
+    for(const [c,n] of files.values()){merged[0]+=c;merged[1]+=n;}
+    const values=["lines-covered","lines-valid"].map(name=>root.getAttribute(name)||"");
+    const stated=values.every(v=>/^[0-9]{1,20}$/.test(v))?values.map(BigInt):null;
+    let apart=null;
+    if(separate){
+      apart=[...merged];
+      for(const [name,pair] of separate)for(const i of [0,1])apart[i]+=pair[i]-files.get(name)[i];
+    }
+    const says=pair=>stated!==null&&pair!==null&&stated[0]===BigInt(pair[0])&&stated[1]===BigInt(pair[1]);
+    if(separate&&says(apart)&&!says(merged)){
+      for(const name of unsure.slice(0,5))
+        rootNotes.push(classes.get(name)+" files share the name "+pyRepr(name)+" under different source roots; their lines are counted separately and shown as one row");
+      if(unsure.length>5)rootNotes.push((unsure.length-5)+" more shared file names are counted the same way");
+      for(const [name,pair] of separate)files.set(name,pair);
+      for(const name of unsure)shared.delete(name);
+    // Equal pairs mean that no line number repeats, so both readings give the same counts.
+    }else if(!says(merged)&&(apart===null||apart[0]!==merged[0]||apart[1]!==merged[1])){
+      incomplete=unsure.map(name=>[name,name+": several <class> entries under "+sources+" <source> roots share this name, and the report's totals do not show whether they are one file, so the counts may be wrong. Use coverage JSON or LCOV, or a single source root, or exclude this file"]);
+    }
+  }
+  if(shared.size)rootNotes.push(sources+" <source> roots and "+shared.size+" filename(s) in several classes: classes were merged by filename, though they could be different files");
+  return {rootNotes,incomplete};
+}
+
 function parseCobertura(bytes){
   if(bytes.length>MAX_REPORT_BYTES)xmlFail("report exceeds the "+MAX_REPORT_BYTES+"-byte limit");
   let text=decodeXml(bytes);
@@ -878,6 +937,9 @@ function parseCobertura(bytes){
     xmlFail("root element is not <coverage>");
   }
   const files=new Map(), classes=new Map();
+  // (package, class, filename) -> [classes, covered, measured]; only with several roots.
+  const keys=new Map(), fileNamed=new Set();
+  let packageName="", untracked=false; // untracked: a class ended before a second <source> was seen
   let elements=0,sources=0,hasPackages=false,branches=false,current=null;
   const line=(el,target)=>{
     const number=el.getAttribute("number")||"", hits=el.getAttribute("hits")||"";
@@ -900,8 +962,9 @@ function parseCobertura(bytes){
       else if(local==="class"){
         const filename=child.getAttribute("filename")||"";
         if(!filename||Array.from(filename).length>4096||!isPrintable(filename))xmlFail("<class> needs a printable filename of at most 4096 characters");
-        current={filename,own:new Map(),method:new Map()};
-      }else if(local==="packages")hasPackages=true;
+        current={filename,classname:child.getAttribute("name")||"",own:new Map(),method:new Map()};
+      }else if(local==="package")packageName=child.getAttribute("name")||"";
+      else if(local==="packages")hasPackages=true;
       else if(local==="source")sources++;
       walk(child,local,depth+1,local==="class"||local==="method"?local:owner);
       if(local==="class")endClass();
@@ -912,6 +975,16 @@ function parseCobertura(bytes){
     if(records.size){
       for(const [number,covered] of current.method)if(covered&&records.has(number))records.set(number,true);
     }else records=current.method;
+    if(sources>1){
+      const id=JSON.stringify([packageName,current.classname,current.filename]);
+      const entry=keys.get(id)||{filename:current.filename,classname:current.classname,classes:0,covered:0,total:0};
+      entry.classes++;entry.total+=records.size;
+      for(const covered of records.values())if(covered)entry.covered++;
+      keys.set(id,entry);
+    }else{
+      untracked=true;
+      if(namedAfterFile(current.classname,current.filename))fileNamed.add(current.filename);
+    }
     const merged=files.get(current.filename)||new Map();
     files.set(current.filename,merged);
     if(files.size>100000)xmlFail("file count limit exceeded");
@@ -922,11 +995,11 @@ function parseCobertura(bytes){
   walk(root,"coverage",1,null);
   if(!hasPackages)xmlFail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)");
   const counts=new Map();
+  for(const [name,lines] of files)counts.set(name,[[...lines.values()].filter(Boolean).length,lines.size]);
+  const shared=new Set([...classes].filter(([,count])=>count>1).map(([name])=>name));
+  const {rootNotes,incomplete}=resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},counts);
   let covered=0,total=0;
-  for(const [name,lines] of files){
-    const hit=[...lines.values()].filter(Boolean).length;
-    counts.set(name,[hit,lines.size]);covered+=hit;total+=lines.size;
-  }
+  for(const [hit,measured] of counts.values()){covered+=hit;total+=measured;}
   if(!total)xmlFail("no line records, so no measurable lines (summary attributes are not used as counts)");
   const notes=[], clip=v=>pyRepr(Array.from(v.slice(0,80)).slice(0,40).join(""));
   for(const [name,actual] of [["lines-valid",total],["lines-covered",covered]]){
@@ -948,11 +1021,8 @@ function parseCobertura(bytes){
     }
     if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
   }
-  if(sources>1){
-    const shared=[...classes.values()].filter(c=>c>1).length;
-    if(shared)notes.push(sources+" <source> roots and "+shared+" filename(s) in several classes: classes were merged by filename, though they could be different files");
-  }
-  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes};
+  notes.push(...rootNotes);
+  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
 
 function isLcovStart(text){
@@ -997,6 +1067,10 @@ function parseBytes(bytes,fmt="auto",name=""){
   let i=0;
   while(i<bytes.length&&[9,10,13,32,0xef,0xbb,0xbf].includes(bytes[i]))i++;
   const utf16=(bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0xfe&&bytes[1]===0xff);
+  // Only the XML parser reads UTF-16; name the encoding instead of failing inside another one.
+  if(utf16&&fmt!=="cobertura"&&!(fmt==="auto"&&
+      pyStrip(new TextDecoder(bytes[0]===0xff?"utf-16le":"utf-16be").decode(bytes.subarray(0,512))).startsWith("<")))
+    throw Error("The report is UTF-16 encoded; save it as UTF-8 and choose it again.");
   if(fmt==="cobertura"||(fmt==="auto"&&(utf16||bytes[i]===0x3c)))return parseCobertura(bytes);
   let text;
   try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
