@@ -11,6 +11,7 @@ import diagnose
 import testhealth
 
 REPORTS = Path(__file__).parent / "tests" / "fixtures" / "junit"
+UNRELIABLE = "tests could be matched between the two test reports, so test changes are not reliable."
 UNMATCHED_FAILURE = ("a previously passing record is absent and a new record fails in the same "
                      "suite, class and file; this may be a regression under a changed test name")
 FAIL = "<failure/>"
@@ -120,6 +121,46 @@ class TimestampHint(unittest.TestCase):
             with self.subTest(label):
                 checks = " ".join(explain(compare(base, head))["checks"])
                 self.assertEqual("--outsuffix ci" in checks, hinted)
+
+
+class MostlyUnmatched(unittest.TestCase):
+    def test_nothing_matched_is_said_first_and_hinted(self):
+        result = explain(fixture("xmlrunner"))
+        self.assertIn(f"did. None of the {UNRELIABLE} 1 test fails in the newer run.", result["headline"])
+        self.assertIn("Tests matched between the two test reports: 0 (older report: 6, newer report: 5).",
+                      result["facts"])
+        self.assertTrue(any(c.startswith("Hint only: suite names differ") for c in result["checks"]))
+        self.assertTrue(any("--outsuffix ci" in c for c in result["checks"]))
+
+    def test_one_of_many_matched(self):
+        def report(prefix, classname):
+            return xml(case("k") + "".join(case(f"{prefix}{i}", classname=classname) for i in range(9)))
+
+        result = explain(compare(report("t", "old"), report("u", "new")))
+        self.assertIn(f"did. Only 1 of 10 {UNRELIABLE} 9 tests from the older report", result["headline"])
+        self.assertEqual(result["severity"], "caution")
+
+    def test_half_matched_and_added_tests_do_not_warn(self):
+        def report(*names):
+            return xml("".join(case(n) for n in names))
+
+        for label, base, head, matched in (
+            ("half", ("a", "b"), ("a", "z"), "1 (older report: 2, newer report: 2)"),
+            ("many added", ("a",), ("a", "b", "c", "d", "e"), "1 (older report: 1, newer report: 5)"),
+        ):
+            with self.subTest(label):
+                result = explain(compare(report(*base), report(*head)))
+                self.assertNotIn("could be matched", result["headline"])
+                self.assertIn(f"Tests matched between the two test reports: {matched}.", result["facts"])
+
+class PlaywrightProjectInTestName(unittest.TestCase):
+    def test_both_projects_are_matched(self):
+        report = fixture("playwright-named")
+        # Per project: breaks fails in firefox only, gets_skipped is skipped, hard fails in both runs.
+        self.assertEqual(nonzero(report["change_counts"]),
+                         {"regression": 1, "newly_skipped": 2, "persistent_failure": 2, "unchanged": 5})
+        self.assertIn("Tests matched between the two test reports: 10 (older report: 10, newer report: 10).",
+                      explain(report)["facts"])
 
 
 if __name__ == "__main__":

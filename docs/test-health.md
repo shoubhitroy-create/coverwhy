@@ -135,6 +135,8 @@ We generated reports with each tool and compared them with results written down 
 | avocado, subunit, and tape or ava converters | Tests cannot be matched reliably |
 
 `coverwhy-tests` is stricter: because it can fail a build, it rejects reports whose totals disagree with their tests.
+If fewer than half of the tests in the smaller report can be matched, the diagnosis says that test changes
+are not reliable.
 A test file that stops loading in Vitest or Jest shows as absent tests, which `--fail-on-regression` alone does not fail.
 
 ## Additional report keys (unreleased)

@@ -206,6 +206,20 @@ def _read_tests(test_report: dict):
     if after["unknown"]:
         checks.append("Some test outcomes are unknown (for example retries); check the test logs.")
 
+    matched = test_report["scope"]["matched_identities"]
+    old, new = (r["records"] - r["duplicate_records"] + r["duplicate_identities"] for r in (base, head))
+    smaller = min(old, new)
+    # Measured against the smaller report, so added tests alone do not count as a mismatch.
+    unreliable = 2 * matched < smaller
+    if unreliable:
+        checks.append("Make both test reports name tests the same way before relying on test changes.")
+        parts = {"suite": "suite names", "classname": "class names", "file": "file paths"}
+        differs = {part for r in test_report["possible_identity_changes"] for part in r["differs"]}
+        if differs:
+            hint = " and ".join(text for part, text in parts.items() if part in differs)
+            checks.append(f"Hint only: {hint} differ between some unmatched tests that share names. "
+                          "This does not show they are the same tests.")
+
     def timestamped(category):
         return any(re.search(r"-[0-9]{14}\Z", suite["name"])
                    for r in rows if r["category"] == category for suite in r["identity"]["suite"])
@@ -221,14 +235,21 @@ def _read_tests(test_report: dict):
         failing or after["unknown"] or skipped_up or new_bad or absent
         or counts["newly_skipped"] or not head["records"] or not base["records"]
         or head["records"] < base["records"] or counts["ambiguous_identity"]
-        or mismatched
+        or mismatched or unreliable
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
         "baseline_only", "candidate_only"))
     if not changed and not concern and not counts["ambiguous_identity"]:
         facts = [f"Test outcomes: no changes seen across {head['records']} records."]
-    return facts, checks, sentences[:2], concern, changed
+    facts.append(f"Tests matched between the two test reports: {matched} "
+                 f"(older report: {old}, newer report: {new}).")
+    sentences = sentences[:2]
+    if unreliable:
+        count = f"Only {matched} of {smaller}" if matched else "None of the"
+        sentences = [f"{count} tests could be matched between the two test reports, "
+                     "so test changes are not reliable."] + sentences[:1]
+    return facts, checks, sentences, concern, changed
 
 
 def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
