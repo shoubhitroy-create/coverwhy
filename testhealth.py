@@ -570,13 +570,14 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
             reasons.append("missing durations for matched passing tests")
         if not report["timing"]["matched_passing_with_durations"]:
             reasons.append("no measured matched passing tests")
+    hidden = []
     if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
-        reasons.append("a previously passing record is absent and a new record fails in the same "
-                       "suite, class and file; this may be a regression under a changed test name")
-        if report["change_counts"]["regression"]:
-            reasons.append("previously passing test regressed")
+        hidden.append("a previously passing record is absent and a new record fails in the same "
+                      "suite, class and file; this may be a regression under a changed test name")
     if reasons:
-        return 2, reasons
+        if hidden and report["change_counts"]["regression"]:
+            hidden.append("previously passing test regressed")
+        return 2, reasons + hidden
     violations = []
     if fail_on_regression and report["change_counts"]["regression"]:
         violations.append("previously passing test regressed")
@@ -584,7 +585,12 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
         violations.append("test newly skipped")
     if fail_on_slowdown and any(row["category"] == "slower" for row in report["timing"]["changes"]):
         violations.append("reported duration increase exceeded policy")
-    return (1, violations) if violations else (0, ["selected gates satisfied; not a passing-test verdict"])
+    # A proven violation stands; the unmatched records only stop an otherwise passing gate.
+    if violations:
+        return 1, violations + hidden
+    if hidden:
+        return 2, hidden
+    return 0, ["selected gates satisfied; not a passing-test verdict"]
 
 
 def _render(report: dict, code: int, messages: list[str]) -> str:

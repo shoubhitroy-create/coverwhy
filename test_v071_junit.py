@@ -65,7 +65,12 @@ class GateOnUnmatchedFailure(unittest.TestCase):
         report = compare(xml(case("a") + case("b")), xml(case("a", FAIL) + case("b (x)", FAIL)),
                          comparable=True)
         self.assertEqual(testhealth.gate_result(report, fail_on_regression=True),
-                         (2, [UNMATCHED_FAILURE, "previously passing test regressed"]))
+                         (1, ["previously passing test regressed", UNMATCHED_FAILURE]))
+        # With another uncertainty the gate stays inconclusive, as before.
+        unasserted = compare(xml(case("a") + case("b")), xml(case("a", FAIL) + case("b (x)", FAIL)))
+        self.assertEqual(testhealth.gate_result(unasserted, fail_on_regression=True),
+                         (2, ["comparable completed run scope not asserted", UNMATCHED_FAILURE,
+                              "previously passing test regressed"]))
 
     def test_only_the_same_scope_and_a_previously_passing_record_count(self):
         keep = case("keep")

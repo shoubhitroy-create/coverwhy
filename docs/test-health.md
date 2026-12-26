@@ -58,7 +58,8 @@ coverwhy-tests baseline.xml candidate.xml --comparable --comparable-timing \
   ambiguous identity, unknown outcome, or unavailable eligible timing).
 - `--fail-on-regression` is also inconclusive (exit 2) when a previously passing record is absent and a
   new failing or errored record appears in the same suite, class and file (unreleased). The two may be one
-  test under a changed name. unittest-xml-reporting does this when a `subTest` fails: `test_x` becomes
+  test under a changed name. A regression proven by matched records still exits 1, with both reasons.
+  unittest-xml-reporting does this when a `subTest` fails: `test_x` becomes
   `test_x (i=1)`. A real rename that also fails is treated the same way.
 - Other scope or count changes are advisory, not arbitrary blocking thresholds.
   A report whose declared aggregates contradict its records is invalid.
