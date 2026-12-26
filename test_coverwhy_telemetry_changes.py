@@ -456,6 +456,9 @@ class CliTests(unittest.TestCase):
         for code in (errno.ENOSPC, errno.EIO, errno.EINVAL):
             # Realistic text-stream spec is needed for Python 3.14 argparse.
             broken = Mock(spec=io.TextIOBase)
+            broken.fileno.return_value = 1
+            broken.isatty.return_value = False
+            broken.encoding = "utf-8"
             broken.write.side_effect = OSError(code, CANARY)
             with patch.object(cw.sys, "stdout", broken), \
                     patch.object(cw.sys, "stderr", io.StringIO()) as errors, \

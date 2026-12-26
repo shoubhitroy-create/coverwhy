@@ -251,11 +251,38 @@ class PackageArtifactTest(unittest.TestCase):
         self.assertNotIn("TEST_TOKEN", json.dumps(output))
 
     def test_zip_traversal_duplicate_alias_and_prefix_collisions(self):
-        for names in (("../SECRET",), ("/absolute",), ("C:/x",), ("x\\y",), ("dir//file",),
+        for names in (("../SECRET",), ("/absolute",), ("C:/x",), ("dir//file",),
                       ("NUL.txt",), ("file.",), ("same", "same"), ("A/x", "a/y"),
                       ("a", "a/sub"), ("e\u0301", "é")):
             with self.subTest(names=names), self.assertRaises(pa.ArtifactInputError):
                 self.read(zip_bytes([(name, b"x") for name in names]))
+
+    def test_zip_raw_backslash_names_are_rejected_on_every_platform(self):
+        # CPython's Windows zipfile writer normalizes backslash to slash.
+        # Construct an actual unsafe archive name by changing the same-length
+        # local/central filename fields after writing a normal one. A raw
+        # byte assertion means this regression cannot pass on a sanitized
+        # fixture. Independent one-sided mutations exercise header agreement.
+        clean = zip_bytes([("x/y", b"member")])
+        central = clean.index(b"PK\x01\x02")
+        local_name = 30
+        central_name = central + 46
+        self.assertEqual(clean[local_name:local_name + 3], b"x/y")
+        self.assertEqual(clean[central_name:central_name + 3], b"x/y")
+        self.assertIn("x/y", self.read(clean).members)
+        for changed in ((local_name,), (central_name,), (local_name, central_name)):
+            with self.subTest(changed=changed):
+                data = bytearray(clean)
+                for start in changed:
+                    data[start:start + 3] = b"x\\y"
+                    self.assertEqual(bytes(data[start:start + 3]), b"x\\y")
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    # orig_filename is the decoded central directory field,
+                    # not ZipInfo.filename (which may normalize separators).
+                    self.assertEqual(archive.infolist()[0].orig_filename,
+                                     "x\\y" if central_name in changed else "x/y")
+                with self.assertRaises(pa.ArtifactInputError):
+                    self.read(bytes(data))
 
     def test_zip_links_encryption_and_unsupported_format(self):
         info = zipfile.ZipInfo("SECRET_LINK")

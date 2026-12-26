@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import importlib.util
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -308,6 +309,34 @@ class CompareTests(unittest.TestCase):
                      for k in base.stacks.keys() | head.stacks.keys()]
             observed = result["advisory"]["max_stack_share_increase_pp"]["observed_change"]
             self.assertAlmostEqual(float(observed), float(max(Fraction(0), *exact)), places=5)
+
+
+class ControlledClockTests(unittest.TestCase):
+    def setUp(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "controlled_profile_producer", ROOT / "examples/profile-changes/generate_controlled.py"
+        )
+        assert spec is not None and spec.loader is not None
+        self.producer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.producer)
+
+    def test_coarse_clock_doubles_until_actual_positive_elapsed_time(self) -> None:
+        work = mock.Mock()
+        with mock.patch.object(self.producer.time, "thread_time_ns", side_effect=[100, 100, 100, 116]):
+            self.assertEqual(self.producer._measure_cpu(work, 3), 16)
+        self.assertEqual(work.call_args_list, [mock.call(3), mock.call(6), mock.call(12)])
+
+    def test_nonadvancing_clock_fails_at_explicit_bound_without_fabrication(self) -> None:
+        work = mock.Mock()
+        with mock.patch.object(self.producer, "MAX_CPU_ATTEMPTS", 4), mock.patch.object(
+            self.producer.time, "thread_time_ns", return_value=100
+        ), self.assertRaises(RuntimeError):
+            self.producer._measure_cpu(work, 3)
+        self.assertEqual(work.call_args_list, [mock.call(3), mock.call(6), mock.call(12), mock.call(24)])
+
+    def test_backwards_clock_is_not_positive_evidence(self) -> None:
+        with mock.patch.object(self.producer.time, "thread_time_ns", side_effect=[100, 99]), self.assertRaises(RuntimeError):
+            self.producer._measure_cpu(mock.Mock(), 3)
 
 
 class CliTests(unittest.TestCase):

@@ -11,28 +11,46 @@ import json
 from pathlib import Path
 import time
 import tracemalloc
-from typing import Any
+from typing import Any, Callable
+
+
+MAX_CPU_ATTEMPTS = 12
+
+
+def _measure_cpu(work: Callable[[int], None], rounds: int) -> int:
+    """Measure one bounded contiguous CPU interval even on a coarse clock.
+
+    Some Windows thread CPU clocks do not tick during small workloads.
+    Increase the controlled work only when the clock has not advanced.
+    Report the actual elapsed thread CPU nanoseconds over all attempts,
+    never invent a minimum positive tick or switch to wall-clock time.
+    """
+    start = time.thread_time_ns()
+    for _ in range(MAX_CPU_ATTEMPTS):
+        work(rounds)
+        end = time.thread_time_ns()
+        if end < start:
+            raise RuntimeError("CPU clock moved backwards")
+        if end > start:
+            return end - start
+        rounds *= 2
+    raise RuntimeError("CPU clock did not advance within bounded controlled workload")
 
 
 def cpu_capture(rounds: int) -> list[dict[str, Any]]:
-    def hash_block() -> None:
-        for i in range(rounds):
+    def hash_block(count: int) -> None:
+        for i in range(count):
             hashlib.sha256(str(i).encode()).digest()
 
-    def format_block() -> None:
-        for i in range(1500):
+    def format_block(count: int) -> None:
+        for i in range(count):
             f"{i:08d}"
 
     records = []
-    for name, work in (("hash_block", hash_block), ("format_block", format_block)):
-        start = time.thread_time_ns()
-        work()
-        weight = time.thread_time_ns() - start
-        if weight <= 0:
-            raise RuntimeError("CPU clock did not measure a positive interval")
+    for name, work, initial in (("hash_block", hash_block, rounds), ("format_block", format_block, 1500)):
+        weight = _measure_cpu(work, initial)
         records.append({"frames": ["controlled_workload", name], "weight": weight})
     return records
-
 
 def allocate_payloads(count: int) -> list[bytearray]:
     return [bytearray(4096) for _ in range(count)]

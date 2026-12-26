@@ -136,7 +136,10 @@ named, disjoint CPU intervals measured using Python's thread CPU clock and
 actual live allocation tracebacks/bytes captured with the standard-library
 `tracemalloc` snapshot. It uses deliberately different synthetic work and
 allocation amounts, only reports selected scopes, and will not overwrite an
-existing output directory. It neither accepts arbitrary executable code nor
+existing output directory. If a platform's thread CPU clock is too coarse
+for a short interval, the controlled workload doubles within an explicit
+attempt bound until the clock actually advances. The measured interval
+includes all those attempts; no artificial positive timing is substituted. It neither accepts arbitrary executable code nor
 profiles a real application. Runtime CPU values vary each run, so there is
 no predetermined timing assertion.
 

@@ -397,6 +397,9 @@ class DatabaseOutputTests(unittest.TestCase):
                 # TextIOBase spec is needed for argparse's Python 3.14
                 # color/stream capability checks. A generic Mock is not enough.
                 bad = Mock(spec=io.TextIOBase)
+                bad.fileno.return_value = 1
+                bad.isatty.return_value = False
+                bad.encoding = "utf-8"
                 bad.write.side_effect = OSError(code, "private output canary")
                 with patch.object(db.sys, "stdout", bad), \
                         patch.object(db.sys, "stderr", io.StringIO()) as diagnostics, \

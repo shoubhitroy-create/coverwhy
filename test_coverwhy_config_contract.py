@@ -426,6 +426,9 @@ class CliTests(unittest.TestCase):
 
     def test_normal_output_error(self) -> None:
         broken = Mock(spec=io.TextIOBase)
+        broken.fileno.return_value = 1
+        broken.isatty.return_value = False
+        broken.encoding = "utf-8"
         broken.write.side_effect = OSError(errno.ENOSPC, CANARY)
         with patch.object(cw.sys, "stdout", broken), patch.object(cw.sys, "stderr", io.StringIO()) as errors, \
                 patch.object(cw, "_stdout_is_pipe", return_value=False), patch.object(cw, "_discard_failed_stdout"):
