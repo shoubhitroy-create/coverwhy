@@ -137,3 +137,4 @@ Reserved for project-specific reproduction and eligibility review. No contact ye
 - [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49)
 - [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91)
 - [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11)
+- [itguruhaseeb/software-factory](https://github.com/itguruhaseeb/software-factory/issues/7)
