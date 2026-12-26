@@ -78,23 +78,31 @@ _MASK_RES = tuple((label, re.compile(pattern, re.ASCII | re.IGNORECASE), new) fo
 
 
 # In a comparison these are the values that failed, not noise.
-_VALUES = re.compile(r"==|!=|\b(?:expected|actual|got|want)\b", re.ASCII | re.IGNORECASE)
+_VALUES = re.compile(r"==|!=|\b(?:expected|expecting|actual|got|want|received|left|right|asserting|but was|which is)\b", re.ASCII | re.IGNORECASE)
+_WAITED = re.compile(r"\b(after|in|took|within) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b",
+                     re.ASCII | re.IGNORECASE)
 _VALUE_MASKS = ("duration", "long number", "time")
 
 
 def _mask(text: str) -> Tuple[str, Tuple[str, ...]]:
     used: List[str] = []
-    parts = text.split(" | ")  # the joined lines of one message
-    for index, part in enumerate(parts):
-        keep = bool(_VALUES.search(part)) and not _TIMEOUT.search(part)
-        for label, pattern, new in _MASK_RES:
-            if keep and label in _VALUE_MASKS:
+    keep = bool(_VALUES.search(text))
+    for label, pattern, new in _MASK_RES:
+        if keep and label in _VALUE_MASKS:
+            if label != "duration":
                 continue
-            part, count = pattern.subn(new, part)
-            if count and label not in used:
-                used.append(label)
-        parts[index] = part
-    return " | ".join(parts), tuple(used)
+            # "after 4050 ms" is a waiting time even in a comparison.
+            pattern, new = _WAITED, r"\1 <duration>"
+        text, count = pattern.subn(new, text)
+        if count and label not in used:
+            used.append(label)
+    return text, tuple(used)
+
+
+def _condense(text: str) -> str:
+    """For display only: the first and last of many joined lines."""
+    parts = text.split(" | ")
+    return text if len(parts) <= 8 else " | ".join(parts[:4] + ["..."] + parts[-3:])
 
 
 # ---------------------------------------------------------------- error signatures
@@ -139,10 +147,11 @@ class Signature:
     phase: Optional[str]
     kind: str
     masked: Tuple[str, ...] = ()
+    whole: str = ""  # digest of the full text, so that shortening for display never joins two errors
 
     @property
     def key(self) -> Tuple[str, str, str]:
-        return self.type or "", self.text, self.phase or ""
+        return self.type or "", self.whole, self.phase or ""
 
     @property
     def title(self) -> str:
@@ -189,8 +198,7 @@ def _from_body(lines: List[str], name: str) -> Tuple[str, List[str]]:
     # A Go log line looks just like a failure line, so all of them are kept.
     located = [m.group(1) for m in map(_GO_LINE.match, lines) if m and m.group(1)]
     if located:
-        located = list(dict.fromkeys(located))
-        return " | ".join(located if len(located) <= 6 else located[:3] + ["..."] + located[-3:]), []
+        return " | ".join(dict.fromkeys(located)), []
     if lines and lines[0].startswith("Traceback ("):
         for index, line in enumerate(lines):
             if _split_type(line)[0]:
@@ -257,6 +265,14 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
     if given and found_type and not (given == found_type or given.endswith("." + found_type) or found_type.endswith("." + given)):
         # Two different names: keep the text whole and believe the type attribute.
         text = first
+    if found_type and not text:
+        # "SomeError:" alone on the first line, as AssertJ and JUnit write it: the error is below.
+        for index, line in enumerate(rest):
+            if _FRAME.match(line):
+                break
+            if not _is_noise(line):
+                text, rest = line, rest[index + 1:]
+                break
     error_type = given or found_type
     if text and not error_type:
         # Mocha and Node repeat the message further down with its error name in front.
@@ -268,7 +284,7 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
                 error_type = other
                 break
     if text and "with expansion:" in body_lines:  # Catch2 puts the values here
-        values = body_lines[body_lines.index("with expansion:") + 1:][:6]
+        values = body_lines[body_lines.index("with expansion:") + 1:][:40]
         end = next((i for i, line in enumerate(values) if line.startswith("at ")), len(values))
         text += " | " + " ".join(values[:end])
     elif text and (_MATCHER.match(text) or (error_type and _ASSERT_TYPE.search(error_type)) or _ASSERT_TEXT.match(text)):
@@ -284,7 +300,7 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
             if _HEADER.match(line) or line.startswith("Use -v to get "):
                 continue
             extra.append(line)
-            if len(extra) == 6:
+            if len(extra) == 12:
                 break
         text = " | ".join([text] + extra)
     if not text and error_type:
@@ -295,8 +311,9 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
                 break
     # Mask before shortening: otherwise a longer port number would move the cut.
     masked_text, masked = _mask(text)
-    raw, masked_text = _clip(text, MAX_LINE), _clip(masked_text, MAX_LINE)
-    signature = Signature(error_type or None, masked_text, phase, _kind(error_type or None, masked_text, phase), masked)
+    whole = hashlib.sha256(masked_text.encode("utf-8", "replace")).hexdigest() if masked_text else ""
+    raw, masked_text = _clip(_condense(text), MAX_LINE), _clip(_condense(masked_text), MAX_LINE)
+    signature = Signature(error_type or None, masked_text, phase, _kind(error_type or None, masked_text, phase), masked, whole)
     return signature, raw
 
 
@@ -391,13 +408,13 @@ class _Node:
 class _Collector:
     """Expat handler. Structure it does not know is passed through, never read as a result."""
 
-    def __init__(self, run: Run, file_root: Optional[str] = None):
+    def __init__(self, run: Run, file_root: Optional[str] = None, encoding: Optional[str] = None):
         self.run = run
         self.root = testhealth._root(file_root)
         self.stack: List[_Node] = []
         self.elements = 0
         self.top: Optional[_Node] = None
-        self.parser = expat.ParserCreate()
+        self.parser = expat.ParserCreate(encoding)
         self.parser.buffer_text = True
         self.parser.StartElementHandler = self.start
         self.parser.EndElementHandler = self.end
@@ -629,11 +646,14 @@ def _example(message: str, body: str) -> str:
 def _read_file(run: Run, path: Path, file_root: Optional[str], digest: "hashlib._Hash", budget: int) -> int:
     before = len(run.cases)
     cut = False
-    collector = _Collector(run, file_root)
     size = 0
     with path.open("rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ReportError("not a regular file")
+        # "UTF8" is a common misspelling that expat does not know.
+        misspelt = re.match(rb"""(?:\xef\xbb\xbf)?<\?xml[^>]{0,200}encoding\s*=\s*["']utf_?8["']""", stream.read(400), re.IGNORECASE)
+        stream.seek(0)
+        collector = _Collector(run, file_root, "utf-8" if misspelt else None)
         try:
             while True:
                 chunk = stream.read(65536)
@@ -695,7 +715,7 @@ def _looks_like_junit(path: Path) -> bool:
             head = stream.read(4096)
     except OSError:
         return True  # Let the real read report it.
-    text = re.sub(rb"<!--.*?-->|<\?.*?\?>", b"", head.replace(b"\0", b""), flags=re.DOTALL)
+    text = re.sub(rb"<!--.*?-->|<\?.*?\?>", b"", head.replace(b"\0", b""), flags=re.DOTALL).split(b"<!--")[0]
     root = re.search(rb"<([A-Za-z_][A-Za-z0-9_.:-]*)[\s/>]", text)
     # Without a complete first element it may be what is left of a crashed worker, so do not skip it.
     return root is None or root.group(1).split(b":")[-1] in (b"testsuite", b"testsuites")
@@ -783,7 +803,8 @@ def group_of(key: Identity) -> str:
     """The class, file or suite that a person would look for."""
     suites, classname, file, name = key
     # Some JavaScript reporters repeat the test's name, or a part of it, as its class.
-    repeated = classname == name or classname.endswith(" " + name)
+    inner = next((suite for _, suite, _ in reversed(suites) if suite.strip()), "")
+    repeated = classname == name or classname.endswith(" " + name) or name == f"{inner} {classname}"
     if classname.strip() and classname != "test" and not repeated:
         return _line(classname)
     for _, suite, _ in reversed(suites):
@@ -984,6 +1005,8 @@ def diagnose_run(run: Run) -> dict:
         headline += f" {_n(run.problems['suite_error'], 'error')} {_is(run.problems['suite_error'])} reported outside the tests."
     if run.crash_lines:
         headline += " The output contains a crash."
+    if run.links:
+        headline += f" {_n(run.links, 'linked file or folder', 'linked files or folders')} {'was' if run.links == 1 else 'were'} not read."
 
     places: Dict[str, Counter] = {}
     for case in run.cases:
@@ -1020,7 +1043,7 @@ def diagnose_run(run: Run) -> dict:
                          f"After a fix, run the group of {top['count']} again.")
         elif top not in blocked:
             steps.append(f"Start with {top['tests'][0]['test']}.")
-    if completeness["status"] in ("incomplete", "possibly_incomplete") and codes != {"skipped_link"}:
+    if completeness["status"] == "incomplete" or codes & {"missing_tests", "missing_failures", "crash_output", "suite_error"}:
         steps.append("Check the end of the test log for a crash, a timeout or a stopped job.")
     if counts["unknown"]:
         steps.append(f"Check {_n(counts['unknown'], 'test')} with an unknown outcome in the log; retried tests are listed this way.")
@@ -1215,11 +1238,15 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             if n["added"]:
                 sentences.append(f"{_n(n['added'], 'test')} {'was' if n['added'] == 1 else 'were'} added.")
             same = n["still_failing"]
-            sentences.append(f"No test changed its outcome ({_n(matched, 'test')} compared)."
-                             if not failing_after else
-                             f"No test changed its outcome. {_n(same, 'test')} {'fails' if same == 1 else 'fail'} in both reports."
-                             if same == failing_after else
-                             f"No test changed its outcome. The newer report still has {_n(failing_after, 'failure')}.")
+            if n["ambiguous"]:
+                sentences.append((f"{_n(matched, 'test')} compared, with no change. " if matched else "")
+                                 + f"{_n(n['ambiguous'], 'test name')} used more than once, or incomplete, cannot be compared one to one.")
+            else:
+                sentences.append(f"No test changed its outcome ({_n(matched, 'test')} compared)."
+                                 if not failing_after else
+                                 f"No test changed its outcome. {_n(same, 'test')} {'fails' if same == 1 else 'fail'} in both reports."
+                                 if same == failing_after else
+                                 f"No test changed its outcome. The newer report still has {_n(failing_after, 'failure')}.")
     if any(note["code"] in ("missing_tests", "missing_failures") for note in integrity):
         sentences.append("A report's own totals are higher than its list of tests.")
     if any(note["code"] in ("suite_error", "crash_output") for note in integrity):
@@ -1539,7 +1566,7 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         parts.append(f"{_n(unknown, 'test')} never failed but had an unknown outcome.")
     if ambiguous_gone:
         parts.append(f"{_n(ambiguous_gone, 'test name')} used more than once, or incomplete, {_is(ambiguous_gone)} missing from the last run.")
-    if any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error") for note in notes):
+    if any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link") for note in notes):
         parts.append("Some of the reports have problems; see the notes.")
     empty = sum(not run.cases for run in runs)
     if empty:

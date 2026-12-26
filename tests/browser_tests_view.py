@@ -117,6 +117,22 @@ def uploads(page):
     expect(page.locator("#t-offer")).to_contain_text("with before.xml as the older run (by the start times")
     page.get_by_role("button", name="Compare the two files").click()
     expect(page.locator("#t-headline")).to_contain_text("1 test fails that did not fail before")
+    # Time zones count: 10:00+05:30 is before 06:00Z
+    page.locator("input[name=mode][value=one]").check()
+    page.locator("#f-one").set_input_files([xml(n, suite(ok("a")).replace("name='s'", f"name='s' timestamp='2026-01-05T{t}'")) for n, t in (("b.xml", "10:00:00+05:30"), ("a.xml", "06:00:00Z"))])
+    expect(page.locator("#t-offer")).to_contain_text("with b.xml as the older run (by the start times")
+    page.locator("#f-one").set_input_files([xml(n, suite(ok("a")).replace("name='s'", f"name='s' timestamp='2026-01-05T{t}'")) for n, t in (("b.xml", "10:00:00"), ("a.xml", "06:00:00Z"))])
+    expect(page.locator("#t-offer")).to_contain_text("You can swap them afterwards")
+    page.locator("#f-one").set_input_files([xml("a.xml", suite(ok("a"))), xml("b.xml", suite(ok("a"), ok("b"))[:-14])])
+    expect(page.locator("#t-headline")).to_contain_text("incomplete")
+    expect(page.locator("#t-offer")).to_be_hidden()
+    # The filter counts tests, not names or sections; the keyboard stays in a list that grows
+    page.locator("#f-one").set_input_files(xml("same.xml", suite(*[bad("same", "boom")] * 120)))
+    expect(page.locator("#t-headline")).to_contain_text("All 120 tests failed")
+    page.locator("#t-search").fill("same")
+    expect(page.locator("#t-matches")).to_have_text("120 matches")
+    page.get_by_role("button", name="Show more").first.press("Enter")
+    assert page.evaluate("document.activeElement.tagName") == "LI"
     # Two class files of one run are not taken for two runs
     page.locator("input[name=mode][value=one]").check()
     page.locator("#f-one").set_input_files([xml("a.xml", suite(ok("a"))), xml("b.xml", suite(ok("b")))])
@@ -151,6 +167,16 @@ def detection(page):
     expect(page.locator("#t-report")).to_be_hidden()
     page.locator("#f-cnew").set_input_files(str(ROOT / "examples/head.out"))
     expect(page.locator("#t-headline")).to_contain_text("Coverage rose from 40% to 80%, but no more statements are covered")
+    # Swapping two test runs must not touch the coverage files, which that view does not show
+    page.locator("input[name=mode][value=two]").check()
+    page.locator("#t-swap").click()
+    page.locator("#t-swap").click()
+    page.locator("#t-swap").click()
+    page.locator("input[name=mode][value=both]").check()
+    expect(page.locator("#t-headline")).to_contain_text("Coverage rose from 40% to 80%")
+    page.locator("#t-swap").click()
+    expect(page.locator("#t-headline")).to_contain_text("Coverage fell from 80% to 40%")
+    page.locator("#t-swap").click()
     # A cut-off report is explained alone but never compared
     whole = (SHAPES / "pytest.head.junit").read_bytes()
     page.locator("#f-new").set_input_files(xml("cut.xml", whole[:-60]))
@@ -223,6 +249,13 @@ def downloads(page):
         page.locator("#t-save-text").click()
     text = info.value.path().read_text(encoding="utf-8")
     assert text.startswith("All 12 tests from tests.test_payments") and "tests.test_payments::test_payment_12" in text
+    page.locator("#p-failures").click()
+    page.wait_for_timeout(200)
+    with page.expect_download() as info:
+        page.locator("#t-save-text").click()
+    text = info.value.path().read_text(encoding="utf-8")
+    assert "Its totals match the tests it lists" in text and "Slowest tests" in text
+    page.locator("#p-vanished").click()
     page.locator("#t-search").fill("PAYMENT_1")
     expect(page.locator("#t-matches")).to_have_text("4 matches")
     page.locator("#t-search").fill("nothing like this")

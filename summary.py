@@ -158,11 +158,6 @@ def _run_all():
     base_tests, head_tests = (os.environ.get(name, "").strip() for name in ("COVER_TESTS_BASE", "COVER_TESTS_HEAD"))
     if not base_tests and not head_tests:
         return _run()
-    if not head_tests:
-        return _fail("tests-base needs tests-head")
-    for name, value in (("tests-base", base_tests), ("tests-head", head_tests)):
-        if value and not Path(value).exists():
-            return _fail(f"{name}: {value} does not exist")
     only_tests = not os.environ.get("COVER_HEAD", "").strip()
     if only_tests:
         given = [name for name, key in (("base", "COVER_BASE"), ("min-coverage", "COVER_MIN_COVERAGE"), ("max-drop-pp", "COVER_MAX_DROP_PP"))
@@ -185,6 +180,8 @@ def _tests(base, head):
     from testhealth import ReportError
 
     try:
+        if not head:
+            raise ReportError("tests-base needs tests-head")
         run = triage.read_run(head)
         result = triage.compare_runs(triage.read_run(base), run) if base else triage.diagnose_run(run)
     except ReportError as exc:

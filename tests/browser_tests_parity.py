@@ -97,6 +97,9 @@ def hand_cases():
         ("Assert.Equal() Failure: Values differ\nExpected: 2\nActual:   1", ""), ("x" * 400, ""), ("\U0001f600" * 299 + "ab", ""), ("\U0001f600" * 301, ""),
         ("worker 'gw0' crashed while running 'x'", ""), ("Timeout of 30ms exceeded", ""), ("deadline exceeded", ""), ("SIGSEGV", ""),
         ("\u2028weird\u0085line", ""), ("E  only", ""), ("connect 10.0.0.1:80 localhost:65535 ::1", ""), ("Failed", "\n\n   \n"), ("\u0130 TIMED OUT", ""),
+        ("x.y.AssertionFailedError: \nexpected: 5L\n but was: 1L", "\tat a.B.c(B.java:1)"), ("SomeError:\n====\nvalue\nmore", ""), ("SomeError:\n at x", ""),
+        ("", "Error: expect(received).toBe(expected)\n\nExpected: 5\nReceived: 1000000 after 5.1s"), ("Failed asserting that 1000000 is identical to 5.", ""),
+        ("expected timeout of 5s, got 30s in 4.5s", ""), ("a" * 400 + "x", ""), ("x:\n" + "\n".join(f"line {i}" for i in range(20)), ""),
         ("/s/a.cc:3\nFailed\ndisk exploded", ""), ("X::NAME failed: y", "X::NAME failed: y\nstack backtrace:"), ("X::NAME (1, 2)", "real error"),
         ("t.rs:1:2", "t.rs:1:2:\nassertion `left == right` failed\n  left: 1\n right: 2"), ("Timed out after 4000ms: Expected x", ""),
         ("Failed", "\n".join(f"a_test.go:{i}: step {i}" for i in range(9))), ("v == w", "with expansion:\n  { 1 }\n  ==\n  { 2 }\nat a.cpp:3"),
@@ -217,6 +220,8 @@ def main():
             check_one(encoding, text.encode(encoding))
         for encoding in ("latin1", "cp1252", "iso-8859-15", "windows-1251", "koi8-r", "ascii", "shift_jis", "euc-kr", "big5", "gb2312", "nonsense"):
             check_one(f"declared {encoding}", (f'<?xml version="1.0" encoding="{encoding}"?>' + suite(case("a"))).encode())
+        for name in ("UTF8", "utf8", "utf_8"):
+            check_one(f"declared {name}", (f'<?xml version="1.0" encoding="{name}"?>' + suite(case("caf\u00e9"))).encode())
         check_one("windows-1251 text", ('<?xml version="1.0" encoding="windows-1251"?>' + suite(case("\u0442\u0435\u0441\u0442"))).encode("cp1251"))
 
         # Several files of one run: a folder for the command line, a selection for the page.
@@ -234,7 +239,7 @@ def main():
         good, short = suite(case("a"), ' tests="1"').encode(), suite(case("b"), ' tests="4" failures="1"').encode()
         for label, second in (("fine", suite(case("b"), ' tests="1"').encode()), ("empty", b""), ("prolog", b'<?xml version="1.0"?>\n'), ("cut", suite(case("b") + case("c")).encode()[:-30]),
                               ("other", b"<project/>"), ("short", short), ("long", suite(case("b") + case("c") + case("d"), ' tests="1"').encode()), ("text", b"hello"),
-                              ("comment", b"<!-- " + b"x" * 5000 + b" -->" + good), ("no totals", suite(case("z")).encode())):
+                              ("tagged comment", b"<!-- by <runner> " + b"x" * 5000 + b" -->" + good), ("comment", b"<!-- " + b"x" * 5000 + b" -->" + good), ("no totals", suite(case("z")).encode())):
             check_files(f"two files: {label}", {"a.xml": good, "b.xml": second})
             check_files(f"three files: {label}", {"a.xml": short, "b.xml": second, "c.xml": suite(case("q"), ' tests="0"').encode()})
         check_one("invalid utf-8", suite(case()).encode()[:-12] + b"<testcase name='q' classname='c'><failure>\xff</failure></testcase></testsuite>")

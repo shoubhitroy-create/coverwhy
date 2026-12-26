@@ -1652,7 +1652,8 @@ function renderReport(r,label){
   }
   $("next-step").textContent=nextStep(r,d);
   $("limits").textContent=d.limits;
-  $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
+  // A slow file may finish after the reader has gone to another view.
+  if(!$("coverage-view").hidden)$("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
     v.hidden=true;
     makeKpi("Total",countText(...r.total)+"%");
@@ -1855,6 +1856,12 @@ function wireDrop(zoneId,inputId){
   zone.addEventListener("dragleave",()=>zone.classList.remove("over"));
   zone.addEventListener("drop",e=>{
     e.preventDefault();zone.classList.remove("over");
+    if(isFolderDrop(e)){
+      revision++;state.mode="read-error";state.lastReport=null;picked[inputId]=null;input.value="";
+      $(inputId+"-hint").textContent=HINT;$("report").hidden=true;$("jump-to-result").hidden=true;$("sr-status").textContent="";
+      $("err").textContent=(inputId==="base"?"Previous":"Current")+" report: "+FOLDER_DROP;
+      return;
+    }
     if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){
       const dt=new DataTransfer();
       dt.items.add(e.dataTransfer.files[0]);
@@ -1885,6 +1892,7 @@ for(const id of ["base","head"]){
   $(id).onchange=()=>{picked[id]=$(id).files[0]||null;handleFiles();};
   // Picking the same path again fires no change event unless the list is emptied first.
   $(id).onclick=()=>{$(id).value="";};
+  $(id).oncancel=()=>showPicked($(id),picked[id]?[picked[id]]:[]);
 }
 $("format").onchange=recompute;
 $("norm").onchange=recompute;
@@ -1954,19 +1962,20 @@ const MASKS=[
   ["id",/\b(?=[0-9a-f]{0,63}[0-9])[0-9a-f]{12,64}\b/gi,"<id>"],
   ["long number",/\b[0-9]{6,20}\b/gi,"<number>"],
 ];
-const VALUES=/==|!=|\b(?:expected|actual|got|want)\b/i;
+const VALUES=/==|!=|\b(?:expected|expecting|actual|got|want|received|left|right|asserting|but was|which is)\b/i;
+const WAITED=/\b(after|in|took|within) [0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b/gi;
 function maskText(text){
-  const used=[],parts=text.split(" | ").map(part=>{
-    const keep=VALUES.test(part)&&!TIMEOUT_TEXT.test(part);
-    for(const [label,pattern,put] of MASKS){
-      if(keep&&["duration","long number","time"].includes(label))continue;
-      const next=part.replace(pattern,put);
-      if(next!==part&&!used.includes(label))used.push(label);
-      part=next;
+  const used=[],keep=VALUES.test(text);
+  for(let [label,pattern,put] of MASKS){
+    if(keep&&["duration","long number","time"].includes(label)){
+      if(label!=="duration")continue;
+      pattern=WAITED;put="$1 <duration>";
     }
-    return part;
-  });
-  return [parts.join(" | "),used];
+    const next=text.replace(pattern,put);
+    if(next!==text&&!used.includes(label))used.push(label);
+    text=next;
+  }
+  return [text,used];
 }
 const GENERIC_TYPES=new Set(["","failure","failed","fail","error","none","null","testcodefailure"]);
 const GENERIC_MESSAGES=new Set(["","failure","failed","fail","error","none","null","true","false","test failed","test failure","skipped","skip"]);
@@ -1987,7 +1996,11 @@ const TIMEOUT_TEXT=/\btimed out\b|\btimeout (?:of|\()|exceeded timeout|deadline 
 const CRASH_TEXT=/\bpanic: |\bfatal error: |segmentation fault|\bSIG(?:SEGV|ABRT|KILL|BUS|ILL)\b|core dumped|\bcrashed while running\b|\bVM terminated\b|\bVM crash/i;
 const ASSERT_TYPE=/assert|comparisonfailure|^expect\.|^Xunit\.Sdk\./i;
 const ASSERT_TEXT=/^(?:assert |expect\(|Assert\.|Expected values to be |Failed asserting )/;
-const signKey=s=>JSON.stringify([s.type||"",s.text,s.phase||""]);
+const signKey=s=>JSON.stringify([s.type||"",s.whole,s.phase||""]);
+function condense(text){
+  const parts=text.split(" | ");
+  return parts.length<=8?text:[...parts.slice(0,4),"...",...parts.slice(-3)].join(" | ");
+}
 function signTitle(s){
   const body=s.type&&s.text?s.type+": "+s.text:s.type||s.text;
   if(!body)return "No error message recorded";
@@ -2015,7 +2028,7 @@ function fromBody(lines,name){
   at=lines.findIndex(l=>CRASH_LINE.test(l));
   if(at>=0)return [lines[at],[]];
   const located=[...new Set(wanted(lines,GO_LINE).filter(Boolean))];
-  if(located.length)return [(located.length<=6?located:[...located.slice(0,3),"...",...located.slice(-3)]).join(" | "),[]];
+  if(located.length)return [located.join(" | "),[]];
   if(lines.length&&lines[0].startsWith("Traceback (")){
     at=lines.findIndex(l=>splitType(l)[0]);
     if(at>=0)return [lines[at],lines.slice(at+1,at+12)];
@@ -2065,6 +2078,10 @@ function signFailure(typeAttr,message,body,name){
   if(GENERIC_TYPES.has(given.toLowerCase())&&given!=="Error")given="";
   let [foundType,text]=splitType(first);
   if(given&&foundType&&!(given===foundType||given.endsWith("."+foundType)||foundType.endsWith("."+given)))text=first;
+  if(foundType&&!text)for(let i=0;i<rest.length;i++){
+    if(FRAME.test(rest[i]))break;
+    if(!isNoise(rest[i])){text=rest[i];rest=rest.slice(i+1);break;}
+  }
   let type=given||foundType;
   if(text&&!type){
     for(const line of bodyLines.slice(0,60)){
@@ -2074,7 +2091,7 @@ function signFailure(typeAttr,message,body,name){
     }
   }
   if(text&&bodyLines.includes("with expansion:")){
-    const values=bodyLines.slice(bodyLines.indexOf("with expansion:")+1).slice(0,6),end=values.findIndex(l=>l.startsWith("at "));
+    const values=bodyLines.slice(bodyLines.indexOf("with expansion:")+1).slice(0,40),end=values.findIndex(l=>l.startsWith("at "));
     text+=" | "+(end<0?values:values.slice(0,end)).join(" ");
   }
   else if(text&&(MATCHER.test(text)||(type&&ASSERT_TYPE.test(type))||ASSERT_TEXT.test(text))){
@@ -2084,7 +2101,7 @@ function signFailure(typeAttr,message,body,name){
       if(line.includes(text))break;
       if(HEADER.test(line)||line.startsWith("Use -v to get "))continue;
       extra.push(line);
-      if(extra.length===6)break;
+      if(extra.length===12)break;
     }
     text=[text,...extra].join(" | ");
   }
@@ -2094,8 +2111,9 @@ function signFailure(typeAttr,message,body,name){
       if(frame&&!FRAMEWORK.test(frame[1])){text="(no message) at "+frame[1];break;}
     }
   }
-  const [masked,used]=maskText(text),shown=tClip(masked,T_LIMITS.line);
-  return [{type:type||null,text:shown,phase,kind:failureKind(type||null,shown,phase),masked:used},tClip(text,T_LIMITS.line)];
+  const [masked,used]=maskText(text),shown=tClip(condense(masked),T_LIMITS.line);
+  // "whole" keeps errors apart that only look alike once they are shortened for display.
+  return [{type:type||null,text:shown,whole:masked,phase,kind:failureKind(type||null,shown,phase),masked:used},tClip(condense(text),T_LIMITS.line)];
 }
 function skipReason(typeAttr,message,body){
   const lines=tLines(message);
@@ -2396,6 +2414,7 @@ const NOT_XML="the file is not readable XML; a JUnit XML report was expected";
 function otherEncoding(bytes){
   const label=/encoding\s*=\s*["']([^"']*)["']/.exec(String.fromCharCode(...bytes.subarray(0,400)))[1];
   try{
+    if(/^utf_?8$/i.test(label))return new TextDecoder("utf-8",{fatal:true}).decode(bytes); // a common misspelling
     const decoder=new TextDecoder(label,{fatal:true});
     if(/^(?:ibm866|iso-8859-|koi8-|macintosh|windows-|x-mac-)/.test(decoder.encoding))return decoder.decode(bytes);
   }catch(e){/* unknown name or wrong bytes */}
@@ -2453,7 +2472,7 @@ function readReportFile(run,bytes,fileName){
   run.bytes.push(bytes);
 }
 function looksLikeJunit(bytes){
-  const text=String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","").replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,"");
+  const text=String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","").replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,"").split("<!--")[0];
   const root=/<([A-Za-z_][A-Za-z0-9_.:-]*)[ \t\n\r\f\v/>]/.exec(text);
   return !root||["testsuite","testsuites"].includes(root[1].slice(root[1].lastIndexOf(":")+1));
 }
@@ -2477,7 +2496,8 @@ function readRun(items){
 const tN=(count,noun,plural="")=>count===1?"1 "+noun:count+" "+(plural||noun+"s");
 const isAre=count=>count===1?"is":"are";
 function groupOf([suites,classname,file,name]){
-  const repeated=classname===name||classname.endsWith(" "+name);
+  const inner=([...suites].reverse().find(s=>pyStrip(s[1]))||["",""])[1];
+  const repeated=classname===name||classname.endsWith(" "+name)||name===inner+" "+classname;
   if(pyStrip(classname)&&classname!=="test"&&!repeated)return tLine(classname);
   for(let i=suites.length-1;i>=0;i--)if(pyStrip(suites[i][1]))return tLine(suites[i][1]);
   return tLine(pyStrip(classname)&&classname!=="test"?classname:file)||"(no suite name)";
@@ -2632,7 +2652,7 @@ function diagnoseRun(run){
     else if(first.count>1)steps.push("Start with one test from the largest group, for example "+first.tests[0].test+". After a fix, run the group of "+first.count+" again.");
     else if(!blocked.includes(first))steps.push("Start with "+first.tests[0].test+".");
   }
-  if(checks.status.includes("incomplete")&&!checks.notes.every(n=>n.code==="skipped_link"))steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
+  if(checks.status==="incomplete"||checks.notes.some(n=>["missing_tests","missing_failures","crash_output","suite_error"].includes(n.code)))steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
   if(counts.unknown)steps.push("Check "+tN(counts.unknown,"test")+" with an unknown outcome in the log; retried tests are listed this way.");
   if(!total)steps.push("Check that the test command selected some tests and that this is the file it wrote.");
   else if(!ran&&!counts.unknown)steps.push("Check why every test was skipped before you treat this run as a pass.");
@@ -2803,7 +2823,8 @@ function compareRuns(older,newer){
     if(!say.length){
       if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
       const both=n.still_failing;
-      say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
+      if(n.ambiguous)say.push((matched?tN(matched,"test")+" compared, with no change. ":"")+tN(n.ambiguous,"test name")+" used more than once, or incomplete, cannot be compared one to one.");
+      else say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
         :"No test changed its outcome ("+tN(matched,"test")+" compared).");
     }
   }
@@ -2982,7 +3003,9 @@ function rowList(parent,rows,draw){
   const list=add(parent,"ul","","tests");
   let shown=0;
   const more=()=>{
+    const first=shown;
     for(const row of rows.slice(shown,shown+(shown?500:PAGE_ROWS)))draw(add(list,"li",""),row);
+    if(first){list.children[first].tabIndex=-1;list.children[first].focus();}
     shown=Math.min(rows.length,shown?shown+500:PAGE_ROWS);
     button.hidden=shown>=rows.length;
     button.textContent="Show more ("+(rows.length-shown)+" left)";
@@ -3002,16 +3025,19 @@ function section(title,open){
   add(box,"summary",title);
   return box;
 }
-const matches=new Set();
-const hit=(query,...values)=>!query||values.some(v=>v&&v.toLowerCase().includes(query));
-function rowHit(query,row){
-  const found=hit(query,row.test,row.file,row.message,row.error,row.error_before);
-  if(found)matches.add(row.test);
-  return found;
+// How many listed tests match the filter. A test can be in several sections, and one name can stand for several tests.
+const matches=new Map();
+function countMatches(rows){
+  for(const [id,count] of tally(rows.map(r=>typeof r==="string"?r:JSON.stringify([r.suite,r.classname,r.file,r.name]))))
+    matches.set(id,Math.max(count,matches.get(id)||0));
+  return rows;
 }
+const hit=(query,...values)=>!query||values.some(v=>v&&v.toLowerCase().includes(query));
+const rowHit=(query,row)=>hit(query,row.test,row.file,row.message,row.error,row.error_before);
 
 function drawGroups(title,clusters,query){
-  const wanted=clusters.map(c=>[c,hit(query,c.signature)?c.tests.filter(t=>matches.add(t.test)):c.tests.filter(t=>rowHit(query,t))]).filter(([,tests])=>tests.length);
+  const wanted=clusters.map(c=>[c,hit(query,c.signature)?c.tests:c.tests.filter(t=>rowHit(query,t))]).filter(([,tests])=>tests.length);
+  countMatches(wanted.flatMap(([,tests])=>tests));
   if(!wanted.length)return;
   const box=section(title+": "+clusters.length,true);
   let boxes=0;
@@ -3034,7 +3060,7 @@ function drawGroups(title,clusters,query){
   if(boxes>PAGE_ROWS)add(box,"p",(boxes-PAGE_ROWS)+" smaller groups are not shown. Filter by name, or download the JSON for all of them.","meta");
 }
 function drawTests(title,rows,query,open=false){
-  const wanted=rows.filter(r=>rowHit(query,r));
+  const wanted=countMatches(rows.filter(r=>rowHit(query,r)));
   if(wanted.length)rowList(section(title+": "+wanted.length,open||Boolean(query)),wanted,drawTest);
 }
 function drawNotes(title,texts,open){
@@ -3057,6 +3083,11 @@ function drawCompare(r,query){
     drawNotes("Problems in the reports",r.integrity.map(n=>({older:"Older run: ",newer:"Newer run: "}[n.run]||"")+n.text),true);
   }
 }
+const completeLines=r=>[...r.completeness.notes.map(n=>n.text),
+  ...({consistent:["Its totals match the tests it lists. That does not prove that every test ran."],not_declared:["Unknown: the report does not state how many tests there should be."]}[r.completeness.status]||[]),
+  ...(r.ignored_files?[tN(r.ignored_files,"file")+" "+isAre(r.ignored_files)+" not a test report and left out."]:[])];
+const slowLines=r=>r.slowest.map(t=>Number(t.seconds).toFixed(3)+" s  "+t.test);
+const coverageNotes=r=>r.coverage_notes.map(t=>"Note: "+t.replace("with --normalize-separators.","under \u201cCoverage\u201d at the top of this page, with \u201cNormalize separators\u201d ticked in its options."));
 function drawSections(){
   const r=testState.result,query=testState.query;
   $("t-sections").replaceChildren();matches.clear();
@@ -3065,27 +3096,26 @@ function drawSections(){
     drawGroups("Failure groups, largest first",r.clusters,query);
     if(!query){
       drawNotes("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")),true);
-      drawNotes("Is the report complete?",[...r.completeness.notes.map(n=>n.text),
-        ...({consistent:["Its totals match the tests it lists. That does not prove that every test ran."],not_declared:["Unknown: the report does not state how many tests there should be."]}[r.completeness.status]||[]),
-        ...(r.ignored_files?[tN(r.ignored_files,"file")+" "+isAre(r.ignored_files)+" not a test report and left out."]:[])],r.completeness.status!=="consistent");
+      drawNotes("Is the report complete?",completeLines(r),r.completeness.status!=="consistent");
     }
-    const skips=r.skips.map(s=>[s,s.tests.filter(t=>hit(query,s.reason)?matches.add(t.test):rowHit(query,t))]).filter(([,tests])=>tests.length);
+    const skips=r.skips.map(s=>[s,s.tests.filter(t=>hit(query,s.reason)||rowHit(query,t))]).filter(([,tests])=>tests.length);
+    countMatches(skips.flatMap(([,tests])=>tests));
     for(const [s,tests] of skips.slice(0,PAGE_ROWS))drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),tests,"",Boolean(query));
     if(skips.length>PAGE_ROWS)add($("t-sections"),"p",(skips.length-PAGE_ROWS)+" more reasons for skipped tests are not shown. Filter by name, or download the JSON for all of them.","meta");
     drawTests("Outcome unknown",r.unknown,query);
-    if(!query)drawNotes("Slowest tests (one measurement each)",r.slowest.map(t=>Number(t.seconds).toFixed(3)+" s  "+t.test),false);
+    if(!query)drawNotes("Slowest tests (one measurement each)",slowLines(r),false);
   }else if(r.schema.endsWith("compare"))drawCompare(r,query);
   else{
     if(!query)drawNotes("Possibly related (not proven)",r.related_observations,true);
-    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)],true);
+    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...coverageNotes(r)],true);
     for(const p of r.priority)if(p.about==="coverage"){
       const items=p.items.filter(i=>hit(query,i));
-      items.forEach(i=>matches.add(i));
+      countMatches(items);
       if(items.length)rowList(section(p.text+": "+items.length,true),items,(li,item)=>add(li,"code",item));
     }
     if(r.tests)drawCompare(r.tests,query);
   }
-  $("t-matches").textContent=query?(matches.size?tN(matches.size,"match","matches"):"No match among failing, skipped, missing or changed tests. Tests that simply passed are not listed here."):"";
+  $("t-matches").textContent=query?(matches.size?tN([...matches.values()].reduce((a,b)=>a+b,0),"match","matches"):"No match among failing, skipped, missing or changed tests. Tests that simply passed are not listed here."):"";
 }
 const RESULT_LABELS={worse:"Worse \u00b7 new failures or lost coverage",caution:"Caution \u00b7 check before you trust this",better:"Better",same:"No change in outcomes",neutral:"No clear change",
   failing:"Failures found",clean:"No failures recorded",partial:"Caution \u00b7 the report may be incomplete"};
@@ -3143,10 +3173,11 @@ function testsText(r){
     for(const s of r.skips)names("Skipped ("+(s.reason||"no reason given")+")",s.tests.map(t=>t.test));
     names("Outcome unknown",r.unknown.map(t=>t.test));
     names("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")));
-    names("Report checks",r.completeness.notes.map(n=>n.text));
+    names("Is the report complete?",completeLines(r));
+    names("Slowest tests (one measurement each)",slowLines(r));
   }
   if(r.schema.endsWith("changes")){
-    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)]);
+    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...coverageNotes(r)]);
     for(const p of r.priority)if(p.about==="coverage")names(p.text,p.items);
     names("Possibly related (not proven)",r.related_observations);
   }
@@ -3173,18 +3204,24 @@ function clearResult(){
   testState.result=null;$("t-offer").hidden=true;
   $("t-report").hidden=true;$("t-sections").replaceChildren();$("t-err").textContent="";$("t-switch").hidden=true;$("sr-status").textContent="";
 }
+// Set the file name that the browser shows next to a button.
+function showPicked(input,files){
+  if(!files.length){input.value="";return;}
+  if(input.files.length===files.length&&files.every((f,i)=>f===input.files[i]))return;
+  const transfer=new DataTransfer();
+  for(const file of files)if(file instanceof File)transfer.items.add(file);
+  input.files=transfer.files;
+}
+function isFolderDrop(e){
+  return [...(e.dataTransfer?e.dataTransfer.items:[])].some(i=>{const entry=i.webkitGetAsEntry&&i.webkitGetAsEntry();return entry&&entry.isDirectory;});
+}
+const FOLDER_DROP="folders cannot be dropped here. Open the folder and drop or choose the files inside it.";
 function showSlots(){
   for(const slot of ALL_SLOTS){
     $("z-"+slot).hidden=!(SLOTS[testState.mode]||[]).includes(slot);
     const files=testState.files[slot],size=files.reduce((n,f)=>n+f.size,0);
     // Keep the browser's own file name next to the button in step: examples, drops and moves change it too.
-    const input=$("f-"+slot);
-    if(!files.length)input.value="";
-    else if(input.files.length!==files.length||files.some((f,i)=>f!==input.files[i])){
-      const transfer=new DataTransfer();
-      for(const file of files)if(file instanceof File)transfer.items.add(file);
-      input.files=transfer.files;
-    }
+    showPicked($("f-"+slot),files);
     $("h-"+slot).textContent=!files.length?FILE_HINT:(files.length===1?files[0].name:files.length+" files")+" ("+Math.max(1,Math.round(size/1024))+" KiB)";
   }
   $("t-help").textContent=HELP[testState.mode]||"";
@@ -3256,10 +3293,13 @@ function offerCompare(items){
   let runs;
   try{runs=items.map(item=>readRun([item]));}catch(e){return;}
   const ids=new Set(runs[0].cases.map(c=>c.id));
-  if(!runs[1].cases.some(c=>ids.has(c.id)))return;
-  const files=[...testState.files.one],stamps=items.map(item=>(/\stimestamp\s*=\s*["']([0-9T:-]{19})/.exec(new TextDecoder().decode(item.bytes.subarray(0,65536)))||[])[1]);
-  const known=stamps[0]&&stamps[1]&&stamps[0]!==stamps[1];
-  if(known&&stamps[0]>stamps[1])files.reverse();
+  if(!runs[1].cases.some(c=>ids.has(c.id))||runs.some(run=>run.cuts.length))return;
+  const files=[...testState.files.one],stamps=items.map(item=>
+    /\stimestamp\s*=\s*["']([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}(?:\.[0-9]{1,9})?)(Z|[+-][0-9]{2}:?[0-9]{2})?["']/.exec(new TextDecoder().decode(item.bytes.subarray(0,65536))));
+  // Times with and without a zone cannot be put in order.
+  const times=stamps.map(m=>m?Date.parse(m[1]+(m[2]||"Z")):NaN);
+  const known=stamps[0]&&stamps[1]&&Boolean(stamps[0][2])===Boolean(stamps[1][2])&&times[0]!==times[1]&&!times.some(Number.isNaN);
+  if(known&&times[0]>times[1])files.reverse();
   $("t-offer-text").textContent="Both files list some of the same tests. Are they two runs? Then compare them, with "+files[0].name+" as the older run"+
     (known?" (by the start times in the files).":". You can swap them afterwards.");
   $("t-offer-button").textContent="Compare the two files";
@@ -3289,7 +3329,7 @@ function setMode(mode,moveFocus=false){
 }
 function openCoverage(file,side){
   setMode("coverage");
-  picked[side]=file;
+  picked[side]=file;showPicked($(side),[file]);
   handleFiles();
   $("yours").focus({preventScroll:true});$("yours").scrollIntoView();
 }
@@ -3304,14 +3344,13 @@ for(const slot of ALL_SLOTS){
   };
   input.onchange=()=>take(input.files);
   input.onclick=()=>{input.value="";};
-  input.oncancel=showSlots;
+  input.oncancel=()=>showPicked(input,testState.files[slot]);
   zone.addEventListener("dragover",e=>{e.preventDefault();zone.classList.add("over");});
   zone.addEventListener("dragleave",()=>zone.classList.remove("over"));
   zone.addEventListener("drop",e=>{e.preventDefault();zone.classList.remove("over");
-    const items=e.dataTransfer?[...e.dataTransfer.items]:[];
-    if(items.some(i=>{const entry=i.webkitGetAsEntry&&i.webkitGetAsEntry();return entry&&entry.isDirectory;})){
+    if(isFolderDrop(e)){
       testState.revision++;testState.files[slot]=[];clearResult();markExample("");showSlots();
-      $("t-err").textContent=slotNames[slot]+": folders cannot be dropped here. Open the folder and drop or choose the files inside it.";
+      $("t-err").textContent=slotNames[slot]+": "+FOLDER_DROP;
     }else if(e.dataTransfer&&e.dataTransfer.files.length)take(e.dataTransfer.files);
   });
 }
@@ -3322,7 +3361,7 @@ for(const [mode,id] of Object.entries(EXAMPLES))$(id).onclick=()=>{
 };
 $("p-coverage").onclick=()=>{setMode("coverage");$("demo").click();markExample("p-coverage");};
 $("t-swap").onclick=()=>{
-  for(const [a,b] of [["old","new"],["cold","cnew"]])[testState.files[a],testState.files[b]]=[testState.files[b],testState.files[a]];
+  for(const [a,b] of [["old","new"],["cold","cnew"]])if(SLOTS[testState.mode].includes(a))[testState.files[a],testState.files[b]]=[testState.files[b],testState.files[a]];
   runTests(true);
 };
 $("t-clear").onclick=()=>{

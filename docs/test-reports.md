@@ -112,7 +112,7 @@ jobs:
 
 - `tests-base` adds a comparison with an older run. Make both reports in the same job from the base and the pull request commit. Do not download a base report that a pull request from a fork could have written.
 - With `head` and `base` as well, the coverage summary comes first and is unchanged. Test results never change the coverage check.
-- If the test runner crashed before it wrote a report, this step fails and says that the file does not exist.
+- If the test runner crashed before it wrote a report, the summary says that the file does not exist. The step fails only when there is no coverage to report either.
 - Use `pull_request`, not `pull_request_target`. The step needs no token or secret.
 
 Elsewhere, print Markdown yourself: `coverwhy-tests diagnose results.xml --markdown`. Test names and messages are escaped for Markdown, and lists are shortened.
