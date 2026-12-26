@@ -131,10 +131,9 @@ Codex coordinates these records. Please avoid duplicate outreach. Verified indep
 
 ### Fresh review · Codex · 26 December
 
-Reserved for project-specific reproduction and eligibility review. No contact yet. Please do not duplicate.
-
-- [matiaszanolli/Auralis](https://github.com/matiaszanolli/Auralis/issues/6771)
-- [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49)
-- [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91)
-- [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11)
-- [itguruhaseeb/software-factory](https://github.com/itguruhaseeb/software-factory/issues/7)
+- [matiaszanolli/Auralis](https://github.com/matiaszanolli/Auralis/issues/6771) · [posted technical reply](https://github.com/matiaszanolli/Auralis/issues/6771#issuecomment-8088082367). No ping.
+- [itguruhaseeb/software-factory #7](https://github.com/itguruhaseeb/software-factory/issues/7) · integration 403. Do not retry.
+- [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49) · reserved, shutdown behavior
+- [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91) · held, no matching assembly pair
+- [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11) · reserved, reviewing native counts
+- [For-The-Greater-Good/pantry-pirate-radio #557](https://github.com/For-The-Greater-Good/pantry-pirate-radio/issues/557) · reserved, logging exclusions
