@@ -17,6 +17,7 @@ from coverwhy import (
     _html_shell,
     _is_int,
     _is_legacy_coverage_py_version,
+    _printable,
     _reject_duplicate_json_keys,
     _reject_json_constant,
     _resolve_coverage_py_entry,
@@ -1223,18 +1224,18 @@ def render_python_diff(report: dict) -> None:
     if report["renamed_files"]:
         print("Renamed files:")
         for item in report["renamed_files"]:
-            print(f"  - {item['old_path']} -> {item['new_path']}")
+            print(f"  - {_printable(item['old_path'])} -> {_printable(item['new_path'])}")
     if report["unmatched_diff_files"]:
         print("Unmatched diff files:")
         for path in report["unmatched_diff_files"]:
-            print(f"  - {path}")
+            print(f"  - {_printable(path)}")
     for warn in report["source_warnings"]:
-        print(f"Source warning: {warn}")
+        print(f"Source warning: {_printable(warn)}")
     if report["files"]:
         print("\nBy file:")
     for row in report["files"]:
         tag = f"{row['old_path']} -> {row['file']}" if row["status"] == "renamed" and row["old_path"] else row["file"]
-        print(f"  [{row['status']}] {tag}  ({row['before'][0]}/{row['before'][1]} -> {row['after'][0]}/{row['after'][1]})")
+        print(f"  [{row['status']}] {_printable(tag)}  ({row['before'][0]}/{row['before'][1]} -> {row['after'][0]}/{row['after'][1]})")
         if row["changed_covered"]:
             print(f"    changed covered: {_fmt_line_list(row['changed_covered'])}")
         if row["changed_missed"]:
