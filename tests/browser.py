@@ -696,6 +696,74 @@ with sync_playwright() as w:
                 assert not found, (width, name, found)
         print("axe-core: no violations")
 
+    # A regenerated report picked again from the same path is read again
+    with tempfile.TemporaryDirectory() as tmp:
+        again = Path(tmp) / "coverage.out"
+
+        def pick():
+            with p.expect_file_chooser() as chooser:
+                p.locator("#head").click()
+            chooser.value.set_files(str(again))
+
+        p.locator("#clear").click()
+        p.locator("#base").set_input_files("examples/base.out")
+        again.write_text("mode: set\na.go:1.1,2.2 1 0\n", encoding="utf-8")
+        pick()
+        p.locator("#change", has_text="-40.000 pp").wait_for(timeout=2000)
+        again.write_text("mode: set\na.go:1.1,2.2 1 1\n", encoding="utf-8")
+        pick()
+        p.locator("#change", has_text="+60.000 pp").wait_for(timeout=2000)
+
+        big = Path(tmp) / "big.out"
+        big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+        p.locator("#head").set_input_files(str(big))
+        p.get_by_text("Current report: Use the CLI for files over 10 MiB.").wait_for(timeout=2000)
+
+    p.locator("#clear").click()
+    p.evaluate("""() => {
+        const dt = new DataTransfer();
+        for (const name of ["a.out", "b.out"]) dt.items.add(new File(["mode: set\\na.go:1.1,2.2 1 1\\n"], name));
+        document.querySelector("#drop-base").dispatchEvent(
+            new DragEvent("drop", {bubbles: true, cancelable: true, dataTransfer: dt}));
+    }""")
+    p.get_by_text("only the first of the dropped files is used").wait_for(timeout=2000)
+
+    # Exact rounding ties print as the CLI prints them
+    ties = [(1, 160), (1, 800), (3, 160), (7, 160), (1, 16), (3, 3200), (0, 7), (5, 5)]
+    assert p.evaluate("t => t.map(([x, n]) => fmtPct(100 * x / n))", ties) == [f"{100 * x / n:.2f}%" for x, n in ties]
+    values = [x / 64 for x in range(-700, 701)] + [0.0005, 2.675, -7.8125]
+    assert p.evaluate("v => v.map(pp)", values) == [
+        ("+" if v > 0 else "") + f"{v:+.3f}".lstrip("+") + " pp" for v in values]
+
+    # Path notes and the delta match the CLI in every format
+    pairs = ((["src\\a.py", "src\\b.py"], ["src/a.py", "src/b.py"]), (["src/a.py"], ["/ci/src/a.py"]),
+             (["/x/a.py"], ["/y/a.py"]), (["src\\a.py"], ["src/c.py"]))
+    for make in (go_text, py_text, lcov_text, xml_text):
+        for base, head in pairs:
+            random.seed(1)
+            data = [make([(n, 1, 3) for n in base]), make([(n, 1, 7) for n in head])]
+            wanted = coverwhy.compare(*[coverwhy.parse_profile(x) for x in data])
+            got = p.evaluate("d => compareProfiles(...d.map(x => parseProfile(x)))", data)
+            assert (got.get("notes"), got["delta_pp"]) == (wanted.get("notes"), wanted["delta_pp"]), (data, got)
+
+    # Uploads of the wrong file say what it is
+    p.locator("#clear").click()
+    jacoco = ('<?xml version="1.0"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">'
+              '<report name="x"/>')
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content, words in (
+            (".coverage", b"SQLite format 3\x00\x10\x00\x9d", "coverage json"),
+            ("coverage-final.json", b'{"/a.js": {"statementMap": {}, "s": {}}}', "Istanbul coverage-final.json"),
+            (".resultset.json", b'{"RSpec": {"coverage": {}, "timestamp": 1}}', "SimpleCov"),
+            ("coverage-summary.json", b'{"total": {"lines": {"pct": 1}}}', "totals only"),
+            ("jacoco.xml", jacoco.encode(), "JaCoCo XML report"),
+            ("index.html", b"<!DOCTYPE html><html></html>", "HTML page"),
+        ):
+            path = Path(tmp) / name
+            path.write_bytes(content)
+            p.locator("#head").set_input_files(str(path))
+            p.locator("#err", has_text=words).wait_for(timeout=2000)
+
     assert not [u for u in requests if not u.startswith(("file:", "blob:"))], requests
     assert not errors, f"Page errors occurred: {errors}"
     b.close()

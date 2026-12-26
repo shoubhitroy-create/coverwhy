@@ -285,7 +285,12 @@ const add=(parent,tag,content,cls="")=>{
   return node;
 };
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmtPct=pct=>pct===null?"N/A":pct.toFixed(2)+"%";
+// toFixed rounds an exact tie up; Python, and so the CLI, rounds it to the even digit.
+function pyFixed(v,places){
+  const exact=v.toFixed(100),cut=exact.indexOf(".")+1+places;
+  return /^50*$/.test(exact.slice(cut))&&Number(exact[cut-1])%2===0?exact.slice(0,cut):v.toFixed(places);
+}
+const fmtPct=pct=>pct===null?"N/A":pyFixed(pct,2)+"%";
 const isPlainObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
 const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
@@ -445,9 +450,12 @@ function explainDelta(r){
   return `Net covered ${unit}: ${x} -> ${y} (${dx>0?"+":""}${dx}); total measured ${unit}: ${n} -> ${m} (${dn>0?"+":""}${dn}).${exclNote} ${idNote}`;
 }
 
+// Also returns the text with decimal or exponent numbers quoted where the CLI requires an integer:
+// JSON.parse cannot tell 1.0 from 1, and Python can.
+const JSON_INT_KEYS=["executed_lines","missing_lines","excluded_lines","format","covered_lines","num_statements"];
 function checkNoDuplicateJsonKeys(text){
-  const stack=[];
-  let i=0,n=text.length;
+  const stack=[],parts=[];
+  let i=0,n=text.length,key="",copied=0;
   const skipWs=()=>{while(i<n&&/\s/.test(text[i]))i++;};
   const readStr=()=>{
     const start=i;i++;
@@ -464,7 +472,7 @@ function checkNoDuplicateJsonKeys(text){
     const ch=text[i];
     if(ch==="{"){stack.push({type:"obj",expectKey:true,keys:new Set()});i++;continue;}
     if(ch==="["){stack.push({type:"arr"});i++;continue;}
-    if(ch==="}"||ch==="]"){stack.pop();i++;continue;}
+    if(ch==="}"||ch==="]"){stack.pop();key="";i++;continue;}
     if(ch===","){
       const top=stack[stack.length-1];
       if(top&&top.type==="obj")top.expectKey=true;
@@ -480,18 +488,31 @@ function checkNoDuplicateJsonKeys(text){
           if(top.keys.has(val))throw Error("Duplicate JSON key "+JSON.stringify(val));
           top.keys.add(val);
           top.expectKey=false;
+          key=val;
         }
+      }
+      continue;
+    }
+    if(ch==="-"||(ch>="0"&&ch<="9")){
+      const start=i;
+      while(i<n&&/[-+.eE0-9]/.test(text[i]))i++;
+      const token=text.slice(start,i);
+      if(/[.eE]/.test(token)&&JSON_INT_KEYS.includes(key)){
+        parts.push(text.slice(copied,start),'"'+token+'"');
+        copied=i;
       }
       continue;
     }
     i++;
   }
+  return parts.length?parts.join("")+text.slice(copied):text;
 }
 
 function parse(text){
-  const lines=text.replace(/^\uFEFF/,"").trimEnd().split(/\r?\n/);
+  const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/);
+  if(lines.at(-1)==="")lines.pop(); // The final newline; as in the CLI, any other blank line is an error.
   const header=lines.shift();
-  if(!header||!/^mode: (set|count|atomic)$/.test(header.trim()))
+  if(!header||!/^mode: (set|count|atomic)$/.test(pyStrip(header)))
     throw Error("Expected a Go coverage profile starting with mode: set, count or atomic.");
   const blocks=new Map(), files=new Map();
   for(const [i,line] of lines.entries()){
@@ -548,16 +569,32 @@ function isLegacyCoveragePyVersion(meta){
   return patch<1||(patch===1&&Boolean(pre));
 }
 
+// Mirrors _other_json_hint in coverwhy.py, worded for an upload.
+function otherJsonHint(data){
+  const entries=Object.values(data);
+  if(entries.length&&entries.every(isPlainObj)){
+    if(entries.every(e=>"statementMap" in e&&"s" in e))
+      return "This is an Istanbul coverage-final.json (Jest, Vitest, nyc). Choose lcov.info or a Cobertura XML report instead.";
+    if(entries.every(e=>isPlainObj(e.coverage)&&"timestamp" in e))
+      return "This is a SimpleCov .resultset.json. Use an LCOV or Cobertura formatter for SimpleCov and choose that report.";
+  }
+  if(isPlainObj(data.total)&&isPlainObj(data.total.lines)&&"pct" in data.total.lines)
+    return "This is an Istanbul coverage-summary.json, which holds totals only. Choose lcov.info or a Cobertura XML report instead.";
+  return "";
+}
+
 function parseCoveragePyJson(text){
   const stripped=text.replace(/^\uFEFF/,"");
   if(!stripped.trim())throw Error("Empty JSON report.");
   let data;
   try{data=JSON.parse(stripped);}
   catch(e){throw Error("Invalid JSON: "+e.message);}
-  checkNoDuplicateJsonKeys(stripped);
+  const exact=checkNoDuplicateJsonKeys(stripped);
+  if(exact!==stripped)data=JSON.parse(exact);
   if(!isPlainObj(data))throw Error("coverage.py JSON root must be an object.");
   const meta=data.meta;
-  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. For Vitest or Jest, choose lcov.info instead of a JSON file.");
+  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. "+
+    (otherJsonHint(data)||"For Vitest or Jest, choose lcov.info instead of a JSON file."));
   if(Object.prototype.hasOwnProperty.call(meta,"format")){
     if(!Number.isInteger(meta.format)||(meta.format!==2&&meta.format!==3))
       throw Error("Unsupported coverage.py JSON format version "+JSON.stringify(meta.format)+" (supported: 2, 3).");
@@ -799,7 +836,12 @@ function stripDoctype(text){
   const rest=text.slice(at);
   const literal="(?:\"[^\"]*\"|'[^']*')", publicId="(?:\"[-\\r\\n a-zA-Z0-9'()+,./:=?;!*#@$_%]*\"|'[-\\r\\n a-zA-Z0-9()+,./:=?;!*#@$_%]*')";
   const doctype=new RegExp("^<!DOCTYPE[ \\t\\r\\n]+coverage[ \\t\\r\\n]+(?:SYSTEM|PUBLIC[ \\t\\r\\n]+"+publicId+")[ \\t\\r\\n]+"+literal+"[ \\t\\r\\n]*>").exec(rest);
-  if(!doctype)xmlFail("DTD declarations, entities and external references are forbidden");
+  if(!doctype){
+    const hint=/^<!DOCTYPE[ \t\r\n]+report[ \t\r\n][^>]*JACOCO/i.test(rest)
+      ?"This is a JaCoCo XML report, which is not supported. Convert it to Cobertura XML (for example with cover2cover) and choose that file."
+      :/^<!DOCTYPE[ \t\r\n]+html[ \t\r\n>]/i.test(rest)?"This is an HTML page, not a coverage report. Choose the Go, coverage.py JSON, LCOV or Cobertura XML file.":"";
+    xmlFail("DTD declarations, entities and external references are forbidden",hint);
+  }
   if(/[\0-\x08\x0b\x0c\x0e-\x1f\uFFFE\uFFFF]/.test(doctype[0]))xmlFail("malformed or truncated XML");
   if(/&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)/.test(text))xmlFail("entity references are forbidden");
   // The space keeps a misplaced XML declaration after the DOCTYPE an error.
@@ -950,6 +992,8 @@ function parseProfile(text,fmt="auto",name=""){
 
 // Entry point for uploaded files: XML keeps its own encoding, everything else is UTF-8.
 function parseBytes(bytes,fmt="auto",name=""){
+  if(String.fromCharCode(...bytes.subarray(0,16))==="SQLite format 3\0")
+    throw Error("This is a database file, such as coverage.py’s .coverage, not a report. Run “coverage json” and choose coverage.json.");
   let i=0;
   while(i<bytes.length&&[9,10,13,32,0xef,0xbb,0xbf].includes(bytes[i]))i++;
   const utf16=(bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0xfe&&bytes[1]===0xff);
@@ -1083,7 +1127,7 @@ function compare(left,right,opts={}){
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("Each report needs a valid, nonzero statement total.");
   const files=diffEntries(left,right,x,n,m,"file");
   const scope_changed=left.size!==right.size||[...left.keys()].some(k=>!right.has(k));
-  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  const report={before,after,delta_pp:100*(y*n-x*m)/(n*m),scope_changed,files};
   if(byPackage){
     report.packages=diffEntries(aggregatePackages(left),aggregatePackages(right),x,n,m,"package");
   }
@@ -1093,6 +1137,20 @@ function compare(left,right,opts={}){
 // Files still in the comparison whose own summary declares more lines than the report holds.
 const incompleteReasons=(profile,files)=>(profile.incomplete||[])
   .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).slice(0,5).map(([,reason])=>reason);
+
+// Mirrors _path_notes in coverwhy.py: says why names may not pair, and never matches them.
+function pathNotes(left,right){
+  const notes=[];
+  const styles=map=>new Set(Array.from(map.keys(),lcovSourcePathStyle));
+  const a=styles(left),b=styles(right);
+  if(a.size===1&&b.size===1&&((a.has("absolute")&&b.has("relative"))||(a.has("relative")&&b.has("absolute"))))
+    notes.push("One report uses absolute source paths and the other uses relative paths. Files are matched by their full reported paths, not by name alone. Generate both reports with the same project-relative paths before comparing individual files.");
+  const only=(map,other)=>new Set([...map.keys()].filter(k=>!other.has(k)).map(k=>k.replaceAll("\\","/")));
+  const headOnly=only(right,left),count=[...only(left,right)].filter(k=>headOnly.has(k)).length;
+  if(count)notes.push((count===1?"1 file path differs":count+" file paths differ")+
+    " only in \\ and / between the reports, so files are counted as removed and added. If they are the same files, compare again with --normalize-separators.");
+  return notes;
+}
 
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
@@ -1119,7 +1177,7 @@ function compareProfiles(leftP,rightP,opts={}){
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("No measurable "+leftP.unit+".");
   const files=diffEntries(lf,rf,x,n,m,"file",isPy?le:null,isPy?re:null);
   const scope_changed=lf.size!==rf.size||[...lf.keys()].some(k=>!rf.has(k));
-  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  const report={before,after,delta_pp:100*(y*n-x*m)/(n*m),scope_changed,files};
   if(leftP.format!=="go"){report.format=leftP.format;report.unit=leftP.unit;}
   if(isPy){
     report.excluded_before=[...le.values()].reduce((a,b)=>a+b,0);
@@ -1127,12 +1185,7 @@ function compareProfiles(leftP,rightP,opts={}){
   }
   if(leftP.format!=="go"&&(leftP.branchDataPresent||rightP.branchDataPresent))report.branch_data_ignored=true;
   const notes=[...(leftP.notes||[]).map(t=>"base: "+t),...(rightP.notes||[]).map(t=>"head: "+t)];
-  if(leftP.format==="lcov"){
-    const styles=map=>new Set(Array.from(map.keys(),lcovSourcePathStyle));
-    const a=styles(lf),b=styles(rf);
-    if(a.size===1&&b.size===1&&((a.has("absolute")&&b.has("relative"))||(a.has("relative")&&b.has("absolute"))))
-      notes.push("One report uses absolute source paths and the other uses relative paths. Files are matched by their full reported paths, not by name alone. Generate both reports with the same project-relative paths before comparing individual files.");
-  }
+  notes.push(...pathNotes(lf,rf));
   if(leftP.format==="cobertura"&&lf.size&&rf.size&&![...lf.keys()].some(name=>rf.has(name)))
     notes.push("No file paths match between these Cobertura reports. Check that both runs included the same projects and used the same source roots before interpreting files as added or missing. CoverWhy does not match paths by suffix.");
   if(notes.length)report.notes=notes;
@@ -1228,7 +1281,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td>${hasExcl?`<td class="num">${r.excluded||0}</td>`:""}<td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
       `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
-      `<div class="kpi"><small>Total</small><strong>${report.pct.toFixed(2)}%</strong></div>`+
+      `<div class="kpi"><small>Total</small><strong>${pyFixed(report.pct,2)}%</strong></div>`+
       `<div class="kpi"><small>${esc(unit)}</small><strong>${cov}/${tot}</strong></div>`+
       (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_total}</strong></div>`:"")+
       `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
@@ -1260,8 +1313,8 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     `<ul>${d.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`+
     (d.checks.length?`<p>Next checks:</p><ul>${d.checks.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:"")+
     `<p>Limits: ${esc(d.limits)}</p></div><div class="kpis">`+
-    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
-    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${pyFixed(100*x/n,2)}%</strong></div>`+
+    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${pyFixed(100*y/m,2)}%</strong></div>`+
     `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
     (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_before||0} → ${report.excluded_after||0}</strong></div>`:"")+
     `<div class="kpi"><small>File list</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
@@ -1273,7 +1326,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
   );
 }
 
-const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
+const pp=v=>(v>0?"+":"")+pyFixed(v,3)+" pp";
 let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
 
 const DEMO_BTNS=["demo","demo-scope-down","demo-counts","demo-regression","demo-go-real","demo-py","demo-py-pragma","demo-py-real"];
@@ -1353,7 +1406,7 @@ function renderReport(r,label){
   const unit=(r.unit||"statements").toUpperCase();
   const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
   $("kind").textContent=label+" · "+unit;
-  $("change").textContent=isSingle?(r.pct.toFixed(2)+"%"):pp(r.delta_pp);
+  $("change").textContent=isSingle?(pyFixed(r.pct,2)+"%"):pp(r.delta_pp);
   const kpis=$("kpis");kpis.replaceChildren();
   const makeKpi=(title,val,cls="")=>{
     const card=add(kpis,"div","","kpi");
@@ -1367,7 +1420,7 @@ function renderReport(r,label){
   const v=$("verdict");
   let d;
   if(isSingle){
-    d={code:"single",severity:"neutral",headline:r.pct.toFixed(2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
+    d={code:"single",severity:"neutral",headline:pyFixed(r.pct,2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
       facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
   }else d=diagnose(r);
   state.severity=d.severity;
@@ -1385,12 +1438,12 @@ function renderReport(r,label){
   $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
     v.hidden=true;
-    makeKpi("Total",r.pct.toFixed(2)+"%");
+    makeKpi("Total",pyFixed(r.pct,2)+"%");
     makeKpi(unit,r.total[0]+"/"+r.total[1]);
     if(hasExcl)makeKpi("Excluded",String(r.excluded_total));
     makeKpi("Packages",String(r.packages.length));
     makeKpi("Files",String(r.files.length));
-    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+r.pct.toFixed(2)+"%)");
+    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+pyFixed(r.pct,2)+"%)");
     add(add($("bars"),"div","","track"),"div","","fill").style.width=r.pct+"%";
     $("notice").hidden=true;
     $("explain").textContent="Sorted lowest coverage first.";
@@ -1398,14 +1451,14 @@ function renderReport(r,label){
     const [x,n]=r.before,[y,m]=r.after;
     v.hidden=false;
     v.textContent=explainDelta(r);
-    makeKpi("Previous",(100*x/n).toFixed(2)+"%");
-    makeKpi("Current",(100*y/m).toFixed(2)+"%");
+    makeKpi("Previous",pyFixed(100*x/n,2)+"%");
+    makeKpi("Current",pyFixed(100*y/m,2)+"%");
     makeKpi("Delta",pp(r.delta_pp),TONES[d.severity]);
     if(hasExcl)makeKpi("Excluded",(r.excluded_before||0)+" → "+(r.excluded_after||0));
     makeKpi("File list",r.scope_changed?"Changed":"Unchanged");
     for(const [lbl,[a,b]] of [["Previous",r.before],["Current",r.after]]){
       const pct=100*a/b;
-      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
+      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pyFixed(pct,2)+"%)");
       const tone=lbl==="Previous"?" base":d.severity==="better"?" good":"";
       add(add($("bars"),"div","","track"),"div","","fill"+tone).style.width=pct+"%";
     }
@@ -1537,10 +1590,10 @@ function recompute(){
 let revision=0;
 const HINT="Drop a report here, or choose a file";
 $("base-hint").textContent=$("head-hint").textContent=HINT;
-async function readInput(file,hintEl){
+async function readInput(file,hintEl,side){
   if(!file){hintEl.textContent=HINT;return null;}
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
-  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
+  if(file.size>10*1024*1024)throw Error(side+" report: Use the CLI for files over 10 MiB.");
   return {bytes:new Uint8Array(await file.arrayBuffer()),name:file.name};
 }
 
@@ -1559,7 +1612,7 @@ async function handleFiles(){
   $("err").textContent="Reading reports…";
   $("report").hidden=true;$("jump-to-result").hidden=true;
   try{
-    const [tb,th]=await Promise.all([readInput(fBase,$("base-hint")),readInput(fHead,$("head-hint"))]);
+    const [tb,th]=await Promise.all([readInput(fBase,$("base-hint"),"Previous"),readInput(fHead,$("head-hint"),"Current")]);
     if(id!==revision)return;
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
@@ -1581,6 +1634,7 @@ function wireDrop(zoneId,inputId){
       dt.items.add(e.dataTransfer.files[0]);
       input.files=dt.files;
       handleFiles();
+      if(e.dataTransfer.files.length>1)$(inputId+"-hint").textContent+=" · only the first of the dropped files is used";
     }
   });
 }
@@ -1600,6 +1654,8 @@ for(const id of DEMO_BTNS)wireDemo(id);
 wireDrop("drop-base","base");
 wireDrop("drop-head","head");
 $("base").onchange=$("head").onchange=handleFiles;
+// Picking the same path again fires no change event, so a regenerated report would keep its old result.
+for(const id of ["base","head"])$(id).onclick=()=>{if($(id).value){$(id).value="";handleFiles();}};
 $("format").onchange=recompute;
 $("norm").onchange=recompute;
 $("exclude").oninput=recompute;

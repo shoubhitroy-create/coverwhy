@@ -27,5 +27,12 @@
   {"name": "cobertura-xml-declaration-after-doctype", "file": "r.xml", "text": "<!DOCTYPE coverage SYSTEM \"x\"><?xml version=\"1.0\"?><coverage><packages><package><classes><class filename=\"a\"><lines><line number=\"1\" hits=\"1\"/></lines></class></classes></package></packages></coverage>", "cli": "reject"},
   {"name": "cobertura-doctype-nbsp", "file": "r.xml", "text": "<!DOCTYPE\u00a0coverage SYSTEM \"x\"><coverage><packages><package><classes><class filename=\"a\"><lines><line number=\"1\" hits=\"1\"/></lines></class></classes></package></packages></coverage>", "cli": "reject"},
   {"name": "cobertura-long-comment-before-doctype", "file": "r.xml", "repeat": ["<!--", "x", 70000, "--><!DOCTYPE coverage SYSTEM \"x\"><coverage><packages><package><classes><class filename=\"a\"><lines><line number=\"1\" hits=\"1\"/></lines></class></classes></package></packages></coverage>"], "cli": {"total": [1, 1], "files": ["a"]}},
-  {"name": "cobertura-long-namespace", "file": "r.xml", "repeat": ["<coverage xmlns=\"", "u", 4097, "\"><packages><package><classes><class filename=\"a\"><lines><line number=\"1\" hits=\"1\"/></lines></class></classes></package></packages></coverage>"], "cli": "reject"}
-]}
+  {"name": "cobertura-long-namespace", "file": "r.xml", "repeat": ["<coverage xmlns=\"", "u", 4097, "\"><packages><package><classes><class filename=\"a\"><lines><line number=\"1\" hits=\"1\"/></lines></class></classes></package></packages></coverage>"], "cli": "reject"},
+    {"name": "Go trailing blank line", "file": "blank.out", "text": "mode: set\na.go:1.1,2.2 1 1\n\n", "cli": "reject"},
+    {"name": "Go trailing space", "file": "space.out", "text": "mode: set\na.go:1.1,2.2 1 1 \n", "cli": "reject"},
+    {"name": "Go trailing tab", "file": "tab.out", "text": "mode: set\na.go:1.1,2.2 1 1\t", "cli": "reject"},
+    {"name": "coverage.py float line number", "file": "float-line.json", "text": "{\"meta\": {\"format\": 3}, \"files\": {\"a.py\": {\"executed_lines\": [1.0], \"missing_lines\": [2]}}}", "cli": "reject"},
+    {"name": "coverage.py exponent line number", "file": "exp-line.json", "text": "{\"meta\": {\"format\": 3}, \"files\": {\"a.py\": {\"executed_lines\": [1e0], \"missing_lines\": [2]}}}", "cli": "reject"},
+    {"name": "coverage.py float format", "file": "float-format.json", "text": "{\"meta\": {\"format\": 3.0}, \"files\": {\"a.py\": {\"executed_lines\": [1], \"missing_lines\": [2]}}}", "cli": "reject"},
+    {"name": "coverage.py float summary", "file": "float-summary.json", "text": "{\"meta\": {\"format\": 3}, \"files\": {\"a.py\": {\"executed_lines\": [1], \"missing_lines\": [2], \"summary\": {\"num_statements\": 2.0}}}}", "cli": "reject"}
+  ]}
