@@ -3,10 +3,13 @@ import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import cobertura
 import coverwhy
@@ -36,6 +39,9 @@ class FixtureTests(unittest.TestCase):
             "coveragepy-7.6.1-empty-module.info": (4, 4),
             "coveragepy-7.13.0-empty-module.json": (4, 4),
             "coveragepy-7.18.0-two-roots-mask.xml": (4, 5),
+            "coveragepy-7.18.0-two-roots-package-depth.xml": (10, 11),
+            # Lists 6 of the 11 lines it totals; checked in ProducerGapTests.
+            "coveragepy-7.17.0-two-roots-dropped.cobertura": (6, 6),
             "pytest-cov-7.1.0-two-roots-base.xml": (16, 19),
             "pytest-cov-7.1.0-two-roots-head.xml": (17, 23),
             "node-22.24.0-test.info": (20, 27),
@@ -45,7 +51,8 @@ class FixtureTests(unittest.TestCase):
             with self.subTest(name):
                 profile = coverwhy.read_profile(FIXTURES / name)
                 self.assertEqual(counts(profile), pair)
-                self.assertEqual(profile.incomplete, ())
+                if "dropped" not in name:
+                    self.assertEqual(profile.incomplete, ())
 
     def test_two_roots_gate_fails(self):
         path = FIXTURES / "coveragepy-7.18.0-two-roots-mask.xml"
@@ -186,6 +193,126 @@ class Utf16Tests(unittest.TestCase):
             path = Path(tmp) / "c.xml"
             path.write_bytes(report(TWO, 4, 3).decode().encode("utf-16"))
             self.assertEqual(counts(coverwhy.read_profile(path)), (3, 4))
+
+
+class ProducerGapTests(unittest.TestCase):
+    def test_package_depth_gate(self):
+        path = FIXTURES / "coveragepy-7.18.0-two-roots-package-depth.xml"
+        code, _, err = run(path, "--min-coverage", "100")
+        self.assertEqual(code, 1)
+        self.assertIn("90.91% (10/11)", err)
+
+    def test_dropped_class_fails_closed(self):
+        path = FIXTURES / "coveragepy-7.17.0-two-roots-dropped.cobertura"
+        code, _, err = run(path, "--min-coverage", "95")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("report is incomplete"), 1)
+        self.assertIn("coverage.py 7.18+", err)
+        self.assertEqual(run(path, path, "--max-drop-pp", "0")[0], 1)
+        self.assertEqual(run(path)[0], 0)
+
+    def test_one_reason_for_many_files(self):
+        classes = [klass([(1, 1)], f"{n}.py", f"{n}.py") for n in "abcdefg"]
+        profile = cobertura.parse_cobertura(report(classes, 9, 8))
+        self.assertEqual(len(profile.incomplete), 7)
+        self.assertEqual(len({reason for _, reason in profile.incomplete}), 1)
+        self.assertEqual(len(coverwhy.inspect_profile(profile)["incomplete"]["head"]), 1)
+        late = cobertura.parse_cobertura(report(classes, 9, 8, sources_last=True))
+        self.assertEqual(len(late.incomplete), 7)
+
+    def test_what_does_not_count_as_loss(self):
+        named = [klass([(1, 1)], "a.py", "a.py")]
+        typed = [klass([(1, 1)], "p.A", "p/A.java")]
+        for data in (report(named, 1, 0), report(named, 0, 0), report(named, 1, 9), report(named),
+                     report(named, "x", "y"), report(named, 9, 8, sources=1), report(typed, 9, 8)):
+            with self.subTest(data[:90]):
+                self.assertEqual(cobertura.parse_cobertura(data).incomplete, ())
+
+    def test_excluding_the_listed_file_lifts_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.xml"
+            path.write_bytes(report([klass([(1, 1)], "a.py", "a.py"),
+                                     klass([(1, 1)], "p.B", "p/B.java")], 5, 5))
+            self.assertEqual(run(path, "--min-coverage", "50")[0], 1)
+            self.assertEqual(run(path, "--min-coverage", "50", "--exclude", "a.py")[0], 0)
+
+
+PIPED = {
+    "go": ("go", "mode: set\na.go:1.1,2.2 1 1\n"),
+    "py": ("coverage-py", '{"meta":{"format":3,"version":"7.18.0"},'
+                          '"files":{"a":{"executed_lines":[1],"missing_lines":[]}}}'),
+    "lcov": ("lcov", "SF:a\nDA:1,1\nend_of_record\n"),
+    "cobertura": ("cobertura", '<coverage><packages><package><classes><class filename="a"><lines>'
+                               '<line number="1" hits="1"/></lines></class></classes></package></packages></coverage>'),
+}
+
+
+@unittest.skipUnless(hasattr(os, "mkfifo"), "needs POSIX named pipes")
+class PipeTests(unittest.TestCase):
+    def read_fifo(self, data, fmt):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "pipe")
+            os.mkfifo(path)
+
+            def feed():
+                with contextlib.suppress(BrokenPipeError), open(path, "wb") as stream:
+                    stream.write(data)
+
+            result = []
+
+            def read():
+                try:
+                    result.append(coverwhy.read_profile(path, fmt=fmt))
+                except ValueError as error:
+                    result.append(error)
+
+            # A second open of the pipe would block for ever, so give up on it after a while.
+            writer = threading.Thread(target=feed, daemon=True)
+            reader = threading.Thread(target=read, daemon=True)
+            writer.start()
+            reader.start()
+            reader.join(10)
+            self.assertTrue(result, "read_profile blocked on a pipe")
+            writer.join(10)
+            return result[0]
+
+    def test_every_format_from_a_fifo(self):
+        for name, (fmt, text) in PIPED.items():
+            for chosen in ("auto", fmt):
+                for encoding in ("utf-8", "utf-8-sig"):
+                    with self.subTest(name=name, fmt=chosen, encoding=encoding):
+                        profile = self.read_fifo(text.encode(encoding), chosen)
+                        self.assertEqual(counts(profile), (1, 1))
+                        self.assertEqual(profile.format, fmt)
+
+    def test_large_report_and_utf16(self):
+        text = "".join(f"SF:f{i}\nDA:1,1\nend_of_record\n" for i in range(20000))
+        self.assertEqual(counts(self.read_fifo(text.encode(), "auto")), (20000, 20000))
+        self.assertEqual(counts(self.read_fifo(PIPED["cobertura"][1].encode("utf-16"), "auto")), (1, 1))
+        self.assertIn("UTF-16", str(self.read_fifo(PIPED["lcov"][1].encode("utf-16"), "auto")))
+
+    def test_size_cap_only_where_files_have_one(self):
+        with mock.patch.object(coverwhy, "MAX_REPORT_BYTES", 8), mock.patch.object(cobertura, "MAX_BYTES", 8):
+            for name, (fmt, text) in PIPED.items():
+                for chosen in ("auto", fmt):
+                    with self.subTest(name=name, fmt=chosen):
+                        result = self.read_fifo(text.encode(), chosen)
+                        if name in ("lcov", "cobertura"):
+                            self.assertRegex(str(result), "exceeds")
+                        else:
+                            self.assertEqual(counts(result), (1, 1))
+
+    def test_dev_stdin(self):
+        if not os.path.exists("/dev/stdin"):
+            self.skipTest("no /dev/stdin")
+        script = str(Path(coverwhy.__file__))
+        for name, (fmt, text) in PIPED.items():
+            for chosen in ("auto", fmt):
+                with self.subTest(name=name, fmt=chosen):
+                    done = subprocess.run([sys.executable, script, "/dev/stdin", "--format", chosen],
+                                          input=text.encode(), capture_output=True, timeout=30)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertIn(b"Total: 1/1", done.stdout)
 
 
 class PipedInput(unittest.TestCase):
