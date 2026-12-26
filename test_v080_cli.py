@@ -62,6 +62,23 @@ class Commands(Base):
                 self.assertEqual((data["schema"], data["schema_version"]), (f"coverwhy.tests.{schema}", 1))
                 self.assertTrue(done.stdout.isascii())
 
+    def test_aggregate_outcome_uncertainty_is_advisory(self):
+        (self.folder / "damaged.xml").write_text(PASS.replace('name="s"', 'name="s" tests="2" skipped="1"'), encoding="utf-8")
+        (self.folder / "old.out").write_text("mode: set\nx.go:1.1,1.2 1 0\n", encoding="utf-8")
+        (self.folder / "new.out").write_text("mode: set\nx.go:1.1,1.2 1 1\n", encoding="utf-8")
+        for args in (("compare", "old.xml", "damaged.xml"),
+                     ("changes", "--tests", "old.xml", "damaged.xml", "--coverage", "old.out", "new.out")):
+            done = self.cli(*args, "--json")
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            result = json.loads(done.stdout)
+            self.assertEqual(result["status"], "caution")
+            self.assertIn("prevents a complete assessment", result["headline"])
+            self.assertNotIn("No test changed", result["headline"])
+        done = self.cli("history", "old.xml", "damaged.xml", "--json")
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("outcome_totals", [n["code"] for n in json.loads(done.stdout)["notes"]])
+        self.assertEqual(self.cli("old.xml", "damaged.xml", "--comparable", "--fail-on-skip").returncode, 2)
+
     def test_repeated_runs_print_the_same(self):
         (self.folder / "big.xml").write_text(samples.failures(), encoding="utf-8")
         outputs = {self.cli("diagnose", "big.xml", "--json").stdout for _ in range(3)}
@@ -170,6 +187,17 @@ class Action(Base):
             done, text, _ = self.action(**self.COVERAGE, MIN_COVERAGE=minimum, TESTS_HEAD="new.xml")
             self.assertEqual(done.returncode, code)
             self.assertIn("1 of 2 tests failed", text)
+
+    def test_inconsistent_test_outcomes_visible_without_changing_gate(self):
+        (self.folder / "damaged.xml").write_text(PASS.replace('name="s"', 'name="s" tests="2" skipped="1"'), encoding="utf-8")
+        for minimum, code in (("99", 1), ("10", 0)):
+            done, text, output = self.action(**self.COVERAGE, MIN_COVERAGE=minimum, TESTS_BASE="old.xml", TESTS_HEAD="damaged.xml")
+            self.assertEqual(done.returncode, code)
+            self.assertIn("prevents a complete assessment", text)
+            self.assertIn("skipped: 1 declared, 0 recorded", text)
+            self.assertNotIn("No test changed", text)
+            self.assertIn("does not pass or fail the job", text)
+            self.assertIn("tests_failing=0", output)
 
     def test_tests_alone(self):
         done, text, output = self.action(TESTS_HEAD="new.xml")

@@ -98,6 +98,26 @@ def uploads(page):
     expect(page.locator("#t-headline")).to_contain_text("No test ran")
     assert page.locator("#t-diagnosis").get_attribute("data-severity") == "caution"
 
+    # Contradictory declared outcomes and terminal evidence stay advisory;
+    # a complete-looking list is not a successful test assessment.
+    damaged = suite(ok("a")).replace("name='s'", "name='s' tests='1' skipped='1'")
+    conflicting = suite("<testcase classname='c' name='a' status='failed'><skipped/></testcase>")
+    for name, report, detail in (("damaged.xml", damaged, "skipped: 1 declared, 0 recorded"),
+                                 ("conflict.xml", conflicting, "conflicting outcome evidence"),
+                                 ("extra.xml", suite(ok("a")).replace("name='s'", "name='s' tests='0'"), "The report says 0 tests")):
+        page.locator("#f-one").set_input_files(xml(name, report))
+        expect(page.locator("#t-headline")).to_contain_text("prevents a complete assessment")
+        expect(page.locator("#t-diagnosis")).to_have_attribute("data-severity", "caution")
+        expect(page.locator("#t-sections")).to_contain_text(detail)
+    page.locator("input[name=mode][value=two]").check()
+    page.locator("#f-old").set_input_files(xml("old.xml", suite(ok("a"))))
+    page.locator("#f-new").set_input_files(xml("damaged.xml", damaged))
+    expect(page.locator("#t-headline")).to_contain_text("prevents a complete assessment")
+    expect(page.locator("#t-headline")).not_to_contain_text("No test changed")
+    expect(page.locator("#t-diagnosis")).to_have_attribute("data-severity", "caution")
+    expect(page.locator("#t-sections")).to_contain_text("skipped: 1 declared, 0 recorded")
+    page.locator("input[name=mode][value=one]").check()
+
     # Several files of one run, as Maven and Gradle write them
     page.locator("#f-one").set_input_files([xml("a.xml", suite(ok("a"))), xml("b.xml", suite(bad("b", "x"))), xml("pom.xml", "<project/>")])
     expect(page.locator("#t-headline")).to_contain_text("1 of 2 tests failed")

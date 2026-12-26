@@ -437,7 +437,16 @@ def file_result(args: argparse.Namespace, limits: Limits) -> dict[str, Any]:
     result.update(observed, selected=[_selected(snap, observed["signature"], args.local_view, args.file)])
     result["next_steps"] = ["Only the selected current report was inspected; no historical change is established.",
                             "For a comparison, save separate baseline/current reports using equivalent settings."]
-    if observed["status"] != "current":
+    # The selected bytes were already inspected; do not assume a foreign
+    # package manifest is a broken Python coverage report or re-open it.
+    from coverwhy import _nuget_input_kind, _nuget_package_guidance
+    kind = _nuget_input_kind(args.file, snap.data) if observed["status"] == "unusable" else None
+    if kind is not None:
+        result["headline"] = f"This looks like {kind}, not a saved coverage or JUnit report."
+        result["review_reasons"] = ["NuGet package inputs are unsupported; no dependency interpretation was performed."]
+        result["next_steps"] = ["For .NET test analysis, export Cobertura coverage or compatible JUnit results from your test runner.",
+                                _nuget_package_guidance(kind)] + result["next_steps"]
+    elif observed["status"] != "current":
         result["next_steps"] = RECOVERY + EXPORT_HINTS + result["next_steps"]
     return result
 

@@ -383,12 +383,76 @@ def detect_format(text, path=None):
     )
 
 
+def _nuget_input_kind(path, content):
+    """Recognize likely NuGet filenames/syntax for recovery messages only.
+
+    Called on rejected inputs, not to accept, parse, or infer dependencies.
+    Do not guess from arbitrary XML/JSON or report any package identifiers.
+    """
+    if path is None:
+        return None
+    name = Path(path).name.lower()
+    if name not in ("packages.config", "packages.lock.json") and not name.endswith((".csproj", ".nuspec")):
+        return None
+    prefix = content[:4096]
+    if isinstance(prefix, bytes):
+        encoding = "utf-16" if prefix.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        prefix = prefix.decode(encoding, errors="ignore")
+    prefix = prefix.lstrip("\ufeff \t\r\n")
+    if name == "packages.lock.json":
+        if prefix.startswith("{") and re.search(r'"version"\s*:', prefix) and re.search(r'"dependencies"\s*:', prefix):
+            return "NuGet packages.lock.json"
+        return None
+    if prefix.startswith("<?xml"):
+        end = prefix.find("?>")
+        if end == -1:
+            return None
+        prefix = prefix[end + 2:].lstrip()
+    while prefix.startswith("<!--"):
+        end = prefix.find("-->")
+        if end == -1:
+            return None
+        prefix = prefix[end + 3:].lstrip()
+    root = re.match(r"<(packages|Project|package)(?=[\s/>])", prefix)
+    if not root:
+        return None
+    if name == "packages.config" and root[1] == "packages":
+        return "NuGet packages.config"
+    if name.endswith(".csproj") and root[1] == "Project":
+        return ".NET project (.csproj)"
+    if name.endswith(".nuspec") and root[1] == "package":
+        return "NuGet .nuspec"
+    return None
+
+
+def _nuget_package_guidance(kind):
+    if kind == "NuGet packages.config":
+        return ("For legacy projects, inspect installed packages with Get-Package in the Visual Studio "
+                "NuGet Package Manager Console.")
+    if kind == "NuGet .nuspec":
+        return "Inspect the NuGet package's metadata and declared dependencies; a .nuspec is not a resolved inventory."
+    return ("For an already-restored PackageReference project, use dotnet package list --include-transitive "
+            "--no-restore (.NET 10+) or dotnet list package --include-transitive (earlier .NET SDKs) "
+            "to inspect resolved packages; for legacy projects use NuGet's installed-package list.")
+
+
+def _nuget_coverage_guidance(kind):
+    return (f"This looks like {kind}, not a coverage report. NuGet package inputs are unsupported; "
+            "export a saved Cobertura coverage report from your .NET test runner. " + _nuget_package_guidance(kind))
+
+
 def parse_profile(text, fmt="auto", path=None):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
     chosen = detect_format(text, path=path) if fmt == "auto" else fmt
     if chosen == "coverage-py":
-        return parse_coverage_py_json(text)
+        try:
+            return parse_coverage_py_json(text)
+        except ValueError:
+            kind = _nuget_input_kind(path, text)
+            if kind is None:
+                raise
+            raise ValueError(_nuget_coverage_guidance(kind)) from None
     if chosen == "lcov":
         import lcov
 
@@ -396,16 +460,29 @@ def parse_profile(text, fmt="auto", path=None):
     if chosen == "cobertura":
         import cobertura
 
-        return cobertura.parse_cobertura(text.encode("utf-8"))
+        try:
+            return cobertura.parse_cobertura(text.encode("utf-8"))
+        except ValueError:
+            kind = _nuget_input_kind(path, text)
+            if kind is None:
+                raise
+            raise ValueError(_nuget_coverage_guidance(kind)) from None
     stripped = text.lstrip("\ufeff")
     return parse_go(stripped.splitlines())
 
 
-def _read_cobertura(target):
+def _read_cobertura(target, path=None):
     import cobertura
 
     with target.open("rb") as binary:
-        return cobertura.parse_cobertura(binary.read(MAX_REPORT_BYTES + 1))
+        data = binary.read(MAX_REPORT_BYTES + 1)
+    try:
+        return cobertura.parse_cobertura(data)
+    except ValueError:
+        kind = _nuget_input_kind(path, data)
+        if kind is None or len(data) > MAX_REPORT_BYTES:
+            raise
+        raise ValueError(_nuget_coverage_guidance(kind)) from None
 
 
 def _starts_as_xml(target):
@@ -499,7 +576,7 @@ def _read_report(target, fmt, path):
         with target.open("rb") as binary:
             bom = binary.read(2)
         if bom in (b"\xff\xfe", b"\xfe\xff") or _starts_as_xml(target):
-            return _read_cobertura(target)
+            return _read_cobertura(target, path)
         with target.open(encoding="utf-8-sig") as stream:
             first_line = stream.readline()
             if first_line.strip() in {"mode: set", "mode: count", "mode: atomic"}:
@@ -511,7 +588,7 @@ def _read_report(target, fmt, path):
         head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
     lcov_like = head.startswith((b"TN:", b"SF:", b"#")) or target.suffix.lower() in (".info", ".lcov")
     if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
-        return _read_cobertura(target)
+        return _read_cobertura(target, path)
     if fmt == "lcov" or (fmt == "auto" and lcov_like):
         text = _read_bounded_text(target)
     else:

@@ -18,6 +18,13 @@ The current-report read validates report content, not just the filename. It show
 
 ## If no report is available
 
+A NuGet package manifest or .NET project is not a saved test or coverage
+report. If explicitly selected with a conventional filename and matching
+syntax, the doctor explains that the input remains unsupported, points to
+native package inspection, and suggests saved Cobertura or compatible JUnit
+results for test analysis. It does not parse NuGet package data or execute
+the suggested native tools.
+
 The doctor uses [workspace discovery](workspace-discovery.md) rather than another scanner. It reports observed omission reasons and partial scans. When no usable report is found, fixed producer-format suggestions and the existing static preflight hints explain what to export. Preflight may inspect the known CI config names and exact conventional project configuration names at the chosen root (using the existing allowlist), not arbitrary source or configuration. `--config SOME_KNOWN_CONFIG` explicitly selects a known file instead. These hints do not establish a command ran or a report was retained. **Nothing executes a project script, expands its configuration, invokes a test/build tool, makes a network request, or downloads data.** Generate reports with your own trusted test invocation, outside the doctor. Save the resulting files separately for the baseline and current run.
 
 ## Compare after reviewing exact evidence

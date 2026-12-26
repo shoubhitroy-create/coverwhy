@@ -149,8 +149,88 @@ class OneRun(Base):
             with self.subTest(attrs):
                 result = self.one(suite(case("a"), case("b"), attrs=attrs))["completeness"]
                 self.assertEqual(result["status"], status)
-                self.assertEqual([n["code"] for n in result["notes"]], [code] if code else [])
+                wanted = [code] if code else []
+                if code == "missing_failures":
+                    wanted.append("outcome_totals")
+                self.assertEqual([n["code"] for n in result["notes"]], wanted)
         self.assertIn("lists 2; 2 have no record", self.one(suite(case("a"), case("b"), attrs='tests="4"'))["completeness"]["notes"][0]["text"])
+
+    def test_aggregate_skip_discrepancy_is_not_no_change(self):
+        cases = [case(f"t{i}") for i in range(52)]
+        old = suite(*cases, attrs='tests="52" failures="0" errors="0" skipped="0"')
+        damaged = suite(*cases, attrs='tests="52" failures="0" errors="0" skipped="10"')
+        result = self.two(old, damaged)
+        self.assertEqual((result["status"], result["matched"], result["after"]["skipped"]), ("caution", 52, 0))
+        self.assertEqual(result["counts"]["newly_skipped"], 0)
+        self.assertNotIn("No test changed", result["headline"])
+        self.assertIn("prevents a complete assessment", result["headline"])
+        self.assertIn("skipped: 10 declared, 0 recorded", str(result["integrity"]))
+        single = self.one(damaged)
+        self.assertEqual(single["completeness"]["status"], "possibly_incomplete")
+        self.assertEqual(single["counts"]["passed"], 52)  # listed observations, not an invented skip identity
+        actual = suite(*(case(f"t{i}", "skipped" if i < 10 else "") for i in range(52)),
+                       attrs='tests="52" failures="0" errors="0" skipped="10"')
+        self.assertEqual(self.two(old, actual)["counts"]["newly_skipped"], 10)
+        self.assertEqual(self.one(actual)["completeness"]["status"], "consistent")
+
+    def test_per_container_outcome_counts_do_not_cancel(self):
+        # The root totals agree, but each child declares the wrong skipped count.
+        a = suite(case("a"), name="a", attrs='tests="1" skipped="1"')
+        b = suite(case("b", "skipped"), name="b", attrs='tests="1" skipped="0"')
+        root = '<testsuites tests="2" skipped="1">' + a + b + '</testsuites>'
+        result = self.one(root)
+        self.assertEqual(result["counts"]["skipped"], 1)
+        notes = [n["text"] for n in result["completeness"]["notes"] if n["code"] == "outcome_totals"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("2 suites or containers", notes[0])
+        self.assertIn("skipped: 1 declared, 0 recorded", notes[0])
+        self.assertIn("skipped: 0 declared, 1 recorded", notes[0])
+        for filename, data in (("a.xml", a), ("b.xml", b)):
+            (self.folder / filename).write_text(data, encoding="utf-8")
+        multi = triage.diagnose_run(triage.read_run([self.folder / "a.xml", self.folder / "b.xml"]))
+        self.assertEqual(multi["completeness"]["status"], "possibly_incomplete")
+        self.assertEqual(multi["counts"]["skipped"], 1)
+        # Combined failure count agrees, but error/failure declarations disagree.
+        wrong_kind = self.one(suite(case("f", "failure"), attrs='tests="1" failures="0" errors="1"'))
+        self.assertIn("failure: 0 declared, 1 recorded", str(wrong_kind["completeness"]["notes"]))
+        self.assertIn("error: 1 declared, 0 recorded", str(wrong_kind["completeness"]["notes"]))
+
+    def test_conflicting_terminal_outcomes_are_unknown(self):
+        old = suite(case("a"))
+        for attrs, content in (('status="failure"', '<skipped/>'), ('result="failed"', '<skipped/>'),
+                               ('status="passed"', '<skipped/>'), ('status="skipped"', '<failure/>'),
+                               ('status="failed" result="skipped"', ''), ('skipped="true"', '<failure/>'),
+                               ('', '<failure/><skipped/>'), ('', '<skipped/><failure/>'),
+                               ('', '<failure/><error/>')):
+            with self.subTest(attrs=attrs, content=content):
+                text = suite(f'<testcase name="a" classname="c" {attrs}>{content}</testcase>')
+                one = self.one(text)
+                self.assertEqual(one["counts"]["unknown"], 1)
+                self.assertEqual(one["counts"]["skipped"] + one["counts"]["passed"] + one["counts"]["failed"] + one["counts"]["errors"], 0)
+                self.assertIn("mixed_outcome", [n["code"] for n in one["completeness"]["notes"]])
+                compared = self.two(old, text)
+                self.assertEqual((compared["status"], compared["counts"]["unknown"], compared["counts"]["newly_skipped"]), ("caution", 1, 0))
+                self.assertNotIn("No test changed", compared["headline"])
+        for attrs, content, status in (('status="run" result="suppressed"', '', "skipped"),
+                                       ('status="run"', '<failure/><failure/>', "failed"),
+                                       ('status="completed"', '<skipped/>', "skipped"),
+                                       ('status="passed"', '', "passed")):
+            one = self.one(suite(f'<testcase name="a" classname="c" {attrs}>{content}</testcase>'))
+            self.assertEqual(one["counts"][status], 1)
+            self.assertNotIn("mixed_outcome", [n["code"] for n in one["completeness"]["notes"]])
+
+    def test_other_declared_count_contradictions_are_caution(self):
+        # Exact real saved Jest producer report: todo changed aggregate count, not the testcase rows.
+        result = triage.compare_runs(triage.read_run(SHAPES / "jest-junit-todo-change.base.junit"),
+                                     triage.read_run(SHAPES / "jest-junit-todo-change.head.junit"))
+        self.assertEqual(result["status"], "caution")
+        self.assertNotIn("No test changed", result["headline"])
+        self.assertIn("extra_tests", [n["code"] for n in result["integrity"]])
+        bad = suite(case("a"), attrs='tests="1" skipped="bad"')
+        self.assertEqual(self.two(suite(case("a")), bad)["status"], "caution")
+        history = triage.history([self.run_of(suite(case("a"))), self.run_of(bad)])
+        self.assertIn("bad_total", [n["code"] for n in history["notes"]])
+        self.assertIn("Some of the reports have problems", history["headline"])
 
     def test_cut_off_report_keeps_the_tests_before_the_cut(self):
         text = suite(case("a", "failure", "boom"), case("b"), case("c"))

@@ -116,6 +116,16 @@ rejected rather than partially compared.
   An empty Python pin list can legitimately describe an empty set, but verify
   the export actually completed.
 
+- NuGet package files and .NET projects are unsupported by this dependency
+  comparator. When a rejected input has a conventional `packages.config`,
+  `packages.lock.json`, `.csproj` or `.nuspec` name and matching syntax, the
+  diagnostic offers native guidance rather than requesting Python pins or
+  an npm lock. For an already-restored PackageReference project, see
+  [the .NET package-list command](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-list);
+  legacy projects can use [Get-Package in Visual Studio](https://learn.microsoft.com/en-us/nuget/reference/ps-reference/ps-ref-get-package).
+  These are independent inspection tools, not additional CoverWhy input
+  formats. CoverWhy does not run them or interpret their output.
+
 Programmatic entrypoints are `read_snapshot(path, format="auto"|"npm"|"python")`
 and `compare_snapshots(base, candidate, policy=None, show_identifiers=False)`. Snapshot objects include
 private raw metadata internally; never serialize a Snapshot. The comparison

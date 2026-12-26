@@ -237,8 +237,9 @@ def _read_tests(test_report: dict):
         or counts["newly_skipped"] or not head["records"] or not base["records"]
         or head["records"] < base["records"] or counts["ambiguous_identity"]
         or unreliable
-        # Equal counts on both sides are a producer habit; a difference is a change.
-        or base.get("summary_mismatches", 0) != head.get("summary_mismatches", 0)
+        # Equal mismatch counts do not establish equal declared outcomes.
+        # The testcase list can hide a skip/failure even in both reports.
+        or mismatched
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
@@ -252,6 +253,8 @@ def _read_tests(test_report: dict):
         count = f"Only {matched} of {smaller}" if matched else "None of the"
         sentences = [f"{count} tests could be matched between the two test reports, "
                      "so test changes are not reliable."] + sentences[:1]
+    if mismatched:
+        sentences.append("Test-report totals disagree with listed records; test changes are uncertain.")
     return facts, checks, sentences, concern, changed
 
 

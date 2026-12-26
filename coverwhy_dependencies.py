@@ -310,11 +310,19 @@ def _python(text: str) -> Snapshot:
 def read_snapshot(path: str, *, format: str = "auto") -> Snapshot:
     text = _read(path)
     selected = ("npm" if text.lstrip().startswith("{") else "python") if format == "auto" else format
-    if selected == "npm":
-        return _npm(text)
-    if selected == "python":
-        return _python(text)
-    raise DependencyInputError("choose npm or python snapshot format")
+    if selected not in ("npm", "python"):
+        raise DependencyInputError("choose npm or python snapshot format")
+    try:
+        return _npm(text) if selected == "npm" else _python(text)
+    except DependencyInputError:
+        # Keep the existing parsers (and valid snapshots with unusual names)
+        # unchanged. Only correct a misleading error on a likely NuGet input.
+        from coverwhy import _nuget_input_kind, _nuget_package_guidance
+        kind = _nuget_input_kind(path, text)
+        if kind is None:
+            raise
+        raise DependencyInputError(f"This looks like {kind}. NuGet package inputs are not supported by this "
+                                   "dependency comparison. " + _nuget_package_guidance(kind)) from None
 
 
 def _version_key(value: Optional[str], format: str) -> Optional[tuple[Any, ...]]:

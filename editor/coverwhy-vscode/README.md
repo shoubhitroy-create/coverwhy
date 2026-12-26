@@ -140,6 +140,10 @@ origin and scope are not authenticated; the UI recognizes a narrow schema
 subset rather than fully verifying producer semantics. The supported legacy
 coverage result is unversioned; explicit incompatible schema markers or
 file-row count sums greater than the corresponding report totals are rejected.
+If an explicitly supplied JUnit schema-v1 comparison records inconsistent
+declared suite totals, the local panel and preview identify that uncertainty
+and show the corresponding baseline/candidate suite counts. Listed outcomes
+do not prove the true skip or failure counts when totals disagree.
 
 ## Verification
 
