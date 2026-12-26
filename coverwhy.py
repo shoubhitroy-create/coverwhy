@@ -391,6 +391,8 @@ def _read_bounded_text(target):
 
 def _check_utf16(target, fmt):
     """Only the XML parser reads UTF-16; name the encoding instead of failing inside a parser."""
+    if not target.is_file():
+        return  # reading a pipe here would consume the report
     with target.open("rb") as binary:
         data = binary.read(512)
     if fmt == "cobertura" or data[:2] not in (b"\xff\xfe", b"\xfe\xff"):

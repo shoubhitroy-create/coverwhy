@@ -2,7 +2,9 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -184,6 +186,20 @@ class Utf16Tests(unittest.TestCase):
             path = Path(tmp) / "c.xml"
             path.write_bytes(report(TWO, 4, 3).decode().encode("utf-16"))
             self.assertEqual(counts(coverwhy.read_profile(path)), (3, 4))
+
+
+class PipedInput(unittest.TestCase):
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_encoding_check_does_not_consume_a_pipe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pipe = os.path.join(folder, "report.out")
+            os.mkfifo(pipe)
+            data = (Path(__file__).parent / "examples" / "base.out").read_bytes()
+            writer = threading.Thread(target=lambda: Path(pipe).write_bytes(data), daemon=True)
+            writer.start()
+            profile = coverwhy.read_profile(pipe, fmt="go")
+            writer.join(10)
+        self.assertEqual(profile, coverwhy.read_profile(Path(__file__).parent / "examples" / "base.out", fmt="go"))
 
 
 if __name__ == "__main__":
