@@ -16,6 +16,17 @@ HEAD = ROOT / "examples/head.out"
 
 
 class FirstRunDiagnosis(unittest.TestCase):
+    @unittest.skipUnless(
+        sys.platform == "win32"
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("GITHUB_EVENT_NAME") == "push"
+        and os.environ.get("GITHUB_REF") == "refs/heads/qa/windows-v070-pypi-20261226",
+        "one-off published-distribution check on the isolated Windows QA branch",
+    )
+    def test_published_windows_v070(self):
+        subprocess.run([sys.executable, "-I", str(ROOT / "tests/win070_published.py")],
+                       cwd=ROOT, check=True, timeout=540)
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, "-B", str(ROOT / "coverwhy.py"), *args],
                               capture_output=True, text=True, encoding="utf-8")
