@@ -1,5 +1,6 @@
 """Safety regressions found after v0.7.0. Each failed on the released commit."""
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -7,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
+import baseline
 import coverwhy
 import summary
 
@@ -295,6 +298,111 @@ class HtmlOutput(Case):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assert_is_page(page)
         self.assertIn(rb"r\udcff.out", page.read_bytes())
+
+
+SHA = "a" * 40
+CONFIG = "b" * 64
+
+
+class CachedBaselineFailures(Case):
+    """A failure must become a status, so that the documented fallback still happens."""
+
+    class Response:
+        def __init__(self, body=b"", error=None):
+            self.body, self.error, self.headers = io.BytesIO(body), error, {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self, size=-1):
+            if self.error:
+                raise self.error
+            return self.body.read(size)
+
+    def listing(self):
+        name = baseline.build_artifact_name("go", CONFIG, SHA)
+        run = {"id": 5, "head_sha": SHA, "repository_id": 1, "head_repository_id": 1}
+        return json.dumps({"artifacts": [{
+            "name": name, "id": 1, "created_at": baseline._format_utc(baseline.datetime.now(baseline.timezone.utc)),
+            "archive_download_url": "https://api.github.com/zip", "workflow_run": run}]}).encode()
+
+    def fetch(self, *responses):
+        replies = iter(responses)
+
+        def opener(request, timeout):
+            reply = next(replies)
+            if isinstance(reply, BaseException):
+                raise reply
+            return reply
+
+        result = baseline.fetch_github_artifact(
+            repository="o/r", expected_commit=SHA, expected_format="go", expected_config_hash=CONFIG,
+            dest_dir=self.tmp / "dest", opener=opener)
+        self.assertFalse(result["verified"])
+        self.assertEqual([p.name for p in self.tmp.iterdir()], [])
+        return result["status"]
+
+    def test_broken_transfers_become_a_status(self):
+        cut = http.client.IncompleteRead(b"part")
+        bad = http.client.BadStatusLine("garbage")
+        self.assertEqual(self.fetch(self.Response(error=cut)), "error")
+        self.assertEqual(self.fetch(bad), "error")
+        self.assertEqual(self.fetch(self.Response(self.listing()), self.Response(error=cut)), "error")
+        self.assertEqual(self.fetch(self.Response(self.listing()), bad), "error")
+
+    def test_deeply_nested_listing(self):
+        self.assertEqual(self.fetch(self.Response(b"[" * 200_000)), "corrupt")
+
+    def test_damaged_lzma_member(self):
+        archive = self.tmp / "a.zip"
+        try:
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_LZMA) as bundle:
+                bundle.writestr("manifest.json", "{}" * 50)
+                bundle.writestr("report.out", "x" * 50)
+        except RuntimeError as error:
+            self.skipTest(f"this Python has no lzma: {error}")
+        data = bytearray(archive.read_bytes())
+        start = 30 + len("manifest.json") + 4  # the member's LZMA properties
+        data[start:start + 5] = b"\xff" * 5
+        archive.write_bytes(data)
+        with self.assertRaises(baseline.BaselineError) as caught:
+            baseline._safe_extract_bundle_zip(archive, self.tmp / "out")
+        self.assertEqual(caught.exception.status, "corrupt")
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["a.zip"])
+
+    def bundle(self, **changes):
+        report = self.put("r.out", "mode: set\na/b.go:1.1,2.2 1 1\n")
+        manifest = self.tmp / "bundle" / "manifest.json"
+        baseline.create_baseline_manifest(
+            report_path=report, manifest_path=manifest, commit_sha=SHA, repository="o/r", toolchain="t",
+            test_command="c", copy_report_to_dir=manifest.parent)
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data.update(changes)
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        return manifest
+
+    def verify(self, manifest, *extra, **kwargs):
+        return self.run_py("baseline.py", "verify", "--manifest", manifest, "--expected-commit", SHA,
+                           "--expected-repo", "o/r", *extra, **kwargs)
+
+    def test_timestamp_outside_the_calendar_falls_back(self):
+        for stamp in ("0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"):
+            with self.subTest(stamp=stamp):
+                manifest = self.bundle(created_at=stamp)
+                output = self.tmp / "gh"
+                done = self.verify(manifest, "--emit-fallback-output",
+                                   env={**os.environ, "GITHUB_OUTPUT": str(output)})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("status=corrupt\n", output.read_text(encoding="utf-8"))
+                self.assertEqual(self.verify(manifest).returncode, 1)
+
+    def test_enormous_max_age_is_a_usage_error(self):
+        done = self.verify(self.bundle(), "--max-age-days", str(10**12))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
 
 
 if __name__ == "__main__":

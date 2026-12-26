@@ -1,6 +1,7 @@
 """Immutable baseline manifest creation, verification, and safe GitHub artifact retrieval for CoverWhy."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -16,7 +17,16 @@ import zipfile
 import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Type
+
+_ARCHIVE_ERRORS: Tuple[Type[BaseException], ...] = (
+    zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, ValueError, zlib.error)
+try:
+    import lzma
+    _ARCHIVE_ERRORS += (lzma.LZMAError,)
+except ImportError:  # without lzma, zipfile refuses such members with RuntimeError
+    pass
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (  # noqa: E402
@@ -110,11 +120,13 @@ def _parse_iso_utc(raw: str) -> datetime:
         text = text[:-1] + "+00:00"
     try:
         dt = datetime.fromisoformat(text)
-    except ValueError as exc:
+        if dt.tzinfo is None:
+            raise BaselineError("corrupt", f"manifest.created_at must include timezone offset: {raw!r}")
+        return dt.astimezone(timezone.utc)
+    except BaselineError:
+        raise
+    except (ValueError, OverflowError) as exc:  # overflow: an offset past year 1 or 9999
         raise BaselineError("corrupt", f"invalid manifest.created_at timestamp: {raw!r}") from exc
-    if dt.tzinfo is None:
-        raise BaselineError("corrupt", f"manifest.created_at must include timezone offset: {raw!r}")
-    return dt.astimezone(timezone.utc)
 
 
 def _format_utc(dt: datetime) -> str:
@@ -764,7 +776,7 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
             os.replace(staged, dest_dir)
     except BaselineError:
         raise
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, ValueError, zlib.error) as exc:
+    except _ARCHIVE_ERRORS as exc:
         raise BaselineError("corrupt", f"invalid artifact zip archive: {exc}") from exc
     return dest_dir / "manifest.json"
 
@@ -925,7 +937,7 @@ def fetch_github_artifact(
             if exc.code == 404:
                 return fail("missing", f"artifact listing endpoint returned HTTP 404 for {repo}")
             return fail("error", f"GitHub API error listing artifacts: HTTP {exc.code}")
-        except (urllib.error.URLError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             return fail("error", f"network error listing artifacts: {exc}")
 
         try:
@@ -934,7 +946,7 @@ def fetch_github_artifact(
                 object_pairs_hook=_reject_duplicate_json_keys,
                 parse_constant=_reject_json_constant,
             )
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
             return fail("corrupt", f"invalid GitHub artifacts API response: {exc}")
 
         page_items = listing.get("artifacts") if isinstance(listing, dict) else None
@@ -1074,7 +1086,7 @@ def fetch_github_artifact(
             return fail("error", f"HTTP {exc.code} downloading baseline artifact {artifact_name!r}")
         except BaselineError as exc:
             return fail(exc.status, str(exc))
-        except (urllib.error.URLError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             return fail("error", f"network error downloading baseline artifact: {exc}")
 
         try:
@@ -1383,7 +1395,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 return 1
             return 0 if result["verified"] else (0 if args.emit_fallback_output else 1)
 
-    except (BaselineError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+    except (BaselineError, ValueError, OverflowError, OSError, subprocess.CalledProcessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
     return 2
