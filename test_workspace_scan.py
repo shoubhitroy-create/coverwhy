@@ -69,6 +69,17 @@ class WorkspaceScan(unittest.TestCase):
         with self.assertRaises(ValueError):
             Scan().run(self.root, ["credentials.json"])
 
+    def test_fresh_reports_and_exclusive_output(self):
+        with safeio.directory(self.root) as folder:
+            for index in range(12):
+                name = f"coverage{index}.out"
+                self.put(name)
+                self.assertEqual(folder.read(name, folder.stat(name), len(GO)), GO)
+            folder.create("first.cw.json", b"original")
+            with self.assertRaises(OSError):
+                folder.create("first.cw.json", b"replacement")
+            self.assertEqual((self.root / "first.cw.json").read_bytes(), b"original")
+
     def test_tight_limits_and_unrelated_data(self):
         self.put("a/coverage.out")
         self.put("coverage.xml", b"<project/>")

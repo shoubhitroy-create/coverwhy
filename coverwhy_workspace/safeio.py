@@ -111,10 +111,11 @@ def linked(st):
     return stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400
 
 
-def _windows_lock(path, directory):
+def _windows_lock(path, directory, *, new=False):
     # Hold each ancestor without FILE_SHARE_DELETE for the whole operation.
     import ctypes
     import msvcrt
+    import time
     from ctypes import wintypes
 
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -132,13 +133,22 @@ def _windows_lock(path, directory):
     flags = 0x00200000 | (
         0x02000000 if directory else 0
     )  # open reparse point, backup semantics
-    handle = create(
-        str(path), 0x80 if directory else 0x80000000, 1, None, 3, flags, None
-    )
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
+    # CREATE_NEW with OPEN_REPARSE_POINT checks the final entry itself.
+    # A CRT exclusive open can follow a dangling link on Windows.
+    access = 0x40000000 if new else (0x80 if directory else 0x80000000)
+    for attempt in range(5):
+        handle = create(str(path), access, 1, None, 1 if new else 3, flags, None)
+        if handle != ctypes.c_void_p(-1).value:
+            break
+        error = ctypes.get_last_error()
+        # A just-produced report may still have a transient sharing lock.
+        # Keep the original identity checks and never retry creation.
+        if new or error != 32 or attempt == 4:
+            raise ctypes.WinError(error)
+        time.sleep(0.01 * (2**attempt))
     try:
-        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+        mode = os.O_WRONLY if new else os.O_RDONLY
+        return msvcrt.open_osfhandle(handle, mode | os.O_BINARY)
     except BaseException:
         api.CloseHandle(wintypes.HANDLE(handle))
         raise
@@ -208,7 +218,7 @@ class Directory:
             raise ValueError("unsafe output name")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         if os.name == "nt":
-            fd = os.open(self.path / name, flags | os.O_BINARY, 0o600)
+            fd = _windows_lock(self.path / name, False, new=True)
         else:
             fd = os.open(name, flags | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)
         with os.fdopen(fd, "wb") as stream:
