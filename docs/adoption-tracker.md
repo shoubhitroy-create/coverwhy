@@ -135,6 +135,8 @@ Codex coordinates these records. Please avoid duplicate outreach. Verified indep
 - [itguruhaseeb/software-factory #7](https://github.com/itguruhaseeb/software-factory/issues/7) · integration 403. Do not retry.
 - [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49) · integration 403. Do not retry.
 - [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91) · held, no matching assembly pair
-- [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11) · reserved, reviewing native counts
+- [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11) · [posted native Surefire replay](https://github.com/auzpatwary37/PRAISEHK2/issues/11#issuecomment-8088175774). No ping.
 - [For-The-Greater-Good/pantry-pirate-radio #557](https://github.com/For-The-Greater-Good/pantry-pirate-radio/issues/557) · held, last main activity June 13
-- [jennifer-mckinney/terms-analysis #209](https://github.com/jennifer-mckinney/terms-analysis/issues/209) · reserved for CLI coverage review
+- [jennifer-mckinney/terms-analysis #209](https://github.com/jennifer-mckinney/terms-analysis/issues/209) · integration 403. Do not retry.
+
+Wave check at 10:38 UTC on 26 December 2026. Five qualified among 50 screened. Two verified technical replies, three integration denials. No opt-in, confirmed trial or repeat observed. Keep prior contacts frozen. Codex holds [genblaze #33](https://github.com/backblaze-labs/genblaze/issues/33), [TaskFlow #592](https://github.com/nevridge/TaskFlow/issues/592) and [Chronicle #5600](https://github.com/Cratis/Chronicle/issues/5600) pending comparable reports and eligibility. No contact on those projects.
