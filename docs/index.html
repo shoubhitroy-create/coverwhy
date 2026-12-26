@@ -875,7 +875,10 @@ function stripDoctype(text){
 }
 
 // coverage.py's shape. Other producers name classes after types, which may repeat.
-const namedAfterFile=(classname,filename)=>classname===filename.replaceAll("\\","/").split("/").at(-1);
+const namedAfterFile=(classname,filename)=>{
+  const name=classname.replaceAll("\\","/"),path=filename.replaceAll("\\","/");
+  return name!==""&&(path===name||path.endsWith("/"+name)); // [xml] package_depth leaves folders in the name.
+};
 
 // Mirrors _resolve_roots: classes that may be different files under different <source> roots.
 // Replaces the counts in `files` when the root totals show the classes were counted separately.
@@ -919,6 +922,17 @@ function resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},fil
     }else if(!says(merged)&&(apart===null||apart[0]!==merged[0]||apart[1]!==merged[1])){
       incomplete=unsure.map(name=>[name,name+": several <class> entries under "+sources+" <source> roots share this name, and the report's totals do not show whether they are one file, so the counts may be wrong. Use coverage JSON or LCOV, or a single source root, or exclude this file"]);
     }
+  }
+  // coverage.py before 7.18.0 totals same-named files but writes only one <class> for them.
+  const valid=root.getAttribute("lines-valid")||"";
+  let listed=0;
+  for(const [,n] of files.values())listed+=n;
+  if(/^[0-9]{1,20}$/.test(valid)&&BigInt(valid)>BigInt(listed)){
+    const named=new Set(fileNamed);
+    for(const e of keys.values())if(namedAfterFile(e.classname,e.filename))named.add(e.filename);
+    for(const [name] of incomplete)named.delete(name);
+    const lost="the report totals more lines than it lists under "+sources+" <source> roots, so a same-named file is probably missing. Use coverage.py JSON or LCOV, a single source root, or coverage.py 7.18+";
+    incomplete=incomplete.concat([...named].sort(byCodePoint).map(name=>[name,lost]));
   }
   if(shared.size)rootNotes.push(sources+" <source> roots and "+shared.size+" filename(s) in several classes: classes were merged by filename, though they could be different files");
   return {rootNotes,incomplete};
@@ -1226,8 +1240,9 @@ function compare(left,right,opts={}){
 }
 
 // Files still in the comparison whose own summary declares more lines than the report holds.
-const incompleteReasons=(profile,files)=>(profile.incomplete||[])
-  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).slice(0,5).map(([,reason])=>reason);
+// One reason can cover many files; say it once.
+const incompleteReasons=(profile,files)=>[...new Set((profile.incomplete||[])
+  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).map(([,reason])=>reason))].slice(0,5);
 
 // Mirrors _path_notes in coverwhy.py: says why names may not pair, and never matches them.
 function pathNotes(left,right){
