@@ -307,10 +307,21 @@ class SourceAwareDiff(unittest.TestCase):
         result = run_cli({"b.json": deep, "h.json": python_report([1]), "p.diff": ""},
                          "b.json", "h.json", "--diff", "p.diff")
         self.assertEqual(result.returncode, 2, result.stderr[-500:])
-        self.assertIn("nested too deeply", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        # Python 3.14 can parse this depth, and the value is then rejected for its type.
+        self.assertRegex(result.stderr, "nested too deeply|missing or invalid 'files' object")
 
 
 class DisplayedPercentages(unittest.TestCase):
+    def test_single_report_html_and_threshold_message(self):
+        report = coverwhy.inspect_profile({"a.go": (99999, 100000)})
+        self.assertIn("<strong>99.999%</strong>", coverwhy.render_html(report))
+        self.assertNotIn("100.00%", coverwhy.render_html(report))
+        failures = coverwhy.evaluate_thresholds(coverwhy.inspect_profile({"a.go": (1, 100000)}), min_coverage="100")
+        self.assertEqual(failures, ["coverage 0.001% (1/100000) is below minimum 100.000%"])
+        failures = coverwhy.evaluate_thresholds(coverwhy.inspect_profile({"a.go": (0, 3)}), min_coverage="50")
+        self.assertEqual(failures, ["coverage 0.00% (0/3) is below minimum 50.00%"])
+
     CASES = (
         ((99999, 100000), "99.999"),
         ((1, 100000), "0.001"),
