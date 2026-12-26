@@ -170,7 +170,8 @@ function junit(r) {
   function snapshot(s) {
     record(s); const records = count(s.records), outcomes = tally(s.outcomes, OUTCOMES);
     if (OUTCOMES.reduce((n, k) => n + BigInt(outcomes[k]), 0n) !== BigInt(records)) invalid();
-    return {records, outcomes};
+    const mismatches = Object.hasOwn(s, "summary_mismatches") ? count(s.summary_mismatches) : 0;
+    return {records, outcomes, mismatches};
   }
   const a = snapshot(r.baseline), b = snapshot(r.candidate), c = tally(r.change_counts, TEST_COUNTS);
   record(r.scope); const scope = bool(r.scope.comparable_asserted);
@@ -183,14 +184,17 @@ function junit(r) {
       if (result && locations.length < MAX_LOCATIONS) locations.push(result);
     }
   }
+  const mismatched = a.mismatches > 0 || b.mismatches > 0;
+  const explanation = risks ? "Recorded outcome, presence or identity changes warrant review." :
+    "No selected regression marker was recorded; this does not establish passing tests or complete execution.";
   return base("JUnit test-outcome comparison",
-    risks ? "Recorded outcome, presence or identity changes warrant review." :
-      "No selected regression marker was recorded; this does not establish passing tests or complete execution.",
+    mismatched ? "Test-report totals disagree with listed records; test changes are uncertain. " + explanation : explanation,
     [["Recorded tests", a.records + " → " + b.records], ["Failures", a.outcomes.failure + " → " + b.outcomes.failure],
       ["Errors", a.outcomes.error + " → " + b.outcomes.error], ["Skipped", a.outcomes.skipped + " → " + b.outcomes.skipped],
       ["Reported regressions", c.regression], ["Newly skipped", c.newly_skipped], ["Baseline-only identities", c.baseline_only],
       ["Candidate-only identities", c.candidate_only], ["Ambiguous identities", c.ambiguous_identity],
       ["Unknown outcomes", c.unknown_outcome], ["Recorded scope uncertainty items", uncertainty],
+      ...(mismatched ? [["Suites with inconsistent declared totals", a.mismatches + " → " + b.mismatches]] : []),
       ["Comparable completion asserted by report author", scope ? "Yes, not independently verified" : "No"]],
     ["An absent identity may have been renamed, omitted or not collected; it is not proven removed.",
       "Compare producer/test collection and completed scope before interpreting outcome changes."], locations);

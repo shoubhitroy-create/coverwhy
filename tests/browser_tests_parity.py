@@ -65,6 +65,10 @@ def hand_cases():
     yield "cdata", suite(case("a", "<failure><![CDATA[<b> & ]] >\r\nline 2]]></failure>"))
     yield "cdata end in text", suite(ok + case("a", "<failure>x ]]> y</failure>"))
     yield "mixed outcomes", suite(case("a", failure("x") + failure("y", kind="error")) + case("b", "<skipped/>" + failure("z")) + case("c", failure() + "<skipped/>"))
+    yield "explicit conflicting outcomes", suite(case("a", "<skipped/>", attrs='classname="c" status="failed"') + case("b", "<failure/>", attrs='classname="c" result="skipped"'))
+    yield "declared skipped missing", suite(ok, ' tests="1" failures="0" errors="0" skipped="1"')
+    yield "declared failure vs error", suite(case("a", "<failure/>"), ' tests="1" failures="0" errors="1"')
+    yield "nested skipped counts not additive", '<testsuites skipped="1">' + suite(ok, ' skipped="1"') + suite(case("a", "<skipped/>"), ' skipped="0"') + '</testsuites>'
     yield "retries", suite(case("a", "<flakyFailure/>") + case("b", failure("x") + "<rerunFailure/>") + case("c", failure("x") + "<flakyError/>") + case("d", "<rerunError/>"))
     yield "statuses", suite("".join(case(f"t{i}", attrs=f'classname="c" status="{s}"') for i, s in enumerate(
         ["run", "failed", "error", "disabled", "notrun", "PASSED", "Inconclusive", "unknown", "", " Skipped "])) + case("r", attrs='classname="c" status="run" result="suppressed"'))
@@ -217,6 +221,11 @@ def main():
         hand = [(label, text.encode("utf-8", "surrogatepass")) for label, text in hand_cases()]
         for label, data in hand:
             check_one(label, data)
+        good = suite(case("a"), ' tests="1" skipped="0"').encode()
+        for label, other in (("missing skip", suite(case("a"), ' tests="1" skipped="1"')),
+                             ("opposed outcomes", suite(case("a", "<skipped/>", attrs='classname="c" status="failed"'))),
+                             ("malformed skip", suite(case("a"), ' skipped="bad"'))):
+            check_two("outcome integrity: " + label, good, other.encode())
         for encoding in ("utf-16", "iso-8859-1", "utf-8-sig"):
             text = f'<?xml version="1.0" encoding="{encoding.replace("-sig", "")}"?>' + suite(case("caf\u00e9", failure("na\u00efve")))
             check_one(encoding, text.encode(encoding))

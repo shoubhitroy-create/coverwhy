@@ -2243,7 +2243,8 @@ function xmlEvents(text,on){
   }
 }
 
-const PASS_WORDS=new Set(["passed","pass","success","successful","ok","run","completed","executed"]);
+const PASS_WORDS=new Set(["passed","pass","success","successful","ok"]);
+const EXECUTION_WORDS=new Set(["run","completed","executed"]),COUNTED_OUTCOMES=["failure","error","skipped"];
 const STATUS_WORDS=[["failure",new Set(["failed","failure","fail"])],["error",new Set(["error","errored","broken"])],
   ["skipped",new Set(["skipped","skip","disabled","notrun","ignored","pending","suppressed","todo"])]];
 const ROOT_HINTS=new Map([
@@ -2257,7 +2258,7 @@ const ROOT_HINTS=new Map([
   ["html","this is an HTML page. Choose the XML file that the test runner wrote"]]);
 const RETRY_TAGS=["rerunFailure","rerunError","flakyFailure","flakyError"];
 const newRun=()=>({cases:[],details:[],problems:{},examples:new Map(),declaredTests:null,declaredFailing:null,suiteErrors:[],crashLines:[],
-  cuts:[],shortTests:0,shortFailing:0,unread:[],ignored:0,files:0,identityChars:0,bytes:[]});
+  cuts:[],shortTests:0,shortFailing:0,outcomeMismatches:[],unread:[],ignored:0,files:0,identityChars:0,bytes:[]});
 const problem=(run,code)=>{run.problems[code]=(run.problems[code]||0)+1;};
 
 function collector(run){
@@ -2273,16 +2274,19 @@ function collector(run){
     problem(run,"bad_total");
     return null;
   };
-  const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,belowTests:0,belowFailing:0,belowKnown:false,
+  const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,outcomeTotals:[null,null,null],recordedOutcomes:[0,0,0],belowTests:0,belowFailing:0,belowKnown:false,
     attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
   const reading=(role,attrs)=>make("text",[],{role,text:[],room:T_LIMITS.text,
     first:role==="suite_error"?[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text)]:null});
-  function stated(attrs){
-    if(["failure","error","skipped"].some(k=>attrs.has(k))){problem(run,"odd_status");return "unknown";}
+  function stated(attrs,outcomes){
+    const children=new Set(outcomes),attributeOutcomes=COUNTED_OUTCOMES.filter(k=>attrs.has(k)),evidence=new Set([...children,...attributeOutcomes]);
     const words=["status","result"].filter(k=>attrs.has(k)).map(k=>stripSpaces(attrs.get(k)).toLowerCase());
-    for(const [status,known] of STATUS_WORDS)if(words.some(w=>known.has(w)))return status;
-    if(words.some(w=>w&&!PASS_WORDS.has(w))){problem(run,"odd_status");return "unknown";}
-    return "passed";
+    for(const [status,known] of [["passed",PASS_WORDS],...STATUS_WORDS])if(words.some(w=>known.has(w)))evidence.add(status);
+    if(evidence.size>1){problem(run,"mixed_outcome");return "unknown";}
+    if(attributeOutcomes.some(k=>!children.has(k))||words.some(w=>w&&!PASS_WORDS.has(w)&&!EXECUTION_WORDS.has(w)&&!STATUS_WORDS.some(([,known])=>known.has(w)))){
+      problem(run,"odd_status");return "unknown";
+    }
+    return evidence.values().next().value||"passed";
   }
   function addCase(node){
     const attrs=node.attrs;
@@ -2300,15 +2304,8 @@ function collector(run){
       duration=secondsOf(value);
       if(duration===null&&value)problem(run,"bad_time");
     }
-    const failing=node.outcomes.filter(o=>o!=="skipped");
-    let status;
-    if(failing.length){
-      status=failing[0];
-      if(new Set(node.outcomes).size>1)problem(run,"mixed_outcome");
-    }else{
-      status=node.outcomes.length?"skipped":stated(attrs);
-      if(node.odd&&status==="passed"){status="unknown";problem(run,"unknown_child");}
-    }
+    let status=stated(attrs,node.outcomes);
+    if(node.odd&&status==="passed"){status="unknown";problem(run,"unknown_child");}
     if(node.retried&&(node.flaky||!isFail(status)))status="unknown";
     let detail={signature:null,message:"",reason:""};
     if(isFail(status)){
@@ -2320,7 +2317,7 @@ function collector(run){
     const key=[node.suites,classname,file,name];
     run.cases.push({key,id:JSON.stringify(key),status,duration,identifiable});
     run.details.push(detail);
-    return isFail(status)?1:0;
+    return status;
   }
   return {
     run,get top(){return top;},stack,
@@ -2339,8 +2336,8 @@ function collector(run){
         let suites=parent?parent.suites:[];
         const [name]=nameOf(attrs.get("name")||""),[pack]=nameOf(attrs.get("package")||"");
         if(local==="testsuite"||name||pack)suites=[...suites,[local,name,pack]];
-        const failures=countOf(attrs,"failures"),errors=countOf(attrs,"errors");
-        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0)});
+        const failures=countOf(attrs,"failures"),errors=countOf(attrs,"errors"),skipped=countOf(attrs,"skipped");
+        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0),outcomeTotals:[failures,errors,skipped]});
         if(!parent)top=node;
         stack.push(node);
         return;
@@ -2390,13 +2387,20 @@ function collector(run){
         return;
       }
       if(node.kind==="case"){
-        parent.recordedFailing+=addCase(node);
+        const status=addCase(node),index=COUNTED_OUTCOMES.indexOf(status);
+        parent.recordedFailing+=isFail(status);
         parent.recorded++;
+        if(index!==-1)parent.recordedOutcomes[index]++;
         return;
       }
-      if(node.kind==="suite"&&((node.tests!==null&&node.tests!==node.recorded)||(node.failing!==null&&node.failing!==node.recordedFailing)))problem(run,"suite_total");
+      if(node.kind==="suite"){
+        if((node.tests!==null&&node.tests!==node.recorded)||(node.failing!==null&&node.failing!==node.recordedFailing))problem(run,"suite_total");
+        const mismatches=node.outcomeTotals.map((value,i)=>[COUNTED_OUTCOMES[i],value,node.recordedOutcomes[i]]).filter(([,value,actual])=>value!==null&&value!==actual);
+        if(mismatches.length){problem(run,"outcome_totals");run.outcomeMismatches.push(...mismatches.slice(0,Math.max(0,12-run.outcomeMismatches.length)));}
+      }
       if(parent){
         parent.recorded+=node.recorded;parent.recordedFailing+=node.recordedFailing;
+        node.recordedOutcomes.forEach((n,i)=>{parent.recordedOutcomes[i]+=n;});
         if(node.kind==="suite"){
           parent.belowTests+=node.tests===null?node.recorded:node.tests;
           parent.belowFailing+=node.failing===null?node.recordedFailing:node.failing;
@@ -2532,11 +2536,15 @@ const PROBLEM_TEXT=[
   ["long_name",n=>(n===1?"1 test name is":n+" test names are")+" longer than the limit and shortened"],
   ["bad_time",n=>(n===1?"1 test has":n+" tests have")+" a time that is not a number; those times are left out"],
   ["odd_status",n=>(n===1?"1 test has":n+" tests have")+" a status this tool does not know; counted as unknown, not as passed"],
-  ["mixed_outcome",n=>(n===1?"1 test has":n+" tests have")+" both a failure and another outcome; counted as failing"],
+  ["mixed_outcome",n=>(n===1?"1 test has":n+" tests have")+" conflicting outcome evidence; counted as unknown"],
+  ["outcome_totals",n=>(n===1?"1 suite or container has":n+" suites or containers have")+" declared failure, error or skipped counts that do not match the recorded outcomes; summary counts cannot identify which test outcomes are missing or incorrect"],
   ["nested_test",n=>(n===1?"1 test is":n+" tests are")+" written inside another test; each is counted on its own"],
   ["unknown_child",n=>(n===1?"1 test has":n+" tests have")+" an element inside that this tool does not know; counted as unknown, not as passed"],
   ["bad_total",n=>(n===1?"1 declared total is":n+" declared totals are")+" not a number and ignored"],
   ["unknown_element",n=>(n===1?"1 element is":n+" elements are")+" not part of JUnit XML and skipped over"]];
+const OUTCOME_CONCERNS=["outcome_totals","mixed_outcome","bad_total","odd_status","missing_tests","missing_failures","extra_tests","extra_failures","suite_totals"];
+const OUTCOME_WARNING="Conflicting or missing outcome evidence prevents a complete assessment.";
+const OUTCOME_CHECK="Check the declared counts and conflicting or unknown testcase outcomes against the original test log; regenerate inconsistent reports.";
 function completeness(run){
   const notes=[],note=(code,text)=>notes.push({code,text});
   const recorded=run.cases.length,failing=run.cases.filter(c=>isFail(c.status)).length;
@@ -2571,11 +2579,15 @@ function completeness(run){
     const odd=run.problems.suite_total||0;
     if(odd&&!notes.length)note("suite_totals","The totals of "+tN(odd,"suite")+" do not match the tests listed in "+(odd===1?"it":"them")+", although the overall totals agree.");
   }
-  if(run.crashLines.length||run.problems.suite_error)suspect=true;
+  if(run.crashLines.length||run.problems.suite_error||OUTCOME_CONCERNS.some(code=>run.problems[code]))suspect=true;
   for(const text of run.crashLines)note("crash_output","A suite's output contains \u201c"+text+"\u201d. Tests after a crash may not have run, and may not be listed.");
   for(const [code,text] of PROBLEM_TEXT){
     const n=run.problems[code]||0;
-    if(n)note(code,text(n)+(code==="suite_error"?": "+run.suiteErrors.slice(0,3).join("; "):"")+".");
+    if(n){
+      let extra=code==="suite_error"?": "+run.suiteErrors.slice(0,3).join("; "):"";
+      if(code==="outcome_totals")extra=". Examples of declarations (not additive across nested containers): "+run.outcomeMismatches.map(([status,value,actual])=>status+": "+value+" declared, "+actual+" recorded").join("; ");
+      note(code,text(n)+extra+".");
+    }
   }
   const status=incomplete?"incomplete":suspect?"possibly_incomplete":
     notes.some(n=>["extra_tests","extra_failures","suite_totals"].includes(n.code))?"inconsistent":
@@ -2620,10 +2632,12 @@ function diagnoseRun(run){
   else if(!ran&&!counts.unknown)headline="No test ran: "+(total===1?"the only recorded test was":"all "+total+" recorded tests were")+" skipped.";
   else{
     const extra=[["skipped","skipped"],["unknown","with an unknown outcome"]].filter(([k])=>counts[k]).map(([k,text])=>counts[k]+" "+text);
-    headline="No failures recorded in "+tN(total,"test")+(extra.length?" ("+extra.join(", ")+")":"")+".";
+    const described=run.problems.mixed_outcome?"No unambiguous failures":"No failures";
+    headline=described+" recorded in "+tN(total,"test")+(extra.length?" ("+extra.join(", ")+")":"")+".";
   }
   if(checks.status==="incomplete")headline+=" The report is incomplete.";
   if(checks.status==="possibly_incomplete"&&checks.notes.some(n=>n.code==="missing_tests"||n.code==="missing_failures"))headline+=" The report's own totals are higher than its list of tests.";
+  if(checks.notes.some(n=>OUTCOME_CONCERNS.includes(n.code)))headline+=" "+OUTCOME_WARNING;
   const outside=run.problems.suite_error||0;
   if(outside)headline+=" "+tN(outside,"error")+" "+isAre(outside)+" reported outside the tests.";
   if(run.crashLines.length)headline+=" The output contains a crash.";
@@ -2655,6 +2669,7 @@ function diagnoseRun(run){
     else if(!blocked.includes(first))steps.push("Start with "+first.tests[0].test+".");
   }
   if(checks.status==="incomplete"||checks.notes.some(n=>["missing_tests","missing_failures","crash_output","suite_error"].includes(n.code)))steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
+  if(checks.notes.some(n=>OUTCOME_CONCERNS.includes(n.code)))steps.push(OUTCOME_CHECK);
   if(counts.unknown)steps.push("Check "+tN(counts.unknown,"test")+" with an unknown outcome in the log; retried tests are listed this way.");
   if(!total)steps.push("Check that the test command selected some tests and that this is the file it wrote.");
   else if(!ran&&!counts.unknown)steps.push("Check why every test was skipped before you treat this run as a pass.");
@@ -2794,6 +2809,7 @@ function compareRuns(older,newer){
   const same=sameBytes(older,newer);
   if(same)integrity.unshift({run:"both",code:"same_file",text:"Both runs are the same report, so no change can be seen."});
   const clusters=clustersOf(regressed,newer.examples),say=[];
+  const outcomeUncertain=integrity.some(note=>OUTCOME_CONCERNS.includes(note.code));
   if(same)say.push("Both runs are the same report, so there is nothing to compare.");
   else if(!afterCounts.tests||!beforeCounts.tests)say.push("The "+(afterCounts.tests?"older":"newer")+" report contains no tests.");
   else{
@@ -2826,16 +2842,17 @@ function compareRuns(older,newer){
     if(!say.length){
       if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
       const both=n.still_failing;
-      if(n.ambiguous)say.push((matched?tN(matched,"test")+" compared, with no change. ":"")+tN(n.ambiguous,"test name")+" used more than once, or incomplete, cannot be compared one to one.");
-      else say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
+      if(n.ambiguous)say.push((matched&&!outcomeUncertain?tN(matched,"test")+" compared, with no change. ":"")+tN(n.ambiguous,"test name")+" used more than once, or incomplete, cannot be compared one to one.");
+      else if(!outcomeUncertain)say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
         :"No test changed its outcome ("+tN(matched,"test")+" compared).");
     }
   }
   const noted=codes=>integrity.some(x=>codes.includes(x.code));
+  if(outcomeUncertain)say.push(OUTCOME_WARNING);
   if(noted(["missing_tests","missing_failures"]))say.push("A report's own totals are higher than its list of tests.");
   if(noted(["suite_error","crash_output"]))say.push("A report contains an error or a crash outside its tests.");
   const status=n.newly_failing||addedFailing||ambiguousWorse||unknownFailing?"worse":
-    unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||!afterCounts.tests||!beforeCounts.tests||
+    outcomeUncertain||unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||!afterCounts.tests||!beforeCounts.tests||
       noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
   const steps=[];
   if(unreliable)steps.push("Make both runs with the same test tool, settings and folder names, so that tests keep their names.");
@@ -2847,6 +2864,7 @@ function compareRuns(older,newer){
   if(n.missing)steps.push("Find out whether the missing tests were removed, renamed or not run. Compare the test commands and CI jobs of both runs.");
   if(n.newly_skipped)steps.push("Check that the newly skipped tests are skipped on purpose.");
   if(n.ambiguous)steps.push("Compare tests that share a name by hand; they cannot be matched one to one.");
+  if(outcomeUncertain)steps.push(OUTCOME_CHECK);
   if(n.unknown)steps.push("Check tests with an unknown outcome in the log; retried tests are listed this way.");
   const {missing,added,ambiguous,...outcomes}=lists;
   return {schema:"coverwhy.tests.compare",schema_version:1,status,headline:say.join(" "),before:beforeCounts,after:afterCounts,
@@ -3130,14 +3148,15 @@ function renderTests(result,label){
   $("t-search").value="";$("t-err").textContent="";$("t-switch").hidden=true;
   let status=result.status;
   if(!status){
-    const bad=result.completeness.status.includes("incomplete"),c=result.counts;
+    const bad=result.completeness.status.includes("incomplete")||result.completeness.status==="inconsistent",c=result.counts;
     status=c.failed+c.errors?"failing":bad||c.unknown||!c.passed?"partial":"clean";
   }
   const severity={failing:"worse",clean:"neutral",partial:"caution",same:"neutral"}[status]||status;
   $("t-diagnosis").dataset.severity=severity;$("t-diagnosis").dataset.status=status;
   $("t-kind").textContent=label;
-  $("t-severity").textContent=status==="partial"&&!result.completeness.status.includes("incomplete")?"Caution \u00b7 no test is known to have passed":RESULT_LABELS[status];
-  if(status==="partial"&&result.counts.passed&&!result.completeness.status.includes("incomplete"))$("t-severity").textContent="Caution \u00b7 some outcomes are unknown";
+  const uncertainTotals=status==="partial"&&(result.completeness.status.includes("incomplete")||result.completeness.status==="inconsistent");
+  $("t-severity").textContent=status==="partial"&&!uncertainTotals?"Caution \u00b7 no test is known to have passed":RESULT_LABELS[status];
+  if(status==="partial"&&result.counts.passed&&!uncertainTotals)$("t-severity").textContent="Caution \u00b7 some outcomes are unknown";
   $("t-headline").textContent=result.headline;
   $("t-headline").classList.toggle("long",result.headline.length>150);
   $("sr-status").textContent=label+". "+$("t-severity").textContent+". "+result.headline;

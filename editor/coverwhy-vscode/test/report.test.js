@@ -64,6 +64,38 @@ test("unversioned native coverage output rejects explicit versions and impossibl
     files:[{file:"a.py",before:[0,Number.MAX_SAFE_INTEGER],after:[0,Number.MAX_SAFE_INTEGER]},
       {file:"b.py",before:[0,1],after:[0,1]}]})),invalid);
 });
+test("saved JUnit aggregate mismatch remains explicit even when scope uncertainty array is empty",()=>{
+  const counts=["passed","failure","error","skipped","unknown"];
+  const outcomes=Object.fromEntries(counts.map(k=>[k,k==="passed"?2:0]));
+  const changes=["ambiguous_identity","baseline_only","candidate_only","failure_kind_changed","newly_skipped",
+    "persistent_failure","recovered","regression","resumed","unchanged","unknown_outcome"];
+  const clean={schema_version:1,format:"junit-xml",baseline:{records:2,outcomes},candidate:{records:2,outcomes},
+    change_counts:Object.fromEntries(changes.map(k=>[k,k==="unchanged"?2:0])),
+    scope:{comparable_asserted:true,gate_uncertainty:[]},changes:[]};
+  const cleanModel=R.projectReport(buf(clean),"tests",true);
+  assert.match(cleanModel.explanation,/No selected regression marker/);
+  assert.doesNotMatch(R.summaryText(cleanModel),/inconsistent declared totals|totals disagree/);
+  for(const [baseline,candidate] of [[1,1],[1,0],[0,1],[1,2]]) {
+    const saved={...clean,baseline:{...clean.baseline,summary_mismatches:baseline},
+      candidate:{...clean.candidate,summary_mismatches:candidate,unused_message:"PRIVATE_BOUNDARY_CANARY"}};
+    for(const [expectedKind,imported] of [[null,true],["tests",false]]) {
+      const model=R.projectReport(buf(saved),expectedKind,imported);
+      assert.match(model.explanation,/test changes are uncertain/);
+      assert.equal(model.metrics.find(x=>x[0]==="Suites with inconsistent declared totals")[1],baseline+" → "+candidate);
+      assert.equal(model.metrics.find(x=>x[0]==="Recorded scope uncertainty items")[1],0);
+      assert.equal(model.metrics.find(x=>x[0]==="Newly skipped")[1],0);
+      assert.doesNotMatch(R.summaryText(model),/PRIVATE_BOUNDARY_CANARY/);
+      assert.doesNotMatch(R.renderHtml(model),/PRIVATE_BOUNDARY_CANARY/);
+    }
+  }
+  // Nullable, negative, fractional, exponent or overlarge counts are not
+  // coerced into an apparently usable saved report.
+  for(const value of [null,-1,1.5,"1",Number.MAX_SAFE_INTEGER+1])
+    assert.throws(()=>R.projectReport(buf({...clean,candidate:{...clean.candidate,summary_mismatches:value}})),invalid);
+  assert.throws(()=>R.projectReport(Buffer.from(JSON.stringify({...clean,candidate:{...clean.candidate,summary_mismatches:1}}).replace('"summary_mismatches":1','"summary_mismatches":1e0'))),invalid);
+  const explicitZero=R.projectReport(buf({...clean,baseline:{...clean.baseline,summary_mismatches:0}}),"tests",true);
+  assert.deepEqual(explicitZero,cleanModel);
+});
 test("only validated relative hints retained; HTML escaping is defense in depth",()=>{
   const m=R.projectReport(buf({...cov,files:["../../secret","https://evil.com/x","C:\\a","src/good.go"].map(file=>({file,before:[0,1],after:[0,0]}))}));
   assert.deepEqual(m.locations,[{path:"src/good.go",line:null,column:null}]);

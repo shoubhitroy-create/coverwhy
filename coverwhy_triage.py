@@ -360,6 +360,7 @@ class Run:
     problems: Counter = field(default_factory=Counter)
     short_tests: int = 0     # tests that single files declare and do not list
     short_failing: int = 0
+    outcome_mismatches: List[Tuple[str, int, int]] = field(default_factory=list)
     examples: Dict[Tuple[str, str, str], str] = field(default_factory=dict)
     declared_tests: Optional[int] = None
     declared_failing: Optional[int] = None
@@ -375,7 +376,9 @@ class Run:
     identity_chars: int = 0
 
 
-_PASS_WORDS = {"passed", "pass", "success", "successful", "ok", "run", "completed", "executed"}
+_PASS_WORDS = {"passed", "pass", "success", "successful", "ok"}
+_EXECUTION_WORDS = {"run", "completed", "executed"}
+_COUNTED_OUTCOMES = ("failure", "error", "skipped")
 _FAIL_WORDS = {"failed", "failure", "fail"}
 _ERROR_WORDS = {"error", "errored", "broken"}
 _SKIP_WORDS = {"skipped", "skip", "disabled", "notrun", "ignored", "pending", "suppressed", "todo"}
@@ -402,6 +405,8 @@ class _Node:
     failing: Optional[int] = None
     recorded: int = 0
     recorded_failing: int = 0
+    outcome_totals: Tuple[Optional[int], Optional[int], Optional[int]] = (None, None, None)
+    recorded_outcomes: List[int] = field(default_factory=lambda: [0, 0, 0])
     # Totals of the suites directly below, for tools that leave them off the root.
     below_tests: int = 0
     below_failing: int = 0
@@ -491,8 +496,10 @@ class _Collector:
                 suites += ((local, name, package),)
             failures = self.count(attrs, "failures")
             errors = self.count(attrs, "errors")
+            skipped = self.count(attrs, "skipped")
             node = _Node("suite", suites, tests=self.count(attrs, "tests"),
-                         failing=None if failures is None and errors is None else (failures or 0) + (errors or 0))
+                         failing=None if failures is None and errors is None else (failures or 0) + (errors or 0),
+                         outcome_totals=(failures, errors, skipped))
             stamp = attrs.get("timestamp", "")
             if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", stamp) and len(stamp) <= 40:
                 self.run.timestamps.append(stamp)
@@ -560,23 +567,37 @@ class _Collector:
                         break
             return
         if node.kind == "case":
-            failing = self.case(node)
+            status = self.case(node)
             assert parent is not None
             parent.recorded += 1
-            parent.recorded_failing += failing
+            parent.recorded_failing += status in FAILING
+            if status in _COUNTED_OUTCOMES:
+                parent.recorded_outcomes[_COUNTED_OUTCOMES.index(status)] += 1
             return
-        if node.kind == "suite" and ((node.tests is not None and node.tests != node.recorded)
-                                     or (node.failing is not None and node.failing != node.recorded_failing)):
-            self.run.problems["suite_total"] += 1
+        if node.kind == "suite":
+            if ((node.tests is not None and node.tests != node.recorded)
+                    or (node.failing is not None and node.failing != node.recorded_failing)):
+                self.run.problems["suite_total"] += 1
+            # Check each explicitly declared outcome in its own container.
+            # Parent and child declarations can describe the same records;
+            # count inconsistent declarations, never synthesize missing tests.
+            mismatches = [(status, value, actual) for status, value, actual in
+                          zip(_COUNTED_OUTCOMES, node.outcome_totals, node.recorded_outcomes)
+                          if value is not None and value != actual]
+            if mismatches:
+                self.run.problems["outcome_totals"] += 1
+                self.run.outcome_mismatches.extend(mismatches[:max(0, 12 - len(self.run.outcome_mismatches))])
         if parent is not None:
             parent.recorded += node.recorded
             parent.recorded_failing += node.recorded_failing
+            for i, count in enumerate(node.recorded_outcomes):
+                parent.recorded_outcomes[i] += count
             if node.kind == "suite":
                 parent.below_tests += node.recorded if node.tests is None else node.tests
                 parent.below_failing += node.recorded_failing if node.failing is None else node.failing
                 parent.below_known = parent.below_known or node.tests is not None
 
-    def case(self, node: _Node) -> int:
+    def case(self, node: _Node) -> str:
         run, attrs = self.run, node.attrs
         name, whole = self.name(attrs.get("name", ""))
         classname, whole_class = self.name(attrs.get("classname", ""))
@@ -603,18 +624,10 @@ class _Collector:
             except ReportError:
                 if value:
                     run.problems["bad_time"] += 1
-        failing = [o for o in node.outcomes if o != "skipped"]
-        if failing:
-            status = failing[0]
-            if len(set(node.outcomes)) > 1:
-                run.problems["mixed_outcome"] += 1
-        elif node.outcomes:
-            status = "skipped"
-        else:
-            status = self.stated(attrs)
-            if node.odd and status == "passed":
-                status = "unknown"
-                run.problems["unknown_child"] += 1
+        status = self.stated(attrs, node.outcomes)
+        if node.odd and status == "passed":
+            status = "unknown"
+            run.problems["unknown_child"] += 1
         if node.retried and (node.flaky or status not in FAILING):
             status = "unknown"
         detail = Detail()
@@ -628,21 +641,28 @@ class _Collector:
             detail = Detail(reason=_skip_reason(*node.first))
         run.cases.append(Case((node.suites, classname, file, name), status, duration, identifiable, node.retried))
         run.details.append(detail)
-        return status in FAILING
+        return status
 
-    def stated(self, attrs: Dict[str, str]) -> str:
-        """Outcome of a test without an outcome element. Unrecognised words never mean passed."""
-        if any(key in attrs for key in ("failure", "error", "skipped")):
-            self.run.problems["odd_status"] += 1
-            return "unknown"
+    def stated(self, attrs: Dict[str, str], outcomes: Sequence[str]) -> str:
+        """Resolve only mutually consistent evidence of an outcome."""
+        children = set(outcomes)
+        attribute_outcomes = {key for key in _COUNTED_OUTCOMES if key in attrs}
         words = {attrs[key].strip(" ").lower() for key in ("status", "result") if key in attrs}
-        for status, known in (("failure", _FAIL_WORDS), ("error", _ERROR_WORDS), ("skipped", _SKIP_WORDS)):
+        evidence = children | attribute_outcomes
+        # Execution markers such as run/completed are not explicit passes;
+        # several producers combine them with a later, terminal outcome.
+        for status, known in (("passed", _PASS_WORDS), ("failure", _FAIL_WORDS),
+                              ("error", _ERROR_WORDS), ("skipped", _SKIP_WORDS)):
             if words & known:
-                return status
-        if words - _PASS_WORDS - {""}:
+                evidence.add(status)
+        if len(evidence) > 1:
+            self.run.problems["mixed_outcome"] += 1
+            return "unknown"
+        if (attribute_outcomes - children or words - _PASS_WORDS - _EXECUTION_WORDS
+                - _FAIL_WORDS - _ERROR_WORDS - _SKIP_WORDS - {""}):
             self.run.problems["odd_status"] += 1
             return "unknown"
-        return "passed"
+        return next(iter(evidence), "passed")
 
 
 def _example(message: str, body: str) -> str:
@@ -854,12 +874,20 @@ _PROBLEM_TEXT = {
     "long_name": ("{n} longer than the limit and shortened", "test name is", "test names are"),
     "bad_time": ("{n} a time that is not a number; those times are left out", "test has", "tests have"),
     "odd_status": ("{n} a status this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
-    "mixed_outcome": ("{n} both a failure and another outcome; counted as failing", "test has", "tests have"),
+    "mixed_outcome": ("{n} conflicting outcome evidence; counted as unknown", "test has", "tests have"),
+    "outcome_totals": ("{n} declared failure, error or skipped counts that do not match the recorded outcomes; summary counts cannot identify which test outcomes are missing or incorrect", "suite or container has", "suites or containers have"),
     "nested_test": ("{n} written inside another test; each is counted on its own", "test is", "tests are"),
     "unknown_child": ("{n} an element inside that this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
     "bad_total": ("{n} not a number and ignored", "declared total is", "declared totals are"),
     "unknown_element": ("{n} not part of JUnit XML and skipped over", "element is", "elements are"),
 }
+
+# These problems prevent a reliable conclusion about the outcome changes,
+# even if every listed test identity matches. Keep the observed rows intact.
+_OUTCOME_CONCERNS = ("outcome_totals", "mixed_outcome", "bad_total", "odd_status",
+                     "missing_tests", "missing_failures", "extra_tests", "extra_failures", "suite_totals")
+_OUTCOME_WARNING = "Conflicting or missing outcome evidence prevents a complete assessment."
+_OUTCOME_CHECK = "Check the declared counts and conflicting or unknown testcase outcomes against the original test log; regenerate inconsistent reports."
 
 
 def _completeness(run: Run) -> dict:
@@ -914,7 +942,7 @@ def _completeness(run: Run) -> dict:
         if run.problems["suite_total"] and not notes:
             note("suite_totals", f"The totals of {_n(run.problems['suite_total'], 'suite')} do not match the tests listed in "
                                  f"{'it' if run.problems['suite_total'] == 1 else 'them'}, although the overall totals agree.")
-    if run.crash_lines or run.problems["suite_error"]:
+    if run.crash_lines or run.problems["suite_error"] or any(run.problems[code] for code in _OUTCOME_CONCERNS):
         suspect = True
     for text in run.crash_lines:
         note("crash_output", f"A suite's output contains \u201c{text}\u201d. Tests after a crash may not have run, and may not be listed.")
@@ -922,6 +950,9 @@ def _completeness(run: Run) -> dict:
         count = run.problems[code]
         if count:
             extra = ": " + "; ".join(run.suite_errors[:3]) if code == "suite_error" else ""
+            if code == "outcome_totals":
+                extra = ". Examples of declarations (not additive across nested containers): " + "; ".join(
+                    f"{status}: {value} declared, {actual} recorded" for status, value, actual in run.outcome_mismatches)
             note(code, text.format(n=f"{count} {one if count == 1 else many}") + extra + ".")
     if incomplete:
         status = "incomplete"
@@ -1007,12 +1038,15 @@ def diagnose_run(run: Run) -> dict:
         headline = f"No test ran: {'the only recorded test was' if total == 1 else f'all {total} recorded tests were'} skipped."
     else:
         extra = [f"{counts[key]} {text}" for key, text in (("skipped", "skipped"), ("unknown", "with an unknown outcome")) if counts[key]]
-        headline = f"No failures recorded in {_n(total, 'test')}" + (f" ({', '.join(extra)})" if extra else "") + "."
+        described = "No unambiguous failures" if run.problems["mixed_outcome"] else "No failures"
+        headline = f"{described} recorded in {_n(total, 'test')}" + (f" ({', '.join(extra)})" if extra else "") + "."
     if completeness["status"] == "incomplete":
         headline += " The report is incomplete."
     codes = {note["code"] for note in completeness["notes"]}
     if completeness["status"] == "possibly_incomplete" and codes & {"missing_tests", "missing_failures"}:
         headline += " The report's own totals are higher than its list of tests."
+    if codes.intersection(_OUTCOME_CONCERNS):
+        headline += " " + _OUTCOME_WARNING
     if run.problems["suite_error"]:
         headline += f" {_n(run.problems['suite_error'], 'error')} {_is(run.problems['suite_error'])} reported outside the tests."
     if run.crash_lines:
@@ -1057,6 +1091,8 @@ def diagnose_run(run: Run) -> dict:
             steps.append(f"Start with {top['tests'][0]['test']}.")
     if completeness["status"] == "incomplete" or codes & {"missing_tests", "missing_failures", "crash_output", "suite_error"}:
         steps.append("Check the end of the test log for a crash, a timeout or a stopped job.")
+    if codes.intersection(_OUTCOME_CONCERNS):
+        steps.append(_OUTCOME_CHECK)
     if counts["unknown"]:
         steps.append(f"Check {_n(counts['unknown'], 'test')} with an unknown outcome in the log; retried tests are listed this way.")
     if not total:
@@ -1199,6 +1235,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     if same_file:
         integrity.insert(0, {"run": "both", "code": "same_file", "text": "Both runs are the same report, so no change can be seen."})
     clusters = _clusters(regressed, new.examples)
+    outcome_uncertain = any(note["code"] in _OUTCOME_CONCERNS for note in integrity)
 
     sentences: List[str] = []
     if same_file:
@@ -1252,14 +1289,16 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
                 sentences.append(f"{_n(n['added'], 'test')} {'was' if n['added'] == 1 else 'were'} added.")
             same = n["still_failing"]
             if n["ambiguous"]:
-                sentences.append((f"{_n(matched, 'test')} compared, with no change. " if matched else "")
+                sentences.append((f"{_n(matched, 'test')} compared, with no change. " if matched and not outcome_uncertain else "")
                                  + f"{_n(n['ambiguous'], 'test name')} used more than once, or incomplete, cannot be compared one to one.")
-            else:
+            elif not outcome_uncertain:
                 sentences.append(f"No test changed its outcome ({_n(matched, 'test')} compared)."
                                  if not failing_after else
                                  f"No test changed its outcome. {_n(same, 'test')} {'fails' if same == 1 else 'fail'} in both reports."
                                  if same == failing_after else
                                  f"No test changed its outcome. The newer report still has {_n(failing_after, 'failure')}.")
+    if outcome_uncertain:
+        sentences.append(_OUTCOME_WARNING)
     if any(note["code"] in ("missing_tests", "missing_failures") for note in integrity):
         sentences.append("A report's own totals are higher than its list of tests.")
     if any(note["code"] in ("suite_error", "crash_output") for note in integrity):
@@ -1267,7 +1306,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
 
     if n["newly_failing"] or added_failing or ambiguous_worse or unknown_failing:
         status = "worse"
-    elif (unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
+    elif (outcome_uncertain or unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
           or n["message_changed"] or not after_counts["tests"] or not before_counts["tests"]
           or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status", "unknown_child", "skipped_link") for note in integrity)):
         status = "caution"
@@ -1291,6 +1330,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         steps.append("Check that the newly skipped tests are skipped on purpose.")
     if n["ambiguous"]:
         steps.append("Compare tests that share a name by hand; they cannot be matched one to one.")
+    if outcome_uncertain:
+        steps.append(_OUTCOME_CHECK)
     if n["unknown"]:
         steps.append("Check tests with an unknown outcome in the log; retried tests are listed this way.")
 
@@ -1494,7 +1535,7 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
             notes.append({"code": "order", "text": "The start times in the reports do not follow the order given. Give the oldest run first."})
     for number, run in enumerate(runs, 1):
         for note in _completeness(run)["notes"]:
-            if note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link"):
+            if note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link") + _OUTCOME_CONCERNS:
                 notes.append({"code": note["code"], "text": f"Run {number}: {note['text']}"})
 
     for number, run in enumerate(runs, 1):
@@ -1576,10 +1617,13 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     if ambiguous_failing:
         parts.append(f"{_n(ambiguous_failing, 'test name')} used more than once, or incomplete, had failures and cannot be followed.")
     if unknown:
-        parts.append(f"{_n(unknown, 'test')} never failed but had an unknown outcome.")
+        if any(note["code"] == "mixed_outcome" for note in notes):
+            parts.append(f"{_n(unknown, 'test')} had an unknown outcome and no unambiguous failure recorded.")
+        else:
+            parts.append(f"{_n(unknown, 'test')} never failed but had an unknown outcome.")
     if ambiguous_gone:
         parts.append(f"{_n(ambiguous_gone, 'test name')} used more than once, or incomplete, {_is(ambiguous_gone)} missing from the last run.")
-    if any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link") for note in notes):
+    if any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link") + _OUTCOME_CONCERNS for note in notes):
         parts.append("Some of the reports have problems; see the notes.")
     empty = sum(not run.cases for run in runs)
     if empty:
