@@ -1,0 +1,11 @@
+{
+  "title": "Bonjour {name}",
+  "checkout": "Commander",
+  "legacy": "Ancien message",
+  "cart": {
+    "items": {
+      "one": "{n} article",
+      "other": "{n} articles"
+    }
+  }
+}

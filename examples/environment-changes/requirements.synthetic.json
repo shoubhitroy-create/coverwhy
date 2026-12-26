@@ -1,0 +1,26 @@
+{
+  "requirements": [
+    {
+      "op": ">=",
+      "target": "python",
+      "value": "3.12"
+    },
+    {
+      "op": "<",
+      "target": "python",
+      "value": "3.13.0"
+    },
+    {
+      "alias": "node",
+      "op": "<",
+      "target": "tool",
+      "value": "22"
+    },
+    {
+      "op": "==",
+      "target": "os_family",
+      "value": "linux"
+    }
+  ],
+  "schema": "coverwhy-environment-requirements-v1"
+}

@@ -1,0 +1,128 @@
+{
+  "schema": "coverwhy-eval-results-v1",
+  "dataset": {
+    "id": "example-eval",
+    "revision": "fixture-r1",
+    "split": "held-out"
+  },
+  "evaluation": {
+    "model_id": "synthetic-model",
+    "model_version": "v1",
+    "prompt_version": "p1",
+    "grader_version": "rubric-1",
+    "settings_id": "same-settings"
+  },
+  "scoring": {
+    "minimum": "0",
+    "maximum": "1",
+    "direction": "higher"
+  },
+  "measurement": {
+    "tokens": {
+      "tokenizer_id": "example-tokenizer",
+      "basis": "reported-total-input-output"
+    },
+    "cost": {
+      "currency": "USD",
+      "basis": "recorded-charge-example"
+    },
+    "latency": {
+      "unit": "ms",
+      "basis": "recorded-end-to-end"
+    }
+  },
+  "complete": true,
+  "expected_samples": 6,
+  "samples": [
+    {
+      "id": "sample-1",
+      "status": "graded",
+      "score": "0.8",
+      "grade": "pass",
+      "cohorts": {
+        "task-family": "a"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    },
+    {
+      "id": "sample-2",
+      "status": "graded",
+      "score": "0.9",
+      "grade": "pass",
+      "cohorts": {
+        "task-family": "a"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    },
+    {
+      "id": "sample-3",
+      "status": "graded",
+      "score": "0.7",
+      "grade": "pass",
+      "cohorts": {
+        "task-family": "a"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    },
+    {
+      "id": "sample-4",
+      "status": "graded",
+      "score": "0.2",
+      "grade": "fail",
+      "cohorts": {
+        "task-family": "b"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    },
+    {
+      "id": "sample-5",
+      "status": "graded",
+      "score": "0.3",
+      "grade": "fail",
+      "cohorts": {
+        "task-family": "b"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    },
+    {
+      "id": "sample-6",
+      "status": "graded",
+      "score": "0.4",
+      "grade": "fail",
+      "cohorts": {
+        "task-family": "b"
+      },
+      "resources": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost": "0.0010",
+        "latency": "20"
+      }
+    }
+  ]
+}

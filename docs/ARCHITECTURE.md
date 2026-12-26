@@ -1,6 +1,15 @@
 # CoverWhy Architecture
 
-CoverWhy is intentionally small: eight zero-dependency Python 3.9+ modules and one offline HTML/JS page.
+The original coverage and test-report core is a small zero-dependency
+Python 3.9+ engine and offline page, illustrated below. The separate
+integrated product preview adds a fixed launcher, explicit saved-evidence
+schemas and local interfaces without changing the core gate contracts.
+Its larger module and asset inventory, layered dependency boundary,
+experimental support and future release acceptance are documented in
+[the support and release contract](product-support-and-release.md)
+and [local platform guide](product-platform-preview.md). The
+core diagram and responsibility table describe the original engine,
+not an exhaustive inventory of every preview module.
 
 ```mermaid
 flowchart LR
@@ -28,8 +37,11 @@ flowchart LR
 | `cobertura.py` | Cobertura XML line records, no DTD or entities. | `parse_cobertura()` |
 | `diagnose.py` | Plain-language diagnosis from counts and optional JUnit results; advisory only. | `diagnose()`, `render_text()` |
 | `testhealth.py` | `coverwhy-tests`: bounded JUnit XML parser and comparison of test records (experimental). | `read_report()`, `compare_reports()`, `main()` |
+| `coverwhy_triage.py` | Tolerant JUnit reader, error signatures, and the results for one run, two runs, several runs, and tests with coverage. Pure functions; problems in a report become notes. | `read_run()`, `diagnose_run()`, `compare_runs()`, `history()`, `combine()` |
+| `coverwhy_tests_cli.py` | `coverwhy-tests diagnose`, `compare`, `history`, `changes`, `demo`; text and escaped Markdown. | `render()`, `main()` |
+| `coverwhy_samples.py` | Invented reports for `demo`; the page builds the same ones. | `failures()`, `vanished()`, `coverage()`, `runs()` |
 | `summary.py` | GitHub Action composite wrapper invoked via `python3 -I` with all inputs passed through `env:`. Produces bounded (`MAX_ROWS=30`, `MAX_PATH=200`), `html.escape()`'d Markdown tables for `$GITHUB_STEP_SUMMARY`. | `_cell()`, `_write_outputs()`, `main()` |
-| `docs/index.html` | Single-file offline browser port with exact CLI parity (10 MiB input cap, zero external requests, `textContent` DOM helper, CSP `default-src 'none'`). | `parseCoveragePyJson()`, `compareProfiles()`, `buildStaticHtml()` |
+| `docs/index.html` | Single-file offline browser port with exact CLI parity (10 MiB input cap, zero external requests, `textContent` DOM helper, CSP `default-src 'none'`). | `parseCoveragePyJson()`, `compareProfiles()`, `buildStaticHtml()`, `diagnoseRun()`, `compareRuns()`, `combineChanges()` |
 
 ## Core Invariants
 

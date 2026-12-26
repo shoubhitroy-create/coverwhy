@@ -1,0 +1,18 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "dataLicense": "CC0-1.0",
+  "name": "synthetic-after",
+  "documentNamespace": "https://example.invalid/sbom/after",
+  "creationInfo": {"created": "2025-01-02T00:00:00Z", "creators": ["Tool: synthetic-example"]},
+  "packages": [
+    {"name": "sample-app", "SPDXID": "SPDXRef-RootAfter", "versionInfo": "1.0", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-app@1.0"}]},
+    {"name": "sample-lib", "SPDXID": "SPDXRef-LibAfter", "versionInfo": "2.1", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "MIT", "licenseConcluded": "Apache-2.0", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-lib@2.1"}]},
+    {"name": "sample-new", "SPDXID": "SPDXRef-NewAfter", "versionInfo": "4.0", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "MIT OR Apache-2.0", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-new@4.0"}]}
+  ],
+  "relationships": [
+    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-RootAfter"},
+    {"spdxElementId": "SPDXRef-LibAfter", "relationshipType": "DEPENDENCY_OF", "relatedSpdxElement": "SPDXRef-RootAfter"},
+    {"spdxElementId": "SPDXRef-NewAfter", "relationshipType": "OPTIONAL_DEPENDENCY_OF", "relatedSpdxElement": "SPDXRef-RootAfter"}
+  ]
+}

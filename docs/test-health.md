@@ -1,5 +1,7 @@
 # Compare JUnit test health between revisions (experimental)
 
+> This page describes the strict comparison, which can act as a CI gate. To understand a failing run, or to see what changed in plain words, start with [Explain test reports](test-reports.md) (0.8.0 candidate).
+
 This opt-in command does not require coverage and does not change the
 existing coverage CLI, API, browser, or Action. Install CoverWhy from the
 reviewed revision containing this feature (not an older release).

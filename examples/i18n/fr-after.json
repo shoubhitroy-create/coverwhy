@@ -1,0 +1,11 @@
+{
+  "title": "Bonjour",
+  "checkout": "Checkout",
+  "cart": {
+    "items": {
+      "one": "{n} article",
+      "many": "",
+      "other": "{n} articles"
+    }
+  }
+}

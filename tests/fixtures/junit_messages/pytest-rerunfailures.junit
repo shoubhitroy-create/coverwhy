@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="5" skipped="0" tests="5" time="0.067" timestamp="2026-12-26T20:12:29.156020+05:30" hostname="host"><testcase classname="test_shop" name="test_api[50001]" time="0.001" /><testcase classname="test_shop" name="test_api[50001]" time="0.001" /><testcase classname="test_shop" name="test_api[50001]" time="0.000"><failure message="ConnectionError: could not connect to http://localhost:50001/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50001
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50001
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50001/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_api[50002]" time="0.000" /><testcase classname="test_shop" name="test_api[50002]" time="0.000" /><testcase classname="test_shop" name="test_api[50002]" time="0.000"><failure message="ConnectionError: could not connect to http://localhost:50002/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50002
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50002
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50002/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_api[50003]" time="0.000" /><testcase classname="test_shop" name="test_api[50003]" time="0.000" /><testcase classname="test_shop" name="test_api[50003]" time="0.000"><failure message="ConnectionError: could not connect to http://localhost:50003/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)">p = 50003
+
+    @pytest.mark.parametrize("p",[50001,50002,50003])
+&gt;   def test_api(p): connect(p)
+                     ^^^^^^^^^^
+
+test_shop.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+port = 50003
+
+&gt;   def connect(port): raise ConnectionError(f"could not connect to http://localhost:{port}/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ConnectionError: could not connect to http://localhost:50003/api after 5.02s (request 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60)
+
+test_shop.py:9: ConnectionError</failure></testcase><testcase classname="test_shop" name="test_equal" time="0.001" /><testcase classname="test_shop" name="test_equal" time="0.000" /><testcase classname="test_shop" name="test_equal" time="0.000"><failure message="AssertionError: assert {'total': 3} == {'total': 4}&#10;  &#10;  Differing items:&#10;  {'total': 3} != {'total': 4}&#10;  Use -v to get more diff">&gt;   def test_equal(): assert {"total": 3} == {"total": 4}
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert {'total': 3} == {'total': 4}
+E     
+E     Differing items:
+E     {'total': 3} != {'total': 4}
+E     Use -v to get more diff
+
+test_shop.py:12: AssertionError</failure></testcase><testcase classname="test_shop" name="test_equal2" time="0.001" /><testcase classname="test_shop" name="test_equal2" time="0.000" /><testcase classname="test_shop" name="test_equal2" time="0.000"><failure message="AssertionError: cart total is wrong&#10;assert 1 == 2">&gt;   def test_equal2(): assert 1 == 2, "cart total is wrong"
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: cart total is wrong
+E   assert 1 == 2
+
+test_shop.py:13: AssertionError</failure></testcase></testsuite></testsuites>

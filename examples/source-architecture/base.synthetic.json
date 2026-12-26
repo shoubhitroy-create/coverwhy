@@ -1,0 +1,46 @@
+{
+  "edges": [
+    {
+      "dependency": "pkg.domain",
+      "importer": "pkg.api"
+    },
+    {
+      "dependency": "pkg.util",
+      "importer": "pkg.api"
+    },
+    {
+      "dependency": "pkg.data",
+      "importer": "pkg.domain"
+    }
+  ],
+  "modules": [
+    {
+      "id": "pkg.api",
+      "layer": "application"
+    },
+    {
+      "id": "pkg.domain",
+      "layer": "domain"
+    },
+    {
+      "id": "pkg.data",
+      "layer": "storage"
+    },
+    {
+      "id": "pkg.util",
+      "layer": "support"
+    }
+  ],
+  "schema": "coverwhy-source-graph-v1",
+  "scope": {
+    "complete": true,
+    "id": "controlled-ast-fixture"
+  },
+  "unknown": [
+    {
+      "count": 1,
+      "kind": "outside-scope",
+      "module": "pkg.api"
+    }
+  ]
+}

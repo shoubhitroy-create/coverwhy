@@ -1,0 +1,212 @@
+{
+  "format": "google-benchmark",
+  "clock": "wall",
+  "threshold_percent": "1",
+  "basis": "Only saved timing evidence is compared. Percentage changes use the previous observed value as denominator. Threshold crossings are descriptive candidates, not proof of a code regression or statistical significance. Standard deviations describe measurements or repeated-run averages; spread bands are not confidence intervals. Different clocks, measurement bases and incomplete repetitions are not compared. Explicit machine metadata drift makes regression classification inconclusive. Matching requires exact unique benchmark identities; absence from a file does not prove a benchmark was deleted.",
+  "before": {
+    "format": "google-benchmark",
+    "clock": "wall",
+    "basis": "Only saved timing evidence is compared. Percentage changes use the previous observed value as denominator. Threshold crossings are descriptive candidates, not proof of a code regression or statistical significance. Standard deviations describe measurements or repeated-run averages; spread bands are not confidence intervals. Different clocks, measurement bases and incomplete repetitions are not compared. Explicit machine metadata drift makes regression classification inconclusive. Matching requires exact unique benchmark identities; absence from a file does not prove a benchmark was deleted.",
+    "rows": 2,
+    "benchmark_entries": 2,
+    "usable_entries": 2,
+    "issues": {
+      "spread_unavailable": 2
+    },
+    "machine_context_available": true,
+    "privacy": "benchmark names and machine values withheld",
+    "entries": [
+      {
+        "slot": 1,
+        "seconds": "0.000001",
+        "spread_seconds": null,
+        "sample_count": 1,
+        "statistic": "google_single_iteration_average",
+        "issue": null
+      },
+      {
+        "slot": 2,
+        "seconds": "0.00001",
+        "spread_seconds": null,
+        "sample_count": 1,
+        "statistic": "google_single_iteration_average",
+        "issue": null
+      }
+    ],
+    "longest_reported": {
+      "count": 2,
+      "rows": [
+        {
+          "slot": 2,
+          "seconds": "0.00001",
+          "spread_seconds": null,
+          "sample_count": 1,
+          "statistic": "google_single_iteration_average",
+          "issue": null
+        },
+        {
+          "slot": 1,
+          "seconds": "0.000001",
+          "spread_seconds": null,
+          "sample_count": 1,
+          "statistic": "google_single_iteration_average",
+          "issue": null
+        }
+      ]
+    }
+  },
+  "after": {
+    "format": "google-benchmark",
+    "clock": "wall",
+    "basis": "Only saved timing evidence is compared. Percentage changes use the previous observed value as denominator. Threshold crossings are descriptive candidates, not proof of a code regression or statistical significance. Standard deviations describe measurements or repeated-run averages; spread bands are not confidence intervals. Different clocks, measurement bases and incomplete repetitions are not compared. Explicit machine metadata drift makes regression classification inconclusive. Matching requires exact unique benchmark identities; absence from a file does not prove a benchmark was deleted.",
+    "rows": 2,
+    "benchmark_entries": 2,
+    "usable_entries": 2,
+    "issues": {
+      "spread_unavailable": 2
+    },
+    "machine_context_available": true,
+    "privacy": "benchmark names and machine values withheld",
+    "entries": [
+      {
+        "slot": 1,
+        "seconds": "0.00000125",
+        "spread_seconds": null,
+        "sample_count": 1,
+        "statistic": "google_single_iteration_average",
+        "issue": null
+      },
+      {
+        "slot": 2,
+        "seconds": "0.000008",
+        "spread_seconds": null,
+        "sample_count": 1,
+        "statistic": "google_single_iteration_average",
+        "issue": null
+      }
+    ],
+    "longest_reported": {
+      "count": 2,
+      "rows": [
+        {
+          "slot": 2,
+          "seconds": "0.000008",
+          "spread_seconds": null,
+          "sample_count": 1,
+          "statistic": "google_single_iteration_average",
+          "issue": null
+        },
+        {
+          "slot": 1,
+          "seconds": "0.00000125",
+          "spread_seconds": null,
+          "sample_count": 1,
+          "statistic": "google_single_iteration_average",
+          "issue": null
+        }
+      ]
+    }
+  },
+  "machine_context": {
+    "status": "no_change_in_shared_metadata",
+    "changed_fields": [],
+    "one_side_only_fields": [],
+    "shared_fields": 1,
+    "basis": "Shared selected metadata only. Equal metadata does not establish equal machine load, clocks or environment."
+  },
+  "observed_pairs": 2,
+  "compared_pairs": 2,
+  "environment_drift_inconclusive": 0,
+  "regression_candidates": 1,
+  "improvement_candidates": 1,
+  "within_threshold": 0,
+  "pairs": [
+    {
+      "before_slot": 1,
+      "after_slot": 1,
+      "state": "regression_candidate",
+      "observed_direction": "increase",
+      "observed_effect_threshold_crossed": true,
+      "change_percent": "25.000000",
+      "change_seconds": "2.5E-7",
+      "variability": "spread_unavailable",
+      "statistic": "google_single_iteration_average",
+      "before_seconds": "0.000001",
+      "after_seconds": "0.00000125",
+      "before_spread_seconds": null,
+      "after_spread_seconds": null,
+      "before_sample_count": 1,
+      "after_sample_count": 1
+    },
+    {
+      "before_slot": 2,
+      "after_slot": 2,
+      "state": "improvement_candidate",
+      "observed_direction": "decrease",
+      "observed_effect_threshold_crossed": true,
+      "change_percent": "-20.000000",
+      "change_seconds": "-0.000002",
+      "variability": "spread_unavailable",
+      "statistic": "google_single_iteration_average",
+      "before_seconds": "0.00001",
+      "after_seconds": "0.000008",
+      "before_spread_seconds": null,
+      "after_spread_seconds": null,
+      "before_sample_count": 1,
+      "after_sample_count": 1
+    }
+  ],
+  "unavailable_pairs": [],
+  "ambiguous_identity_groups": [],
+  "only_before": [],
+  "only_after": [],
+  "largest_regressions": {
+    "count": 1,
+    "rows": [
+      {
+        "before_slot": 1,
+        "after_slot": 1,
+        "state": "regression_candidate",
+        "observed_direction": "increase",
+        "observed_effect_threshold_crossed": true,
+        "change_percent": "25.000000",
+        "change_seconds": "2.5E-7",
+        "variability": "spread_unavailable",
+        "statistic": "google_single_iteration_average",
+        "before_seconds": "0.000001",
+        "after_seconds": "0.00000125",
+        "before_spread_seconds": null,
+        "after_spread_seconds": null,
+        "before_sample_count": 1,
+        "after_sample_count": 1
+      }
+    ]
+  },
+  "largest_improvements": {
+    "count": 1,
+    "rows": [
+      {
+        "before_slot": 2,
+        "after_slot": 2,
+        "state": "improvement_candidate",
+        "observed_direction": "decrease",
+        "observed_effect_threshold_crossed": true,
+        "change_percent": "-20.000000",
+        "change_seconds": "-0.000002",
+        "variability": "spread_unavailable",
+        "statistic": "google_single_iteration_average",
+        "before_seconds": "0.00001",
+        "after_seconds": "0.000008",
+        "before_spread_seconds": null,
+        "after_spread_seconds": null,
+        "before_sample_count": 1,
+        "after_sample_count": 1
+      }
+    ]
+  },
+  "largest_environment_drift_observations": {
+    "count": 0,
+    "rows": []
+  },
+  "interpretation": "Google wall selects producer-reported real_time, including manually defined timing if used. A Google iteration value is one run's per-operation average; repeated-run median compares a median of those averages, not the distribution of individual operations. pytest-benchmark median is the producer's round median."
+}

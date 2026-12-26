@@ -1,0 +1,19 @@
+diff --git a/app/pricing.py b/app/pricing.py
+index f606d7e..514fa28 100644
+--- a/app/pricing.py
++++ b/app/pricing.py
+@@ -1,2 +1,2 @@
+ def total(price):
+-    return price
++    return price * 2
+diff --git a/config/ci.yml b/config/ci.yml
+index e816fb5..16ee676 100644
+--- a/config/ci.yml
++++ b/config/ci.yml
+@@ -1 +1 @@
+-reports: [unit, integration]
++reports: [unit]
+diff --git a/docs/notes.md b/docs/pricing.md
+similarity index 100%
+rename from docs/notes.md
+rename to docs/pricing.md
