@@ -245,7 +245,7 @@ coverage xml -o coverage.xml</pre>
 
 <details class="help" id="cli">
   <summary>Use it from the command line or in CI</summary>
-  <h3>Published CLI: Go, coverage.py JSON, LCOV and Cobertura</h3><pre id="install">pip install coverwhy==0.7.0
+  <h3>Published CLI: Go, coverage.py JSON, LCOV and Cobertura</h3><pre id="install">pip install coverwhy==0.7.1
 coverwhy base.out head.out --explain</pre>
   <ul id="cli-features">
     <li><code>--explain</code>: the plain-language answer</li>
@@ -253,7 +253,7 @@ coverwhy base.out head.out --explain</pre>
     <li>LCOV reports</li>
     <li>Cobertura XML reports</li>
   </ul>
-  <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@2548f26e808fe3e44eaa362243ef70e82a9cfcb3 # v0.7.0
+  <h3>GitHub Actions step (after your tests have written both reports)</h3><pre>- uses: shoubhitroy-create/coverwhy@fffa877d6fcf5b2253476d67058ce884a00825fa # v0.7.1
   with:
     base: base.out
     head: head.out</pre>
@@ -269,7 +269,7 @@ coverwhy base.out head.out --explain</pre>
 "use strict";
 const $=id=>document.getElementById(id);
 // Version of the CLI offered by this page; update only after publication.
-const RELEASED_VERSION="0.7.0";
+const RELEASED_VERSION="0.7.1";
 // Largest line or column number in Go and coverage.py reports, as in the CLI.
 const MAX_POSITION=2**32-1;
 const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};

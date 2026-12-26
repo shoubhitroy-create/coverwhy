@@ -24,7 +24,7 @@ The included Go example (`examples/base.out`, `examples/head.out`) is the 40% to
 
 ```yaml
 # Advisory PR summary (permissions: contents: read — zero tokens, no uploads, fork-safe):
-- uses: shoubhitroy-create/coverwhy@2548f26e808fe3e44eaa362243ef70e82a9cfcb3 # v0.7.0
+- uses: shoubhitroy-create/coverwhy@fffa877d6fcf5b2253476d67058ce884a00825fa # v0.7.1
   with:
     base: base.out   # or base.json (format auto-detected; omit base for single-profile check)
     head: head.out   # or head.json
@@ -68,15 +68,15 @@ The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura report
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), use `0.7.0`, the current release. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), use `0.7.1`, the current release. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
 # From PyPI (recommended):
-python3 -m pip install coverwhy==0.7.0
+python3 -m pip install coverwhy==0.7.1
 
-# Or from the v0.7.0 GitHub release tag archive:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.7.0.zip
-coverwhy --version   # expected: coverwhy 0.7.0
+# Or from the v0.7.1 GitHub release tag archive:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.7.1.zip
+coverwhy --version   # expected: coverwhy 0.7.1
 ```
 *(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
@@ -238,7 +238,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@2548f26e808fe3e44eaa362243ef70e82a9cfcb3 # v0.7.0
+- uses: shoubhitroy-create/coverwhy@fffa877d6fcf5b2253476d67058ce884a00825fa # v0.7.1
   id: coverage
   with:
     base: base.json
@@ -252,7 +252,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-The examples pin the Action to the [v0.7.0 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/2548f26e808fe3e44eaa362243ef70e82a9cfcb3).
+The examples pin the Action to the [v0.7.1 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/fffa877d6fcf5b2253476d67058ce884a00825fa).
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
