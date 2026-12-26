@@ -150,21 +150,21 @@ def _read_tests(test_report: dict):
     add("resumed", "Skipped before, not skipped now")
     add("ambiguous_identity", "Could not be matched reliably (duplicate or incomplete identity)")
 
-    def has_status(row, statuses):
-        records = row["head_records"] if "head_records" in row else [row["head"]]
-        return any(record and record["status"] in statuses for record in records)
+    def add_newer(text, statuses, categories=None):
+        """Name newer-run records with these outcomes, one entry per record."""
+        names = []
+        for r in rows:
+            if categories is None or r["category"] in categories:
+                records = r["head_records"] if "head_records" in r else [r["head"]]
+                names += [_case_name(r)] * sum(bool(x) and x["status"] in statuses for x in records)
+        if names:
+            facts.append(f"{text}: {len(names)} ({_names(names)}).")
 
-    # These categories already say that the tests they name fail.
-    named_failing = ("regression", "persistent_failure", "failure_kind_changed")
-    unnamed = [_case_name(r) for r in rows
-               if r["category"] not in named_failing and has_status(r, ("failure", "error"))]
-    if unnamed:
-        facts.append(f"Failing in the newer run without a matched older result: {len(unnamed)} "
-                     f"({_names(unnamed)}).")
-    unknown = [_case_name(r) for r in rows if has_status(r, ("unknown",))]
-    if unknown:
-        facts.append(f"Outcome unknown in the newer run (for example retried): {len(unknown)} "
-                     f"({_names(unknown)}).")
+    failed = ("failure", "error")
+    add_newer("Failing in the newer run without a matched older result", failed,
+              ("candidate_only", "ambiguous_identity"))
+    add_newer("Failing in the newer run, older outcome unknown", failed, ("unknown_outcome",))
+    add_newer("Outcome unknown in the newer run (for example retried)", ("unknown",))
     facts.append(f"Newer test run: {after['passed']} passed, {failing} failing, "
                  f"{after['skipped']} skipped, {after['unknown']} unknown.")
 

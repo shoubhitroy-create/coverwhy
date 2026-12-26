@@ -131,6 +131,22 @@ class GateOnUnmatchedSkip(unittest.TestCase):
                          (1, ["test newly skipped", self.REASON]))
 
 
+class RenameBesideRemoval(unittest.TestCase):
+    def test_stays_inconclusive(self):
+        # Nothing got worse, but the reports cannot show that: "old" may be "new", or "gone" may be.
+        for child, gate in ((FAIL, "fail_on_regression"), ("<skipped/>", "fail_on_skip")):
+            with self.subTest(gate):
+                report = compare(xml(case("keep") + case("gone") + case("old", child)),
+                                 xml(case("keep") + case("new", child)), comparable=True)
+                self.assertEqual(testhealth.gate_result(report, **{gate: True})[0], 2)
+
+
+class FileThatStopsLoading(unittest.TestCase):
+    def test_vitest_makes_the_regression_gate_inconclusive(self):
+        report = fixture("vitest-files")
+        self.assertEqual(testhealth.gate_result(report, fail_on_regression=True), (2, [UNMATCHED_FAILURE]))
+
+
 class TotalsThatDisagree(unittest.TestCase):
     def test_jest_test_turned_into_todo_is_not_called_unchanged(self):
         # jest-junit writes the todo as a passing testcase; only tests="1" differs.
@@ -231,10 +247,40 @@ class RunnerCommandsInNames(unittest.TestCase):
         self.assertEqual(json.loads(row.partition(": ")[2])["identity"]["name"], self.NAME)
         self.assertEqual(json.loads(raw)["changes"][0]["identity"]["name"], self.NAME)
 
+    def test_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+            testhealth.main(["b", "h", "x\n::error::argv ##[error]y"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("unrecognized arguments", err.getvalue())
+        self.assertNotIn("##[", err.getvalue())
+        self.assertEqual([line for line in err.getvalue().splitlines() if line.startswith("::")], [])
+
     def test_error_line(self):
         with mock.patch.object(testhealth, "read_report", side_effect=testhealth.ReportError("##[error]x")):
             code, _, err = self.run_main("b", "h")
         self.assertEqual((code, err), (2, "coverwhy-tests: #\\x23[error]x\n"))
+
+
+class FailureCounts(unittest.TestCase):
+    def test_same_named_failing_records_are_each_counted(self):
+        result = explain(compare(xml(case("k")), xml(case("k") + case("a", FAIL) * 2)))
+        self.assertIn("2 tests fail in the newer run.", result["headline"])
+        self.assertIn("Failing in the newer run without a matched older result: 2 (c::a, c::a).",
+                      result["facts"])
+
+    def test_unknown_older_outcome_is_not_called_unmatched(self):
+        result = explain(compare(xml(case("a", "<flakyFailure/>")), xml(case("a", FAIL))))
+        facts = " ".join(result["facts"])
+        self.assertNotIn("without a matched older result", facts)
+        self.assertIn("Failing in the newer run, older outcome unknown: 1 (c::a).", result["facts"])
+
+
+class ControlCharacters(unittest.TestCase):
+    def test_pattern_matches_exactly_c0_del_and_c1(self):
+        wrong = [n for n in range(0x110000)
+                 if bool(testhealth.CONTROL.search(chr(n))) != (n < 32 or 127 <= n < 160)]
+        self.assertEqual(wrong, [])
 
 
 class PlaywrightProjectInTestName(unittest.TestCase):

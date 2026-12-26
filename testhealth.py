@@ -36,6 +36,9 @@ OPAQUE = {"properties", "system-out", "system-err"}
 RETRY = {"rerunFailure", "rerunError", "flakyFailure", "flakyError"}
 NUMBER = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{1,40})?|\.[0-9]{1,40})(?:[eE]-[0-9]{1,2})?\Z")
 
+# C0, DEL and C1.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
 Suite = tuple[tuple[str, str, str], ...]
 Identity = tuple[Suite, str, str, str]
 
@@ -66,7 +69,7 @@ def _pct(delta: int, before: int) -> Optional[str]:
 
 
 def _identity_text(value: str, label: str) -> str:
-    if len(value) > MAX_IDENTITY or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in value):
+    if len(value) > MAX_IDENTITY or CONTROL.search(value):
         raise ReportError(f"{label} contains control characters or exceeds the identity limit")
     return value
 
@@ -637,8 +640,15 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
     return "\n".join(lines)
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # Arguments may be file names that the log reader would obey as commands.
+        text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+        super().error(text.replace("##[", "#\\x23["))
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _Parser(description=__doc__)
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--json", action="store_true", help="emit versioned JSON")
