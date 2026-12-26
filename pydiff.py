@@ -1,5 +1,6 @@
 """Optional source-aware Python coverage comparison using a Git unified diff and coverage.py JSON."""
 import ast
+import heapq
 import io
 import re
 import tokenize
@@ -756,6 +757,30 @@ def _covered_continuation_is_syntax(stmt: ast.stmt, line: int) -> bool:
     return False
 
 
+def _innermost_statements(stmts: List[Tuple[int, int, ast.stmt]], lines: List[int]) -> Dict[int, int]:
+    """Map each line to the index of the shortest, then latest-starting, statement holding it.
+
+    Ties keep the order of stmts. One sweep over both sorted lists, so the cost
+    does not grow with lines times statements.
+    """
+    order = sorted(range(len(stmts)), key=lambda i: stmts[i][0])
+    open_stmts: List[Tuple[int, int, int, int]] = []  # (length, -start, index, end)
+    owners: Dict[int, int] = {}
+    position = 0
+    for ln in sorted(set(lines)):
+        while position < len(order) and stmts[order[position]][0] <= ln:
+            index = order[position]
+            start, end, _ = stmts[index]
+            heapq.heappush(open_stmts, (end - start, -start, index, end))
+            position += 1
+        # A finished statement below the top stays until it surfaces; later lines cannot use it.
+        while open_stmts and open_stmts[0][3] < ln:
+            heapq.heappop(open_stmts)
+        if open_stmts:
+            owners[ln] = open_stmts[0][2]
+    return owners
+
+
 def map_multiline_statements(
     source_text: str,
     target_lines: List[int],
@@ -791,16 +816,14 @@ def map_multiline_statements(
                     continue
             stmts.append((start, end, node))
 
+    owners = _innermost_statements(stmts, target_lines)
     mapping: Dict[int, int] = {}
     for ln in target_lines:
-        if ln in non_code or ln in known_lines:
+        if ln in non_code or ln in known_lines or ln not in owners:
             continue
-        candidates = (item for item in stmts if item[0] <= ln <= item[1])
-        owner = min(candidates, key=lambda item: (item[1] - item[0], -item[0]), default=None)
-        if owner is not None:
-            start, _, stmt = owner
-            if start not in covered_lines or _covered_continuation_is_syntax(stmt, ln):
-                mapping[ln] = start
+        start, _, stmt = stmts[owners[ln]]
+        if start not in covered_lines or _covered_continuation_is_syntax(stmt, ln):
+            mapping[ln] = start
     return mapping, non_code
 
 
@@ -1084,6 +1107,9 @@ def _scope_changed(base_files: Dict[str, FileLines], head_files: Dict[str, FileL
 def _normalized_entries(
     diff_files: List[DiffFile], normalize_separators: bool, exclude_tuple: Tuple[str, ...],
 ) -> Iterator[Tuple[DiffFile, Optional[str], Optional[str]]]:
+    from coverwhy import _compile_globs, _matches_any
+
+    compiled = _compile_globs(exclude_tuple)
     diff_targets = set()
     diff_source_spelling: Dict[str, Optional[str]] = {}
     for df in diff_files:
@@ -1106,9 +1132,7 @@ def _normalized_entries(
 
         # Skip excluded diff paths if they match --exclude consistently
         if exclude_tuple and display_path is not None:
-            from coverwhy import _matches_any
-
-            if _matches_any(display_path, exclude_tuple):
+            if _matches_any(display_path, compiled):
                 continue
         yield df, old_key, new_key
 

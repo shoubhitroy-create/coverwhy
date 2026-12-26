@@ -12,9 +12,15 @@ jobs:
         include:
           - python-version: "3.9"
             os: ubuntu-24.04
+          - python-version: "3.10"
+            os: ubuntu-latest
+          - python-version: "3.11"
+            os: ubuntu-latest
           - python-version: "3.12"
             os: ubuntu-latest
           - python-version: "3.13"
+            os: ubuntu-latest
+          - python-version: "3.14"
             os: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,8 +58,12 @@ jobs:
         # /var and /tmp are links on macOS, and cached-baseline destinations refuse linked paths.
         if: runner.os == 'macOS'
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Parsers, diagnosis, gates, security and cached-baseline protections
-        run: python -m unittest -v test_lcov test_cobertura test_diagnose test_testhealth test_v070_gates test_v070_security test_v070_independent test_v070_review test_v070_review2 test_v070_review3 test_v070_action test_v070_lcov_fuzz test_v070_cobertura_fuzz test_v070_junit_producers test_diagnosis_demos test_baseline test_lcov_path_guidance test_cobertura_reader_lifecycle test_first_run_diagnosis test_v071_junit test_v071_safety test_v071_producers
+      # Discovery, so that new test modules run here too. Tests that cannot run on a
+      # platform say why in their own skip decorator.
+      - name: Install coverage (used by the producer tests)
+        run: python -m pip install --quiet coverage
+      - name: Full test suite
+        run: python -m unittest -v
 
   test:
     runs-on: ubuntu-latest
@@ -69,7 +79,7 @@ jobs:
         run: |
           python -c '
           import ast, pathlib
-          for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py", "lcov.py", "cobertura.py", "diagnose.py"):
+          for name in ("coverwhy.py", "pydiff.py", "baseline.py", "summary.py", "lcov.py", "cobertura.py", "diagnose.py", "testhealth.py"):
               ast.parse(pathlib.Path(name).read_text(encoding="utf-8"), filename=name, feature_version=(3, 9))
           print("Python 3.9 AST check passed")
           '

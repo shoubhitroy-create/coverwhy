@@ -161,7 +161,10 @@ class OperationalErrors(Case):
         self.put("big.out", "mode: set\n" + "".join(f"a.go:{i}.1,{i}.2 {'9' * 4300} 1\n" for i in range(1, 12)))
         for extra in ((), ("--json",)):
             with self.subTest(extra=extra):
-                self.assert_refused(self.run_py("coverwhy.py", "big.out", "big.out", *extra))
+                done = self.run_py("coverwhy.py", "big.out", "big.out", *extra)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertIn("more than 19 digits", done.stderr)
 
     def test_action_reports_operational_errors(self):
         self.reports()
