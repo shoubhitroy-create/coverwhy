@@ -17,6 +17,21 @@ README, quickstart and browser page's primary public install/Action examples.
 It does **not** independently establish PyPI availability or tag authenticity.
 Verify those from the official release/index before any version or pin change.
 
+The primary README, quickstart and browser page must not mix a current public
+production pin with a conflicting explicit Action or installation command.
+The check recognizes direct `uses:`, `pip`/`pipx` version and release-archive
+examples, and `uvx coverwhy@VERSION` in those three documents; it is not a
+general Markdown, shell, or HTML parser and does not scan the entire docs
+tree. An intentional non-production code example must be explicitly bounded
+by `<!-- coverwhy-experimental-preview:begin -->` and
+`<!-- coverwhy-experimental-preview:end -->` on their own lines, with the
+visible, exact label `Experimental preview only (not a production pin).` on
+the first nonblank line inside the block (plain text, Markdown bold, or an
+exact HTML paragraph with optional `strong` formatting; not a hidden
+comment or a sentence merely containing those words). The normal production examples must
+remain outside preview blocks, and the executable browser version constant
+must still name the current production release.
+
 Local verification requires Git and Python 3.9+; the artifact step uses already
 installed reviewed maintainer tools (`setuptools>=77`, wheel, build, twine).
 For example, set the values to the exact reviewed local candidate:

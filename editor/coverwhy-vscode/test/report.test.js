@@ -36,12 +36,33 @@ test("coverage scope counterexample, no false clean or raw text, safe location h
   assert.match(R.summaryText(m),/not a coverage gate/);
 });
 test("zero denominator explicitly unavailable; inconsistent counts invalid",()=>{
-  assert.match(R.projectReport(buf({...cov,before:[0,0]})).explanation,/unavailable/);
+  assert.match(R.projectReport(buf({...cov,before:[0,0],files:[{file:"new.go",before:[0,0],after:[8,10],scope:"head-only"}]})).explanation,/unavailable/);
   assert.throws(()=>R.projectReport(buf({...cov,before:[2,1]})),invalid);
   assert.throws(()=>R.projectReport(buf({...cov,after:[1.5,10]})),invalid);
   assert.throws(()=>R.projectReport(Buffer.from(JSON.stringify(cov).replace("[8,20]","[8.00000000000000001,20]"))),invalid);
   assert.throws(()=>R.projectReport(buf(cov),"tests"),invalid);
   assert.throws(()=>R.projectReport(buf({arbitrary:"SECRET_CANARY"})),invalid);
+});
+test("unversioned native coverage output rejects explicit versions and impossible per-side sums",()=>{
+  // Actual ordinary coverage.py 7.18 controlled comparison shape: only
+  // one branch arm exercised in the candidate of a four-line function.
+  const native={before:[4,4],after:[3,4],delta_pp:-25,scope_changed:false,
+    format:"coverage-py",unit:"executable lines",excluded_before:0,excluded_after:0,
+    files:[{file:"PRIVATE_BOUNDARY_CANARY.py",scope:"both",before:[4,4],after:[3,4],
+      impact_pp:-25,excluded_before:0,excluded_after:0}]};
+  const m=R.projectReport(buf(native),"coverage",true);
+  assert.match(m.explanation,/decreased/);
+  assert.doesNotMatch(R.summaryText(m),/PRIVATE_BOUNDARY_CANARY/);
+  for(const marker of [{schema_version:2},{schema_version:1},{schema_version:null},{schema:"future-comparison-v2"}])
+    assert.throws(()=>R.projectReport(buf({...native,...marker})),invalid);
+  for(const [before,after] of [[[4,100],[3,100]],[[100,100],[99,100]]])
+    assert.throws(()=>R.projectReport(buf({...native,files:[{...native.files[0],before,after}]})),invalid);
+  assert.throws(()=>R.projectReport(buf({...native,files:[...native.files,{file:"extra.py",before:[1,1],after:[1,1]}]})),invalid);
+  // These individually valid lexical counts overflow a JS number when
+  // added; exact accumulated counts must not wrap/round to acceptance.
+  assert.throws(()=>R.projectReport(buf({...native,before:[0,Number.MAX_SAFE_INTEGER],after:[0,Number.MAX_SAFE_INTEGER],
+    files:[{file:"a.py",before:[0,Number.MAX_SAFE_INTEGER],after:[0,Number.MAX_SAFE_INTEGER]},
+      {file:"b.py",before:[0,1],after:[0,1]}]})),invalid);
 });
 test("only validated relative hints retained; HTML escaping is defense in depth",()=>{
   const m=R.projectReport(buf({...cov,files:["../../secret","https://evil.com/x","C:\\a","src/good.go"].map(file=>({file,before:[0,1],after:[0,0]}))}));

@@ -190,6 +190,47 @@ class CandidateTests(unittest.TestCase):
             self.prepare(); (self.root / filename).write_text(body, encoding="utf-8")
             with self.subTest(filename=filename), self.assertRaises(pf.PreflightError): self.verify()
 
+    def test_mixed_primary_pins_are_rejected_even_with_correct_old_examples_present(self):
+        for filename, added in (
+            ("README.md", "- uses: shoubhitroy-create/coverwhy@v0.8.0rc1"),
+            ("docs/quickstart.md", 'uses: "ShoubhitRoy-create/CoverWhy@' + COMMIT + '"'),
+            ("docs/index.html", "<pre>- uses: shoubhitroy-create/coverwhy@main</pre>"),
+            ("README.md", "python -m pip install coverwhy==0.8.0rc1"),
+            ("docs/index.html", '<pre>pip install --no-deps "coverwhy==0.8.0rc1"</pre>'),
+            ("README.md", "pip3 install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.8.0rc1.zip"),
+            ("docs/quickstart.md", "uvx coverwhy@0.8.0rc1 base.out head.out"),
+            ("README.md", "pipx run --spec coverwhy==0.8.0rc1 coverwhy --help"),
+        ):
+            self.prepare()
+            file = self.root / filename
+            file.write_text(file.read_text(encoding="utf-8") + "\n" + added + "\n", encoding="utf-8")
+            with self.subTest(filename=filename, snippet=added), self.assertRaises(pf.PreflightError):
+                self.verify()
+
+    def test_deliberately_labeled_preview_example_and_historical_prose_are_not_production(self):
+        file = self.root / "README.md"
+        prior = file.read_text(encoding="utf-8")
+        historical = "\nOld case study used `coverwhy==0.6.1`.\n"
+        preview = (f"\n{pf._PREVIEW_BEGIN}\n**{pf._PREVIEW_LABEL}**\n"
+                   "```sh\npip install --index-url https://test.pypi.org/simple coverwhy==0.8.0rc1\n```\n"
+                   "- uses: shoubhitroy-create/coverwhy@v0.8.0rc1\n"
+                   f"{pf._PREVIEW_END}\n")
+        file.write_text(prior + historical + preview, encoding="utf-8")
+        self.assertFalse(self.verify()["release_authorized"])
+        for bad in (preview.replace(pf._PREVIEW_LABEL, "New production recommendation"),
+                    preview.replace(f"**{pf._PREVIEW_LABEL}**", f"<!-- {pf._PREVIEW_LABEL} -->"),
+                    preview.replace(f"**{pf._PREVIEW_LABEL}**", f"Do not show the label {pf._PREVIEW_LABEL}"),
+                    preview.replace(pf._PREVIEW_END, ""),
+                    preview.replace(pf._PREVIEW_END, pf._PREVIEW_BEGIN)):
+            file.write_text(prior + bad, encoding="utf-8")
+            with self.subTest(bad=bad[:100]), self.assertRaises(pf.PreflightError): self.verify()
+        file.write_text(prior + preview.replace(f"**{pf._PREVIEW_LABEL}**", f"<p><strong>{pf._PREVIEW_LABEL}</strong></p>"), encoding="utf-8")
+        self.assertFalse(self.verify()["release_authorized"])
+        # Moving the only official examples into the exempt preview is not a
+        # way to satisfy the primary production-pin presence requirement.
+        file.write_text(f"{pf._PREVIEW_BEGIN}\n{pf._PREVIEW_LABEL}\n{prior}\n{pf._PREVIEW_END}\n", encoding="utf-8")
+        with self.assertRaises(pf.PreflightError): self.verify()
+
     def test_raw_blob_bytes_detect_checkout_line_ending_normalization(self):
         canonical = b"example\n"
         file = self.root / "tracked.txt"

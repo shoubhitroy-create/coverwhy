@@ -137,7 +137,9 @@ default-deny CSP, HTML escaping, scripts disabled and no external or
 local resource roots; no command URIs. Private location hints are retained
 only in memory (max 60) and only opened after explicit choice. Saved JSON
 origin and scope are not authenticated; the UI recognizes a narrow schema
-subset rather than fully verifying producer semantics.
+subset rather than fully verifying producer semantics. The supported legacy
+coverage result is unversioned; explicit incompatible schema markers or
+file-row count sums greater than the corresponding report totals are rejected.
 
 ## Verification
 

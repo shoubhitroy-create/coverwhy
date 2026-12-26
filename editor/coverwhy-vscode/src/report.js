@@ -131,12 +131,22 @@ function compareRatio(a, b) {
   return delta > 0n ? 1 : delta < 0n ? -1 : 0;
 }
 function coverage(r) {
+  if (Object.hasOwn(r, "schema_version") || Object.hasOwn(r, "schema")) invalid();
   if (["directory","diff"].includes(r.mode)) invalid();
   const a = pair(r.before), b = pair(r.after), scope = bool(r.scope_changed), files = list(r.files);
   const trend = compareRatio(a, b);
   const findings = [];
+  const listedBefore = [0n, 0n], listedAfter = [0n, 0n];
   for (const file of files) {
-    record(file); pair(file.before); pair(file.after);
+    record(file);
+    const old = pair(file.before), current = pair(file.after);
+    // Changed-file rows need not cover every measured file. Their reported
+    // nonnegative units must nevertheless fit within whole-report totals.
+    // BigInt keeps even hostile sums exact beyond Number.MAX_SAFE_INTEGER.
+    for (let i = 0; i < 2; i++) {
+      listedBefore[i] += BigInt(old[i]); listedAfter[i] += BigInt(current[i]);
+      if (listedBefore[i] > BigInt(a[i]) || listedAfter[i] > BigInt(b[i])) invalid();
+    }
     if (typeof file.file !== "string") invalid();
     const candidate = location(file.file);
     if (candidate && findings.length < MAX_LOCATIONS) findings.push(candidate);
