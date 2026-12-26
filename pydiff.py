@@ -17,6 +17,7 @@ from coverwhy import (
     _html_shell,
     _is_int,
     _is_legacy_coverage_py_version,
+    _percent_text,
     _resolve_coverage_py_entry,
     detect_format,
     filter_files,
@@ -1349,8 +1350,8 @@ def render_python_diff_html(report: dict) -> str:
         "<h1>CoverWhy · Source-Aware Python Coverage Diff</h1>",
         "<section>",
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline</small><strong>{_percent_text(100 * x / n, x in (0, n))}%</strong></div>'
+        f'<div class="kpi"><small>Head</small><strong>{_percent_text(100 * y / m, y in (0, m))}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{report["delta_pp"]:+.3f} pp</strong></div>'
         f'<div class="kpi"><small>Changed lines %</small><strong>{_html_escape(changed_pct_str)}</strong></div>'
         f'<div class="kpi"><small>Unmapped</small><strong>{s["changed_unmapped"]}</strong></div>'

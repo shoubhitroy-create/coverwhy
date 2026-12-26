@@ -50,8 +50,10 @@ def _cell(value):
 
 
 def _pct_str(pair):
+    from coverwhy import _percent_text
+
     cov, tot = pair
-    return f"{float(Fraction(cov, tot) * 100):.2f}"
+    return _percent_text(float(Fraction(cov, tot) * 100), cov in (0, tot))
 
 
 def _fail(message):

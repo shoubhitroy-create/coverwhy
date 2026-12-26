@@ -1008,13 +1008,24 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
     return _check_pair_thresholds(report, min_cov, max_drop)
 
 
+def _percent_text(pct, boundary):
+    """Two decimals, but only an exact 0 or 100 (boundary) may read as 0 or 100."""
+    if boundary:
+        return f"{pct:.2f}"
+    for places in range(2, 13):
+        text = f"{pct:.{places}f}"
+        if float(text) not in (0, 100):
+            return text
+    return "99.999999999999" if pct > 50 else "0.000000000001"
+
+
 def _format_score(pair):
     a, b = pair
-    return f"{a}/{b} ({100 * a / b:.2f}%)"
+    return f"{a}/{b} ({_percent_text(100 * a / b, a in (0, b))}%)"
 
 
 def format_pct(pct):
-    return "N/A" if pct is None else f"{pct:.2f}%"
+    return "N/A" if pct is None else f"{_percent_text(pct, pct in (0, 100))}%"
 
 
 def _report_unit(report):
@@ -1332,8 +1343,8 @@ def _html_pair_section(report, heading=None):
         parts.append(f"<h2>{_html_escape(heading)}</h2>")
     parts.append(
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{_percent_text(100 * x / n, x in (0, n))}%</strong></div>'
+        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{_percent_text(100 * y / m, y in (0, m))}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{delta:+.3f} pp</strong></div>'
         f"{excl_kpi}"
         f'<div class="kpi"><small>{scope_label}</small><strong>{"Changed" if report["scope_changed"] else "Unchanged"}</strong></div>'
