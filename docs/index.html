@@ -274,6 +274,8 @@ const $=id=>document.getElementById(id);
 // Below 0.7.0 the page labels LCOV, Cobertura, --explain and --tests as a preview.
 const RELEASED_VERSION="0.6.4";
 const PREVIEW=!(RELEASED_VERSION.split(".").map(Number).reduce((a,n)=>a*1000+n,0)>=7000);
+// Largest line or column number in Go and coverage.py reports, as in the CLI.
+const MAX_POSITION=2**32-1;
 const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};
 const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON",lcov:"LCOV tracefile",cobertura:"Cobertura XML"};
 const MAX_REPORT_BYTES=32*1024*1024;
@@ -533,6 +535,8 @@ function parse(text){
     const name=match[1], nums=match.slice(2,7).map(Number),[a,b,c,d,n]=nums;
     if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))
       throw Error("Invalid location or count on line "+(i+2));
+    if(Math.max(a,b,c,d)>MAX_POSITION)
+      throw Error("Line "+(i+2)+" has a line or column number above the limit of "+MAX_POSITION);
     const key=JSON.stringify([name,a,b,c,d]), old=blocks.get(key);
     if(old&&old.n!==n)throw Error("Conflicting counts on line "+(i+2));
     blocks.set(key,{name,n,hit:old?.hit||/[1-9]/.test(match[7])});
@@ -554,6 +558,7 @@ function validateLineList(raw,field,filePath,allowZero=false){
   const seen=new Set();
   for(const item of raw){
     if(!isPosInt(item)&&!(allowZero&&item===0))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
+    if(item>MAX_POSITION)throw Error(JSON.stringify(filePath)+": "+field+" contains a line number above the limit of "+MAX_POSITION);
     if(seen.has(item))throw Error(JSON.stringify(filePath)+": "+field+" contains duplicate line number "+item+".");
     seen.add(item);
   }
