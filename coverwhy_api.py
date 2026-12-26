@@ -241,6 +241,7 @@ class Shape:
     open_object: bool
     items: Any
     trail: tuple[str, ...]
+    deprecated: bool
 
 
 def _shape(doc: Document, raw: Any, trail: tuple[str, ...]) -> Shape:
@@ -301,7 +302,24 @@ def _shape(doc: Document, raw: Any, trail: tuple[str, ...]) -> Shape:
             atom = ("integer" if value == value.to_integral_value() else "noninteger") if tag == "number" else tag
             if atom not in types:
                 raise _Unknown("enum and explicit type constraints overlap ambiguously")
-    return Shape(types, values, fields, req, additional, node.get("items"), refs)
+        # An enum covering the complete finite boolean/null type domain
+        # adds no effective restriction. Do not claim a false narrowing.
+        if types <= {"boolean", "null"}:
+            domain: set[Scalar] = set()
+            if "boolean" in types:
+                domain.update({("boolean", False), ("boolean", True)})
+            if "null" in types:
+                domain.add(("null", None))
+            if values == domain:
+                values = None
+        elif types & {"object", "array"}:
+            # Scalar-only enum values render structural alternatives unreachable.
+            # Do not infer field/item semantics from an impossible branch.
+            raise _Unknown("enum interacting with structural types")
+    deprecated = node.get("deprecated", False)
+    if type(deprecated) is not bool:
+        raise _Unknown("invalid schema deprecation annotation")
+    return Shape(types, values, fields, req, additional, node.get("items"), refs, deprecated)
 
 
 class _Report:
@@ -360,6 +378,9 @@ def _compare_schema(report: _Report, left: Document, right: Document, old: Any, 
     except _Unknown as exc:
         report.emit("inconclusive", "schema_unknown", str(exc) + "; schema compatibility unverified.", op, loc)
         return
+    if a.deprecated != b.deprecated:
+        report.emit("inconclusive", "schema_deprecation_changed",
+                    "Schema deprecation declaration changed; lifecycle policy is not evaluated.", op, loc)
     request = direction == "request"
     risk = "breaking_candidate"
     if a.types != b.types:
@@ -469,6 +490,15 @@ def _parameters(report: _Report, doc: Document, path: dict[str, Any], operation:
     return merged
 
 
+def _lifecycle(report: _Report, old: dict[str, Any], new: dict[str, Any],
+               op: tuple[str, str], loc: tuple[str, ...] = ()) -> None:
+    a, b = old.get("deprecated", False), new.get("deprecated", False)
+    if (type(a) is not bool or type(b) is not bool or a != b
+            or "x-sunset" in old or "x-sunset" in new):
+        report.emit("inconclusive", "lifecycle_metadata_unverified",
+                    "Deprecation or sunset declaration changed or is not verified; review lifecycle policy.", op, loc)
+
+
 def _compare_params(report: _Report, left: Document, right: Document, a_path: dict[str, Any],
                     b_path: dict[str, Any], a_op: dict[str, Any], b_op: dict[str, Any], op: tuple[str, str]) -> None:
     try:
@@ -489,6 +519,7 @@ def _compare_params(report: _Report, left: Document, right: Document, a_path: di
                         op, loc)
         else:
             x, y = a[key], b[key]
+            _lifecycle(report, x, y, op, loc)
             if x.get("required", False) != y.get("required", False):
                 required = y.get("required", False)
                 report.emit("breaking_candidate" if required else "additive", "request_parameter_required_changed",
@@ -665,6 +696,7 @@ def compare_documents(left: Document, right: Document, *, show_identifiers: bool
                 report.emit("inconclusive", "operation_unknown", "Malformed HTTP operation.", op)
             else:
                 a, b = p[method], q[method]
+                _lifecycle(report, a, b, op)
                 effective_a = {key: a.get(key, p.get(key, left.root.get(key))) for key in ("servers", "security")}
                 effective_b = {key: b.get(key, q.get(key, right.root.get(key))) for key in ("servers", "security")}
                 if any(key in scope for scope in (a, b, p, q) for key in ("servers", "security")):

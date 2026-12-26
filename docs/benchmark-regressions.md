@@ -70,8 +70,12 @@ from 0 to 10000, with equality to the threshold counted if the timing changed.
    descriptive median ± standard deviation bands warns about observed spread;
    those are not confidence intervals and do not establish significance.
    Changed shared selected machine metadata is reported without exposing its
-   values. Even identical metadata does not guarantee a comparable workload
-   or machine state.
+   values. An explicit recorded mismatch makes all usable matched timing
+   pairs **environment-drift/inconclusive**: the numeric movements remain
+   visible as observations, but are not ranked or counted as regression,
+   improvement or within-threshold candidates. Even identical metadata does
+   not guarantee a comparable workload or machine state; missing metadata
+   remains unverified.
 5. **Actionable report:** ranks the largest threshold-crossing relative
    increases/decreases, shows previous/current timing, descriptive spread,
    sample counts in JSON, and names only on explicit request. Text is concise;

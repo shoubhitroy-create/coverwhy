@@ -44,5 +44,8 @@ single combined gate. Existing CoverWhy coverage and test-result interfaces
 are unchanged. The tools do not run tests or scanners, fetch source or
 dependencies, create API contracts, patch files, verify causal relationships,
 or certify safety. Each parser uses supported input shapes and input bounds.
-Default reports withhold original names/paths and content. Even summarized
-observations can be sensitive; review them privately before sharing.
+Default reports minimize identifying details according to each documented
+schema. Dependency names and exact version values are now withheld unless
+explicitly requested. Do not treat any summary as anonymized: metadata,
+counts, labels or identifiers chosen for inspection can still be sensitive.
+Review outputs privately before sharing.

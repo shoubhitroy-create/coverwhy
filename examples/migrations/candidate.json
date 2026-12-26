@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "complete": true,
+  "order": {
+    "kind": "integer",
+    "contiguous": true,
+    "first": 1,
+    "append_only": true
+  },
+  "migrations": [
+    {
+      "id": "001",
+      "path": "migrations/001.sql",
+      "sha256": "743781c92f390949164354ea00f44bb37e0e1b4c24e700b19d0b79c35d8e3fb2",
+      "sequence": 1
+    },
+    {
+      "id": "004",
+      "path": "migrations/004.sql",
+      "sha256": "481e9698a56c23b00805f6872fa84d135a46883e7ee749f59fa8b88405e1d5e9",
+      "sequence": 2
+    },
+    {
+      "id": "005",
+      "path": "migrations/005.sql",
+      "sha256": "7ad9208fd8e4b1225668fd4e758246762e0a7096b41e37af1fe8ce812b083e2f",
+      "sequence": 4
+    }
+  ]
+}

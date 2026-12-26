@@ -55,9 +55,14 @@ your project code.
   prove same artifacts.
 - Input paths, npm install-location paths, source URLs, declaration specs,
   opaque versions and integrity hashes are never emitted. Record IDs are
-  local to a report, not stable public package IDs. Package names and known
-  version strings themselves may be private (a malicious file can put secrets
-  even in plausible names); review the private output before sharing.
+  local to a report, not stable public package IDs. The default report also
+  withholds package names and version text, including duplicate-installation
+  and root declaration groups. It retains stable report-pair package aliases,
+  observation categories and known-version counts. Use the explicit
+  --show-identifiers option for private local triage to see package names and
+  supported version strings; opaque versions, source URLs and hashes remain
+  withheld. Even plausible names/version metadata can contain secrets.
+  Review any report before sharing.
 
 The text view shows at most 20 changed records. Use `--json` to inspect all
 bounded changed records, separate installed/pinned vs workspace counts,
@@ -71,7 +76,11 @@ python -m coverwhy_dependencies compare before.txt after.txt --max-added 2 --den
 
 `--max-added N` counts new recorded locations/definitions, not unique
 packages. `--deny-downgrades` is violated if any known precedence decreases,
-inconclusive if unknown precedence can hide a decrease. `--deny-source-changes`
+inconclusive if unknown precedence or unmatched installation locations for the
+same recorded actual package identity can hide a decrease. Such location
+changes remain an addition and removal, not an inferred correspondence.
+Unrelated package additions/removals do not establish a version downgrade.
+`--deny-source-changes`
 checks paired npm records for changes to recorded sources, hashes or link
 markers; absent recorded fields make that check inconclusive, and Python
 cannot evaluate it. New and removed entries are a different comparison and
@@ -108,6 +117,6 @@ rejected rather than partially compared.
   the export actually completed.
 
 Programmatic entrypoints are `read_snapshot(path, format="auto"|"npm"|"python")`
-and `compare_snapshots(base, candidate, policy=None)`. Snapshot objects include
+and `compare_snapshots(base, candidate, policy=None, show_identifiers=False)`. Snapshot objects include
 private raw metadata internally; never serialize a Snapshot. The comparison
 returns a versioned dictionary with bounded explicit report fields.

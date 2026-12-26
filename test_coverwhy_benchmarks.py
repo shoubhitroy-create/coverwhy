@@ -1,5 +1,7 @@
 """Saved benchmark producer shapes, comparison arithmetic, malformed evidence."""
 from decimal import Decimal
+import errno
+import io
 from pathlib import Path
 import json
 import random
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from coverwhy_benchmarks import (
     InputError, MAX_BYTES, MAX_IDENTITIES, MAX_ROWS, compare, parse_json,
@@ -299,6 +302,39 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(r["machine_context"]["one_side_only_fields"],["machine"])
         self.assertNotIn(secret,json.dumps(r))
 
+    def test_explicit_machine_context_drift_withholds_candidate_classification(self):
+        first = py(pyrow("regressed", median=1, spread=0.5),
+                   pyrow("improved", median=2), pyrow("unchanged", median=1),
+                   machine={"python_version": "3.12"})
+        second = py(pyrow("regressed", median=Decimal("1.16057"), spread=0.5),
+                    pyrow("improved", median=1), pyrow("unchanged", median=1),
+                    machine={"python_version": "3.13"})
+        r = compare(first, second, Decimal(10))
+        self.assertEqual(r["machine_context"]["status"], "changed")
+        self.assertEqual(r["observed_pairs"], 3)
+        self.assertEqual(r["compared_pairs"], 0)
+        self.assertEqual(r["environment_drift_inconclusive"], 3)
+        self.assertEqual((r["regression_candidates"], r["improvement_candidates"], r["within_threshold"]), (0,0,0))
+        self.assertEqual(r["largest_regressions"]["count"], 0)
+        self.assertEqual(r["largest_improvements"]["count"], 0)
+        self.assertEqual(r["largest_environment_drift_observations"]["count"], 2)
+        self.assertEqual(Decimal(r["pairs"][0]["change_percent"]), Decimal("16.057"))
+        self.assertTrue(r["pairs"][0]["observed_effect_threshold_crossed"])
+        self.assertEqual(r["pairs"][0]["variability"], "descriptive_spread_bands_overlap")
+        self.assertEqual(r["pairs"][0]["state"], "environment_drift_inconclusive")
+        from coverwhy_benchmarks import render_comparison
+        text = render_comparison(r)
+        self.assertIn("classification inconclusive", text)
+        self.assertIn("16.057000%", text)
+
+    def test_google_context_drift_also_downgraded(self):
+        before = parse_snapshot({"benchmarks":[grow(val=100)], "context":{"num_cpus":4}}, "google-benchmark")
+        after = parse_snapshot({"benchmarks":[grow(val=125)], "context":{"num_cpus":8}}, "google-benchmark")
+        r = compare(before, after, Decimal(10))
+        self.assertEqual(r["environment_drift_inconclusive"], 1)
+        self.assertEqual(r["regression_candidates"], 0)
+        self.assertEqual(Decimal(r["pairs"][0]["change_percent"]), 25)
+
     def test_random_exact_percentage_crossings(self):
         rng=random.Random(2304)
         for _ in range(100):
@@ -362,8 +398,51 @@ class CliTests(unittest.TestCase):
         assert proc.stdout is not None
         proc.stdout.close()
         _,err=proc.communicate(input=payload,timeout=10)
-        self.assertEqual(proc.returncode,0)
+        self.assertEqual(proc.returncode,0,err)
         self.assertNotIn(b"BrokenPipeError",err)
+        self.assertNotIn(b"Traceback",err)
+
+    def test_windows_pipe_error_classification_is_not_general_output_success(self):
+        import coverwhy_benchmarks as module
+        with patch.object(module.os, "name", "nt"):
+            err = OSError(errno.EINVAL, "simulated closed Windows CRT pipe")
+            self.assertTrue(module._broken_stdout_error(err, True))
+            self.assertFalse(module._broken_stdout_error(err, False))
+            self.assertFalse(module._broken_stdout_error(OSError(errno.ENOSPC, "disk full"), True))
+        self.assertTrue(module._broken_stdout_error(BrokenPipeError(errno.EPIPE, "closed"), False))
+
+    def test_failed_buffer_is_quarantined_even_when_redirect_does_not_fix_it(self):
+        import coverwhy_benchmarks as module
+        stale = Mock()
+        stale.fileno.return_value = 1
+        stale.flush.side_effect = OSError(errno.EINVAL, "simulated persistent Windows buffer")
+        stale.close.side_effect = OSError(errno.EINVAL, "simulated bad handle")
+        sink = Mock()
+        sink.fileno.return_value = 9
+        with patch.object(module.sys, "stdout", stale), patch.object(module.sys, "__stdout__", stale), \
+                patch.object(module, "open", return_value=sink, create=True), \
+                patch.object(module.os, "dup2") as redirect:
+            module._discard_failed_stdout()
+            redirect.assert_called_once_with(9, 1)
+            stale.flush.assert_called_once()
+            stale.close.assert_called_once()
+            self.assertIs(module.sys.stdout, sink)
+            self.assertIs(module.sys.__stdout__, sink)
+
+    def test_ordinary_output_failure_remains_error(self):
+        import coverwhy_benchmarks as module
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "saved.json"
+            path.write_text(json.dumps({"benchmarks":[pyrow()]}))
+            broken = Mock()
+            broken.write.side_effect = OSError(errno.ENOSPC, "simulated full output")
+            with patch.object(module.sys, "stdout", broken), patch.object(module.sys, "stderr", io.StringIO()) as errors, \
+                    patch.object(module, "_stdout_is_pipe", return_value=False), \
+                    patch.object(module, "_discard_failed_stdout") as discard:
+                code = module.main(["--format", "pytest-benchmark", str(path)])
+                self.assertEqual(code, 2)
+                self.assertIn("Cannot write report output", errors.getvalue())
+                discard.assert_called_once()
 
 
 if __name__ == "__main__":

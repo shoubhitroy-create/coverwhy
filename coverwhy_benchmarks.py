@@ -10,6 +10,8 @@ import argparse
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
+import contextlib
+import errno
 import json
 import os
 import re
@@ -36,7 +38,7 @@ _BASIS = (
     "Only saved timing evidence is compared. Percentage changes use the previous observed value as denominator. "
     "Threshold crossings are descriptive candidates, not proof of a code regression or statistical significance. "
     "Standard deviations describe measurements or repeated-run averages; spread bands are not confidence intervals. "
-    "Different clocks, measurement bases and incomplete repetitions are not compared. "
+    "Different clocks, measurement bases and incomplete repetitions are not compared. Explicit machine metadata drift makes regression classification inconclusive. "
     "Matching requires exact unique benchmark identities; absence from a file does not prove a benchmark was deleted."
 )
 
@@ -566,6 +568,8 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
     threshold = _number(threshold_percent)
     if threshold > 10000:
         raise InputError("Threshold exceeds 10000 percent.")
+    machine_context = _context_change(before, after)
+    environment_drift = machine_context["status"] == "changed"
     left: dict[tuple[str, ...], list[Measurement]] = {}
     right: dict[tuple[str, ...], list[Measurement]] = {}
     for collection, snap in ((left, before), (right, after)):
@@ -578,6 +582,7 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
     absent_after = []
     ranked_regressions: list[tuple[Decimal, int, dict[str, Any]]] = []
     ranked_improvements: list[tuple[Decimal, int, dict[str, Any]]] = []
+    ranked_environment_observations: list[tuple[Decimal, int, dict[str, Any]]] = []
     for key in sorted(set(left) | set(right)):
         a, b = left.get(key, []), right.get(key, [])
         if len(a) > 1 or len(b) > 1 or any(x.issue == "ambiguous_google_rows" for x in a + b):
@@ -620,6 +625,9 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
                 state = "regression_candidate"
             elif crossing and difference < 0:
                 state = "improvement_candidate"
+            observed_direction = "increase" if difference > 0 else "decrease" if difference < 0 else "equal"
+            if environment_drift:
+                state = "environment_drift_inconclusive"
             variability = "spread_unavailable"
             if first.spread is not None and second.spread is not None:
                 lo1 = max(Decimal(0), first.seconds - first.spread)
@@ -628,7 +636,9 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
                 hi2 = second.seconds + second.spread
                 variability = ("descriptive_spread_bands_overlap" if max(lo1, lo2) <= min(hi1, hi2)
                                else "descriptive_spread_bands_separate")
-            record = {**common, "state": state, "change_percent": _pct_text(pct),
+            record = {**common, "state": state, "observed_direction": observed_direction,
+                      "observed_effect_threshold_crossed": crossing and difference != 0,
+                      "change_percent": _pct_text(pct),
                       "change_seconds": _decimal_text(difference),
                       "variability": variability, "statistic": first.statistic,
                       "before_seconds": _decimal_text(first.seconds), "after_seconds": _decimal_text(second.seconds),
@@ -639,13 +649,19 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
                 ranked_regressions.append((pct, -first.slot, record))
             elif state == "improvement_candidate":
                 ranked_improvements.append((-pct, -first.slot, record))
+            elif environment_drift and difference != 0:
+                ranked_environment_observations.append((abs(pct), -first.slot, record))
     ranked_regressions.sort(reverse=True)
     ranked_improvements.sort(reverse=True)
+    ranked_environment_observations.sort(reverse=True)
     counts = Counter(r["state"] for r in matches)
     return {"format": before.kind, "clock": before.clock, "threshold_percent": format(threshold, "f"),
             "basis": _BASIS, "before": summary(before, show_names), "after": summary(after, show_names),
-            "machine_context": _context_change(before, after),
-            "compared_pairs": len(matches), "regression_candidates": counts["regression_candidate"],
+            "machine_context": machine_context,
+            "observed_pairs": len(matches),
+            "compared_pairs": len(matches) - counts["environment_drift_inconclusive"],
+            "environment_drift_inconclusive": counts["environment_drift_inconclusive"],
+            "regression_candidates": counts["regression_candidate"],
             "improvement_candidates": counts["improvement_candidate"],
             "within_threshold": counts["within_threshold"],
             "pairs": sorted(matches, key=lambda x: x["before_slot"]),
@@ -655,6 +671,8 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
             "only_after": sorted(absent_before, key=lambda x: x["slot"]),
             "largest_regressions": {"count": len(ranked_regressions), "rows": [x[2] for x in ranked_regressions[:TOP]]},
             "largest_improvements": {"count": len(ranked_improvements), "rows": [x[2] for x in ranked_improvements[:TOP]]},
+            "largest_environment_drift_observations": {"count": len(ranked_environment_observations),
+                "rows": [x[2] for x in ranked_environment_observations[:TOP]]},
             "interpretation": ("Google wall selects producer-reported real_time, including manually defined timing if used. "
                                "A Google iteration value is one run's per-operation average; repeated-run median compares "
                                "a median of those averages, not the distribution of individual operations. "
@@ -703,16 +721,24 @@ def render_comparison(report: dict[str, Any]) -> str:
     lines = [f"{report['format']} / {report['clock']} clock; threshold {report['threshold_percent']}%.",
              f"Comparable pairs: {report['compared_pairs']}; regression candidates: {report['regression_candidates']}; "
              f"improvement candidates: {report['improvement_candidates']}; within threshold: {report['within_threshold']}.",
+             f"Environment-drift inconclusive pairs: {report['environment_drift_inconclusive']}; "
+             f"observed timing pairs including those: {report['observed_pairs']}.",
              f"Unavailable pairs: {len(report['unavailable_pairs'])}; ambiguous groups: "
              f"{len(report['ambiguous_identity_groups'])}; only in before/after: {len(report['only_before'])}/"
              f"{len(report['only_after'])}.",
              f"Machine metadata: {report['machine_context']['status'].replace('_', ' ')}."]
-    for field, label in (("largest_regressions", "Largest relative increases"),
-                         ("largest_improvements", "Largest relative decreases")):
+    if report["machine_context"]["status"] == "changed":
+        lines.append("Explicit machine metadata differences make regression and improvement classification inconclusive.")
+        rankings = [("largest_environment_drift_observations", "Largest recorded timing differences (observation only)")]
+    else:
+        rankings = [("largest_regressions", "Largest relative increases"),
+                    ("largest_improvements", "Largest relative decreases")]
+    for field, label in rankings:
         lines.append(label + ":")
         rows = report[field]["rows"]
         if not rows:
-            lines.append("  No threshold-crossing comparable observations.")
+            lines.append("  No recorded timing differences." if report["machine_context"]["status"] == "changed"
+                         else "  No threshold-crossing comparable observations.")
         for row in rows[:5]:
             lines.append(f"  Slot {row['before_slot']} -> {row['after_slot']}{_safe_name(row)}: "
                          f"{_format_time(row['before_seconds'])} -> {_format_time(row['after_seconds'])}, "
@@ -728,6 +754,46 @@ def render_comparison(report: dict[str, Any]) -> str:
     if report["before"]["privacy"] == "includes private benchmark names":
         lines.append("This local diagnostic contains private benchmark names; review before sharing.")
     return "\n".join(lines)
+
+
+def _stdout_is_pipe() -> bool:
+    try:
+        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
+    # Windows CRT writes to an anonymous pipe whose reader closed can raise
+    # EINVAL rather than BrokenPipeError. Restrict that mapping to pipe
+    # handles so real file/device output errors are not reported as success.
+    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
+            or os.name == "nt" and pipe and (
+                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
+
+
+def _discard_failed_stdout() -> None:
+    """Quarantine a failed buffered stream before interpreter shutdown.
+
+    Merely dup2'ing fd 1 may leave a Windows TextIOWrapper/BufferedWriter
+    with an unwritten buffer or an unusable handle. Drain/close the original
+    if possible, and replace the interpreter's stdout reference with a live
+    null stream so the shutdown flush cannot turn the intended exit into 120.
+    """
+    old = sys.stdout
+    sink = open(os.devnull, "w", encoding="utf-8")
+    with contextlib.suppress(AttributeError, OSError, ValueError):
+        os.dup2(sink.fileno(), old.fileno())
+    with contextlib.suppress(OSError, ValueError):
+        old.flush()
+    # Keep sink alive through interpreter finalization, even when close or
+    # flush of the old wrapper fails. Do not let its destructor retry via
+    # sys.stdout/sys.__stdout__.
+    sys.stdout = sink
+    if sys.__stdout__ is old:
+        sys.__stdout__ = sink  # type: ignore[misc]  # intentionally replace broken original stream
+    with contextlib.suppress(OSError, ValueError):
+        old.close()
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -753,15 +819,19 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             report = compare(snaps[0], snaps[1], _threshold(args.threshold), args.show_names)
             text = render_comparison(report)
-        print(json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False) if args.json else text, flush=True)
+        output = json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False) if args.json else text
+        pipe = _stdout_is_pipe()
+        try:
+            print(output, flush=True)
+        except OSError as exc:
+            _discard_failed_stdout()
+            if not _broken_stdout_error(exc, pipe):
+                print("Benchmark evidence: Cannot write report output.", file=sys.stderr)
+                return 2
         return 0  # diagnostic only: no gate, including threshold crossings
     except InputError as error:
         print(f"Benchmark evidence: {error}", file=sys.stderr)
         return 2
-    except BrokenPipeError:
-        with open(os.devnull, "w") as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
-        return 0
 
 
 if __name__ == "__main__":

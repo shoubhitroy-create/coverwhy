@@ -137,6 +137,38 @@ class ApiTest(unittest.TestCase):
         result = compare(doc({"/a": {"post": operation(body=a)}}), doc({"/a": {"post": operation(body=b)}}))
         self.assertEqual(codes(result), {("request_types_changed", "inconclusive")})
 
+    def test_complete_finite_enum_domain_is_not_narrowing_or_widening(self):
+        for typ, enum in (("boolean", [True, False]), ("null", [None]),
+                          (["boolean", "null"], [True, False, None])):
+            a, b = {"type": typ}, {"type": typ, "enum": enum}
+            for x, y in ((a, b), (b, a)):
+                result = compare(doc({"/a": {"post": operation(body=x, out=x)}}),
+                                 doc({"/a": {"post": operation(body=y, out=y)}}))
+                self.assertEqual(result["findings"], [])
+        a = {"type": "boolean", "nullable": True}
+        b = {"type": "boolean", "nullable": True, "enum": [True, False]}
+        result = compare(doc({"/a": {"post": operation(body=a)}}, version="3.0.3"),
+                         doc({"/a": {"post": operation(body=b)}}, version="3.0.3"))
+        self.assertEqual(codes(result), {("request_enum_changed", "breaking_candidate")})
+
+    def test_scalar_enum_on_structural_union_is_inconclusive(self):
+        a = {"type": ["object", "null"], "enum": [None], "properties": {}}
+        b = {"type": ["object", "null"], "enum": [None], "properties": {"x": {"type": "string"}}, "required": ["x"]}
+        result = compare(doc({"/a": {"post": operation(body=a)}}), doc({"/a": {"post": operation(body=b)}}))
+        self.assertEqual(codes(result), {("schema_unknown", "inconclusive")})
+
+    def test_lifecycle_changes_and_ref_siblings_not_silently_ignored(self):
+        a = operation(out={"type": "string", "deprecated": False})
+        b = operation(out={"type": "string", "deprecated": True})
+        b["deprecated"] = True
+        result = compare(doc({"/a": {"get": a}}), doc({"/a": {"get": b}}))
+        self.assertEqual(codes(result), {("schema_deprecation_changed", "inconclusive"),
+                                         ("lifecycle_metadata_unverified", "inconclusive")})
+        a = doc({"/a": {"get": operation(out={"$ref": "#/components/schemas/F", "deprecated": True,
+                                             "x-sunset": "2030-01-01"})}},
+                components={"schemas": {"F": {"type": "string"}}})
+        self.assertEqual(codes(compare(a, a)), {("schema_unknown", "inconclusive")})
+
     def test_openapi31_const_as_singleton_enum(self):
         a = {"type": "string", "enum": ["a", "b"]}
         b = {"type": "string", "const": "a"}

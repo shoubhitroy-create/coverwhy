@@ -60,7 +60,7 @@ comparison is inconclusive. Custom schema dialects, allOf/anyOf/oneOf,
 readOnly/writeOnly directional fields, regex/format/numeric constraints,
 schema-valued additionalProperties and compound enum values are deliberately
 outside the interpreted subset. Webhooks, callbacks, response headers and
-parameter content/serialization changes require manual review. Authentication,
+parameter content/serialization changes require manual review. Deprecation and sunset changes are review observations, not evaluated lifecycle policy. Authentication,
 content negotiation, server implementation, custom client handling, generated
 client behavior and relative server URL resolution are not validated.
 

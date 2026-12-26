@@ -1,0 +1,21 @@
+goos: linux
+goarch: amd64
+pkg: example.test/demo
+cpu: fixture
+,before.txt,,after.txt,,,
+,sec/op,CI,sec/op,CI,vs base,P
+Alpha-4,1.0000000000000001e-07,2%,1.2500000000000002e-07,2%,+25.00%,p=0.000 n=10
+Beta-4,5.005000000000001e-07,0%,5.01e-07,1%,~,p=0.541 n=10
+geomean,2.2371857321197072e-07,,2.5024987512484416e-07,,+11.86%,
+
+,before.txt,,after.txt,,,
+,B/op,CI,B/op,CI,vs base,P
+Alpha-4,32,0%,64,0%,+100.00%,p=0.000 n=10
+Beta-4,5,0%,5,0%,~,p=1.000 n=10
+geomean,12.649110640673516,,17.888543819998315,,+41.42%,
+
+,before.txt,,after.txt,,,
+,allocs/op,CI,allocs/op,CI,vs base,P
+Alpha-4,1,0%,2,0%,+100.00%,p=0.000 n=10
+Beta-4,3,0%,3,0%,~,p=1.000 n=10
+geomean,1.7320508075688772,,2.4494897427831783,,+41.42%,

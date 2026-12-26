@@ -9,7 +9,7 @@ import stat
 import sys
 import unicodedata
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence
+from typing import Any, NoReturn, Optional, Sequence
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ENTRIES = 20_000
@@ -406,7 +406,7 @@ def _group_view(g: Optional[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
-            policy: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+            policy: Optional[dict[str, Any]], possible_move_groups: int) -> Optional[dict[str, Any]]:
     if policy is None:
         return None
     if not isinstance(policy, dict) or set(policy) - _POLICY_FIELDS:
@@ -425,7 +425,7 @@ def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
             continue
         if rule == "deny_downgrades":
             status = ("violated" if counts["downgraded"] else
-                      "inconclusive" if counts["uncomparable"] else "satisfied")
+                      "inconclusive" if counts["uncomparable"] or possible_move_groups else "satisfied")
         elif format == "python":
             status = "inconclusive"
         else:
@@ -438,17 +438,32 @@ def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
                                           or r["integrity_change"] == "not_recorded" for r in paired)
                 else "satisfied"
             )
-        checks.append({"rule": rule, "status": status})
+        check: dict[str, Any] = {"rule": rule, "status": status}
+        if rule == "deny_downgrades":
+            check["possible_location_move_groups"] = possible_move_groups
+        checks.append(check)
     states = {c["status"] for c in checks}
     status = "violated" if "violated" in states else ("inconclusive" if "inconclusive" in states else "satisfied")
     return {"status": status, "checks": checks, "advisory_only": True}
 
 
-def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[dict[str, Any]] = None,
+                      show_identifiers: bool = False) -> dict[str, Any]:
+    if type(show_identifiers) is not bool:
+        raise DependencyInputError("identifier display must be explicitly boolean")
     if base.format != candidate.format:
         raise DependencyInputError("compare snapshots from the same dependency ecosystem")
     format = base.format
     rows = []
+    # Report-local identifiers, consistently reused across location, duplicate
+    # and declaration rows. No persistent hash or raw name in the default view.
+    names = set(base.root_declarations) | set(candidate.root_declarations)
+    for snap in (base, candidate):
+        for entry in snap.entries.values():
+            names.update((entry.name, entry.actual_name))
+    aliases = {name: f"package-{n}" for n, name in enumerate(sorted(names), 1)}
+    removed_by_name: dict[str, int] = {}
+    added_by_name: dict[str, int] = {}
     counts = dict.fromkeys(_STATUSES, 0)
     location_counts = {"installed_or_pinned": dict.fromkeys(_STATUSES, 0),
                        "workspace_definitions": dict.fromkeys(_STATUSES, 0)}
@@ -465,14 +480,25 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
         else:
             status, basis = _change(left.version, right.version, format)
         counts[status] += 1
+        # Do not match relocated installs. A same actual package with unmatched
+        # locations on both sides can conceal an ordering decrease. A pure
+        # addition/removal of different identities is not such an ambiguity.
+        if status == "removed" and left is not None and left.location != "workspace_entry":
+            removed_by_name[left.actual_name] = removed_by_name.get(left.actual_name, 0) + 1
+        if status == "added" and right is not None and right.location != "workspace_entry":
+            added_by_name[right.actual_name] = added_by_name.get(right.actual_name, 0) + 1
         bucket = "workspace_definitions" if current.location == "workspace_entry" else "installed_or_pinned"
         location_counts[bucket][status] += 1
         paired = left is not None and right is not None
         row = {
-            "record_id": ordinal, "name": current.name, "actual_name_before": left.actual_name if left else None,
-            "actual_name_after": right.actual_name if right else None, "location_kind": current.location,
-            "status": status, "version_basis": basis,
-            "version_before": _safe_version(left, format), "version_after": _safe_version(right, format),
+            "record_id": ordinal, "package_id": aliases[current.name],
+            "actual_package_before_id": aliases[left.actual_name] if left else None,
+            "actual_package_after_id": aliases[right.actual_name] if right else None,
+            "location_kind": current.location, "status": status, "version_basis": basis,
+            "version_before_recorded": left is not None and left.version is not None,
+            "version_after_recorded": right is not None and right.version is not None,
+            "version_before_orderable": _safe_version(left, format) is not None,
+            "version_after_orderable": _safe_version(right, format) is not None,
             "directness_before": left.directness if left else None,
             "directness_after": right.directness if right else None,
             "scope_before": list(left.scopes) if left else [], "scope_after": list(right.scopes) if right else [],
@@ -483,6 +509,10 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
             "link_changed": left.linked != right.linked if left and right else None,
             "recorded_name_changed": left.actual_name != right.actual_name if left and right else None,
         }
+        if show_identifiers:
+            row.update(name=current.name, actual_name_before=left.actual_name if left else None,
+                       actual_name_after=right.actual_name if right else None,
+                       version_before=_safe_version(left, format), version_after=_safe_version(right, format))
         # An unchanged version may still have changed recorded provenance or
         # directness. Keep such records and distinguish from ordering claims.
         if paired:
@@ -502,32 +532,51 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
     for name in sorted(bg.keys() | cg.keys()):
         before, after = _group_view(bg.get(name)), _group_view(cg.get(name))
         if before["locations"] > 1 or after["locations"] > 1:
-            duplicates.append({"name": name, "before": before, "after": after,
-                               "recorded_set_or_count_changed": (
-                                   before != after or
-                                   (bg.get(name) or {}).get("all_versions", set()) !=
-                                   (cg.get(name) or {}).get("all_versions", set())
-                               )})
+            changed = (before != after or (bg.get(name) or {}).get("all_versions", set()) !=
+                       (cg.get(name) or {}).get("all_versions", set()))
+            for view in (before, after):
+                view["recognized_version_count"] = len(view["versions"])
+                if not show_identifiers:
+                    del view["versions"]
+            duplicate = {"package_id": aliases[name], "before": before, "after": after,
+                         "recorded_set_or_count_changed": changed}
+            if show_identifiers:
+                duplicate["name"] = name
+            duplicates.append(duplicate)
     declarations = []
     for name in sorted(base.root_declarations.keys() | candidate.root_declarations.keys()):
         old, new = base.root_declarations.get(name, ()), candidate.root_declarations.get(name, ())
         if old != new:
-            declarations.append({"name": name, "scope_before": [k for k, _ in old],
-                                 "scope_after": [k for k, _ in new], "declaration_changed": True})
+            declaration = {"package_id": aliases[name], "scope_before": [k for k, _ in old],
+                           "scope_after": [k for k, _ in new], "declaration_changed": True}
+            if show_identifiers:
+                declaration["name"] = name
+            declarations.append(declaration)
+    possible_moves = []
+    for name in sorted(removed_by_name.keys() & added_by_name.keys()):
+        move = {"package_id": aliases[name], "removed_locations": removed_by_name[name],
+                "added_locations": added_by_name[name]}
+        if show_identifiers:
+            move["name"] = name
+        possible_moves.append(move)
     return {
         "schema_version": 1, "ecosystem": format, "advisory_only": True,
+        "identifiers_included": show_identifiers,
         "base_lockfile_version": base.lockfile_version, "candidate_lockfile_version": candidate.lockfile_version,
         "base_records": len(base.entries), "candidate_records": len(candidate.entries),
         "counts": counts, "counts_by_location": location_counts, "metadata_changed_records": sum(r["metadata_changed"] for r in rows),
         "changes": [r for r in rows if r["status"] != "unchanged" or r["metadata_changed"]],
         "duplicate_installations": duplicates, "root_declaration_changes": declarations,
-        "policy": _policy(rows, counts, format, policy),
+        "possible_location_move_groups": possible_moves,
+        "policy": _policy(rows, counts, format, policy, len(possible_moves)),
         "limits": [
             "Recorded locations and workspace definitions, not verified installed packages. A moved location may be added and removed.",
             "Ordering uses a numeric version subset; uncomparable changes are not upgrades or downgrades.",
             "Root declarations do not establish the transitive dependency graph; Python pins have unknown directness.",
             "Source and integrity changes describe recorded fields, not trust, vulnerabilities or exploitability.",
-            "This private report includes package names and supported version strings; review before sharing.",
+            "Same actual package names at unmatched install locations can conceal downgrades; no move is inferred.",
+            "Opt-in package names and supported version strings may be private; review before sharing."
+            if show_identifiers else "Package names and version text are withheld; identifiers are report-local.",
         ],
     }
 
@@ -543,14 +592,18 @@ def _text(result: dict[str, Any]) -> str:
         out.append("Workspace definitions (already counted above): " +
                    ", ".join(f"{workspaces[status]} {status}" for status in _STATUSES if workspaces[status]))
     for row in result["changes"][:20]:
-        version = f"{row['version_before'] or '?'} -> {row['version_after'] or '?'}"
+        evidence = (f"{row.get('version_before') or '?'} -> {row.get('version_after') or '?'}"
+                    if result["identifiers_included"] else row["version_basis"])
         suffix = "; metadata changed" if row["metadata_changed"] else ""
-        out.append(f"- #{row['record_id']} {row['name']} ({row['location_kind']}): {row['status']} "
-                   f"({version}{suffix})")
+        out.append(f"- #{row['record_id']} {row.get('name', row['package_id'])} ({row['location_kind']}): "
+                   f"{row['status']} ({evidence}{suffix})")
     if len(result["changes"]) > 20:
         out.append("Showing first 20 changed records; use --json for the full bounded report.")
     out.append(f"Packages with multiple recorded locations: {len(result['duplicate_installations'])}.")
     out.append(f"Changed root dependency declarations: {len(result['root_declaration_changes'])}.")
+    if result["possible_location_move_groups"]:
+        out.append(f"Same-package unmatched location groups: {len(result['possible_location_move_groups'])}; "
+                   "no move or downgrade correspondence inferred.")
     if result["policy"] is not None:
         out.append("Declared policy (advisory): " + result["policy"]["status"] + ".")
         out.extend("  " + check["rule"] + ": " + check["status"] for check in result["policy"]["checks"])
@@ -558,14 +611,22 @@ def _text(result: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(2, "coverwhy-dependencies: invalid arguments; see --help\n")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _Parser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     compare = sub.add_parser("compare", help="compare two local dependency snapshots")
     compare.add_argument("base")
     compare.add_argument("candidate")
     compare.add_argument("--format", choices=("auto", "npm", "python"), default="auto")
     compare.add_argument("--json", action="store_true")
+    compare.add_argument("--show-identifiers", action="store_true",
+                         help="include private package names and supported version strings")
     compare.add_argument("--max-added", type=int)
     compare.add_argument("--deny-downgrades", action="store_true")
     compare.add_argument("--deny-source-changes", action="store_true")
@@ -577,7 +638,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         left = read_snapshot(args.base, format=args.format)
         right = read_snapshot(args.candidate, format=args.format)
-        result = compare_snapshots(left, right, policy=policy)
+        result = compare_snapshots(left, right, policy=policy, show_identifiers=args.show_identifiers)
     except DependencyInputError as exc:
         print(f"coverwhy-dependencies: {exc}", file=sys.stderr)
         return 2

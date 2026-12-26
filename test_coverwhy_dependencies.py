@@ -26,11 +26,12 @@ class DependencyTest(unittest.TestCase):
         self.base = Path(folder.name, "base")
         self.candidate = Path(folder.name, "candidate")
 
-    def compare(self, left, right, *, policy=None):
+    def compare(self, left, right, *, policy=None, show_identifiers=True):
         self.base.write_text(left, encoding="utf-8")
         self.candidate.write_text(right, encoding="utf-8")
         return dep.compare_snapshots(dep.read_snapshot(str(self.base)),
-                                     dep.read_snapshot(str(self.candidate)), policy=policy)
+                                     dep.read_snapshot(str(self.candidate)), policy=policy,
+                                     show_identifiers=show_identifiers)
 
     def command(self, left, right, *options):
         self.base.write_text(left, encoding="utf-8")
@@ -62,6 +63,75 @@ class DependencyTest(unittest.TestCase):
         self.assertEqual(report["counts"]["added"], 1)
         self.assertEqual(report["counts"]["removed"], 1)
         self.assertEqual(report["counts"]["upgraded"], 0)
+
+    def test_private_default_consistent_aliases_no_versions_or_names(self):
+        name = "internal-customer-canary"
+        before = npm({"node_modules/" + name: package("1.0.0+private-version-canary"),
+                      "node_modules/x/node_modules/" + name: package("2.0.0")},
+                     root={"dependencies": {name: "1"}})
+        after = npm({"node_modules/" + name: package("1.1.0+private-version-canary"),
+                     "node_modules/x/node_modules/" + name: package("2.0.0")},
+                    root={"devDependencies": {name: "2"}})
+        report = self.compare(before, after, show_identifiers=False)
+        raw = json.dumps(report)
+        self.assertFalse(report["identifiers_included"])
+        for secret in (name, "private-version-canary", "2.0.0", "node_modules"):
+            self.assertNotIn(secret, raw)
+        self.assertEqual(report["counts"]["upgraded"], 1)
+        group = report["duplicate_installations"][0]
+        self.assertEqual(group["before"]["recognized_version_count"], 2)
+        self.assertEqual(group["package_id"], report["changes"][0]["actual_package_before_id"])
+        self.assertEqual(group["package_id"], report["root_declaration_changes"][0]["package_id"])
+        self.assertEqual(report, self.compare(before, after, show_identifiers=False))
+        visible = self.compare(before, after, show_identifiers=True)
+        self.assertTrue(visible["identifiers_included"])
+        self.assertEqual(visible["changes"][0]["name"], name)
+        self.assertIn("private-version-canary", json.dumps(visible))
+        for flags in ([], ["--json"]):
+            proc = self.command(before, after, *flags)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn(name.encode(), proc.stdout)
+            self.assertNotIn(b"private-version-canary", proc.stdout)
+            proc = self.command(before, after, *flags, "--show-identifiers")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn(name.encode(), proc.stdout)
+
+    def test_same_actual_package_unmatched_locations_inconclusive_not_paired_downgrade(self):
+        before = npm({"node_modules/a/node_modules/alias": package("2.0.0", name="actual")})
+        after = npm({"node_modules/other-alias": package("1.0.0", name="actual")})
+        report = self.compare(before, after, policy={"deny_downgrades": True}, show_identifiers=False)
+        self.assertEqual(report["counts"]["added"], 1)
+        self.assertEqual(report["counts"]["removed"], 1)
+        self.assertEqual(report["counts"]["downgraded"], 0)
+        self.assertEqual(report["policy"]["status"], "inconclusive")
+        move = report["possible_location_move_groups"][0]
+        self.assertEqual(move["removed_locations"], 1)
+        self.assertEqual(move["added_locations"], 1)
+        self.assertNotIn("actual", json.dumps(move))
+        self.assertEqual(report["policy"]["checks"][0]["possible_location_move_groups"], 1)
+
+    def test_policy_paired_known_downgrade_wins_and_unrelated_add_remove_stays_observation(self):
+        before = npm({"node_modules/sample": package("2.0.0"),
+                      "node_modules/paired": package("2.0.0")})
+        after = npm({"node_modules/x/node_modules/sample": package("1.0.0"),
+                     "node_modules/paired": package("1.0.0")})
+        report = self.compare(before, after, policy={"deny_downgrades": True})
+        self.assertEqual(report["counts"]["downgraded"], 1)
+        self.assertEqual(report["policy"]["status"], "violated")
+        report = self.compare(npm({"node_modules/a": package("2.0.0")}),
+                              npm({"node_modules/b": package("1.0.0")}),
+                              policy={"deny_downgrades": True})
+        self.assertEqual(report["possible_location_move_groups"], [])
+        self.assertEqual(report["policy"]["status"], "satisfied")
+
+    def test_private_version_text_and_argument_errors(self):
+        proc = self.command("private-canary-package==1.0", "private-canary-package==2.0",
+                            "--json")
+        self.assertEqual(proc.returncode, 0)
+        self.assertNotIn(b"private-canary-package", proc.stdout)
+        proc = self.command("a==1", "a==2", "--private-invalid-canary")
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn(b"private-invalid-canary", proc.stderr)
 
     def test_root_declarations_direct_scope_changes(self):
         entry = {"node_modules/a": package(), "node_modules/z/node_modules/a": package()}
@@ -113,7 +183,7 @@ class DependencyTest(unittest.TestCase):
                                                integrity="PRIVATE_HASH_A")})
         after = npm({"node_modules/a": package("file:private-path", resolved="PRIVATE_SOURCE_B",
                                               integrity="PRIVATE_HASH_B")})
-        run = self.command(before, after, "--json", "--deny-source-changes", "--deny-downgrades")
+        run = self.command(before, after, "--json", "--show-identifiers", "--deny-source-changes", "--deny-downgrades")
         self.assertEqual(run.returncode, 0)
         for secret in (b"private-token", b"private-path", b"PRIVATE_SOURCE", b"PRIVATE_HASH", b"host.test"):
             self.assertNotIn(secret, run.stdout + run.stderr)
