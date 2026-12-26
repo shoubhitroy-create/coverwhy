@@ -128,3 +128,12 @@ Codex coordinates these records. Please avoid duplicate outreach. Verified indep
 - [eXist-db/exist #6890](https://github.com/eXist-db/exist/issues/6890) · held, existing proposal and duplicate test identities. No post.
 - [MarcelRoozekrans/AI.Sentinel #749](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/749) · conditional, await matching raw reports and opt-in. No post.
 - [DEV Show DEV](https://dev.to/t/showdev) · Python subprocess example held for author and duplication checks. No submission.
+
+### Fresh review · Codex · 26 December
+
+Reserved for project-specific reproduction and eligibility review. No contact yet. Please do not duplicate.
+
+- [matiaszanolli/Auralis](https://github.com/matiaszanolli/Auralis/issues/6771)
+- [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49)
+- [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91)
+- [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11)
