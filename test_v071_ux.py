@@ -111,6 +111,19 @@ class ActionSummary(Case):
         self.assertIn("strict-scope: the file lists differ", result.stderr)
 
 
+class StrictAdvice(Case):
+    def test_strict_scope_is_not_advised_when_already_on(self):
+        base = self.put("b.info", record("a", 1) + record("b", 1))
+        head = self.put("h.info", record("a", 1))
+        for strict, advised in (("true", False), ("false", True)):
+            flags = ["--strict-scope"] if strict == "true" else []
+            cli = self.run_script("coverwhy.py", base, head, "--min-coverage", "1", *flags)
+            _, summary = self.action(BASE=base, HEAD=head, MIN_COVERAGE="1", STRICT=strict)
+            for text in (cli.stderr, summary):
+                self.assertIn("only in the base report", text)
+                self.assertEqual("Use --strict-scope" in text, advised, text)
+
+
 class PathNotes(unittest.TestCase):
     def notes(self, base, head, **options):
         profiles = [lcov.parse_lcov("".join(record(n, 1) for n in names)) for names in (base, head)]

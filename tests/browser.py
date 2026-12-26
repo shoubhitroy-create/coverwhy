@@ -672,6 +672,43 @@ with sync_playwright() as w:
         pick()
         p.locator("#change", has_text="+60.000 pp").wait_for(timeout=2000)
 
+        # Opening a picker and cancelling keeps both reports, by click or by Space
+        for open_picker in (lambda: p.locator("#head").click(), lambda: p.locator("#base").press("Space")):
+            with p.expect_file_chooser():
+                open_picker()  # no file is chosen: the dialog is cancelled
+            p.locator("#norm").evaluate("e => e.click()")  # recompute from what is still chosen
+            assert p.locator("#report").is_visible()
+            assert p.locator("#kind").text_content() == "YOUR REPORTS · STATEMENTS"
+            assert p.locator("#change").text_content() == "+60.000 pp"
+        # Re-picking one side does not read the other again; a failed read clears the old result
+        p.evaluate("""() => {
+            window.realRead = File.prototype.arrayBuffer;
+            window.readNames = [];
+            File.prototype.arrayBuffer = function () {
+                readNames.push(this.name);
+                return Promise.reject(new DOMException("changed", "NotReadableError"));
+            };
+        }""")
+        pick()
+        p.get_by_text("Current report: could not read the file").wait_for(timeout=2000)
+        assert p.locator("#report").is_hidden()
+        assert p.evaluate("readNames") == ["coverage.out"]
+        p.evaluate("() => { File.prototype.arrayBuffer = window.realRead; }")
+        pick()
+        p.locator("#change", has_text="+60.000 pp").wait_for(timeout=2000)
+
+        # The page words the separator note for its own checkbox
+        p.locator("#clear").click()
+        windows = Path(tmp) / "windows.out"
+        windows.write_text("mode: set\napp\\a.go:1.1,2.2 1 1\n", encoding="utf-8")
+        unix = Path(tmp) / "unix.out"
+        unix.write_text("mode: set\napp/a.go:1.1,2.2 1 1\n", encoding="utf-8")
+        p.locator("#base").set_input_files(str(windows))
+        p.locator("#head").set_input_files(str(unix))
+        p.locator("#notes", has_text="Normalize separators").wait_for(timeout=2000)
+        assert "--normalize" not in p.locator("#notes").text_content() + save("#save-html")
+        assert "--normalize-separators" in json.loads(save())["notes"][0]
+
         big = Path(tmp) / "big.out"
         big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
         p.locator("#head").set_input_files(str(big))

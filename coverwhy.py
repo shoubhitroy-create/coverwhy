@@ -1773,11 +1773,12 @@ def _write_report(args, report):
         render(report, by_package=args.by_package)
 
 
-def coverage_gaps(report):
+def coverage_gaps(report, *, strict=False):
     """What a passing check on this report did not measure. Advisory text only."""
     messages = []
-    hint = ("A missing CI shard or partial report can cause this. "
-            "Use --strict-scope to fail when file or report lists differ.")
+    hint = "A missing CI shard or partial report can cause this."
+    if not strict:
+        hint += " Use --strict-scope to fail when file or report lists differ."
     gone = emptied = 0
     noted = bool(report.get("notes"))
     for part in report["profiles"].values() if report.get("mode") == "directory" else (report,):
@@ -1942,7 +1943,7 @@ def _run(argv):
     for message in failures:
         print(f"Threshold failed: {_printable(message)}", file=sys.stderr)
     if args.min_coverage is not None or args.max_drop_pp is not None or args.strict_scope:
-        for message in coverage_gaps(report):
+        for message in coverage_gaps(report, strict=args.strict_scope):
             print(f"Warning: thresholds {_printable(message)}", file=sys.stderr)
 
     scope_fail = bool(args.strict_scope and report.get("scope_changed", False))

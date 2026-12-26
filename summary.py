@@ -60,20 +60,21 @@ def _cell(value, limit=MAX_PATH):
     return escaped.replace("://", "&#58;//").replace("www.", "www&#46;")
 
 
-def _print_verdict(out, report, failures, gated, strict_failed=False):
+def _print_verdict(out, report, failures, gated, strict=False):
     """Every reason and safety warning the CLI prints, in the summary and the failures in the job log."""
     if failures:
         print("\n**Threshold check failed:**", file=out)
         for msg in failures:
             print(f"- {_cell(msg, MAX_MESSAGE)}", file=out)
             print(f"Threshold failed: {_printable(msg)}", file=sys.stderr)
+    strict_failed = strict and report["scope_changed"]
     if strict_failed:
         reason = "strict-scope: the file lists differ"
         print(f"\n**Failed:** {reason}.", file=out)
         print(f"Failed: {reason}", file=sys.stderr)
     if gated:
         passed = "" if failures or strict_failed else "passed, but "
-        for message in coverage_gaps(report):
+        for message in coverage_gaps(report, strict=strict):
             print(f"\n**Warning:** thresholds {passed}{_cell(message, MAX_MESSAGE)}", file=out)
 
 
@@ -257,7 +258,7 @@ def _run():
         elif min_cov_raw or max_drop_raw:
             print("\n**Note:** Matching file lists do not show that every CI shard or test ran.", file=out)
         gated = bool(strict or min_cov_raw or max_drop_raw)
-        _print_verdict(out, report, failures, gated, strict_failed=bool(strict and report["scope_changed"]))
+        _print_verdict(out, report, failures, gated, strict=strict)
         if by_package and "packages" in report:
             _render_delta_table(out, report["packages"], "package", "Largest changes by package", include_excl=include_excl)
         _render_delta_table(out, report["files"], "file", "Largest changes by file", include_excl=include_excl)
