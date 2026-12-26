@@ -2,6 +2,25 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.8.0] - candidate, not published
+
+CoverWhy is now useful with a single failing test report. No new runtime dependencies. Existing commands, flags, JSON, exit codes and Action behaviour are unchanged; see [what could surprise you](docs/migration-v0.8.0.md).
+
+### Added
+- `coverwhy-tests diagnose`: explains one JUnit run. Groups failures that share an error, separates assertion, timeout, setup, build and crash evidence, shows where failures are, why tests were skipped, and whether the report looks complete. Reads a file, several files or a folder, and cut-off files up to the cut.
+- `coverwhy-tests compare`: explains two runs. New failures grouped by error, failure swaps behind equal totals, tests that still fail with a different error, vanished classes, and separate warnings for damaged reports.
+- `coverwhy-tests history`: outcomes and times per test over several runs, with the number of observations. Never calls a test flaky.
+- `coverwhy-tests changes`: tests and coverage in one summary, with possible relations kept apart from facts.
+- `coverwhy-tests demo`: each of these with invented data.
+- `--json` (versioned) and `--markdown` (escaped, shortened) for all of them.
+- Browser page: one test report, two runs, or tests and coverage, with examples, filtering and downloads. Same results as the command line, checked by a parity test.
+- Action: optional `tests-head` and `tests-base` inputs add an explanation to the job summary. They never change the result of the job's coverage checks.
+- CI runs pytest, Vitest, Jest, Node.js, gotestsum, Maven, Gradle and .NET and checks what CoverWhy says about their reports.
+
+### Changed
+- The page opens with test reports; the coverage view is at `#coverage`.
+- `coverwhy-tests` with one file still exits 2, and now names the command to use.
+
 ## [0.7.1] - unreleased
 
 Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, flags or runtime dependencies. Default JSON keys keep their names and types.

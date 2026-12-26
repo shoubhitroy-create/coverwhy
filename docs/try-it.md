@@ -1,19 +1,20 @@
 # Try CoverWhy without installing anything
 
-CoverWhy tells you, in plain words, why a test coverage percentage changed.
+CoverWhy tells you, in plain words, what changed in your tests: which failures share an error, which tests went missing, and why a coverage percentage moved.
 
 You need a web browser. Your files stay in the browser: nothing is uploaded, and there is no tracking.
 
 ## 1. See an example
 
 1. Open <https://shoubhitroy-create.github.io/coverwhy/>.
-2. Press **Try the demo**.
+2. The page opens with an example: 14 of 100 tests failed, and 12 of them report the same error. Choose your own test report (JUnit XML) in the box above it. **How to get a test report** on the page has the command for your test runner.
+3. For coverage, choose **Coverage** and press **Try the demo**.
 
 Coverage goes from 40% to 80%, but no extra code was tested. An untested file is simply missing from the new report.
 
-## 2. Try your own two reports
+## 2. Try your own two coverage reports
 
-Both the browser and the published CLI accept Go coverprofiles, coverage.py JSON, LCOV and Cobertura XML. The browser does not accept JUnit test reports.
+Both the browser and the published CLI accept Go coverprofiles, coverage.py JSON, LCOV and Cobertura XML. Choose **Coverage** on the page first.
 
 You need one report from the old code and one from the new code. Run the same tests with the same settings both times.
 
