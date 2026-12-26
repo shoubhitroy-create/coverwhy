@@ -1956,14 +1956,17 @@ const MASKS=[
 ];
 const VALUES=/==|!=|\b(?:expected|actual|got|want)\b/i;
 function maskText(text){
-  const used=[],keep=VALUES.test(text);
-  for(const [label,pattern,put] of MASKS){
-    if(keep&&["duration","long number","time"].includes(label))continue;
-    const next=text.replace(pattern,put);
-    if(next!==text&&!used.includes(label))used.push(label);
-    text=next;
-  }
-  return [text,used];
+  const used=[],parts=text.split(" | ").map(part=>{
+    const keep=VALUES.test(part)&&!TIMEOUT_TEXT.test(part);
+    for(const [label,pattern,put] of MASKS){
+      if(keep&&["duration","long number","time"].includes(label))continue;
+      const next=part.replace(pattern,put);
+      if(next!==part&&!used.includes(label))used.push(label);
+      part=next;
+    }
+    return part;
+  });
+  return [parts.join(" | "),used];
 }
 const GENERIC_TYPES=new Set(["","failure","failed","fail","error","none","null","testcodefailure"]);
 const GENERIC_MESSAGES=new Set(["","failure","failed","fail","error","none","null","true","false","test failed","test failure","skipped","skip"]);
@@ -1975,7 +1978,7 @@ const RULE=/^[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+$/;
 const PYTEST_E=/^E {2}([^ ].*)$/, TESTIFY=/^Error: +([^ ].*)$/, GO_LINE=/^[A-Za-z0-9_.\-/]{1,300}\.go:[0-9]{1,7}: (.*)$/;
 const CRASH_LINE=/^(?:panic: |fatal error: |Segmentation fault|Fatal Python error: )/;
 const PHASE_WRAP=/^failed on (setup|teardown) with "(.*)$/;
-const MATCHER=/^(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.|[Ee]xpected\b|Expecting\b|Value of:|Multiple Failures \(|.{0,290}:$)/u;
+const MATCHER=/^(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.|[Ee]xpected\b|Expecting\b|Value of:|assertion `|Multiple Failures \(|.{0,290}:$)/u;
 const HEADER=/^(?:[^ ]{1,300}:[0-9]{1,7}(?::[0-9]{1,7})?:?|unknown file:?|thread '.{0,250}' (?:\([0-9]{1,20}\) )?panicked at .{1,300})$/u;
 const JAVA_FRAME=/^at ([A-Za-z0-9_.$<>/@]{1,250})\(/;
 const FRAMEWORK=/^(?:org\.junit|junit\.|org\.opentest4j|org\.assertj|org\.hamcrest|org\.testng|java\.|jdk\.|sun\.|java\.base\/)/;
@@ -1991,8 +1994,12 @@ function signTitle(s){
   return s.phase?"["+s.phase+"] "+body:body;
 }
 const isNoise=line=>FRAME.test(line)||RULE.test(line);
+function namesDataSet(line,name){
+  const at=line.indexOf("::"+name),after=line.slice(at+2+name.length);
+  return at>=0&&!line.slice(0,at).includes(" ")&&(after.startsWith(" with data set ")||after.startsWith(" ("));
+}
 const onlyNames=(line,name)=>cpLength(name)>=2&&line.includes(name)&&
-  (line===name||line.includes(" \u203a ")||line.endsWith("::"+name)||(line.includes("::"+name)&&!line.slice(0,line.indexOf("::"+name)).includes(" "))||(LOCATED.test(line)&&line.endsWith(" "+name)));
+  (line===name||line.includes(" \u203a ")||line.endsWith("::"+name)||namesDataSet(line,name)||(LOCATED.test(line)&&line.endsWith(" "+name)));
 function splitType(text){
   const m=ERROR_NAME.exec(text);
   return m&&ERROR_WORD.test(m[1])?[m[1],stripSpaces(m[2]||"")]:[null,text];
@@ -2007,8 +2014,8 @@ function fromBody(lines,name){
   }
   at=lines.findIndex(l=>CRASH_LINE.test(l));
   if(at>=0)return [lines[at],[]];
-  const located=wanted(lines,GO_LINE).filter(Boolean);
-  if(located.length)return [[...new Set(located.slice(-6))].join(" | "),[]];
+  const located=[...new Set(wanted(lines,GO_LINE).filter(Boolean))];
+  if(located.length)return [(located.length<=6?located:[...located.slice(0,3),"...",...located.slice(-3)]).join(" | "),[]];
   if(lines.length&&lines[0].startsWith("Traceback (")){
     at=lines.findIndex(l=>splitType(l)[0]);
     if(at>=0)return [lines[at],lines.slice(at+1,at+12)];
@@ -2045,7 +2052,7 @@ function signFailure(typeAttr,message,body,name){
       const start=bodyLines.findIndex(l=>HEADER.test(l));
       rest=bodyLines.slice(start+1,start+12);
     }
-    const useful=rest.find(l=>!isNoise(l)&&!HEADER.test(l));
+    const useful=rest.find(l=>!isNoise(l)&&!HEADER.test(l)&&!GENERIC_MESSAGES.has(l.toLowerCase()));
     if(useful!==undefined){rest=rest.slice(rest.indexOf(useful)+1);first=useful;}
   }
   if(generic())first="";
@@ -2066,7 +2073,10 @@ function signFailure(typeAttr,message,body,name){
       if(other&&tail&&(tail===text||text.startsWith(tail))){type=other;break;}
     }
   }
-  if(text&&bodyLines.includes("with expansion:"))text+=" | "+(bodyLines[bodyLines.indexOf("with expansion:")+1]||"");
+  if(text&&bodyLines.includes("with expansion:")){
+    const values=bodyLines.slice(bodyLines.indexOf("with expansion:")+1).slice(0,6),end=values.findIndex(l=>l.startsWith("at "));
+    text+=" | "+(end<0?values:values.slice(0,end)).join(" ");
+  }
   else if(text&&(MATCHER.test(text)||(type&&ASSERT_TYPE.test(type))||ASSERT_TEXT.test(text))){
     const extra=[];
     for(const line of rest){
@@ -2445,7 +2455,7 @@ function readReportFile(run,bytes,fileName){
 function looksLikeJunit(bytes){
   const text=String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","").replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,"");
   const root=/<([A-Za-z_][A-Za-z0-9_.:-]*)[ \t\n\r\f\v/>]/.exec(text);
-  return text.includes("<!--")||!root||["testsuite","testsuites"].includes(root[1].slice(root[1].lastIndexOf(":")+1));
+  return !root||["testsuite","testsuites"].includes(root[1].slice(root[1].lastIndexOf(":")+1));
 }
 // items: [{name, bytes}] of one run. Several files behave like a folder on the command line.
 function readRun(items){
@@ -2467,7 +2477,7 @@ function readRun(items){
 const tN=(count,noun,plural="")=>count===1?"1 "+noun:count+" "+(plural||noun+"s");
 const isAre=count=>count===1?"is":"are";
 function groupOf([suites,classname,file,name]){
-  const repeated=classname===name||classname.endsWith(" "+name)||name.endsWith(" "+classname);
+  const repeated=classname===name||classname.endsWith(" "+name);
   if(pyStrip(classname)&&classname!=="test"&&!repeated)return tLine(classname);
   for(let i=suites.length-1;i>=0;i--)if(pyStrip(suites[i][1]))return tLine(suites[i][1]);
   return tLine(pyStrip(classname)&&classname!=="test"?classname:file)||"(no suite name)";
@@ -2622,7 +2632,7 @@ function diagnoseRun(run){
     else if(first.count>1)steps.push("Start with one test from the largest group, for example "+first.tests[0].test+". After a fix, run the group of "+first.count+" again.");
     else if(!blocked.includes(first))steps.push("Start with "+first.tests[0].test+".");
   }
-  if(checks.status==="incomplete"||checks.status==="possibly_incomplete")steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
+  if(checks.status.includes("incomplete")&&!checks.notes.every(n=>n.code==="skipped_link"))steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
   if(counts.unknown)steps.push("Check "+tN(counts.unknown,"test")+" with an unknown outcome in the log; retried tests are listed this way.");
   if(!total)steps.push("Check that the test command selected some tests and that this is the file it wrote.");
   else if(!ran&&!counts.unknown)steps.push("Check why every test was skipped before you treat this run as a pass.");
@@ -2786,10 +2796,10 @@ function compareRuns(older,newer){
     if(n.newly_skipped)say.push(tN(n.newly_skipped,"test")+" "+isAre(n.newly_skipped)+" newly skipped.");
     if(ambiguousChanged)say.push(tN(ambiguousChanged,"test name")+" used more than once, or incomplete, "+(ambiguousChanged===1?"has":"have")+" other results than before.");
     const unclear=n.unknown-unknownFailing;
-    if(unclear)say.push(tN(unclear,"test")+" "+(unclear===1?"has":"have")+" an unknown outcome in one of the runs.");
+    if(unclear)say.push(tN(unclear,"test")+" "+(unclear===1?"has":"have")+" an unknown outcome in at least one of the runs.");
     if(n.no_longer_skipped)say.push(tN(n.no_longer_skipped,"test")+" "+isAre(n.no_longer_skipped)+" no longer skipped.");
     if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
-    if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with a different error.");
+    if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with different error text.");
     if(!say.length){
       if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
       const both=n.still_failing;
@@ -2862,7 +2872,7 @@ function combineChanges(coverage,tests){
     checks=[...tests.next_steps,...checks];
   }
   if(coverage&&tests){
-    const c=tests.counts,fewer=tests.ran_after<tests.ran_before;
+    const c=tests.counts,fewer=tests.ran_after+tests.after.unknown<tests.ran_before+tests.before.unknown;
     if(fewer&&(y<x||m<n))related.push("Fewer tests ran and "+(y<x?"fewer "+unit+" are covered":"less code was measured")+".");
     if((c.newly_failing||tests.added_failing)&&y<x)related.push("Tests started to fail and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
     if(c.added&&y>x)related.push("Tests were added and more "+unit+" are covered.");
@@ -3032,7 +3042,7 @@ function drawNotes(title,texts,open){
 }
 function drawCompare(r,query){
   drawGroups("New failures, grouped by error",r.new_failure_groups,query);
-  drawTests("Still failing, with a different error",r.outcomes.message_changed,query,true);
+  drawTests("Still failing, with different error text",r.outcomes.message_changed,query,true);
   if(!query)drawNotes("Missing classes, files or suites: "+r.scope.vanished_groups.length,r.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"),true);
   drawTests("Only in the older run",r.scope.missing,query,true);
   drawTests("Newly skipped",r.outcomes.newly_skipped,query,true);
@@ -3143,7 +3153,7 @@ function testsText(r){
   const c=r.schema.endsWith("compare")?r:r.tests;
   if(c){
     groups("New failures, grouped by error",c.new_failure_groups);
-    names("Still failing, with a different error",c.outcomes.message_changed.map(t=>t.test+"\n      before: "+t.error_before+"\n      now: "+t.error));
+    names("Still failing, with different error text",c.outcomes.message_changed.map(t=>t.test+"\n      before: "+t.error_before+"\n      now: "+t.error));
     names("Missing classes, files or suites",c.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"));
     for(const [title,rows] of [["Only in the older run",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
       ["Failing in both runs",c.outcomes.still_failing],["No longer skipped",c.outcomes.no_longer_skipped],["Only in the newer run",c.scope.added],

@@ -145,7 +145,7 @@ def _compare_lines(out: _Out, result: dict, heading: bool = True) -> None:
         return
     outcomes, scope = result["outcomes"], result["scope"]
     if outcomes["message_changed"]:
-        out.section(f"Still failing, with a different error: {len(outcomes['message_changed'])}")
+        out.section(f"Still failing, with different error text: {len(outcomes['message_changed'])}")
         for row in outcomes["message_changed"][:out.tests]:
             out.item(out.text(row["test"]))
             out.item("before: " + out.text(row["error_before"]), 2)

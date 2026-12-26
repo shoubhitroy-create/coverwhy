@@ -73,6 +73,14 @@ class Reader(Base):
                 (reports / "TEST-b.xml").write_text(content, encoding="utf-8")
                 self.assertEqual(triage.diagnose_run(triage.read_run(reports))["completeness"]["status"], "incomplete")
 
+    def test_other_xml_with_a_long_comment_is_left_out(self):
+        reports = self.folder / "reports"
+        reports.mkdir()
+        (reports / "a.xml").write_text(suite(case("a"), attrs='tests="1"'), encoding="utf-8")
+        (reports / "pom.xml").write_text("<project><!--" + "x" * 5000 + "--></project>", encoding="utf-8")
+        result = triage.diagnose_run(triage.read_run(reports))
+        self.assertEqual((result["completeness"]["status"], result["ignored_files"]), ("consistent", 1))
+
     def test_missing_tests_in_one_file_are_not_hidden_by_another(self):
         reports = self.folder / "reports"
         reports.mkdir()
@@ -111,7 +119,41 @@ class Signatures(Base):
         self.assertEqual(len(self.one(*cases)["clusters"]), 1)
 
 
+    def title(self, failure, name="t", cls="c"):
+        return self.one(f'<testcase name="{name}" classname="{cls}">{failure}</testcase>')["clusters"][0]["signature"]
+
+    def test_second_round(self):
+        self.assertEqual(self.title(fail("/s/a.cc:3\nFailed\ndisk exploded")), "disk exploded")
+        self.assertEqual(self.title(fail("TcpStream::connect failed: refused", "TcpStream::connect failed: refused\nstack backtrace:\n 0: std::rt"),
+                                    name="connect"), "TcpStream::connect failed: refused")
+        rust = "thread 't' panicked at src/lib.rs:5:9:\nassertion `left == right` failed\n  left: {}\n right: {}"
+        go = "    a_test.go:1: REAL ERROR {}\n" + "\n".join(f"    a_test.go:{i}: step {i}" for i in range(2, 9))
+        catch = "FAILED:\n  REQUIRE( v == w )\nwith expansion:\n  { 1, 2 }\n  ==\n  { %d }\nat a.cpp:3"
+        for tool, a, b in (("rust", fail("thread 't' panicked at src/lib.rs:5:9", rust.format(1, 2)), fail("thread 't' panicked at src/lib.rs:5:9", rust.format(7, 8))),
+                           ("go", fail("Failed", go.format("TA")), fail("Failed", go.format("TB"))),
+                           ("catch2", fail("v == w", catch % 3, "REQUIRE"), fail("v == w", catch % 4, "REQUIRE"))):
+            with self.subTest(tool):
+                self.assertEqual(self.groups(a, b), 2)
+
+    def test_changing_waiting_time_is_the_same_error(self):
+        text = "Timed out retrying after {}ms: Expected to find element"
+        self.assertEqual(self.groups(fail(text.format(4000)), fail(text.format(4050))), 1)
+
+
 class Headlines(Base):
+    def test_class_named_at_the_end_of_a_test_name(self):
+        headline = self.two([case("opens the Cart", cls="Cart"), case("closes", cls="Cart")], [case("opens the Cart", cls="Cart")])["headline"]
+        self.assertNotIn("The only test", headline)
+
+    def test_unknown_in_both_runs(self):
+        self.assertIn("at least one", self.two([case("a", "U"), case("b")], [case("a", "U"), case("b"), case("c")])["headline"])
+
+    def test_unknown_tests_ran_too(self):
+        def coverage(count):
+            return coverwhy.parse_profile("mode: set\n" + "".join(f"a.go:{i}.1,{i}.9 1 {int(i <= count)}\n" for i in range(1, 11)))
+        tests = self.two([case("a"), case("b")], [case("a", "U"), case("b")])
+        self.assertEqual(triage.combine(coverwhy.compare(coverage(5), coverage(4)), tests)["related_observations"], [])
+
     def test_changed_outcome_is_not_called_unchanged(self):
         for name, old, new in (("unknown to failing", "U", "F"), ("passed to unknown", "P", "U"), ("skipped to passed", "S", "P")):
             with self.subTest(name):
@@ -162,6 +204,14 @@ class Past(Base):
     def test_duplicate_that_always_fails_is_mentioned(self):
         runs = [self.run_of(suite(case("a", "F"), case("a", "F"), attrs=f'id="{i}"')) for i in range(3)]
         self.assertNotIn("No repeated failures", triage.history(runs)["headline"])
+
+    def test_problems_of_single_runs_are_mentioned(self):
+        good = suite(case("a"), attrs='tests="1"')
+        for last in (suite(case("a"), attrs='tests="9"'), suite(case("a"), '<error message="db down"/>')):
+            self.assertNotIn("No repeated failures", triage.history([self.run_of(good), self.run_of(last)])["headline"])
+        twice = suite(case("a"), case("a"), case("b"))
+        self.assertNotIn("No repeated failures", triage.history([self.run_of(twice), self.run_of(suite(case("b")))])["headline"])
+        self.assertNotIn("No repeated failures", triage.history([self.run_of(suite(case("a", "U"), case("a", "U"), attrs=f'id="{i}"')) for i in "12"])["headline"])
 
     def test_unknown_outcome_may_have_been_a_pass(self):
         self.assertNotIn("has not passed since", self.past("PFU")["headline"])
