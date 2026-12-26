@@ -668,7 +668,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         code, messages = gate_result(result, fail_on_regression=args.fail_on_regression,
                                      fail_on_skip=args.fail_on_skip, fail_on_slowdown=args.fail_on_slowdown)
         result["decision"] = {"exit_code": code, "messages": messages}
-        print(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json else _render(result, code, messages), flush=True)
+        output = (json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json
+                  else _render(result, code, messages))
+        # GitHub's log reader obeys "##[command]" anywhere in a line. Names only appear inside
+        # JSON strings here, where the escape decodes to the same text.
+        print(output.replace("##[", "#\\u0023["), flush=True)
         return code
     except BrokenPipeError:
         # Avoid a second flush traceback from interpreter shutdown.
@@ -680,7 +684,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     except (OSError, ReportError) as exc:
         # OSError can contain private/untrusted paths. Avoid echoing them.
-        print("coverwhy-tests: " + (str(exc) if isinstance(exc, ReportError) else "unable to read local report"), file=sys.stderr)
+        message = str(exc) if isinstance(exc, ReportError) else "unable to read local report"
+        print("coverwhy-tests: " + message.replace("##[", "#\\x23["), file=sys.stderr)
         return 2
 
 

@@ -3,9 +3,13 @@
 Expected counts were worked out by hand from the test sources behind each fixture
 (see tests/fixtures/junit/README.md) and from the inline reports below.
 """
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import diagnose
 import testhealth
@@ -204,6 +208,34 @@ class MostlyUnmatched(unittest.TestCase):
                 result = explain(compare(report(*base), report(*head)))
                 self.assertNotIn("could be matched", result["headline"])
                 self.assertIn(f"Tests matched between the two test reports: {matched}.", result["facts"])
+
+class RunnerCommandsInNames(unittest.TestCase):
+    NAME = "a ##[error]x \\##[group]"
+
+    def run_main(self, *arguments):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = testhealth.main(list(arguments))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_text_and_json_output_never_contain_a_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base, head = Path(folder) / "b.xml", Path(folder) / "h.xml"
+            base.write_text(xml(case(self.NAME)), encoding="utf-8")
+            head.write_text(xml(case(self.NAME, FAIL)), encoding="utf-8")
+            text = self.run_main(str(base), str(head))[1]
+            raw = self.run_main(str(base), str(head), "--json")[1]
+        for output in (text, raw):
+            self.assertNotIn("##[", output)
+        row = next(line for line in text.splitlines() if line.startswith("regression: {"))
+        self.assertEqual(json.loads(row.partition(": ")[2])["identity"]["name"], self.NAME)
+        self.assertEqual(json.loads(raw)["changes"][0]["identity"]["name"], self.NAME)
+
+    def test_error_line(self):
+        with mock.patch.object(testhealth, "read_report", side_effect=testhealth.ReportError("##[error]x")):
+            code, _, err = self.run_main("b", "h")
+        self.assertEqual((code, err), (2, "coverwhy-tests: #\\x23[error]x\n"))
+
 
 class PlaywrightProjectInTestName(unittest.TestCase):
     def test_both_projects_are_matched(self):
