@@ -131,7 +131,7 @@ We generated reports with each tool and compared them with results written down 
 | Playwright 1.66 | Works for one project. With several projects, set `includeProjectInTestName: true` on the `junit` reporter (or `PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME=1`) for both runs; without it the tests share names and cannot be matched. Compare the same projects: the project is otherwise only in `hostname`, which is not used, so a Chromium run and a Firefox run look like the same tests |
 | Robot Framework 7.5, Cucumber 13.3, jasmine-reporters 2.5, behave 1.3 | Works |
 | pytest-rerunfailures 16.7, pytest subtests, mocha-junit-reporter 2.2, Mocha `xunit` | Works, with a note that the tool's totals differ from its listed tests |
-| Jest `todo` with jest-junit 17 | The report lists a `todo` as a passing test, so turning a test into `todo` does not show as newly skipped. Only the totals disagree, which is noted |
+| Jest `todo` with jest-junit 17 | The report lists a `todo` as a passing test, so turning a test into `todo` does not show as newly skipped. Only the totals disagree. This is a caution when only one report disagrees |
 | unittest-xml-reporting 4.0 | Suite names contain the run time, so nothing matches. Run it with `--outsuffix ci`. A failing `subTest` is listed under a different name from the passing test |
 | avocado, subunit, and tape or ava converters | Tests cannot be matched reliably |
 

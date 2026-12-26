@@ -236,12 +236,14 @@ def _read_tests(test_report: dict):
         failing or after["unknown"] or skipped_up or new_bad or absent
         or counts["newly_skipped"] or not head["records"] or not base["records"]
         or head["records"] < base["records"] or counts["ambiguous_identity"]
-        or mismatched or unreliable
+        or unreliable
+        # Equal counts on both sides are a producer habit; a difference is a change.
+        or base.get("summary_mismatches", 0) != head.get("summary_mismatches", 0)
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
         "baseline_only", "candidate_only"))
-    if not changed and not concern and not counts["ambiguous_identity"]:
+    if not (changed or concern or mismatched or counts["ambiguous_identity"]):
         facts = [f"Test outcomes: no changes seen across {head['records']} records."]
     facts.append(f"Tests matched between the two test reports: {matched} "
                  f"(older report: {old}, newer report: {new}).")
