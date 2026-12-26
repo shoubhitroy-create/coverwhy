@@ -133,7 +133,8 @@ Codex coordinates these records. Please avoid duplicate outreach. Verified indep
 
 - [matiaszanolli/Auralis](https://github.com/matiaszanolli/Auralis/issues/6771) · [posted technical reply](https://github.com/matiaszanolli/Auralis/issues/6771#issuecomment-8088082367). No ping.
 - [itguruhaseeb/software-factory #7](https://github.com/itguruhaseeb/software-factory/issues/7) · integration 403. Do not retry.
-- [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49) · reserved, shutdown behavior
+- [alexanderbailey/clawsome](https://github.com/alexanderbailey/clawsome/issues/49) · integration 403. Do not retry.
 - [freaxnx01/flowhub](https://github.com/freaxnx01/flowhub/issues/91) · held, no matching assembly pair
 - [auzpatwary37/PRAISEHK2](https://github.com/auzpatwary37/PRAISEHK2/issues/11) · reserved, reviewing native counts
-- [For-The-Greater-Good/pantry-pirate-radio #557](https://github.com/For-The-Greater-Good/pantry-pirate-radio/issues/557) · reserved, logging exclusions
+- [For-The-Greater-Good/pantry-pirate-radio #557](https://github.com/For-The-Greater-Good/pantry-pirate-radio/issues/557) · held, last main activity June 13
+- [jennifer-mckinney/terms-analysis #209](https://github.com/jennifer-mckinney/terms-analysis/issues/209) · reserved for CLI coverage review
