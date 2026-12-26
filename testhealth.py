@@ -530,6 +530,12 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
     failing = ("failure", "error")
     passed_scopes = {key[:3] for key in absent if any(c.status == "passed" for c in left[key])}
     hidden = {key[:3] for key in new if any(c.status in failing for c in right[key])} & passed_scopes
+    # Without the suite: XMLRunner moves a skipped subTest to a suite of its own.
+    def place(key: Identity) -> tuple:
+        return key[1:3] if key[2] else key[:3]
+
+    passed_places = {place(key) for key in absent if any(c.status == "passed" for c in left[key])}
+    skipped = {place(key) for key in new if any(c.status == "skipped" for c in right[key])} & passed_places
     return {
         "schema_version": 1, "format": "junit-xml", "caller_labels": labels,
         "scope": {"comparable_asserted": comparable, "timing_comparable_asserted": comparable_timing,
@@ -545,6 +551,7 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
                      "newly_absent_by_baseline_outcome": {s: absent_statuses[s] for s in STATUSES},
                      # Scopes where a passing record is gone and an unmatched one fails.
                      "unmatched_failure_scopes": len(hidden),
+                     "unmatched_skip_scopes": len(skipped),
                      "record_count_changed_identities": sum(
                          len(left[k]) != len(right[k]) for k in left.keys() & right.keys())},
         "possible_identity_changes": shifts,
@@ -574,6 +581,9 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
     if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
         hidden.append("a previously passing record is absent and a new record fails in the same "
                       "suite, class and file; this may be a regression under a changed test name")
+    if fail_on_skip and report["presence"].get("unmatched_skip_scopes"):
+        hidden.append("a previously passing record is absent and a new record is skipped in the same "
+                      "class and file; this may be a newly skipped test under a changed name")
     if reasons:
         if hidden and report["change_counts"]["regression"]:
             hidden.append("previously passing test regressed")

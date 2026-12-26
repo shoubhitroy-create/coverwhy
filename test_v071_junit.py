@@ -88,6 +88,45 @@ class GateOnUnmatchedFailure(unittest.TestCase):
                                  2 if scopes else 0)
 
 
+class GateOnUnmatchedSkip(unittest.TestCase):
+    REASON = ("a previously passing record is absent and a new record is skipped in the same "
+              "class and file; this may be a newly skipped test under a changed name")
+
+    def test_xmlrunner_subtest_skip_is_inconclusive(self):
+        report = fixture("xmlrunner-subtest-skip")
+        self.assertEqual(nonzero(report["change_counts"]),
+                         {"baseline_only": 1, "candidate_only": 1, "unchanged": 1})
+        self.assertEqual(report["presence"]["unmatched_skip_scopes"], 1)
+        self.assertEqual(testhealth.gate_result(report, fail_on_skip=True), (2, [self.REASON]))
+        self.assertEqual(testhealth.gate_result(report, fail_on_regression=True)[0], 0)
+
+    def test_file_and_class_or_else_the_suite_must_agree(self):
+        def one(name, child="", file="", suite="s"):
+            attr = f' file="{file}"' if file else ""
+            return (f'<testsuite name="{suite}"><testcase classname="c" name="{name}"{attr}>{child}'
+                    "</testcase></testsuite>")
+
+        def both(first, second):
+            return f"<testsuites>{first}{second}</testsuites>"
+
+        keep = one("keep", suite="k")
+        for label, old, new, scopes in (
+            ("same file, other suite", one("a", file="t.py"), one("b", "<skipped/>", "t.py", "x"), 1),
+            ("other file", one("a", file="t.py"), one("b", "<skipped/>", "u.py"), 0),
+            ("no file, same suite", one("a"), one("b", "<skipped/>"), 1),
+            ("no file, other suite", one("a"), one("b", "<skipped/>", suite="x"), 0),
+        ):
+            with self.subTest(label):
+                report = compare(both(keep, old), both(keep, new), comparable=True)
+                self.assertEqual(report["presence"]["unmatched_skip_scopes"], scopes)
+
+    def test_a_proven_skip_still_fails_the_gate(self):
+        report = compare(xml(case("a") + case("b")), xml(case("a", "<skipped/>") + case("b (x)", "<skipped/>")),
+                         comparable=True)
+        self.assertEqual(testhealth.gate_result(report, fail_on_skip=True),
+                         (1, ["test newly skipped", self.REASON]))
+
+
 class TotalsThatDisagree(unittest.TestCase):
     def test_jest_test_turned_into_todo_is_not_called_unchanged(self):
         # jest-junit writes the todo as a passing testcase; only tests="1" differs.
