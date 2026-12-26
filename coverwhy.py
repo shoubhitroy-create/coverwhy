@@ -1,6 +1,7 @@
 """Explain coverage changes between two reports: Go, coverage.py JSON, LCOV or Cobertura XML."""
 import argparse
 import contextlib
+import errno
 import fnmatch
 import html
 import io
@@ -1580,7 +1581,8 @@ def _write_html(path, content, inputs=()):
         if stat.S_ISREG(info.st_mode) and any(_same_file(path, source) for source in inputs):
             raise ValueError(f"--html {path} is one of the input files; choose another output file")
         # Replacing needs only a writable folder, so keep refusing a read-only report.
-        if _writes_in_place(path, info) or not os.access(path, os.W_OK):
+        # It would also detach a hard-linked report from its other names.
+        if _writes_in_place(path, info) or info.st_nlink > 1 or not os.access(path, os.W_OK):
             path.write_bytes(data)
             return
     target = os.path.realpath(path)  # through a link, update what it points to
@@ -1598,8 +1600,21 @@ def _write_html(path, content, inputs=()):
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(data)
             if info is not None:
+                created = os.stat(staged)
+                if (created.st_uid, created.st_gid) != (info.st_uid, info.st_gid):
+                    # Replacing would change the owner, for example when run as root.
+                    os.unlink(staged)
+                    path.write_bytes(data)
+                    return
                 os.chmod(staged, stat.S_IMODE(info.st_mode))
-            os.replace(staged, target)
+            try:
+                os.replace(staged, target)
+            except OSError as error:
+                # A mounted file, a sticky folder, or a page open in another Windows program.
+                if info is None or error.errno not in (errno.EBUSY, errno.EPERM, errno.EACCES):
+                    raise
+                os.unlink(staged)
+                path.write_bytes(data)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(staged)

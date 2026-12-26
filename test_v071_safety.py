@@ -1,4 +1,5 @@
 """Safety regressions found after v0.7.0. Each failed on the released commit."""
+import errno
 import contextlib
 import http.client
 import io
@@ -471,6 +472,47 @@ class CliLogText(Case):
         self.assertEqual(done.returncode, 2)
         self.assertIn("unrecognized arguments", done.stderr)
         self.assert_no_command(done)
+
+
+class HtmlReplacementFallback(unittest.TestCase):
+    """Updating an existing report must work wherever 0.7.0 could write to it."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.report = self.folder / "report.html"
+        self.report.write_text("old", encoding="utf-8")
+
+    def check_written(self):
+        self.assertEqual(self.report.read_text(encoding="utf-8"), "new")
+        self.assertEqual([p.name for p in self.folder.glob(".coverwhy-*")], [])
+
+    def test_mounted_or_locked_target_is_written_in_place(self):
+        for code in (errno.EBUSY, errno.EPERM, errno.EACCES):
+            with self.subTest(code=code):
+                self.report.write_text("old", encoding="utf-8")
+                with mock.patch("coverwhy.os.replace", side_effect=OSError(code, "refused")):
+                    coverwhy._write_html(self.report, "new")
+                self.check_written()
+
+    def test_hard_linked_report_keeps_its_other_name_current(self):
+        other = self.folder / "other.html"
+        try:
+            os.link(self.report, other)
+        except OSError as error:
+            self.skipTest(f"no hard links here: {error}")
+        coverwhy._write_html(self.report, "new")
+        self.check_written()
+        self.assertEqual(other.read_text(encoding="utf-8"), "new")
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "changing the owner needs root")
+    def test_owner_is_kept(self):
+        os.chown(self.report, 65534, 65534)
+        coverwhy._write_html(self.report, "new")
+        self.check_written()
+        info = os.stat(self.report)
+        self.assertEqual((info.st_uid, info.st_gid), (65534, 65534))
 
 
 if __name__ == "__main__":
