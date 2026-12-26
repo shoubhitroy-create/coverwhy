@@ -312,6 +312,52 @@ class SourceAwareDiff(unittest.TestCase):
         self.assertRegex(result.stderr, "nested too deeply|missing or invalid 'files' object")
 
 
+class PathPrefixes(unittest.TestCase):
+    """Only git's a/ b/ prefixes, or none, can be read without guessing names."""
+
+    BODY = "@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+
+    def names(self, patch):
+        return [(e.status, e.old_path, e.new_path) for e in pydiff.parse_git_diff(patch)]
+
+    def test_no_prefix_folders_called_a_or_b_keep_their_names(self):
+        for name in ("a/m.py", "b/m.py"):
+            with self.subTest(name=name):
+                patch = patch_of(self.BODY, name, name, ("", ""))
+                self.assertEqual(self.names(patch), [("modified", name, name)])
+                added = f"diff --git {name} {name}\nnew file mode 100644\n--- /dev/null\n+++ {name}\n@@ -0,0 +1 @@\n+x\n"
+                self.assertEqual(self.names(added), [("added", None, name)])
+                gone = f"diff --git {name} {name}\ndeleted file mode 100644\n--- {name}\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+                self.assertEqual(self.names(gone), [("deleted", name, None)])
+                mode = f"diff --git {name} {name}\nold mode 100644\nnew mode 100755\n"
+                self.assertEqual(self.names(mode), [("mode-only", name, name)])
+
+    def test_rename_lines_prove_the_prefixes(self):
+        for prefixes in (("", ""), ("a/", "b/")):
+            for kind, status in (("rename", "renamed"), ("copy", "copied")):
+                with self.subTest(prefixes=prefixes, kind=kind):
+                    patch = (f"diff --git {prefixes[0]}a/m.py {prefixes[1]}b/n.py\nsimilarity index 100%\n"
+                             f"{kind} from a/m.py\n{kind} to b/n.py\n")
+                    self.assertEqual(self.names(patch), [(status, "a/m.py", "b/n.py")])
+
+    def test_custom_and_reversed_prefixes_are_refused_with_the_command(self):
+        patches = [patch_of(self.BODY, prefixes=pair) for pair in
+                   (("old/", "new/"), ("b/", "a/"), ("a/", ""), ("", "b/"), ("src/a/", "dst/b/"))]
+        patches.append("diff --git x/m.py y/n.py\nsimilarity index 100%\nrename from m.py\nrename to n.py\n")
+        patches.append('diff --git "old/\\303\\251.py" "new/\\303\\251.py"\nold mode 100644\nnew mode 100755\n')
+        for patch in patches:
+            with self.subTest(patch=patch.splitlines()[0]):
+                with self.assertRaisesRegex(ValueError, "git diff --default-prefix"):
+                    pydiff.parse_git_diff(patch)
+
+    def test_default_prefixes_are_unchanged(self):
+        for name in ("m.py", "a/m.py", "b/m.py", "my m.py"):
+            with self.subTest(name=name):
+                self.assertEqual(self.names(patch_of(self.BODY, name, name)), [("modified", name, name)])
+        # git diff --no-index compares two different names.
+        self.assertEqual(self.names(patch_of(self.BODY, "d/m.py", "e/m.py")), [("modified", "d/m.py", "e/m.py")])
+
+
 class DisplayedPercentages(unittest.TestCase):
     def test_single_report_html_and_threshold_message(self):
         report = coverwhy.inspect_profile({"a.go": (99999, 100000)})

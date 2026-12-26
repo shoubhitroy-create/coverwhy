@@ -487,6 +487,10 @@ def read_profile(path, fmt="auto"):
 
 
 def _read_report(target, fmt, path):
+    with target.open("rb") as binary:
+        if binary.read(16) == b"SQLite format 3\x00":
+            raise ValueError("this is a database file, such as coverage.py's .coverage data file, not a report; "
+                             "run `coverage json` and compare the JSON files")
     _check_utf16(target, fmt)
     if fmt == "go":
         with target.open(encoding="utf-8-sig") as stream:
@@ -1036,7 +1040,8 @@ def parse_threshold(raw, *, name, maximum=None):
     try:
         value = Fraction(text)
     except (ValueError, ZeroDivisionError) as exc:
-        raise ValueError(f"invalid {name} value: {raw!r}") from exc
+        hint = f" (give a number without %, for example {text[:-1].strip()})" if re.fullmatch(r"[0-9.]+ ?%", text) else ""
+        raise ValueError(f"invalid {name} value: {raw!r}{hint}") from exc
     if value < 0:
         raise ValueError(f"{name} must be >= 0")
     if maximum is not None and value > maximum:

@@ -1,4 +1,5 @@
 """Action summary, path notes and error texts. Each test failed on v0.7.0."""
+import contextlib
 import json
 import os
 import subprocess
@@ -160,6 +161,26 @@ class ErrorTexts(Case):
         go = "mode: set\na.go:1.1,2.2 1 1\n"
         args = ("--tests", self.put("j.xml", "<testsuite/>"), self.put("b.out", go), self.put("h.out", go))
         self.assertIn("--tests BASE.xml HEAD.xml", self.cli(*args).split("error:")[1])
+
+    def test_files_that_are_not_reports_are_named(self):
+        import sqlite3
+
+        database = self.put(".coverage", "")
+        with contextlib.closing(sqlite3.connect(self.tmp / database)) as connection:
+            connection.execute("create table t (x)")
+            connection.commit()
+        jacoco = ('<?xml version="1.0"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">'
+                  '<report name="x"/>')
+        cases = ((database, "run `coverage json`"),
+                 (self.put("jacoco.xml", jacoco), "JaCoCo XML report"),
+                 (self.put("index.html", "<!DOCTYPE html>\n<html></html>"), "HTML page, not a coverage report"))
+        for path, words in cases:
+            with self.subTest(words):
+                self.assertIn(words, self.cli(path))
+
+    def test_threshold_with_a_percent_sign(self):
+        report = self.put("r.out", "mode: set\na.go:1.1,2.2 1 1\n")
+        self.assertIn("give a number without %, for example 80", self.cli(report, "--min-coverage", "80%"))
 
 
 if __name__ == "__main__":

@@ -37,5 +37,6 @@ Details and hashes: [0.7.1 additions](../tests/fixtures/v071/README.md), [LCOV](
 - A source file compiled into two Coverlet modules is counted once here and twice by Coverlet. A note says the totals differ.
 - File names with non-printing or unusual space characters (such as a no-break space or a joined emoji) are rejected with exit 2, as for Go and coverage.py.
 - LCOV, Cobertura and JUnit files are limited to 32 MiB each. Go and coverage.py files have no size limit. Two ordinary LCOV reports of about 30 MiB took 7 seconds and 455 MiB of memory; allow about 1 GB for unusual ones. A Cobertura file crafted to be hostile can still use about 2 GB.
+- The browser page rejects Go statement counts above 9007199254740991, which the CLI accepts.
 - The browser page accepts 10 MiB per file and can freeze for a few seconds near that size.
 - See the [v0.7.0 contract](design/v0.7.0-contract.md) for incomplete reports and what cannot be detected.

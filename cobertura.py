@@ -125,6 +125,11 @@ class _Reader:
                 has_internal_subset: int) -> None:
         if has_internal_subset:
             _fail("DOCTYPE internal subsets and entity declarations are forbidden")
+        if name == "report":
+            _fail("this is a JaCoCo XML report, which is not supported; convert it to Cobertura XML "
+                  "(for example with cover2cover)")
+        if name.lower() == "html":
+            _fail("this is an HTML page, not a coverage report; pass the coverage report file")
         if name != "coverage" or system_id is None:
             _fail("only a bare external DOCTYPE for <coverage> is accepted")
         try:
