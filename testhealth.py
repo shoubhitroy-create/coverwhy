@@ -527,6 +527,15 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
         reasons.append("ambiguous test identities")
     if any(c.status == "unknown" for c in base.cases + head.cases):
         reasons.append("unknown testcase outcomes")
+    failing = ("failure", "error")
+    passed_scopes = {key[:3] for key in absent if any(c.status == "passed" for c in left[key])}
+    hidden = {key[:3] for key in new if any(c.status in failing for c in right[key])} & passed_scopes
+    # Without the suite: XMLRunner moves a skipped subTest to a suite of its own.
+    def place(key: Identity) -> tuple:
+        return key[1:3] if key[2] else key[:3]
+
+    passed_places = {place(key) for key in absent if any(c.status == "passed" for c in left[key])}
+    skipped = {place(key) for key in new if any(c.status == "skipped" for c in right[key])} & passed_places
     return {
         "schema_version": 1, "format": "junit-xml", "caller_labels": labels,
         "scope": {"comparable_asserted": comparable, "timing_comparable_asserted": comparable_timing,
@@ -540,6 +549,9 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
         # Includes ambiguous identities, which change_counts classifies separately.
         "presence": {"newly_absent_identities": len(absent), "new_identities": len(new),
                      "newly_absent_by_baseline_outcome": {s: absent_statuses[s] for s in STATUSES},
+                     # Scopes where a passing record is gone and an unmatched one fails.
+                     "unmatched_failure_scopes": len(hidden),
+                     "unmatched_skip_scopes": len(skipped),
                      "record_count_changed_identities": sum(
                          len(left[k]) != len(right[k]) for k in left.keys() & right.keys())},
         "possible_identity_changes": shifts,
@@ -565,8 +577,17 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
             reasons.append("missing durations for matched passing tests")
         if not report["timing"]["matched_passing_with_durations"]:
             reasons.append("no measured matched passing tests")
+    hidden = []
+    if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
+        hidden.append("a previously passing record is absent and a new record fails in the same "
+                      "suite, class and file; this may be a regression under a changed test name")
+    if fail_on_skip and report["presence"].get("unmatched_skip_scopes"):
+        hidden.append("a previously passing record is absent and a new record is skipped in the same "
+                      "class and file; this may be a newly skipped test under a changed name")
     if reasons:
-        return 2, reasons
+        if hidden and report["change_counts"]["regression"]:
+            hidden.append("previously passing test regressed")
+        return 2, reasons + hidden
     violations = []
     if fail_on_regression and report["change_counts"]["regression"]:
         violations.append("previously passing test regressed")
@@ -574,7 +595,12 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
         violations.append("test newly skipped")
     if fail_on_slowdown and any(row["category"] == "slower" for row in report["timing"]["changes"]):
         violations.append("reported duration increase exceeded policy")
-    return (1, violations) if violations else (0, ["selected gates satisfied; not a passing-test verdict"])
+    # A proven violation stands; the unmatched records only stop an otherwise passing gate.
+    if violations:
+        return 1, violations + hidden
+    if hidden:
+        return 2, hidden
+    return 0, ["selected gates satisfied; not a passing-test verdict"]
 
 
 def _render(report: dict, code: int, messages: list[str]) -> str:
@@ -642,7 +668,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         code, messages = gate_result(result, fail_on_regression=args.fail_on_regression,
                                      fail_on_skip=args.fail_on_skip, fail_on_slowdown=args.fail_on_slowdown)
         result["decision"] = {"exit_code": code, "messages": messages}
-        print(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json else _render(result, code, messages), flush=True)
+        output = (json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json
+                  else _render(result, code, messages))
+        # GitHub's log reader obeys "##[command]" anywhere in a line. Names only appear inside
+        # JSON strings here, where the escape decodes to the same text.
+        print(output.replace("##[", "#\\u0023["), flush=True)
         return code
     except BrokenPipeError:
         # Avoid a second flush traceback from interpreter shutdown.
@@ -654,7 +684,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     except (OSError, ReportError) as exc:
         # OSError can contain private/untrusted paths. Avoid echoing them.
-        print("coverwhy-tests: " + (str(exc) if isinstance(exc, ReportError) else "unable to read local report"), file=sys.stderr)
+        message = str(exc) if isinstance(exc, ReportError) else "unable to read local report"
+        print("coverwhy-tests: " + message.replace("##[", "#\\x23["), file=sys.stderr)
         return 2
 
 
