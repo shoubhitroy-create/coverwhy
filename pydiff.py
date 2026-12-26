@@ -1,7 +1,6 @@
 """Optional source-aware Python coverage comparison using a Git unified diff and coverage.py JSON."""
 import ast
 import io
-import json
 import re
 import tokenize
 from fractions import Fraction
@@ -13,12 +12,11 @@ from coverwhy import (
     UNITS,
     Profile,
     _check_summary_count,
+    _decode_json,
     _html_escape,
     _html_shell,
     _is_int,
     _is_legacy_coverage_py_version,
-    _reject_duplicate_json_keys,
-    _reject_json_constant,
     _resolve_coverage_py_entry,
     detect_format,
     filter_files,
@@ -91,19 +89,7 @@ class DiffFile(NamedTuple):
 
 def parse_coverage_py_lines(text: str) -> PythonLineProfile:
     """Parse strict Python coverage.py JSON while preserving exact per-file line-number sets."""
-    if not isinstance(text, str):
-        raise ValueError("expected JSON text")
-    stripped = text.lstrip("\ufeff")
-    if not stripped.strip():
-        raise ValueError("empty JSON report")
-    try:
-        data = json.loads(
-            stripped,
-            object_pairs_hook=_reject_duplicate_json_keys,
-            parse_constant=_reject_json_constant,
-        )
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
+    data = _decode_json(text)
     if not isinstance(data, dict):
         raise ValueError("coverage.py JSON root must be an object")
 
