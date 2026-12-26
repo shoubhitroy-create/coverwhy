@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="T-ci" tests="5" file=".py" time="0.002" timestamp="2026-12-26T20:11:12" failures="2" errors="1" skipped="1">
+	<testcase classname="T" name="test_e" time="0.000" timestamp="2026-12-26T20:11:12" file="ucase.py" line="8"/>
+	<testcase classname="T" name="test_a" time="0.001" timestamp="2026-12-26T20:11:12" file="ucase.py" line="3">
+		<failure type="AssertionError" message="1 != 2"><![CDATA[Traceback (most recent call last):
+  File "/work/shop/py/ucase.py", line 3, in test_a
+    def test_a(self): self.assertEqual(1,2)
+                      ~~~~~~~~~~~~~~~~^^^^^
+AssertionError: 1 != 2
+]]></failure>
+	</testcase>
+	<testcase classname="T" name="test_c" time="0.000" timestamp="2026-12-26T20:11:12" file="ucase.py" line="5">
+		<failure type="AssertionError" message="None"><![CDATA[Traceback (most recent call last):
+  File "/work/shop/py/ucase.py", line 5, in test_c
+    def test_c(self): self.fail()
+                      ~~~~~~~~~^^
+AssertionError: None
+]]></failure>
+	</testcase>
+	<testcase classname="T" name="test_b" time="0.000" timestamp="2026-12-26T20:11:12" file="ucase.py" line="4">
+		<error type="OSError" message="disk full"><![CDATA[Traceback (most recent call last):
+  File "/work/shop/py/ucase.py", line 4, in test_b
+    def test_b(self): raise OSError("disk full")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: disk full
+]]></error>
+	</testcase>
+	<testcase classname="T" name="test_d" time="0.000" timestamp="2026-12-26T20:11:12" file="ucase.py" line="6">
+		<skipped type="skip" message="later"/>
+	</testcase>
+</testsuite>

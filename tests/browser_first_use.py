@@ -106,7 +106,7 @@ def main():
                 network = []
                 page.on("pageerror", lambda error, seen=failed: seen.append(str(error)))
                 page.on("request", lambda req, seen=network: seen.append(req.url) if req.url.startswith(("http:", "https:")) else None)
-                page.goto((ROOT / "docs/index.html").as_uri())
+                page.goto((ROOT / "docs/index.html").as_uri() + "#coverage")
                 test_mobile_flow(page)
                 test_lcov_notes(page)
                 test_cobertura_sources(page)

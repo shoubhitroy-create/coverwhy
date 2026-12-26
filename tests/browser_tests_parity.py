@@ -1,0 +1,271 @@
+"""The page and the command line must give the same result for test reports.
+
+Run from the repository root: PYTHONPATH=. python tests/browser_tests_parity.py
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import random
+import re
+import tempfile
+from xml.sax.saxutils import quoteattr
+
+from playwright.sync_api import sync_playwright
+
+import coverwhy
+import coverwhy_samples as samples
+import coverwhy_triage as triage
+from testhealth import ReportError
+
+ROOT = Path(__file__).resolve().parents[1]
+SHAPES = ROOT / "tests/fixtures/junit"
+MESSAGES = ROOT / "tests/fixtures/junit_messages"
+
+
+def suite(body, attrs=""):
+    return f'<testsuite name="s"{attrs}>{body}</testsuite>'
+
+
+def case(name="t", inner="", attrs='classname="c"'):
+    return f"<testcase name={quoteattr(name)} {attrs}>{inner}</testcase>"
+
+
+def failure(message="", body="", kind="failure", type_attr=""):
+    return f"<{kind} type={quoteattr(type_attr)} message={quoteattr(message)}>{body}</{kind}>"
+
+
+def hand_cases():
+    ok = case()
+    yield "empty", ""
+    yield "blank", "  \n"
+    yield "no tests", "<testsuites/>"
+    yield "not xml", "hello"
+    yield "coverage", "<coverage/>"
+    yield "trx", "<TestRun/>"
+    yield "other root", "<x><testsuite/></x>"
+    yield "namespace", f'<j:testsuites xmlns:j="urn:x"><j:testsuite name="s"><j:testcase name="a" classname="c"/></j:testsuite></j:testsuites>'
+    yield "default namespace", f'<testsuites xmlns="urn:x">{suite(ok)}</testsuites>'
+    yield "doctype", "<!DOCTYPE testsuites>" + suite(ok)
+    yield "entity", '<!DOCTYPE x [<!ENTITY a "b">]>' + suite(ok)
+    yield "undefined entity", suite(ok + case("u", failure(body="&nope;")))
+    yield "pi", '<?xml version="1.0"?><?xml-stylesheet href="a"?>' + suite("<?x y?>" + ok)
+    yield "comment", suite("<!-- a > b -->" + ok) + "<!-- end -->"
+    yield "bad comment", suite(ok + "<!-- a -- b -->" + ok)
+    yield "after root", suite(ok) + "junk"
+    yield "second root", suite(ok) + suite(ok)
+    yield "duplicate attribute", suite(ok + '<testcase name="a" name="b"/>')
+    yield "wrong end", suite(ok) + "</x>"
+    yield "mismatch", "<testsuite name='s'>" + ok + "</testsuites>"
+    yield "bare ampersand", suite(ok + case("z", failure(body="a & b")))
+    yield "less than in attribute", suite(ok + '<testcase name="a<b"/>')
+    yield "control character", suite(ok + case("z", "<system-out>\x1b[31m</system-out>"))
+    yield "references", suite(case("a&#10;b&#x41;&#x1F600;", failure("a&#9;b", "&lt;&amp;&#13;x")).replace("&amp;#", "&#"))
+    yield "newlines in attributes", suite('<testcase name="a\r\nb\tc\rd" classname="c"/>')
+    yield "cdata", suite(case("a", "<failure><![CDATA[<b> & ]] >\r\nline 2]]></failure>"))
+    yield "cdata end in text", suite(ok + case("a", "<failure>x ]]> y</failure>"))
+    yield "mixed outcomes", suite(case("a", failure("x") + failure("y", kind="error")) + case("b", "<skipped/>" + failure("z")) + case("c", failure() + "<skipped/>"))
+    yield "retries", suite(case("a", "<flakyFailure/>") + case("b", failure("x") + "<rerunFailure/>") + case("c", failure("x") + "<flakyError/>") + case("d", "<rerunError/>"))
+    yield "statuses", suite("".join(case(f"t{i}", attrs=f'classname="c" status="{s}"') for i, s in enumerate(
+        ["run", "failed", "error", "disabled", "notrun", "PASSED", "Inconclusive", "unknown", "", " Skipped "])) + case("r", attrs='classname="c" status="run" result="suppressed"'))
+    yield "outcome attributes", suite(case("a", attrs='classname="c" failure="x"'))
+    yield "times", suite("".join(case(f"t{i}", attrs=f'classname="c" time="{t}"') for i, t in enumerate(
+        ["1,234.5", "-1", "abc", "", "1e-05", "0.1234567890125", "0.1234567890135", ".5", "1.", " 2 ", "12,34", "99999999999", "0"])))
+    yield "names", suite(case("", attrs="") + "<testcase/>" + case("x" * 3000) + case("a\u202eb\u200bc") + case("\U0001f600" * 700)) 
+    yield "nested", suite(case("a", case("inner")) + "<group>" + case("g") + suite(ok) + "</group>")
+    yield "suite error", suite("<error type='E' message='boom'>x</error>" + ok + "<failure>only body</failure><system-err>x\npanic: no\ny</system-err>")
+    yield "wrong totals", suite(ok, ' tests="5" failures="2" errors="x"')
+    yield "summed totals", "<testsuites>" + suite(ok, ' tests="1"') + suite(ok + ok, ' tests="4"') + suite(ok) + "</testsuites>"
+    yield "too deep", "<testsuite>" * 40 + "</testsuite>" * 40
+    yield "outer total only", f'<testsuites tests="1">{suite(ok, chr(32) + "tests=" + chr(34) + "3" + chr(34))}</testsuites>'
+    messages = [
+        ("", ""), ("Failed", ""), ("Failed", "=== RUN TestX\n    x_test.go:9: log\n    x_test.go:10: got 1 want 2\n--- FAIL: TestX"),
+        ("Failed", "    x_test.go:7: \n  Error Trace:\t/a/b_test.go:7\n  Error:      \tNot equal: \n  \texpected: 1\n  \tactual  : 2\n  Test: TestX"),
+        ("", "panic: runtime error: index out of range\n\ngoroutine 1 [running]:"),
+        ("collection failure", "x\nE   ModuleNotFoundError: No module named 'q'\nE   more"), ("Build error", "a.go:3:1: undefined: x"),
+        ("failed on setup with \"OSError: a\nb\"", ""), ("failed on teardown with \"X\"", ""),
+        ("AssertionError: assert 1 == 2\n + where", ""), ("expected 5000ms got 0x7ffdeadbeef00 at user@1f2e3d4c 2026-01-02T03:04:05.123Z", ""),
+        ("C:\\Users\\me\\AppData\\Local\\Temp\\x1\\a.txt missing", ""), ("no /var/folders/ab/cd/T/x.py:12:3 in main.py:44", ""),
+        ("id 8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60 deadbeefcafe1234 1234567", ""), ("[31mred[0m list[5m]", ""),
+        ("", "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2\n    at Object.x (/a.js:1:2)"),
+        ("", "Traceback (most recent call last):\n  File \"x\", line 1\nValueError: bad\n"), ("a.spec.ts:3:5 NAME", "  [chromium] \u203a a.spec.ts:3:5 \u203a NAME \u2500\u2500\n\n    Error: boom\n"),
+        ("", "java.lang.NullPointerException\n\tat java.base/java.util.X.y(X.java:1)\n\tat org.junit.Assert.fail(Assert.java:1)\n\tat shop.Cart.total(Cart.java:9)"),
+        ("Assert.Equal() Failure: Values differ\nExpected: 2\nActual:   1", ""), ("x" * 400, ""), ("\U0001f600" * 299 + "ab", ""), ("\U0001f600" * 301, ""),
+        ("worker 'gw0' crashed while running 'x'", ""), ("Timeout of 30ms exceeded", ""), ("deadline exceeded", ""), ("SIGSEGV", ""),
+        ("\u2028weird\u0085line", ""), ("E  only", ""), ("connect 10.0.0.1:80 localhost:65535 ::1", ""), ("Failed", "\n\n   \n"), ("\u0130 TIMED OUT", ""),
+        ("Lists differ:", "ignored"), ("a:\n- 1\n+ 2\n====\nb\na:\nc", ""),
+    ]
+    for index, (message, body) in enumerate(messages):
+        escaped = body.replace("&", "&amp;").replace("<", "&lt;")
+        for type_attr in ("", "Error", "java.lang.AssertionError", "TestTimeoutError"):
+            yield f"message {index} {type_attr}", suite("".join(case("NAME" + str(i) if i else "NAME", failure(message, escaped, type_attr=type_attr)) for i in range(2)))
+    for index, (message, body) in enumerate([("Skipped", "x_test.go:1: why"), ("true", ""), ("needs docker", "z"), ("", "line")]):
+        for type_attr in ("pytest.xfail", "pytest.skip", ""):
+            yield f"skip {index} {type_attr}", suite(case("a", f"<skipped type='{type_attr}' message={quoteattr(message)}>{body}</skipped>"))
+
+
+def random_report(rng, size=None):
+    words = ["alpha", "beta", "a b", "x::y", "caf\u00e9", "\U0001f600z", "test", "", "1", "pytest"]
+    errors = ["", "Failed", "ValueError: bad 12", "assert 1 == 2", "TypeError: x at 127.0.0.1:%d", "took %d ms", "x:\nExpected: 1", "timed out", "panic: x"]
+    suites = []
+    for _ in range(rng.randint(1, 3)):
+        cases = []
+        for _ in range(rng.randint(0, 6) if size is None else size):
+            kind = rng.choice(["", "", "", "failure", "error", "skipped"])
+            message = rng.choice(errors)
+            message = message % rng.randint(10000, 60000) if "%d" in message else message
+            attrs = f"classname={quoteattr(rng.choice(words))}" + rng.choice(["", f' time="{rng.random() * 3:.4f}"', ' file="a/b.py"'])
+            cases.append(case(rng.choice(words) + str(rng.randint(0, 9)), failure(message, "", kind) if kind else "", attrs))
+        attrs = f' tests="{len(cases) + rng.choice([0, 0, 0, 1])}"' if rng.random() < .5 else ""
+        suites.append(f"<testsuite name={quoteattr(rng.choice(words))}{attrs}>{''.join(cases)}</testsuite>")
+    return "<testsuites>" + "".join(suites) + "</testsuites>"
+
+
+def normal(result):
+    # Both stop at the same place; expat and the page may count its line differently inside a tag.
+    return json.loads(re.sub(r"valid XML at line [0-9]+", "valid XML at line N", json.dumps(result)))
+
+
+def main():
+    executable = os.getenv("COVERWHY_CHROME")
+    launch = {"executable_path": executable} if executable else {"channel": "chrome"}
+    with sync_playwright() as play, tempfile.TemporaryDirectory() as folder:
+        browser = play.chromium.launch(**launch)
+        page = browser.new_page()
+        failed = []
+        page.on("pageerror", lambda error: failed.append(str(error)))
+        page.goto((ROOT / "docs/index.html").as_uri())
+        page.evaluate("""() => {
+          window.fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+          window.safely = f => { try { return {ok: f()}; } catch (e) { return {error: e.message, expected: e instanceof ReportError}; } };
+          window.one = t => safely(() => diagnoseRun(readRun([{name: "r.xml", bytes: fromB64(t)}])));
+          window.two = (a, b) => safely(() => compareRuns(...[a, b].map(t => readRun([{name: "r.xml", bytes: fromB64(t)}]))));
+        }""")
+        path = Path(folder, "r.xml")
+        checked = {"diagnose": 0, "errors": 0, "compare": 0, "combine": 0}
+
+        differences = []
+
+        def b64(data):
+            return base64.b64encode(data).decode()
+
+        def read(data, target=path):
+            target.write_bytes(data)
+            return triage.read_run(target)
+
+        def same(label, wanted, got):
+            if "error" in got and not got["expected"]:
+                differences.append((label, got))
+                return
+            wanted, got = normal(wanted), normal({k: v for k, v in got.items() if k != "expected"})
+            if label.startswith("damaged"):
+                # Two parsers may name damage differently, but must keep the same tests.
+                wanted, got = (json.loads(re.sub(r"The file (?:ends early|stops being valid XML at line N)", "Damaged", json.dumps(x)))
+                               for x in (wanted, got))
+            if wanted != got:
+                differences.append((label, difference(wanted, got)))
+
+        def python(call, *paths):
+            try:
+                return {"ok": json.loads(json.dumps(call()))}
+            except ReportError as error:
+                text = str(error)
+                for item in paths:
+                    text = text.replace(f"{item}: ", "")
+                return {"error": text}
+
+        def check_one(label, data):
+            wanted = python(lambda: triage.diagnose_run(read(data)), path)
+            same(label, wanted, page.evaluate("t => one(t)", b64(data)))
+            checked["errors" if "error" in wanted else "diagnose"] += 1
+
+        def check_two(label, old, new):
+            other = Path(folder, "old.xml")
+            wanted = python(lambda: triage.compare_runs(read(old, other), read(new)), path, other)
+            same(label, wanted, page.evaluate("([a, b]) => two(a, b)", [b64(old), b64(new)]))
+            checked["compare"] += 1
+            return wanted
+
+        files = sorted(SHAPES.glob("*.junit")) + sorted(MESSAGES.glob("*.junit"))
+        assert len(files) > 60
+        for file in files:
+            check_one(file.name, file.read_bytes())
+        for base in sorted(SHAPES.glob("*.base.junit")):
+            check_two(base.name, base.read_bytes(), base.with_name(base.name.replace(".base.", ".head.")).read_bytes())
+        for a, b in zip(files, files[1:]):
+            check_two(f"{a.name} against {b.name}", a.read_bytes(), b.read_bytes())
+        hand = [(label, text.encode("utf-8", "surrogatepass")) for label, text in hand_cases()]
+        for label, data in hand:
+            check_one(label, data)
+        for encoding in ("utf-16", "iso-8859-1", "utf-8-sig"):
+            text = f'<?xml version="1.0" encoding="{encoding.replace("-sig", "")}"?>' + suite(case("caf\u00e9", failure("na\u00efve")))
+            check_one(encoding, text.encode(encoding))
+        check_one("invalid utf-8", suite(case()).encode()[:-12] + b"<testcase name='q' classname='c'><failure>\xff</failure></testcase></testsuite>")
+
+        # Every cut of a real report: the same tests must survive, and the same story must be told.
+        whole = (MESSAGES / "vitest.junit").read_bytes()
+        for end in range(1, len(whole), 37):
+            check_one(f"cut at {end}", whole[:end])
+
+        rng = random.Random(80)
+        for seed in range(400):
+            old, new = random_report(rng).encode(), random_report(rng).encode()
+            check_one(f"random {seed}", old)
+            check_two(f"random pair {seed}", old, new)
+        alphabet = b"<>&\"'/= ]-!?;ax\n\xc3\x00"
+        for seed in range(600):
+            data = bytearray(rng.choice(hand)[1][:4000] or b"<")
+            for _ in range(rng.randint(1, 3)):
+                at = rng.randrange(len(data) + 1)
+                data[at:at + rng.randint(0, 2)] = bytes([rng.choice(alphabet)])
+            check_one(f"damaged {seed}: {bytes(data)[:300]!r}", bytes(data))
+
+        # The page's examples are the ones behind `coverwhy-tests demo`, and the combined verdict agrees.
+        example = page.evaluate("Object.fromEntries(['p-failures', 'p-vanished', 'p-both'].map(id => [id, sampleReports(id)]))")
+        assert example["p-failures"]["one"] == samples.failures()
+        assert (example["p-vanished"]["old"], example["p-vanished"]["new"]) == samples.vanished()
+        assert (example["p-both"]["cold"], example["p-both"]["cnew"]) == samples.coverage()
+        pairs = [samples.vanished(), (samples.failures(), samples.vanished()[0]), (samples.vanished()[0], samples.failures())]
+        go = [("mode: set\n" + "".join(f"m/{n}.go:{i}.1,{i}.2 {s} {h}\n" for i, (n, s, h) in enumerate(rows, 1)))
+              for rows in ([("a", 8, 1), ("a", 2, 0), ("b", 10, 0)], [("a", 8, 1), ("a", 2, 0)], [("a", 8, 0), ("a", 2, 1), ("b", 10, 1)],
+                           [("a", 8, 1), ("c", 3, 0)], [("a", 2, 1), ("a", 8, 0), ("b", 10, 0)])]
+        for old_cover in go + [None]:
+            for new_cover in go:
+                coverage = coverwhy.compare(coverwhy.parse(old_cover.splitlines()), coverwhy.parse(new_cover.splitlines())) if old_cover else None
+                for pair in pairs + [None]:
+                    if coverage is None and pair is None:
+                        continue
+                    old = Path(folder, "old.xml")
+                    tests = triage.compare_runs(read(pair[0].encode(), old), read(pair[1].encode())) if pair else None
+                    got = page.evaluate("""([c, d, a, b]) => combineChanges(
+                        c && compareProfiles(parseProfile(c, "go"), parseProfile(d, "go"), {}),
+                        a && compareRuns(...[a, b].map(t => readRun([{name: "r", bytes: new TextEncoder().encode(t)}]))))""",
+                                        [old_cover, new_cover, *(pair or (None, None))])
+                    wanted = json.loads(json.dumps(triage.combine(coverage, tests)))
+                    assert got == wanted, difference(wanted, got)
+                    checked["combine"] += 1
+        browser.close()
+        for label, text in differences[:20]:
+            print(f"{label}\n    {text}")
+        assert not differences, f"{len(differences)} differences"
+        assert not failed, failed
+        print("Page and command line agree:", ", ".join(f"{count} {name}" for name, count in checked.items()))
+
+
+def difference(a, b, where=""):
+    if type(a) is not type(b):
+        return f"{where}: {a!r} != {b!r}"
+    if isinstance(a, dict):
+        for key in sorted(a.keys() | b.keys()):
+            if a.get(key, "absent") != b.get(key, "absent"):
+                return difference(a.get(key, "absent"), b.get(key, "absent"), f"{where}.{key}")
+    if isinstance(a, list):
+        for index, (x, y) in enumerate(zip(a, b)):
+            if x != y:
+                return difference(x, y, f"{where}[{index}]")
+        return f"{where}: lengths {len(a)} and {len(b)}"
+    return f"{where}: {a!r} != {b!r}"
+
+
+if __name__ == "__main__":
+    main()

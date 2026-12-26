@@ -644,11 +644,29 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # Arguments may be file names that the log reader would obey as commands.
         text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+        if text == "the following arguments are required: candidate":
+            text += ". To explain one report, use: coverwhy-tests diagnose REPORT.xml"
         super().error(text.replace("##[", "#\\x23["))
 
 
+# Explained in coverwhy_tests_cli. A file of the same name keeps the older meaning: BASELINE CANDIDATE.
+COMMANDS = ("diagnose", "compare", "history", "changes", "demo")
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = _Parser(description=__doc__)
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] in COMMANDS and not os.path.isfile(arguments[0]):
+        import coverwhy_tests_cli
+
+        return coverwhy_tests_cli.main(arguments)
+    parser = _Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""\
+Easier commands, which explain and never fail a build:
+  coverwhy-tests demo                          an example, no files needed
+  coverwhy-tests diagnose results.xml          one test run
+  coverwhy-tests compare old.xml new.xml       two test runs
+  coverwhy-tests history a.xml b.xml c.xml     several runs, oldest first
+  coverwhy-tests changes --tests OLD NEW --coverage OLD NEW
+Add --help after a command for its options.""")
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--json", action="store_true", help="emit versioned JSON")

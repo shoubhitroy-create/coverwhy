@@ -1,0 +1,1395 @@
+"""Explain one, two or several local JUnit reports. Pure functions: no network, no AI, no file writes.
+
+The reader here is tolerant: a problem in the report becomes a note next to the result.
+Gates must keep using testhealth.read_report(), which rejects the same problems.
+docs/index.html carries a port of everything except history; tests check that both agree.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+import hashlib
+import os
+from pathlib import Path
+import re
+import stat
+from typing import Dict, List, NoReturn, Optional, Sequence, Tuple, Union
+from xml.parsers import expat
+
+import testhealth
+from testhealth import Case, Identity, Report, ReportError, Suite
+
+MAX_BYTES = testhealth.MAX_BYTES
+MAX_TOTAL_BYTES = 4 * MAX_BYTES
+MAX_FILES = 10_000
+MAX_CASES = testhealth.MAX_CASES
+MAX_TEXT = 8192  # characters kept of one message or body while it is read
+MAX_LINE = 300
+MAX_EXAMPLE = 1500
+FAILING = ("failure", "error")
+
+# ---------------------------------------------------------------- text
+
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+# Invisible and direction-changing characters: they can make a name read as something else.
+_INVISIBLE = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb"
+                        "\ud800-\udfff\U000e0000-\U000e007f]")
+_COLOUR = re.compile(r"\x1b?\[[0-9]{1,3}(?:;[0-9]{1,3}){0,4}m(?!\])")
+_SPACES = re.compile("[ \u00a0]+")
+
+
+def _line(value: str) -> str:
+    """One clean display line."""
+    text = _INVISIBLE.sub("", _CONTROL.sub(" ", _COLOUR.sub("", value)))
+    return _SPACES.sub(" ", text).strip(" ")
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def _lines(value: str) -> List[str]:
+    """Clean nonblank lines. pytest marks error lines with "E" and three spaces; two are kept to tell them apart."""
+    result = []
+    for raw in re.split("\r\n|\r|\n", value):
+        line = _line(raw)
+        if line:
+            result.append("E  " + line[2:] if raw.startswith("E  ") and line.startswith("E ") else line)
+    return result
+
+
+# Applied in this order. ASCII only, so that the browser's regular expressions agree.
+_MASKS: Tuple[Tuple[str, str, str], ...] = (
+    ("id", r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "<id>"),
+    ("time", r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]{1,9})?)?"
+             r"(?:Z|[+-][0-9]{2}:?[0-9]{2})?", "<time>"),
+    ("temporary path", r"(?:/private)?/(?:tmp|var/folders)/[^ \"'(),;]{1,1000}", "<temporary path>"),
+    ("temporary path", r"\b[a-z]:\\(?:[^\\ \"']{1,100}\\){1,12}te?mp\\[^ \"'(),;]{1,1000}", "<temporary path>"),
+    ("address", r"\b0x[0-9a-f]{6,16}\b", "<address>"),
+    ("address", r"@[0-9a-f]{5,16}\b", "@<address>"),
+    ("port", r"\b(localhost|(?:[0-9]{1,3}\.){3}[0-9]{1,3}):[0-9]{2,5}\b", r"\1:<port>"),
+    ("duration", r"\b[0-9]{1,12}(?:\.[0-9]{1,12})? ?(?:ms|us|ns|s|secs?|seconds?|milliseconds?|minutes?)\b",
+     "<duration>"),
+    ("line number", r"(\.[a-z]{1,5}):[0-9]{1,7}(?::[0-9]{1,7})?\b", r"\1:<line>"),
+    ("id", r"\b(?=[0-9a-f]{0,63}[0-9])[0-9a-f]{12,64}\b", "<id>"),
+    ("long number", r"\b[0-9]{6,20}\b", "<number>"),
+)
+_MASK_RES = tuple((label, re.compile(pattern, re.ASCII | re.IGNORECASE), new) for label, pattern, new in _MASKS)
+
+
+def _mask(text: str) -> Tuple[str, Tuple[str, ...]]:
+    used: List[str] = []
+    for label, pattern, new in _MASK_RES:
+        text, count = pattern.subn(new, text)
+        if count and label not in used:
+            used.append(label)
+    return text, tuple(used)
+
+
+# ---------------------------------------------------------------- error signatures
+
+_GENERIC_TYPES = {"", "failure", "failed", "fail", "error", "none", "null", "testcodefailure"}
+_GENERIC_MESSAGES = {"", "failure", "failed", "fail", "error", "none", "null", "true", "false",
+                     "test failed", "test failure", "skipped", "skip"}
+_PHASES = {"collection failure": "collection", "build error": "build"}
+_ERROR_NAME = re.compile(
+    r"(?:Uncaught |Unhandled |Caused by: |cause: )?([A-Za-z_$][A-Za-z0-9_$]{0,120}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,120}){0,12})"
+    r"(?: \[[A-Z0-9_]{1,60}\])?(?:: ?(.*))?\Z")
+_ERROR_WORD = re.compile(r"(?:Error|Exception|Failure|Failed|Timeout|Interrupt|Exit|Fault|Panic|Throwable)[A-Za-z0-9_$]{0,20}\Z")
+_FRAME = re.compile(r"(?:at [^ ]|File \"|\u276f |\u2771 |\.\.\. [0-9]|Traceback \(|=== |--- (?:FAIL|PASS|SKIP)|goroutine [0-9])")
+_RULE = re.compile("[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+\\Z")
+_PYTEST_E = re.compile(r"E  ([^ ].*)\Z")
+_TESTIFY = re.compile(r"Error: +([^ ].*)\Z")
+_GO_LINE = re.compile(r"[A-Za-z0-9_.\-/]{1,300}\.go:[0-9]{1,7}: (.*)\Z")
+_CRASH_LINE = re.compile(r"(?:panic: |fatal error: |Segmentation fault|Fatal Python error: )")
+_PHASE = re.compile(r"failed on (setup|teardown) with \"(.*)\Z")
+# These first lines only name the matcher; the values are on the lines below.
+_MATCHER = re.compile(r"(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.[A-Za-z]{1,60}\(\) Failure|.{0,290}:\Z)")
+_JAVA_FRAME = re.compile(r"at ([A-Za-z0-9_.$<>/@]{1,250})\(")
+_FRAMEWORK = re.compile(r"(?:org\.junit|junit\.|org\.opentest4j|org\.assertj|org\.hamcrest|org\.testng|java\.|jdk\.|sun\."
+                        r"|java\.base/)")
+
+_LOCATED = re.compile(r"[^ ]{1,300}:[0-9]{1,7}:[0-9]{1,7} ")
+
+_TIMEOUT = re.compile(r"\btimed out\b|\btimeout (?:of|\()|exceeded timeout|deadline exceeded|time limit exceeded", re.ASCII | re.IGNORECASE)
+_CRASH = re.compile(r"\bpanic: |\bfatal error: |segmentation fault|\bSIG(?:SEGV|ABRT|KILL|BUS|ILL)\b|core dumped"
+                    r"|\bcrashed while running\b|\bVM terminated\b|\bVM crash", re.ASCII | re.IGNORECASE)
+_ASSERT_TYPE = re.compile(r"assert|comparisonfailure|^expect\.|^Xunit\.Sdk\.", re.ASCII | re.IGNORECASE)
+_ASSERT_TEXT = re.compile(r"(?:assert |expect\(|Assert\.|Expected values to be |Failed asserting )")
+
+
+@dataclass(frozen=True)
+class Signature:
+    """What the report says about one failure, with volatile details masked."""
+    type: Optional[str]
+    text: str
+    phase: Optional[str]
+    kind: str
+    masked: Tuple[str, ...] = ()
+
+    @property
+    def key(self) -> Tuple[str, str, str]:
+        return self.type or "", self.text, self.phase or ""
+
+    @property
+    def title(self) -> str:
+        body = f"{self.type}: {self.text}" if self.type and self.text else self.type or self.text
+        if not body:
+            return "No error message recorded"
+        return f"[{self.phase}] {body}" if self.phase else body
+
+
+def _only_names(line: str, name: str) -> bool:
+    """Playwright and PHPUnit start with a line that only says which test it was."""
+    return len(name) >= 2 and name in line and bool(
+        line == name or " \u203a " in line or line.endswith("::" + name) or (_LOCATED.match(line) and line.endswith(" " + name)))
+
+
+def _is_noise(line: str) -> bool:
+    return bool(_FRAME.match(line) or _RULE.match(line))
+
+
+def _split_type(text: str) -> Tuple[Optional[str], str]:
+    match = _ERROR_NAME.match(text)
+    if match and _ERROR_WORD.search(match.group(1)):
+        return match.group(1), (match.group(2) or "").strip(" ")
+    return None, text
+
+
+def _from_body(lines: List[str], name: str) -> Tuple[str, List[str]]:
+    """The line of a failure body that states the error, and the lines after it."""
+    for index, line in enumerate(lines):
+        match = _PYTEST_E.match(line)
+        if match:
+            return match.group(1), [m.group(1) for m in map(_PYTEST_E.match, lines[index + 1:index + 12]) if m]
+    if any(line.startswith("Error Trace:") for line in lines):
+        for index, line in enumerate(lines):
+            match = _TESTIFY.match(line)
+            if match:
+                return match.group(1), lines[index + 1:index + 12]
+    for index, line in enumerate(lines):
+        if _CRASH_LINE.match(line):
+            return line, []
+    # A Go log line looks like a failure line; t.Fatal stops the test, so the last one says most.
+    located = [m.group(1) for m in map(_GO_LINE.match, lines) if m and m.group(1)]
+    if located:
+        return located[-1], []
+    if lines and lines[0].startswith("Traceback ("):
+        for index, line in enumerate(lines):
+            if _split_type(line)[0]:
+                return line, lines[index + 1:index + 12]
+    useful = [(index, line) for index, line in enumerate(lines) if not _is_noise(line)]
+    named = [(index, line) for index, line in useful if not _only_names(line, name)]
+    for index, line in named or useful:
+        return line, lines[index + 1:index + 12]
+    return "", []
+
+
+def _kind(error_type: Optional[str], text: str, phase: Optional[str]) -> str:
+    if phase:
+        return phase
+    if "test timed out" in text.lower():
+        return "timeout"
+    if _CRASH.search(text):
+        return "crash"
+    if error_type and "timeout" in error_type.lower():
+        return "timeout"
+    if (error_type and _ASSERT_TYPE.search(error_type)) or _ASSERT_TEXT.match(text):
+        return "assertion"
+    if _TIMEOUT.search(text):
+        return "timeout"
+    return "exception" if error_type else "unclassified"
+
+
+def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature, str]:
+    """Return the signature and the unmasked line it came from."""
+    message_lines = _lines(message)
+    body_lines = _lines(body)
+    first = message_lines[0] if message_lines else ""
+    rest = message_lines[1:]
+    phase = _PHASES.get(first.lower())
+    # Some tools put only the test's own name, or a fixed word, in the message.
+    if phase or first.lower() in _GENERIC_MESSAGES or _only_names(first, name):
+        found, following = _from_body(body_lines, name)
+        if found or first.lower() in _GENERIC_MESSAGES or phase:
+            first, rest = found, following
+    if first.lower() in _GENERIC_MESSAGES:
+        first = ""
+    wrapped = _PHASE.match(first)
+    if wrapped:
+        phase = wrapped.group(1)
+        first = wrapped.group(2)
+        if first.endswith('"') and not rest:
+            first = first[:-1]
+    given = _line(type_attr)[:250]
+    # "Error" is the plain JavaScript error; "error" only repeats the element's name.
+    if given.lower() in _GENERIC_TYPES and given != "Error":
+        given = ""
+    found_type, text = _split_type(first)
+    if given and found_type and not (given == found_type or given.endswith("." + found_type) or found_type.endswith("." + given)):
+        # Two different names: keep the text whole and believe the type attribute.
+        text = first
+    error_type = given or found_type
+    if text and not error_type:
+        # Mocha and Node repeat the message further down with its error name in front.
+        for line in body_lines[:60]:
+            if "[ERR_TEST_FAILURE]" in line:
+                continue  # Node's wrapper; the real error follows as "cause:".
+            other, tail = _split_type(line)
+            if other and tail and (tail == text or text.startswith(tail)):
+                error_type = other
+                break
+    if text and _MATCHER.match(text):
+        extra: List[str] = []
+        for line in rest:
+            if _is_noise(line):
+                if _FRAME.match(line):
+                    break
+                continue
+            if text in line:
+                break  # Mocha prints the whole message a second time.
+            extra.append(line)
+            if len(extra) == 6:
+                break
+        text = " | ".join([text] + extra)
+    if not text and error_type:
+        for line in body_lines:
+            frame = _JAVA_FRAME.match(line)
+            if frame and not _FRAMEWORK.match(frame.group(1)):
+                text = "(no message) at " + frame.group(1)
+                break
+    # Mask before shortening: otherwise a longer port number would move the cut.
+    masked_text, masked = _mask(text)
+    raw, masked_text = _clip(text, MAX_LINE), _clip(masked_text, MAX_LINE)
+    signature = Signature(error_type or None, masked_text, phase, _kind(error_type or None, masked_text, phase), masked)
+    return signature, raw
+
+
+def _skip_reason(type_attr: str, message: str, body: str) -> str:
+    first = next(iter(_lines(message)), "")
+    if first.lower() in _GENERIC_MESSAGES:
+        first = _from_body(_lines(body), "")[0]
+    if first.lower() in _GENERIC_MESSAGES:
+        first = ""
+    if type_attr == "pytest.xfail":
+        return _clip("expected failure" + (": " + first if first else ""), 200)
+    return _clip(first, 200)
+
+
+# ---------------------------------------------------------------- reader
+
+@dataclass(frozen=True)
+class Detail:
+    signature: Optional[Signature] = None
+    message: str = ""   # the unmasked line behind the signature
+    reason: str = ""    # why a test was skipped
+
+
+@dataclass
+class Run:
+    """One test run: a report file, or several files written by one run."""
+    cases: List[Case] = field(default_factory=list)
+    details: List[Detail] = field(default_factory=list)
+    problems: Counter = field(default_factory=Counter)
+    examples: Dict[Tuple[str, str, str], str] = field(default_factory=dict)
+    declared_tests: Optional[int] = None
+    declared_failing: Optional[int] = None
+    suite_errors: List[str] = field(default_factory=list)
+    crash_lines: List[str] = field(default_factory=list)
+    cut: Optional[str] = None
+    unread: List[str] = field(default_factory=list)
+    ignored: int = 0
+    files: int = 0
+    timestamps: List[str] = field(default_factory=list)
+    digest: str = ""
+    identity_chars: int = 0
+
+
+_PASS_WORDS = {"passed", "pass", "success", "successful", "ok", "run", "completed", "executed"}
+_FAIL_WORDS = {"failed", "failure", "fail"}
+_ERROR_WORDS = {"error", "errored", "broken"}
+_SKIP_WORDS = {"skipped", "skip", "disabled", "notrun", "ignored", "pending", "suppressed", "todo"}
+_THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?\Z")
+_COUNT = re.compile(r"[0-9]{1,9}\Z")
+_ROOT_HINTS = {
+    "coverage": "this is a coverage report, not test results. Compare coverage with: coverwhy OLD NEW",
+    "report": "this looks like a JaCoCo coverage report, not test results",
+    "TestRun": "this is a Visual Studio TRX report. Write JUnit XML instead, for example with the JunitXml.TestLogger package: "
+               "dotnet test --logger junit",
+    "test-run": "this is an NUnit 3 report. Write JUnit XML instead, for example with the JunitXml.TestLogger package",
+    "test-results": "this is an NUnit 2 report. Write JUnit XML instead",
+    "assemblies": "this is an xUnit.net report. Write JUnit XML instead, for example with the JunitXml.TestLogger package",
+    "testng-results": "this is a TestNG report. TestNG also writes JUnit XML, in the junitreports folder",
+    "html": "this is an HTML page. Choose the XML file that the test runner wrote",
+}
+
+
+@dataclass
+class _Node:
+    kind: str
+    suites: Suite = ()
+    tests: Optional[int] = None
+    failing: Optional[int] = None
+    recorded: int = 0
+    recorded_failing: int = 0
+    # Totals of the suites directly below, for tools that leave them off the root.
+    below_tests: int = 0
+    below_failing: int = 0
+    below_known: bool = False
+    # testcase only
+    attrs: Dict[str, str] = field(default_factory=dict)
+    outcomes: List[str] = field(default_factory=list)
+    flaky: bool = False
+    retried: bool = False
+    first: Optional[List[str]] = None  # type, message, body of the first outcome
+    text: Optional[List[str]] = None   # where character data of this element goes
+    room: int = 0
+
+
+class _Collector:
+    """Expat handler. Structure it does not know is passed through, never read as a result."""
+
+    def __init__(self, run: Run, file_root: Optional[str] = None):
+        self.run = run
+        self.root = testhealth._root(file_root)
+        self.stack: List[_Node] = []
+        self.elements = 0
+        self.top: Optional[_Node] = None
+        self.parser = expat.ParserCreate()
+        self.parser.buffer_text = True
+        self.parser.StartElementHandler = self.start
+        self.parser.EndElementHandler = self.end
+        self.parser.CharacterDataHandler = self.data
+        self.parser.StartDoctypeDeclHandler = self.forbidden
+        self.parser.EntityDeclHandler = self.forbidden
+        self.parser.ExternalEntityRefHandler = self.forbidden
+        self.parser.SkippedEntityHandler = self.forbidden
+        self.parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+
+    @staticmethod
+    def forbidden(*_args: object) -> NoReturn:
+        raise ReportError("the XML declares a document type or entities, which are not read for safety")
+
+    def data(self, data: str) -> None:
+        if self.stack:
+            node = self.stack[-1]
+            if node.text is not None and node.room > 0:
+                node.text.append(data[:node.room])
+                node.room -= len(data)
+
+    def name(self, value: str) -> Tuple[str, bool]:
+        """A name for identity: control characters shown as escapes, length bounded."""
+        if _CONTROL.search(value):
+            value = _CONTROL.sub(lambda m: {"\n": "\\n", "\t": "\\t", "\r": "\\r"}.get(m.group(), f"\\x{ord(m.group()):02x}"), value)
+        if len(value) > testhealth.MAX_IDENTITY:
+            return value[:testhealth.MAX_IDENTITY], False
+        return value, True
+
+    def count(self, attrs: Dict[str, str], *names: str) -> Optional[int]:
+        for name in names:
+            if name in attrs:
+                if _COUNT.match(attrs[name]):
+                    return int(attrs[name])
+                self.run.problems["bad_total"] += 1
+        return None
+
+    def start(self, tag: str, attrs: Dict[str, str]) -> None:
+        self.elements += 1
+        if self.elements > testhealth.MAX_ELEMENTS:
+            raise ReportError(f"the report has more than {testhealth.MAX_ELEMENTS} elements")
+        if len(self.stack) >= testhealth.MAX_DEPTH:
+            raise ReportError(f"the report is nested deeper than {testhealth.MAX_DEPTH} levels")
+        local = tag.rsplit(":", 1)[-1]
+        parent = self.stack[-1] if self.stack else None
+        if parent is None and local not in ("testsuites", "testsuite"):
+            hint = _ROOT_HINTS.get(local)
+            raise ReportError(hint or "this is not a JUnit report: it must start with <testsuites> or <testsuite>")
+        if parent is not None and parent.kind == "text":
+            self.stack.append(_Node("text"))
+            return
+        if local in ("testsuite", "testsuites"):
+            suites = parent.suites if parent else ()
+            name, _ = self.name(attrs.get("name", ""))
+            package, _ = self.name(attrs.get("package", ""))
+            if local == "testsuite" or name or package:
+                suites += ((local, name, package),)
+            failures = self.count(attrs, "failures")
+            errors = self.count(attrs, "errors")
+            node = _Node("suite", suites, tests=self.count(attrs, "tests"),
+                         failing=None if failures is None and errors is None else (failures or 0) + (errors or 0))
+            stamp = attrs.get("timestamp", "")
+            if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", stamp) and len(stamp) <= 40:
+                self.run.timestamps.append(stamp)
+            if parent is None:
+                self.top = node
+            self.stack.append(node)
+            return
+        assert parent is not None
+        if local == "testcase":
+            if parent.kind == "case":
+                self.run.problems["nested_test"] += 1
+            if len(self.run.cases) >= MAX_CASES:
+                raise ReportError(f"the report has more than {MAX_CASES} tests")
+            keep = {key: attrs[key] for key in ("name", "classname", "file", "time", "status", "result",
+                                                "failure", "error", "skipped") if key in attrs}
+            self.stack.append(_Node("case", parent.suites, attrs=keep))
+            return
+        if parent.kind == "case" and local in ("failure", "error", "skipped"):
+            parent.outcomes.append(local)
+            first_failing = local != "skipped" and all(o == "skipped" for o in parent.outcomes[:-1])
+            node = _Node("text")
+            if parent.first is None or first_failing:
+                node.text, node.room = [], MAX_TEXT
+                parent.first = [attrs.get("type", ""), attrs.get("message", "")[:MAX_TEXT], ""]
+            self.stack.append(node)
+            return
+        if parent.kind == "case" and local in testhealth.RETRY:
+            parent.retried = True
+            parent.flaky = parent.flaky or local.startswith("flaky")
+            self.stack.append(_Node("text"))
+            return
+        if parent.kind == "suite" and local in FAILING:
+            self.stack.append(_Node("text", attrs={"type": attrs.get("type", ""), "message": attrs.get("message", "")[:MAX_TEXT],
+                                                   "suite_error": "1"}, text=[], room=MAX_TEXT))
+            return
+        if parent.kind == "suite" and local in ("system-out", "system-err"):
+            self.stack.append(_Node("text", attrs={"output": "1"}, text=[], room=MAX_TEXT))
+            return
+        if local in testhealth.OPAQUE or parent.kind == "case":
+            self.stack.append(_Node("text"))
+            return
+        # An unknown element between suites: look through it, so tests inside are not lost.
+        self.run.problems["unknown_element"] += 1
+        self.stack.append(_Node("other", parent.suites))
+
+    def end(self, _tag: str) -> None:
+        node = self.stack.pop()
+        parent = self.stack[-1] if self.stack else None
+        if node.kind == "text":
+            body = "".join(node.text or ())
+            if parent is not None and parent.kind == "case" and node.text is not None and parent.first is not None:
+                parent.first[2] = body
+            elif node.attrs.get("suite_error"):
+                signature, raw = sign(node.attrs["type"], node.attrs["message"], body, "")
+                self.run.problems["suite_error"] += 1
+                if len(self.run.suite_errors) < 20:
+                    self.run.suite_errors.append(_clip(f"{signature.type}: {raw}" if signature.type and raw else raw or signature.title, MAX_LINE))
+            elif node.attrs.get("output"):
+                for line in _lines(body):
+                    if _CRASH_LINE.match(line):
+                        if len(self.run.crash_lines) < 20:
+                            self.run.crash_lines.append(_clip(line, MAX_LINE))
+                        break
+            return
+        if node.kind == "case":
+            failing = self.case(node)
+            assert parent is not None
+            parent.recorded += 1
+            parent.recorded_failing += failing
+            return
+        if node.kind == "suite" and ((node.tests is not None and node.tests != node.recorded)
+                                     or (node.failing is not None and node.failing != node.recorded_failing)):
+            self.run.problems["suite_total"] += 1
+        if parent is not None:
+            parent.recorded += node.recorded
+            parent.recorded_failing += node.recorded_failing
+            if node.kind == "suite":
+                parent.below_tests += node.recorded if node.tests is None else node.tests
+                parent.below_failing += node.recorded_failing if node.failing is None else node.failing
+                parent.below_known = parent.below_known or node.tests is not None
+
+    def case(self, node: _Node) -> int:
+        run, attrs = self.run, node.attrs
+        name, whole = self.name(attrs.get("name", ""))
+        classname, whole_class = self.name(attrs.get("classname", ""))
+        file, whole_file = self.name(attrs.get("file", ""))
+        if self.root and file.startswith(self.root + "/"):
+            file = file[len(self.root) + 1:]
+        identifiable = bool(classname.strip() or file.strip()) and all(s.strip() or p.strip() for _, s, p in node.suites)
+        if not name.strip():
+            run.problems["unnamed"] += 1
+            name, identifiable = "(unnamed test)", False
+        if not (whole and whole_class and whole_file):
+            run.problems["long_name"] += 1
+            identifiable = False
+        run.identity_chars += len(name) + len(classname) + len(file) + sum(len(s) + len(p) for _, s, p in node.suites)
+        if run.identity_chars > testhealth.MAX_IDENTITY_TOTAL:
+            raise ReportError("the test names in the report are too long in total")
+        duration = None
+        if "time" in attrs:
+            value = attrs["time"].strip(" ")
+            if _THOUSANDS.match(value):
+                value = value.replace(",", "")
+            try:
+                duration = testhealth._number(value, "time")
+            except ReportError:
+                if value:
+                    run.problems["bad_time"] += 1
+        failing = [o for o in node.outcomes if o != "skipped"]
+        if failing:
+            status = failing[0]
+            if len(set(node.outcomes)) > 1:
+                run.problems["mixed_outcome"] += 1
+        elif node.outcomes:
+            status = "skipped"
+        else:
+            status = self.stated(attrs)
+        if node.retried and (node.flaky or status not in FAILING):
+            status = "unknown"
+        detail = Detail()
+        if status in FAILING:
+            error_type, message, body = node.first or ["", "", ""]
+            signature, raw = sign(error_type, message, body, name)
+            detail = Detail(signature, raw)
+            if signature.key not in run.examples:
+                run.examples[signature.key] = _example(message, body)
+        elif status == "skipped" and node.first:
+            detail = Detail(reason=_skip_reason(*node.first))
+        run.cases.append(Case((node.suites, classname, file, name), status, duration, identifiable, node.retried))
+        run.details.append(detail)
+        return status in FAILING
+
+    def stated(self, attrs: Dict[str, str]) -> str:
+        """Outcome of a test without an outcome element. Unrecognised words never mean passed."""
+        if any(key in attrs for key in ("failure", "error", "skipped")):
+            self.run.problems["odd_status"] += 1
+            return "unknown"
+        words = {attrs[key].strip(" ").lower() for key in ("status", "result") if key in attrs}
+        for status, known in (("failure", _FAIL_WORDS), ("error", _ERROR_WORDS), ("skipped", _SKIP_WORDS)):
+            if words & known:
+                return status
+        if words - _PASS_WORDS - {""}:
+            self.run.problems["odd_status"] += 1
+            return "unknown"
+        return "passed"
+
+
+def _example(message: str, body: str) -> str:
+    """The start of the longest text given for a failure, for people to read."""
+    source = body if body.strip() else message
+    lines = [_INVISIBLE.sub("", _CONTROL.sub(" ", _COLOUR.sub("", line))).rstrip(" ")
+             for line in re.split("\r\n|\r|\n", source)]
+    while lines and not lines[0].strip(" "):
+        lines.pop(0)
+    return _clip("\n".join(lines[:30]).rstrip(" \n"), MAX_EXAMPLE)
+
+
+def _read_file(run: Run, path: Path, file_root: Optional[str], digest: "hashlib._Hash", budget: int) -> int:
+    before = len(run.cases)
+    collector = _Collector(run, file_root)
+    size = 0
+    with path.open("rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ReportError("not a regular file")
+        try:
+            while True:
+                chunk = stream.read(65536)
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise ReportError(f"the file is larger than {MAX_BYTES // 1024 // 1024} MiB")
+                if size > budget:
+                    raise ReportError(f"the files are larger than {MAX_TOTAL_BYTES // 1024 // 1024} MiB together")
+                digest.update(chunk)
+                collector.parser.Parse(chunk, not chunk)
+                if not chunk:
+                    break
+        except (expat.ExpatError, LookupError, UnicodeError) as error:
+            if size == 0:
+                raise ReportError("the file is empty") from error
+            if len(run.cases) == before:
+                raise ReportError("the file is not readable XML") from error
+            node = next((n for n in reversed(collector.stack) if n.kind == "case"), None)
+            line = getattr(error, "lineno", 0) or 0
+            ended = getattr(error, "code", 0) in _ENDED
+            run.cut = ("The file ends early" if ended else f"The file stops being valid XML at line {line}")
+            if node is not None and node.attrs.get("name"):
+                run.cut += f", inside the test {_clip(_line(node.attrs['name']), 160)}"
+    top = collector.top
+    if top is not None and run.cut is None:
+        for attribute, own, below in (("declared_tests", top.tests, top.below_tests),
+                                      ("declared_failing", top.failing, top.below_failing)):
+            value = own if own is not None else below if top.below_known else None
+            if value is not None:
+                setattr(run, attribute, (getattr(run, attribute) or 0) + value)
+            elif len(run.cases) > before:
+                run.problems["no_totals"] += attribute == "declared_tests"
+    return size
+
+
+_ENDED = {expat.errors.codes[text] for text in (
+    expat.errors.XML_ERROR_NO_ELEMENTS, expat.errors.XML_ERROR_UNCLOSED_TOKEN,
+    expat.errors.XML_ERROR_PARTIAL_CHAR, expat.errors.XML_ERROR_UNCLOSED_CDATA_SECTION)}
+
+
+def _looks_like_junit(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(4096)
+    except OSError:
+        return True  # Let the real read report it.
+    return bool(re.search(rb"<(?:[A-Za-z0-9_.-]+:)?testsuites?[\s/>]", head.replace(b"\0", b"")))
+
+
+def _expand(paths: Sequence[Union[str, Path]]) -> Tuple[List[Tuple[Path, bool]], int]:
+    """Files to read, whether each was named by the caller, and how many other XML files were left out."""
+    found: List[Tuple[Path, bool]] = []
+    ignored = 0
+    for item in map(Path, paths):
+        if not item.is_dir():
+            found.append((item, True))
+            continue
+        inside = 0
+        for folder, folders, names in os.walk(item):  # does not follow links to folders
+            folders.sort()
+            for name in sorted(names):
+                path = Path(folder, name)
+                if not name.lower().endswith(".xml") or path.is_symlink() or not path.is_file():
+                    continue
+                if not _looks_like_junit(path):
+                    ignored += 1
+                    continue
+                inside += 1
+                found.append((path, False))
+                if len(found) > MAX_FILES:
+                    raise ReportError(f"more than {MAX_FILES} report files; choose a smaller folder")
+        if not inside:
+            raise ReportError(f"no JUnit XML reports in the folder {_line(str(item))}")
+    return found, ignored
+
+
+def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: Optional[str] = None) -> Run:
+    """Read one run from a file, several files, or folders of JUnit XML files."""
+    if isinstance(paths, (str, Path)):
+        paths = [paths]
+    files, ignored = _expand(paths)
+    if not files:
+        raise ReportError("no report given")
+    run = Run(ignored=ignored)
+    digest = hashlib.sha256()
+    total = 0
+    seen = set()
+    for path, named in files:
+        shown = _clip(_line(str(path)), 300)
+        real = os.path.realpath(path)
+        if real in seen:
+            raise ReportError(f"{shown}: this file is listed twice")
+        seen.add(real)
+        try:
+            if not path.is_file():
+                raise ReportError("the file does not exist" if not path.exists() else "not a regular file")
+            total += _read_file(run, path, file_root, digest, MAX_TOTAL_BYTES - total)
+            run.files += 1
+        except OSError as error:
+            raise ReportError(f"{shown}: {error.strerror or 'cannot be read'}") from error
+        except ReportError as error:
+            if named or len(files) == 1 or len(run.cases) >= MAX_CASES or total >= MAX_TOTAL_BYTES:
+                raise ReportError(f"{shown}: {error}") from error
+            run.unread.append(f"{_clip(_line(path.name), 160)}: {error}")
+    run.digest = digest.hexdigest()
+    return run
+
+
+# ---------------------------------------------------------------- shared result pieces
+
+def _n(count: int, noun: str, plural: str = "") -> str:
+    return f"1 {noun}" if count == 1 else f"{count} {plural or noun + 's'}"
+
+
+def _is(count: int) -> str:
+    return "is" if count == 1 else "are"
+
+
+def group_of(key: Identity) -> str:
+    """The class, file or suite that a person would look for."""
+    suites, classname, file, name = key
+    if classname.strip() and classname != "test" and name not in classname:
+        return _line(classname)
+    for _, suite, _ in reversed(suites):
+        if suite.strip():
+            return _line(suite)
+    return _line(classname if classname.strip() and classname != "test" else file) or "(no suite name)"
+
+
+def label_of(key: Identity) -> str:
+    name = _clip(_line(key[3]), MAX_LINE)
+    group = group_of(key)
+    if group == "(no suite name)" or name.startswith(group):
+        return name
+    return _clip(f"{group}::{name}", 2 * MAX_LINE)
+
+
+def _test(key: Identity, status: Optional[str] = None, duration: Optional[int] = None) -> dict:
+    row = {"test": label_of(key), "name": _line(key[3]), "classname": _line(key[1]) or None,
+           "file": _line(key[2]) or None, "suite": [_line(name) for _, name, _ in key[0] if name.strip()]}
+    if status is not None:
+        row["status"] = status
+        row["seconds"] = None if duration is None else testhealth._decimal(duration)
+    return row
+
+
+def _counts(cases: Sequence[Case]) -> dict:
+    counts = Counter(case.status for case in cases)
+    return {"tests": len(cases), "passed": counts["passed"], "failed": counts["failure"], "errors": counts["error"],
+            "skipped": counts["skipped"], "unknown": counts["unknown"]}
+
+
+_PROBLEM_TEXT = {
+    "suite_error": ("{n} reported for a whole suite, not for a test", "error is", "errors are"),
+    "unnamed": ("{n} no name", "test has", "tests have"),
+    "long_name": ("{n} longer than the limit and shortened", "test name is", "test names are"),
+    "bad_time": ("{n} a time that is not a number; those times are left out", "test has", "tests have"),
+    "odd_status": ("{n} a status this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
+    "mixed_outcome": ("{n} both a failure and another outcome; counted as failing", "test has", "tests have"),
+    "nested_test": ("{n} written inside another test; each is counted on its own", "test is", "tests are"),
+    "bad_total": ("{n} not a number and ignored", "declared total is", "declared totals are"),
+    "unknown_element": ("{n} not part of JUnit XML and skipped over", "element is", "elements are"),
+}
+
+
+def _completeness(run: Run) -> dict:
+    """What the report says about itself. Matching totals never prove that every test ran."""
+    notes: List[dict] = []
+
+    def note(code: str, text: str) -> None:
+        notes.append({"code": code, "text": text})
+
+    recorded = len(run.cases)
+    failing = sum(case.status in FAILING for case in run.cases)
+    incomplete = suspect = False
+    if run.cut:
+        incomplete = True
+        note("cut_off", f"{run.cut}. Only the {_n(recorded, 'test')} before that point could be read. "
+                        "The test run may have crashed or been stopped while writing the report.")
+    for text in run.unread:
+        incomplete = True
+        note("unread_file", f"One report file could not be read and is left out: {text}.")
+    declared, declared_failing = run.declared_tests, run.declared_failing
+    if not run.cut:
+        if declared is not None and declared > recorded:
+            suspect = True
+            note("missing_tests", f"The report says {_n(declared, 'test')} but lists {recorded}; {declared - recorded} "
+                                  f"{'has' if declared - recorded == 1 else 'have'} no record. The run may have stopped early, "
+                                  "or the tool may count retries or subtests differently.")
+        elif declared is not None and declared < recorded:
+            note("extra_tests", f"The report says {_n(declared, 'test')} but lists {recorded}. "
+                                "Some tools count retries, subtests or skipped tests differently. The listed tests are used here.")
+        if declared_failing is not None and declared_failing > failing:
+            suspect = True
+            note("missing_failures", f"The report says {_n(declared_failing, 'failure')} but lists {failing}. "
+                                     "Check the test log for failures that have no record here.")
+        elif declared_failing is not None and declared_failing < failing:
+            note("extra_failures", f"The report says {_n(declared_failing, 'failure')} but lists {failing}. The listed tests are used here.")
+        if run.problems["suite_total"] and not notes:
+            note("suite_totals", f"The totals of {_n(run.problems['suite_total'], 'suite')} do not match the tests listed in "
+                                 f"{'it' if run.problems['suite_total'] == 1 else 'them'}, although the overall totals agree.")
+    for text in run.crash_lines:
+        note("crash_output", f"A suite's output contains \u201c{text}\u201d. Tests after a crash may not have run, and may not be listed.")
+    for code, (text, one, many) in _PROBLEM_TEXT.items():
+        count = run.problems[code]
+        if count:
+            extra = ": " + "; ".join(run.suite_errors[:3]) if code == "suite_error" else ""
+            note(code, text.format(n=f"{count} {one if count == 1 else many}") + extra + ".")
+    if incomplete:
+        status = "incomplete"
+    elif suspect:
+        status = "possibly_incomplete"
+    elif any(n["code"] in ("extra_tests", "extra_failures", "suite_totals") for n in notes):
+        status = "inconsistent"
+    elif declared is None or run.problems["no_totals"]:
+        status = "not_declared"
+    else:
+        status = "consistent"
+    return {"status": status, "declared_tests": declared, "recorded_tests": recorded,
+            "declared_failing": declared_failing, "recorded_failing": failing, "notes": notes}
+
+
+def _clusters(rows: Sequence[Tuple[Case, Detail]], examples: Dict[Tuple[str, str, str], str]) -> List[dict]:
+    """Failing tests grouped by signature, largest first, then in report order."""
+    groups: Dict[Tuple[str, str, str], List[Tuple[Case, Detail]]] = {}
+    for case, detail in rows:
+        assert detail.signature is not None
+        groups.setdefault(detail.signature.key, []).append((case, detail))
+    result = []
+    for key, members in sorted(groups.items(), key=lambda item: (-len(item[1]), not any(item[0]))):
+        signature = members[0][1].signature
+        assert signature is not None
+        masked = sorted({label for _, d in members if d.signature for label in d.signature.masked})
+        tests = []
+        for case, detail in members:
+            row = _test(case.identity, case.status, case.duration)
+            if masked:
+                row["message"] = detail.message
+            tests.append(row)
+        places = Counter(group_of(case.identity) for case, _ in members)
+        result.append({
+            "signature": signature.title, "type": signature.type, "kind": signature.kind,
+            "count": len(members), "failures": sum(c.status == "failure" for c, _ in members),
+            "errors": sum(c.status == "error" for c, _ in members),
+            # Without any text there is nothing to say that these failures share an error.
+            "has_message": bool(signature.type or signature.text), "masked": masked,
+            "groups": [{"name": name, "count": count} for name, count in sorted(places.items(), key=lambda i: -i[1])],
+            "example": examples.get(key, ""), "tests": tests})
+    return result
+
+
+_BLOCKING = ("collection", "build", "setup", "crash")
+_LIMIT_ONE = ("Based only on this report. Tests with the same error text may still have different causes, and the "
+              "report cannot show tests that never started.")
+
+
+def _same_error(count: int, total: int, cluster: dict) -> str:
+    """'12 of them report the same error', in words that stay true for small groups."""
+    if not cluster["has_message"]:
+        who = "It has" if total == 1 else "They all have" if count == total else f"{count} of them have"
+        return f"{who} no error message in the report."
+    if total == 1:
+        return f"It reports: {cluster['signature']}"
+    if count == total:
+        return f"{'Both' if total == 2 else 'All of them'} report the same error: {cluster['signature']}"
+    if count > 1:
+        return f"{count} of them report the same error: {cluster['signature']}"
+    return "Each one reports a different error."
+
+
+def _end(text: str) -> str:
+    return text if text.endswith((".", "!", "?", "...")) else text + "."
+
+
+def diagnose_run(run: Run) -> dict:
+    """Explain one test run: failure groups, hot spots, skips and whether the report looks complete."""
+    counts = _counts(run.cases)
+    pairs = list(zip(run.cases, run.details))
+    clusters = _clusters([(c, d) for c, d in pairs if c.status in FAILING], run.examples)
+    completeness = _completeness(run)
+    failing, total = counts["failed"] + counts["errors"], counts["tests"]
+    ran = counts["passed"] + failing
+
+    if not total:
+        headline = "This report contains no tests."
+    elif failing:
+        headline = (f"All {total} tests failed. " if failing == total and total > 1 else
+                    f"{failing} of {_n(total, 'test')} failed. ") + _end(_same_error(clusters[0]["count"], failing, clusters[0]))
+    elif not ran and not counts["unknown"]:
+        headline = f"No test ran: {'the only recorded test was' if total == 1 else f'all {total} recorded tests were'} skipped."
+    else:
+        extra = [f"{counts[key]} {text}" for key, text in (("skipped", "skipped"), ("unknown", "with an unknown outcome")) if counts[key]]
+        headline = f"No failures recorded in {_n(total, 'test')}" + (f" ({', '.join(extra)})" if extra else "") + "."
+    if completeness["status"] == "incomplete":
+        headline += " The report is incomplete."
+    elif completeness["status"] == "possibly_incomplete":
+        headline += " The report's own totals are higher than its list of tests."
+
+    places: Dict[str, Counter] = {}
+    for case in run.cases:
+        places.setdefault(group_of(case.identity), Counter())[case.status] += 1
+    hot = [{"name": name, "failing": c["failure"] + c["error"], "tests": sum(c.values()), "skipped": c["skipped"]}
+           for name, c in places.items() if c["failure"] + c["error"]]
+    hot.sort(key=lambda row: -row["failing"])
+
+    types: Counter = Counter()
+    for cluster in clusters:
+        if cluster["type"]:
+            types[cluster["type"]] += cluster["count"]
+    skips: Dict[str, List[dict]] = {}
+    for case, detail in pairs:
+        if case.status == "skipped":
+            skips.setdefault(detail.reason, []).append(_test(case.identity))
+    timed = [(case.duration, index) for index, case in enumerate(run.cases) if case.duration]
+    timed.sort(key=lambda item: (-item[0], item[1]))
+
+    steps: List[str] = []
+    blocked = [c for c in clusters if c["kind"] in _BLOCKING]
+    if blocked:
+        what = {"collection": "test files that could not be loaded", "build": "code that did not build",
+                "setup": "test setup that failed", "crash": "a crash"}
+        kinds = [what[k] for k in _BLOCKING if any(c["kind"] == k for c in blocked)]
+        steps.append(f"First look at {' and '.join(kinds)} ({_n(sum(c['count'] for c in blocked), 'test')}): "
+                     "other tests may not have run because of it.")
+    if clusters:
+        top = clusters[0]
+        if not top["has_message"]:
+            steps.append("Open the test log: the report does not say why these tests failed.")
+        elif top["count"] > 1:
+            steps.append(f"Start with one test from the largest group, for example {top['tests'][0]['test']}. "
+                         f"After a fix, run the group of {top['count']} again.")
+        elif top not in blocked:
+            steps.append(f"Start with {top['tests'][0]['test']}.")
+    if completeness["status"] in ("incomplete", "possibly_incomplete"):
+        steps.append("Check the end of the test log for a crash, a timeout or a stopped job.")
+    if counts["unknown"]:
+        steps.append(f"Check {_n(counts['unknown'], 'test')} with an unknown outcome in the log; retried tests are listed this way.")
+    if not total:
+        steps.append("Check that the test command selected some tests and that this is the file it wrote.")
+    elif not ran:
+        steps.append("Check why every test was skipped before you treat this run as a pass.")
+
+    return {
+        "schema": "coverwhy.tests.diagnose", "schema_version": 1, "files": run.files,
+        "headline": headline, "counts": counts, "clusters": clusters,
+        "error_types": [{"type": name, "count": count} for name, count in sorted(types.items(), key=lambda i: -i[1])],
+        "hot_spots": hot, "completeness": completeness,
+        "skips": [{"reason": reason or None, "count": len(tests), "tests": tests}
+                  for reason, tests in sorted(skips.items(), key=lambda i: -len(i[1]))],
+        "unknown": [_test(c.identity) for c in run.cases if c.status == "unknown"],
+        "slowest": [_test(run.cases[i].identity, run.cases[i].status, run.cases[i].duration) for _, i in timed[:5]],
+        "ignored_files": run.ignored, "next_steps": steps, "limits": _LIMIT_ONE,
+    }
+
+
+# ---------------------------------------------------------------- two runs
+
+def _require_whole(run: Run, which: str) -> None:
+    if run.cut:
+        raise ReportError(f"the {which} report is incomplete, so its missing tests would look like removed tests. "
+                          f"{run.cut}. Look at it alone with: coverwhy-tests diagnose FILE")
+    if run.unread:
+        raise ReportError(f"a file of the {which} run could not be read: {run.unread[0]}")
+
+
+def _grouped(run: Run) -> Dict[Identity, List[int]]:
+    groups: Dict[Identity, List[int]] = {}
+    for index, case in enumerate(run.cases):
+        groups.setdefault(case.identity, []).append(index)
+    return groups
+
+
+def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
+    """Explain what changed between two runs of the same tests. Never pairs tests by guesswork."""
+    _require_whole(old, "older")
+    _require_whole(new, "newer")
+    left, right = _grouped(old), _grouped(new)
+    lists: Dict[str, List[dict]] = {name: [] for name in (
+        "newly_failing", "fixed", "still_failing", "message_changed", "newly_skipped", "no_longer_skipped",
+        "missing", "added", "ambiguous", "unknown")}
+    regressed: List[Tuple[Case, Detail]] = []
+    absent: List[Identity] = []
+    fresh: List[Identity] = []
+    matched = added_failing = ambiguous_worse = missing_ran = 0
+    slower: List[dict] = []
+    faster: List[dict] = []
+    timed = 0
+    policy = testhealth.TimingPolicy()
+    # In report order, the newer report first, so that both programs list tests alike.
+    for key in list(right) + [key for key in left if key not in right]:
+        a, b = left.get(key, []), right.get(key, [])
+        before, after = [old.cases[i] for i in a], [new.cases[i] for i in b]
+        if len(a) > 1 or len(b) > 1 or not all(case.identifiable for case in before + after):
+            worse = sum(c.status in FAILING for c in after) > sum(c.status in FAILING for c in before)
+            ambiguous_worse += worse
+            lists["ambiguous"].append({**_test(key), "before": [c.status for c in before], "after": [c.status for c in after],
+                                       "more_failing": worse})
+            if worse:
+                regressed += [(new.cases[i], new.details[i]) for i in b if new.cases[i].status in FAILING]
+            continue
+        if not a:
+            fresh.append(key)
+            added_failing += after[0].status in FAILING
+            lists["added"].append(_test(key, after[0].status, after[0].duration))
+            if after[0].status in FAILING:
+                regressed.append((after[0], new.details[b[0]]))
+            continue
+        if not b:
+            absent.append(key)
+            missing_ran += before[0].status != "skipped"
+            lists["missing"].append(_test(key, before[0].status, before[0].duration))
+            continue
+        matched += 1
+        x, y = before[0], after[0]
+        row = {**_test(key, y.status, y.duration), "before": x.status}
+        old_sign, new_sign = old.details[a[0]].signature, new.details[b[0]].signature
+        if new_sign:
+            row["error"] = new_sign.title
+        if x.status == "unknown" or y.status == "unknown":
+            lists["unknown"].append(row)
+        elif y.status in FAILING and x.status not in FAILING:
+            lists["newly_failing"].append(row)
+        elif x.status in FAILING and y.status in FAILING:
+            lists["still_failing"].append(row)
+            if old_sign and new_sign and old_sign.key != new_sign.key:
+                lists["message_changed"].append({**row, "error_before": old_sign.title})
+        elif x.status in FAILING and y.status == "passed":
+            lists["fixed"].append(row)
+        elif y.status == "skipped" and x.status != "skipped":
+            lists["newly_skipped"].append(row)
+        elif x.status == "skipped" and y.status != "skipped":
+            lists["no_longer_skipped"].append(row)
+        if y.status in FAILING and x.status not in FAILING:
+            regressed.append((y, new.details[b[0]]))
+        if x.status == y.status == "passed" and x.duration is not None and y.duration is not None:
+            timed += 1
+            change = y.duration - x.duration
+            if (timing and x.duration >= policy.min_base and abs(change) >= policy.min_change
+                    and abs(change) * 100 * testhealth.SCALE >= x.duration * policy.change_pct):
+                (slower if change > 0 else faster).append({
+                    **_test(key), "before_seconds": testhealth._decimal(x.duration), "after_seconds": testhealth._decimal(y.duration)})
+
+    def singles(keys: List[Identity]) -> List[Identity]:
+        return sorted(keys)
+
+    shifts, _ = testhealth._identity_shifts(singles(absent), singles(fresh))
+    renames = [{"before": _scope(row["baseline_scope"]), "after": _scope(row["candidate_scope"]),
+                "tests": row["matching_names"], "differs": row["differs"]} for row in shifts]
+
+    before_counts, after_counts = _counts(old.cases), _counts(new.cases)
+    places_before = Counter(group_of(c.identity) for c in old.cases if c.status != "skipped")
+    places_after = Counter(group_of(c.identity) for c in new.cases)
+    vanished = [{"name": name, "tests": count} for name, count in places_before.items() if name not in places_after]
+    vanished.sort(key=lambda row: -row["tests"])
+    n = {name: len(rows) for name, rows in lists.items()}
+    smaller = min(len(left), len(right))
+    unreliable = smaller >= 2 and 2 * matched < smaller
+    failing_before = before_counts["failed"] + before_counts["errors"]
+    failing_after = after_counts["failed"] + after_counts["errors"]
+    ran_before = before_counts["passed"] + failing_before
+    ran_after = after_counts["passed"] + failing_after
+    integrity = [{"run": which, **note} for which, run in (("older", old), ("newer", new)) for note in _completeness(run)["notes"]]
+    same_file = bool(old.digest) and old.digest == new.digest
+    if same_file:
+        integrity.insert(0, {"run": "both", "code": "same_file", "text": "Both runs are the same report, so no change can be seen."})
+    clusters = _clusters(regressed, new.examples)
+
+    sentences: List[str] = []
+    if same_file:
+        sentences.append("Both runs are the same report, so there is nothing to compare.")
+    elif not after_counts["tests"] or not before_counts["tests"]:
+        sentences.append(f"The {'newer' if not after_counts['tests'] else 'older'} report contains no tests.")
+    else:
+        if unreliable:
+            sentences.append(f"Only {matched} of {smaller} tests could be matched between the two reports, so the test changes are not reliable."
+                             if matched else "No test could be matched between the two reports, so test changes cannot be judged.")
+        if n["newly_failing"]:
+            count = n["newly_failing"]
+            text = f"{_n(count, 'test')} {'fails' if count == 1 else 'fail'} that did not fail before"
+            top = clusters[0]
+            if count > 1 and top["count"] > 1 and top["has_message"] and not added_failing and not ambiguous_worse:
+                text += f"; {top['count']} of them report the same error" if top["count"] < count else ", all with the same error"
+            sentences.append(text + ".")
+            if n["fixed"] and failing_before == failing_after:
+                sentences.append(f"The number of failing tests did not change ({failing_after}), but they are not the same tests.")
+        if added_failing:
+            sentences.append(f"{_n(added_failing, 'failing test')} {_is(added_failing)} only in the newer report.")
+        if ambiguous_worse:
+            sentences.append(f"{_n(ambiguous_worse, 'test name')} used more than once, or incomplete, {'has' if ambiguous_worse == 1 else 'have'} more failures than before.")
+        if vanished:
+            names = ", ".join(row["name"] for row in vanished[:2]) + (f" and {len(vanished) - 2} more" if len(vanished) > 2 else "")
+            lost = sum(row["tests"] for row in vanished)
+            sentences.append(f"{'The only test' if lost == 1 else f'All {lost} tests'} from {names} {_is(lost)} missing from the newer report.")
+            others = n["missing"] - sum(1 for key in absent if group_of(key) not in places_after)
+            if others > 0:
+                sentences.append(f"{others} more {'test is' if others == 1 else 'tests are'} missing.")
+        elif n["missing"]:
+            sentences.append(f"{_n(n['missing'], 'test')} from the older report {_is(n['missing'])} missing.")
+        if n["newly_skipped"]:
+            sentences.append(f"{_n(n['newly_skipped'], 'test')} {_is(n['newly_skipped'])} newly skipped.")
+        if n["fixed"] and not n["newly_failing"]:
+            sentences.append(f"{_n(n['fixed'], 'test')} {'was' if n['fixed'] == 1 else 'were'} fixed.")
+        if n["message_changed"]:
+            count = n["message_changed"]
+            sentences.append(f"{_n(count, 'test')} still {'fails' if count == 1 else 'fail'}, but with a different error.")
+        if not sentences:
+            if n["added"]:
+                sentences.append(f"{_n(n['added'], 'test')} {'was' if n['added'] == 1 else 'were'} added.")
+            sentences.append(f"No test changed its outcome ({_n(matched, 'test')} compared)."
+                             if not failing_after else
+                             f"No test changed its outcome. {_n(failing_after, 'test')} {'fails' if failing_after == 1 else 'fail'} in both reports.")
+    if any(note["code"] in ("missing_tests", "missing_failures") for note in integrity):
+        sentences.append("A report's own totals are higher than its list of tests.")
+
+    if n["newly_failing"] or added_failing or ambiguous_worse:
+        status = "worse"
+    elif (unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
+          or n["message_changed"] or not after_counts["tests"] or not before_counts["tests"]
+          or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status") for note in integrity)):
+        status = "caution"
+    elif n["fixed"]:
+        status = "better"
+    else:
+        status = "same"
+
+    steps: List[str] = []
+    if unreliable:
+        steps.append("Make both runs with the same test tool, settings and folder names, so that tests keep their names.")
+    if clusters:
+        steps.append(f"Look at {clusters[0]['tests'][0]['test']} first" + (f"; {clusters[0]['count'] - 1} more "
+                     f"{'reports' if clusters[0]['count'] == 2 else 'report'} the same error." if clusters[0]["count"] > 1 and clusters[0]["has_message"] else "."))
+    if n["missing"]:
+        steps.append("Find out whether the missing tests were removed, renamed or not run. Compare the test commands and CI jobs of both runs.")
+    if n["newly_skipped"]:
+        steps.append("Check that the newly skipped tests are skipped on purpose.")
+    if n["ambiguous"]:
+        steps.append("Compare tests that share a name by hand; they cannot be matched one to one.")
+    if n["unknown"]:
+        steps.append("Check tests with an unknown outcome in the log; retried tests are listed this way.")
+
+    return {
+        "schema": "coverwhy.tests.compare", "schema_version": 1, "status": status, "headline": " ".join(sentences),
+        "before": before_counts, "after": after_counts, "ran_before": ran_before, "ran_after": ran_after,
+        "matched": matched, "matching_reliable": not unreliable, "counts": n,
+        "added_failing": added_failing, "missing_that_ran": missing_ran,
+        "failure_swap": bool(n["newly_failing"] and n["fixed"] and failing_before == failing_after),
+        "new_failure_groups": clusters, "outcomes": {k: lists[k] for k in (
+            "newly_failing", "fixed", "still_failing", "message_changed", "newly_skipped", "no_longer_skipped", "unknown")},
+        "scope": {"missing": lists["missing"], "added": lists["added"], "ambiguous": lists["ambiguous"],
+                  "vanished_groups": vanished, "possible_renames": renames},
+        "integrity": integrity,
+        "timing": {"requested": timing, "tests_with_times_in_both": timed,
+                   "slower": slower, "faster": faster},
+        "next_steps": steps,
+        "limits": ("Based only on the two reports. Tests are matched by exact name; a missing test may have been removed, "
+                   "renamed or not run. The reports do not show why a result changed."),
+    }
+
+
+def _scope(scope: dict) -> str:
+    key: Identity = (tuple((s["kind"], s["name"], s["package"]) for s in scope["suite"]),
+                     scope["classname"] or "", scope["file"] or "", "\0")
+    return group_of(key)
+
+
+# ---------------------------------------------------------------- tests and coverage together
+
+def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
+    """One verdict from a coverage comparison and a test comparison. States facts side by side, never causes.
+
+    coverage is coverwhy.compare() output for one pair; tests is compare_runs() output. Either may be None.
+    """
+    import diagnose
+
+    if coverage is None and tests is None:
+        raise ValueError("nothing to explain: give coverage reports, test reports or both")
+    sentences: List[str] = []
+    ranked: List[Tuple[int, dict]] = []
+    related: List[str] = []
+    checks: List[str] = []
+    cover = None
+    warn = False
+    if coverage is not None:
+        cover = diagnose.diagnose(coverage)
+        (x, n), (y, m) = coverage["before"], coverage["after"]
+        unit = coverage.get("unit", "statements")
+        rows = coverage.get("files", [])
+        gone = [r["file"] for r in rows if r["scope"] == "base-only"]
+        came = [r["file"] for r in rows if r["scope"] == "head-only"]
+        before, after = _shares(x, n, y, m)
+        cross = y * n - x * m
+        text = (f"Coverage {'rose' if cross > 0 else 'fell'} from {before} to {after}" if cross else f"Coverage stayed at {after}")
+        if cross > 0 and y < x:
+            text += f", but fewer {unit} are covered ({x} -> {y})"
+        elif cross > 0 and y == x:
+            text += f", but no more {unit} are covered ({y})"
+        elif cross < 0 and y > x:
+            text += f", although more {unit} are covered ({x} -> {y})"
+        elif cross < 0 and y == x:
+            text += f", although the same number of {unit} is covered ({y})"
+        elif y != x:
+            text += f" ({x} -> {y} covered {unit})"
+        sentences.append(text + ".")
+        if gone or came:
+            parts = ([f"{_n(len(gone), 'file')} left out"] if gone else []) + ([f"{_n(len(came), 'file')} added"] if came else [])
+            sentences.append(f"The set of measured files changed ({', '.join(parts)}).")
+        elif m != n:
+            sentences.append(f"{'Less' if m < n else 'More'} code was measured ({n} -> {m} {unit}).")
+        warn = bool(gone or came or n != m or coverage.get("scope_changed"))
+        if gone:
+            ranked.append((4, {"about": "coverage", "text": "Files measured before and not now", "items": [_line(f) for f in gone]}))
+        lower = [r["file"] for r in rows if r["scope"] == "both" and r["after"][0] < r["before"][0]]
+        if lower:
+            ranked.append((5, {"about": "coverage", "text": f"Files with fewer covered {unit}", "items": [_line(f) for f in lower]}))
+        checks += cover["checks"]
+    if tests is not None:
+        counts = tests["counts"]
+        sentences.append(tests["headline"])
+        for rank, text, rows in (
+                (0, "Tests that fail and did not fail before", tests["outcomes"]["newly_failing"]),
+                (1, "Failing tests that are only in the newer report", [r for r in tests["scope"]["added"] if r["status"] in FAILING]),
+                (2, "Tests in the older report only", tests["scope"]["missing"]),
+                (3, "Tests newly skipped", tests["outcomes"]["newly_skipped"])):
+            if rows:
+                ranked.append((rank, {"about": "tests", "text": text, "items": [r["test"] for r in rows]}))
+        checks = tests["next_steps"] + checks
+    if coverage is not None and tests is not None:
+        (x, n), (y, m) = coverage["before"], coverage["after"]
+        unit = coverage.get("unit", "statements")
+        counts = tests["counts"]
+        fewer = counts["missing"] or counts["newly_skipped"]
+        if fewer and (y < x or m < n):
+            related.append(f"Fewer tests ran and {'fewer ' + unit + ' are covered' if y < x else 'less code was measured'}.")
+        if (counts["newly_failing"] or tests["added_failing"]) and y < x:
+            related.append(f"Tests started to fail and fewer {unit} are covered. A failing test can stop before it reaches all of its code.")
+        if counts["added"] and y > x:
+            related.append(f"Tests were added and more {unit} are covered.")
+        if related:
+            related.append("These changes happened between the same two runs. The reports do not show that one caused the other.")
+        if y * n > x * m and (warn or fewer):
+            sentences.append("Find out what changed in the CI setup or test selection before you treat this as a testing improvement.")
+    status = "neutral"
+    bad_tests = tests is not None and tests["status"] == "worse"
+    if bad_tests or (cover is not None and cover["severity"] == "worse"):
+        status = "worse"
+    elif warn or (cover is not None and cover["severity"] == "caution") or (tests is not None and tests["status"] == "caution"):
+        status = "caution"
+    elif (cover is not None and cover["severity"] == "better") or (tests is not None and tests["status"] == "better"):
+        status = "better"
+    limits = ["Based only on the given reports."]
+    if coverage is None:
+        limits.append("Coverage was not compared.")
+    if tests is None:
+        limits.append("Test results were not compared.")
+    limits.append("They do not show why something changed or whether the change is safe to merge.")
+    unique: List[str] = []
+    for check in checks:
+        # These two point at places in the coverage output; here the files and notes are listed above.
+        if check.startswith(("Review the files with fewer covered ", "Read the Note lines ")):
+            continue
+        if check not in unique:
+            unique.append(check)
+    return {"schema": "coverwhy.tests.changes", "schema_version": 1, "status": status, "headline": " ".join(sentences),
+            "priority": [row for _, row in sorted(ranked, key=lambda item: item[0])], "related_observations": related, "next_steps": unique,
+            "coverage": cover, "coverage_notes": [_line(note) for note in coverage.get("notes", [])] if coverage else [], "tests": tests, "limits": " ".join(limits)}
+
+
+def _shares(x: int, n: int, y: int, m: int) -> Tuple[str, str]:
+    from fractions import Fraction
+    import diagnose
+
+    return diagnose._percentages(Fraction(100 * x, n), Fraction(100 * y, m))
+
+
+# ---------------------------------------------------------------- several runs
+
+MIN_TREND = 3  # passing times needed in each half of the runs before two medians are compared
+_CODES = {"passed": "P", "failure": "F", "error": "E", "skipped": "S", "unknown": "U"}
+
+
+def _median(values: List[int]) -> int:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) // 2
+
+
+def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict:
+    """Per-test outcomes over several runs, oldest first. States observations, never calls a test flaky."""
+    if len(runs) < 2:
+        raise ReportError("history needs at least two runs, oldest first")
+    for number, run in enumerate(runs, 1):
+        _require_whole(run, f"number {number}")
+    names = [_clip(_line(str(label)), 160) for label in (labels or [f"run {i}" for i in range(1, len(runs) + 1)])]
+    total = len(runs)
+    outcomes: Dict[Identity, List[str]] = {}
+    times: Dict[Identity, List[Optional[int]]] = {}
+    errors: Dict[Identity, List[str]] = {}
+    sets = []
+    for number, run in enumerate(runs):
+        groups = _grouped(run)
+        sets.append(set(groups))
+        for key, indexes in groups.items():
+            row = outcomes.setdefault(key, ["."] * total)
+            case = run.cases[indexes[0]]
+            if len(indexes) > 1 or not case.identifiable:
+                row[number] = "?"
+                continue
+            row[number] = _CODES[case.status]
+            if case.status == "passed" and case.duration is not None:
+                times.setdefault(key, [None] * total)[number] = case.duration
+            signature = run.details[indexes[0]].signature
+            if signature:
+                seen = errors.setdefault(key, [])
+                if signature.title not in seen:
+                    seen.append(signature.title)
+
+    notes: List[dict] = []
+    for a in range(total):
+        for b in range(a + 1, total):
+            if runs[a].digest == runs[b].digest:
+                notes.append({"code": "same_file", "text": f"Runs {a + 1} and {b + 1} are the same report. They count twice, so the numbers below are too high."})
+    for number in range(1, total):
+        smaller = min(len(sets[number - 1]), len(sets[number]))
+        shared = len(sets[number - 1] & sets[number])
+        if smaller >= 2 and 2 * shared < smaller:
+            notes.append({"code": "not_comparable", "text": f"Runs {number} and {number + 1} share only {shared} of {smaller} test names, so they may come from different test selections or tools."})
+    stamps = [min(run.timestamps) if run.timestamps else "" for run in runs]
+    if all(stamps) and len({stamp[19:] and re.sub(r"\.[0-9]+", "", stamp[19:]) for stamp in stamps}) == 1:
+        if [stamp[:19] for stamp in stamps] != sorted(stamp[:19] for stamp in stamps):
+            notes.append({"code": "order", "text": "The start times in the reports do not follow the order given. Give the oldest run first."})
+    for number, run in enumerate(runs, 1):
+        for note in _completeness(run)["notes"]:
+            if note["code"] in ("missing_tests", "missing_failures", "crash_output"):
+                notes.append({"code": note["code"], "text": f"Run {number}: {note['text']}"})
+
+    mixed, started, stopped, always, gone = [], [], [], [], []
+    ambiguous = once = 0
+    for key, row in outcomes.items():
+        if "?" in row:
+            ambiguous += 1
+            continue
+        text = "".join(row)
+        results = [(i, c) for i, c in enumerate(row) if c in "PFE"]
+        failed = sum(c != "P" for _, c in results)
+        passed = len(results) - failed
+        item = {**_test(key), "outcomes": text, "observations": len(results), "passed": passed, "failed": text.count("F"),
+                "errors": text.count("E"), "skipped": text.count("S"), "unknown": text.count("U"), "absent": text.count("."),
+                "signatures": errors.get(key, [])}
+        if text[-1] == ".":
+            last = max(i for i, c in enumerate(row) if c != ".")
+            gone.append({**item, "last_seen": last + 1})
+        if not failed:
+            continue
+        flips = [i for (_, a), (i, b) in zip(results, results[1:]) if (a == "P") != (b == "P")]
+        if len(flips) >= 2:
+            mixed.append({**item, "changes": len(flips)})
+        elif len(flips) == 1:
+            (started if results[-1][1] != "P" else stopped).append({**item, "since": flips[0] + 1})
+        elif len(results) >= 2:
+            always.append(item)
+        else:
+            once += 1
+    mixed.sort(key=lambda r: (-r["changes"], -(r["failed"] + r["errors"])))
+    always.sort(key=lambda r: -r["observations"])
+
+    slower, faster = [], []
+    enough = few = 0
+    half = total / 2
+    for key, values in times.items():
+        early = [v for i, v in enumerate(values) if v is not None and i < half]
+        late = [v for i, v in enumerate(values) if v is not None and i >= half]
+        if len(early) < MIN_TREND or len(late) < MIN_TREND:
+            few += 1
+            continue
+        enough += 1
+        a, b = _median(early), _median(late)
+        # Every later time beyond every earlier one: a single slow run cannot do that.
+        up = min(late) > max(early) and b - a >= testhealth.SCALE // 10 and 2 * b >= 3 * a
+        down = max(late) < min(early) and a - b >= testhealth.SCALE // 10 and 2 * a >= 3 * b
+        if up or down:
+            (slower if up else faster).append({
+                **_test(key), "early_samples": len(early), "late_samples": len(late),
+                "early_median_seconds": testhealth._decimal(a), "late_median_seconds": testhealth._decimal(b)})
+
+    parts = []
+    if mixed:
+        parts.append(f"{_n(len(mixed), 'test')} changed between passing and failing more than once.")
+    if started:
+        parts.append(f"{_n(len(started), 'test')} started to fail and {'has' if len(started) == 1 else 'have'} not passed since.")
+    if always:
+        parts.append(f"{_n(len(always), 'test')} failed every time {'it' if len(always) == 1 else 'they'} ran.")
+    if gone:
+        parts.append(f"{_n(len(gone), 'test')} {_is(len(gone))} missing from the last run.")
+    if slower:
+        parts.append(f"{_n(len(slower), 'test')} became slower.")
+    if not parts:
+        parts.append(f"No repeated failures or missing tests in {total} runs.")
+    if any(note["code"] == "not_comparable" for note in notes):
+        parts.insert(0, "Some runs share few test names, so this history is not reliable.")
+    return {
+        "schema": "coverwhy.tests.history", "schema_version": 1, "headline": " ".join(parts),
+        "runs": [{"label": name, **_counts(run.cases)} for name, run in zip(names, runs)],
+        "tests": len(outcomes), "notes": notes,
+        "mixed": mixed, "started_failing": started, "stopped_failing": stopped, "always_failing": always,
+        "failed_in_only_observation": once, "missing_from_last_run": gone, "ambiguous_tests": ambiguous,
+        "timing": {"method": "median of passing times in the earlier and later half of the runs; listed only when no times overlap, "
+                             "with at least 50% and 0.1 s difference",
+                   "minimum_samples_per_half": MIN_TREND, "tests_with_enough_samples": enough, "tests_with_too_few_samples": few,
+                   "slower": slower, "faster": faster},
+        "limits": ("Based only on the given reports, in the order given. A changing result can come from the test, the code, or "
+                   "the machine; the reports do not say whether those stayed the same between runs."),
+    }
