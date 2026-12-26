@@ -270,6 +270,8 @@ coverwhy base.out head.out --explain</pre>
 const $=id=>document.getElementById(id);
 // Version of the CLI offered by this page; update only after publication.
 const RELEASED_VERSION="0.7.0";
+// Largest line or column number in Go and coverage.py reports, as in the CLI.
+const MAX_POSITION=2**32-1;
 const UNITS={go:"statements","coverage-py":"executable lines",lcov:"lines",cobertura:"lines"};
 const LABELS={go:"Go coverprofile","coverage-py":"Python coverage.py JSON",lcov:"LCOV tracefile",cobertura:"Cobertura XML"};
 const MAX_REPORT_BYTES=32*1024*1024;
@@ -281,7 +283,22 @@ const add=(parent,tag,content,cls="")=>{
   return node;
 };
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmtPct=pct=>pct===null?"N/A":pct.toFixed(2)+"%";
+// toFixed rounds an exact tie up; Python, and so the CLI, rounds it to the even digit.
+function pyFixed(v,places){
+  const exact=v.toFixed(100),cut=exact.indexOf(".")+1+places;
+  return /^50*$/.test(exact.slice(cut))&&Number(exact[cut-1])%2===0?exact.slice(0,cut):v.toFixed(places);
+}
+// Mirrors _percent_text: two decimals, but only an exact 0 or 100 (boundary) may read as 0 or 100.
+function percentText(pct,boundary){
+  if(boundary)return pyFixed(pct,2);
+  for(let places=2;places<=12;places++){
+    const text=pyFixed(pct,places);
+    if(Number(text)!==0&&Number(text)!==100)return text;
+  }
+  return pct>50?"99.999999999999":"0.000000000001";
+}
+const countText=(covered,total)=>percentText(100*covered/total,covered===0||covered===total);
+const fmtPct=pct=>pct===null?"N/A":percentText(pct,pct===0||pct===100)+"%";
 const isPlainObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const isPosInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=1;
 const isNonNegInt=v=>Number.isInteger(v)&&Number.isSafeInteger(v)&&v>=0;
@@ -441,9 +458,12 @@ function explainDelta(r){
   return `Net covered ${unit}: ${x} -> ${y} (${dx>0?"+":""}${dx}); total measured ${unit}: ${n} -> ${m} (${dn>0?"+":""}${dn}).${exclNote} ${idNote}`;
 }
 
+// Also returns the text with decimal or exponent numbers quoted where the CLI requires an integer:
+// JSON.parse cannot tell 1.0 from 1, and Python can.
+const JSON_INT_KEYS=["executed_lines","missing_lines","excluded_lines","format","covered_lines","num_statements"];
 function checkNoDuplicateJsonKeys(text){
-  const stack=[];
-  let i=0,n=text.length;
+  const stack=[],parts=[];
+  let i=0,n=text.length,key="",copied=0;
   const skipWs=()=>{while(i<n&&/\s/.test(text[i]))i++;};
   const readStr=()=>{
     const start=i;i++;
@@ -460,7 +480,7 @@ function checkNoDuplicateJsonKeys(text){
     const ch=text[i];
     if(ch==="{"){stack.push({type:"obj",expectKey:true,keys:new Set()});i++;continue;}
     if(ch==="["){stack.push({type:"arr"});i++;continue;}
-    if(ch==="}"||ch==="]"){stack.pop();i++;continue;}
+    if(ch==="}"||ch==="]"){stack.pop();key="";i++;continue;}
     if(ch===","){
       const top=stack[stack.length-1];
       if(top&&top.type==="obj")top.expectKey=true;
@@ -476,26 +496,43 @@ function checkNoDuplicateJsonKeys(text){
           if(top.keys.has(val))throw Error("Duplicate JSON key "+JSON.stringify(val));
           top.keys.add(val);
           top.expectKey=false;
+          key=val;
         }
+      }
+      continue;
+    }
+    if(ch==="-"||(ch>="0"&&ch<="9")){
+      const start=i;
+      while(i<n&&/[-+.eE0-9]/.test(text[i]))i++;
+      const token=text.slice(start,i);
+      if(/[.eE]/.test(token)&&JSON_INT_KEYS.includes(key)){
+        parts.push(text.slice(copied,start),'"'+token+'"');
+        copied=i;
       }
       continue;
     }
     i++;
   }
+  return parts.length?parts.join("")+text.slice(copied):text;
 }
 
 function parse(text){
-  const lines=text.replace(/^\uFEFF/,"").trimEnd().split(/\r?\n/);
+  const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/);
+  if(lines.at(-1)==="")lines.pop(); // The final newline; as in the CLI, any other blank line is an error.
   const header=lines.shift();
-  if(!header||!/^mode: (set|count|atomic)$/.test(header.trim()))
+  if(!header||!/^mode: (set|count|atomic)$/.test(pyStrip(header)))
     throw Error("Expected a Go coverage profile starting with mode: set, count or atomic.");
   const blocks=new Map(), files=new Map();
   for(const [i,line] of lines.entries()){
     const match=/^(.+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)$/.exec(line);
     if(!match)throw Error("Invalid block on line "+(i+2));
+    if(match[6].length>19||match[7].length>19)
+      throw Error("statement or hit count on line "+(i+2)+" has more than 19 digits; Go cannot produce it");
     const name=match[1], nums=match.slice(2,7).map(Number),[a,b,c,d,n]=nums;
     if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))
       throw Error("Invalid location or count on line "+(i+2));
+    if(Math.max(a,b,c,d)>MAX_POSITION)
+      throw Error("Line "+(i+2)+" has a line or column number above the limit of "+MAX_POSITION);
     const key=JSON.stringify([name,a,b,c,d]), old=blocks.get(key);
     if(old&&old.n!==n)throw Error("Conflicting counts on line "+(i+2));
     blocks.set(key,{name,n,hit:old?.hit||/[1-9]/.test(match[7])});
@@ -512,14 +549,16 @@ function parse(text){
   return files;
 }
 
-function validateLineList(raw,field,filePath){
+function validateLineList(raw,field,filePath,allowZero=false){
   if(!Array.isArray(raw))throw Error(JSON.stringify(filePath)+": "+field+" must be a list of positive integers.");
   const seen=new Set();
   for(const item of raw){
-    if(!isPosInt(item))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
+    if(!isPosInt(item)&&!(allowZero&&item===0))throw Error(JSON.stringify(filePath)+": "+field+" contains invalid line number "+JSON.stringify(item)+".");
+    if(item>MAX_POSITION)throw Error(JSON.stringify(filePath)+": "+field+" contains a line number above the limit of "+MAX_POSITION);
     if(seen.has(item))throw Error(JSON.stringify(filePath)+": "+field+" contains duplicate line number "+item+".");
     seen.add(item);
   }
+  seen.delete(0); // Line 0 is not a source line.
   return seen;
 }
 
@@ -544,16 +583,32 @@ function isLegacyCoveragePyVersion(meta){
   return patch<1||(patch===1&&Boolean(pre));
 }
 
+// Mirrors _other_json_hint in coverwhy.py, worded for an upload.
+function otherJsonHint(data){
+  const entries=Object.values(data);
+  if(entries.length&&entries.every(isPlainObj)){
+    if(entries.every(e=>"statementMap" in e&&"s" in e))
+      return "This is an Istanbul coverage-final.json (Jest, Vitest, nyc). Choose lcov.info or a Cobertura XML report instead.";
+    if(entries.every(e=>isPlainObj(e.coverage)&&"timestamp" in e))
+      return "This is a SimpleCov .resultset.json. Use an LCOV or Cobertura formatter for SimpleCov and choose that report.";
+  }
+  if(isPlainObj(data.total)&&isPlainObj(data.total.lines)&&"pct" in data.total.lines)
+    return "This is an Istanbul coverage-summary.json, which holds totals only. Choose lcov.info or a Cobertura XML report instead.";
+  return "";
+}
+
 function parseCoveragePyJson(text){
   const stripped=text.replace(/^\uFEFF/,"");
   if(!stripped.trim())throw Error("Empty JSON report.");
   let data;
   try{data=JSON.parse(stripped);}
   catch(e){throw Error("Invalid JSON: "+e.message);}
-  checkNoDuplicateJsonKeys(stripped);
+  const exact=checkNoDuplicateJsonKeys(stripped);
+  if(exact!==stripped)data=JSON.parse(exact);
   if(!isPlainObj(data))throw Error("coverage.py JSON root must be an object.");
   const meta=data.meta;
-  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. For Vitest or Jest, choose lcov.info instead of a JSON file.");
+  if(!isPlainObj(meta))throw Error("Missing or invalid 'meta' object in coverage.py JSON. "+
+    (otherJsonHint(data)||"For Vitest or Jest, choose lcov.info instead of a JSON file."));
   if(Object.prototype.hasOwnProperty.call(meta,"format")){
     if(!Number.isInteger(meta.format)||(meta.format!==2&&meta.format!==3))
       throw Error("Unsupported coverage.py JSON format version "+JSON.stringify(meta.format)+" (supported: 2, 3).");
@@ -579,7 +634,8 @@ function parseCoveragePyJson(text){
     if(!isPlainObj(entry))throw Error(JSON.stringify(filePath)+": file entry must be an object.");
     if(!Object.prototype.hasOwnProperty.call(entry,"executed_lines")||!Object.prototype.hasOwnProperty.call(entry,"missing_lines"))
       throw Error(JSON.stringify(filePath)+": missing 'executed_lines' or 'missing_lines'.");
-    const execLines=validateLineList(entry.executed_lines,"executed_lines",filePath);
+    // coverage.py < 7.13.1 on Python 3.11+ writes "executed_lines": [0] for an empty or comment-only module.
+    const execLines=validateLineList(entry.executed_lines,"executed_lines",filePath,legacy);
     const missLines=validateLineList(entry.missing_lines,"missing_lines",filePath);
     for(const ln of execLines){
       if(missLines.has(ln))throw Error(JSON.stringify(filePath)+": line "+ln+" appears in both executed_lines and missing_lines.");
@@ -656,7 +712,7 @@ function parseLcov(text){
   const joinedComment=new RegExp("[^#"+PY_SPACE+"](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))");
   const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[], incomplete=[];
   let repeatedRelative=false;
-  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0;
+  let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0, zeroHit=false;
   const note=(key,message)=>{
     const id=JSON.stringify(key);
     if(noted.has(id))return;
@@ -676,19 +732,26 @@ function parseLcov(text){
     if(colon<0){
       if(line.replace(/[ \t]+$/,"")!=="end_of_record")throw Error("invalid or truncated LCOV record on line "+number);
       if(path===null)throw Error("end_of_record without SF on line "+number);
+      if(zeroHit){
+        if(section.size)throw Error("DA:0 beside other DA records before line "+number+": line numbers start at 1");
+        note(["zero-line"],path+": ignored DA:0, which coverage.py before 7.6.2 writes for an empty module (noted once per report)");
+      }
       const merged=files.get(path);
       let hitCount=0;
       for(const [key,hit] of section){merged.set(key,merged.get(key)||hit);if(hit)hitCount++;}
       const actual={LF:section.size,LH:hitCount};
-      if(Number(summary.get("LF")||0)>records)
+      if(Number(summary.get("LF")||0)>records+(zeroHit?1:0))
         incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+records+" DA records are present"]);
       for(const [field,claimed] of summary){
-        if(claimed!==String(actual[field]))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
+        // The ignored DA:0 may or may not be included in LF and LH.
+        if(claimed!==String(actual[field])&&!(zeroHit&&claimed==="1"))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");
       }
       path=null;
     }else if(tag==="DA"){
       if(path===null)throw Error("DA record outside an SF section on line "+number);
       const f=value.split(",");
+      // Only as coverage.py writes it: line 0, a nonzero count and a base64 MD5.
+      if(f.length===3&&f[0]==="0"&&isNum(f[1])&&/[1-9]/.test(f[1])&&/^[A-Za-z0-9+/]{22}$/.test(f[2])){zeroHit=true;continue;}
       const lineNo=isNum(f[0])?Number(f[0]):0;
       if((f.length!==2&&f.length!==3)||lineNo<1||lineNo>10000000||!isNum(f[1]))
         throw Error("invalid DA record on line "+number+": expected DA:<line>,<non-negative integer hits>[,<checksum>]");
@@ -702,7 +765,7 @@ function parseLcov(text){
     }else if(tag==="SF"){
       if(path!==null)throw Error("SF on line "+number+" before end_of_record for "+JSON.stringify(path));
       if(!PY_TEXT.test(value)||!isPrintable(value))throw Error("empty or non-printable SF path on line "+number);
-      path=value;section=new Map();summary=new Map();records=0;
+      path=value;section=new Map();summary=new Map();records=0;zeroHit=false;
       if(!files.has(path)){
         if(files.size>=100000)throw Error("LCOV report exceeds 100000 source files");
         files.set(path,new Map());
@@ -713,7 +776,7 @@ function parseLcov(text){
       if(summary.has(tag))note([path,"repeat",tag],path+": repeated "+tag+" record; checking the last one");
       // Kept as digits: a Number would round values above 2^53.
       summary.set(tag,value.replace(/^0+(?=[0-9])/,""));
-      if(/[1-9]/.test(value))declared.add(path);
+      if(Number(value)>(zeroHit?1:0))declared.add(path);
     }else if(["FNF","FNH","BRF","BRH","FN","FNDA","FNL","FNA","BRDA"].includes(tag)){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
@@ -795,11 +858,80 @@ function stripDoctype(text){
   const rest=text.slice(at);
   const literal="(?:\"[^\"]*\"|'[^']*')", publicId="(?:\"[-\\r\\n a-zA-Z0-9'()+,./:=?;!*#@$_%]*\"|'[-\\r\\n a-zA-Z0-9()+,./:=?;!*#@$_%]*')";
   const doctype=new RegExp("^<!DOCTYPE[ \\t\\r\\n]+coverage[ \\t\\r\\n]+(?:SYSTEM|PUBLIC[ \\t\\r\\n]+"+publicId+")[ \\t\\r\\n]+"+literal+"[ \\t\\r\\n]*>").exec(rest);
-  if(!doctype)xmlFail("DTD declarations, entities and external references are forbidden");
+  if(!doctype){
+    const hint=/^<!DOCTYPE[ \t\r\n]+report[ \t\r\n\[>]/.test(rest)
+      ?"This is a JaCoCo XML report, which is not supported. Convert it to Cobertura XML (for example with cover2cover) and choose that file."
+      :/^<!DOCTYPE[ \t\r\n]+html[ \t\r\n>]/i.test(rest)?"This is an HTML page, not a coverage report. Choose the Go, coverage.py JSON, LCOV or Cobertura XML file.":"";
+    xmlFail("DTD declarations, entities and external references are forbidden",hint);
+  }
   if(/[\0-\x08\x0b\x0c\x0e-\x1f\uFFFE\uFFFF]/.test(doctype[0]))xmlFail("malformed or truncated XML");
   if(/&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)/.test(text))xmlFail("entity references are forbidden");
   // The space keeps a misplaced XML declaration after the DOCTYPE an error.
   return text.slice(0,at)+" "+rest.slice(doctype[0].length);
+}
+
+// coverage.py's shape. Other producers name classes after types, which may repeat.
+const namedAfterFile=(classname,filename)=>{
+  const name=classname.replaceAll("\\","/"),path=filename.replaceAll("\\","/");
+  return name!==""&&(path===name||path.endsWith("/"+name)); // [xml] package_depth leaves folders in the name.
+};
+
+// Mirrors _resolve_roots: classes that may be different files under different <source> roots.
+// Replaces the counts in `files` when the root totals show the classes were counted separately.
+function resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},files){
+  const rootNotes=[];
+  let incomplete=[];
+  if(sources<=1)return {rootNotes,incomplete};
+  let separate=null, unsure;
+  if(untracked){
+    // <source> came after some classes, so their names were not recorded.
+    unsure=[...shared].filter(name=>fileNamed.has(name)).sort(byCodePoint);
+  }else{
+    const entries=[...keys.values()];
+    unsure=[...new Set(entries.filter(e=>e.classes>1&&namedAfterFile(e.classname,e.filename)).map(e=>e.filename))].sort(byCodePoint);
+    const sums=new Map(), perFile=new Map();
+    for(const e of entries){
+      sums.set(e.filename,[e.covered,e.total]);
+      perFile.set(e.filename,(perFile.get(e.filename)||0)+1);
+    }
+    // Beside a differently named class there is no telling which file that one belongs to.
+    if(unsure.every(name=>perFile.get(name)===1))separate=new Map(unsure.map(name=>[name,sums.get(name)]));
+  }
+  if(unsure.length){
+    const merged=[0,0];
+    for(const [c,n] of files.values()){merged[0]+=c;merged[1]+=n;}
+    const values=["lines-covered","lines-valid"].map(name=>root.getAttribute(name)||"");
+    const stated=values.every(v=>/^[0-9]{1,20}$/.test(v))?values.map(BigInt):null;
+    let apart=null;
+    if(separate){
+      apart=[...merged];
+      for(const [name,pair] of separate)for(const i of [0,1])apart[i]+=pair[i]-files.get(name)[i];
+    }
+    const says=pair=>stated!==null&&pair!==null&&stated[0]===BigInt(pair[0])&&stated[1]===BigInt(pair[1]);
+    if(separate&&says(apart)&&!says(merged)){
+      for(const name of unsure.slice(0,5))
+        rootNotes.push(classes.get(name)+" files share the name "+pyRepr(name)+" under different source roots; their lines are counted separately and shown as one row");
+      if(unsure.length>5)rootNotes.push((unsure.length-5)+" more shared file names are counted the same way");
+      for(const [name,pair] of separate)files.set(name,pair);
+      for(const name of unsure)shared.delete(name);
+    // Equal pairs mean that no line number repeats, so both readings give the same counts.
+    }else if(!says(merged)&&(apart===null||apart[0]!==merged[0]||apart[1]!==merged[1])){
+      incomplete=unsure.map(name=>[name,name+": several <class> entries under "+sources+" <source> roots share this name, and the report's totals do not show whether they are one file, so the counts may be wrong. Use coverage JSON or LCOV, or a single source root, or exclude this file"]);
+    }
+  }
+  // coverage.py before 7.18.0 totals same-named files but writes only one <class> for them.
+  const valid=root.getAttribute("lines-valid")||"";
+  let listed=0;
+  for(const [,n] of files.values())listed+=n;
+  if(/^[0-9]{1,20}$/.test(valid)&&BigInt(valid)>BigInt(listed)){
+    const named=new Set(fileNamed);
+    for(const e of keys.values())if(namedAfterFile(e.classname,e.filename))named.add(e.filename);
+    for(const [name] of incomplete)named.delete(name);
+    const lost="the report totals more lines than it lists under "+sources+" <source> roots, so a same-named file is probably missing. Use coverage.py JSON or LCOV, a single source root, or coverage.py 7.18+";
+    incomplete=incomplete.concat([...named].sort(byCodePoint).map(name=>[name,lost]));
+  }
+  if(shared.size)rootNotes.push(sources+" <source> roots and "+shared.size+" filename(s) in several classes: classes were merged by filename, though they could be different files");
+  return {rootNotes,incomplete};
 }
 
 function parseCobertura(bytes){
@@ -832,6 +964,9 @@ function parseCobertura(bytes){
     xmlFail("root element is not <coverage>");
   }
   const files=new Map(), classes=new Map();
+  // (package, class, filename) -> [classes, covered, measured]; only with several roots.
+  const keys=new Map(), fileNamed=new Set();
+  let packageName="", untracked=false; // untracked: a class ended before a second <source> was seen
   let elements=0,sources=0,hasPackages=false,branches=false,current=null;
   const line=(el,target)=>{
     const number=el.getAttribute("number")||"", hits=el.getAttribute("hits")||"";
@@ -854,8 +989,9 @@ function parseCobertura(bytes){
       else if(local==="class"){
         const filename=child.getAttribute("filename")||"";
         if(!filename||Array.from(filename).length>4096||!isPrintable(filename))xmlFail("<class> needs a printable filename of at most 4096 characters");
-        current={filename,own:new Map(),method:new Map()};
-      }else if(local==="packages")hasPackages=true;
+        current={filename,classname:child.getAttribute("name")||"",own:new Map(),method:new Map()};
+      }else if(local==="package")packageName=child.getAttribute("name")||"";
+      else if(local==="packages")hasPackages=true;
       else if(local==="source")sources++;
       walk(child,local,depth+1,local==="class"||local==="method"?local:owner);
       if(local==="class")endClass();
@@ -866,6 +1002,16 @@ function parseCobertura(bytes){
     if(records.size){
       for(const [number,covered] of current.method)if(covered&&records.has(number))records.set(number,true);
     }else records=current.method;
+    if(sources>1){
+      const id=JSON.stringify([packageName,current.classname,current.filename]);
+      const entry=keys.get(id)||{filename:current.filename,classname:current.classname,classes:0,covered:0,total:0};
+      entry.classes++;entry.total+=records.size;
+      for(const covered of records.values())if(covered)entry.covered++;
+      keys.set(id,entry);
+    }else{
+      untracked=true;
+      if(namedAfterFile(current.classname,current.filename))fileNamed.add(current.filename);
+    }
     const merged=files.get(current.filename)||new Map();
     files.set(current.filename,merged);
     if(files.size>100000)xmlFail("file count limit exceeded");
@@ -876,11 +1022,11 @@ function parseCobertura(bytes){
   walk(root,"coverage",1,null);
   if(!hasPackages)xmlFail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)");
   const counts=new Map();
+  for(const [name,lines] of files)counts.set(name,[[...lines.values()].filter(Boolean).length,lines.size]);
+  const shared=new Set([...classes].filter(([,count])=>count>1).map(([name])=>name));
+  const {rootNotes,incomplete}=resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},counts);
   let covered=0,total=0;
-  for(const [name,lines] of files){
-    const hit=[...lines.values()].filter(Boolean).length;
-    counts.set(name,[hit,lines.size]);covered+=hit;total+=lines.size;
-  }
+  for(const [hit,measured] of counts.values()){covered+=hit;total+=measured;}
   if(!total)xmlFail("no line records, so no measurable lines (summary attributes are not used as counts)");
   const notes=[], clip=v=>pyRepr(Array.from(v.slice(0,80)).slice(0,40).join(""));
   for(const [name,actual] of [["lines-valid",total],["lines-covered",covered]]){
@@ -902,11 +1048,8 @@ function parseCobertura(bytes){
     }
     if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
   }
-  if(sources>1){
-    const shared=[...classes.values()].filter(c=>c>1).length;
-    if(shared)notes.push(sources+" <source> roots and "+shared+" filename(s) in several classes: classes were merged by filename, though they could be different files");
-  }
-  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes};
+  notes.push(...rootNotes);
+  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
 
 function isLcovStart(text){
@@ -946,9 +1089,15 @@ function parseProfile(text,fmt="auto",name=""){
 
 // Entry point for uploaded files: XML keeps its own encoding, everything else is UTF-8.
 function parseBytes(bytes,fmt="auto",name=""){
+  if(String.fromCharCode(...bytes.subarray(0,16))==="SQLite format 3\0")
+    throw Error("This is a database file, such as coverage.py’s .coverage, not a report. Run “coverage json” and choose coverage.json.");
   let i=0;
   while(i<bytes.length&&[9,10,13,32,0xef,0xbb,0xbf].includes(bytes[i]))i++;
   const utf16=(bytes[0]===0xff&&bytes[1]===0xfe)||(bytes[0]===0xfe&&bytes[1]===0xff);
+  // Only the XML parser reads UTF-16; name the encoding instead of failing inside another one.
+  if(utf16&&fmt!=="cobertura"&&!(fmt==="auto"&&
+      pyStrip(new TextDecoder(bytes[0]===0xff?"utf-16le":"utf-16be").decode(bytes.subarray(0,512))).startsWith("<")))
+    throw Error("The report is UTF-16 encoded; save it as UTF-8 and choose it again.");
   if(fmt==="cobertura"||(fmt==="auto"&&(utf16||bytes[i]===0x3c)))return parseCobertura(bytes);
   let text;
   try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
@@ -1079,7 +1228,7 @@ function compare(left,right,opts={}){
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("Each report needs a valid, nonzero statement total.");
   const files=diffEntries(left,right,x,n,m,"file");
   const scope_changed=left.size!==right.size||[...left.keys()].some(k=>!right.has(k));
-  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  const report={before,after,delta_pp:100*(y*n-x*m)/(n*m),scope_changed,files};
   if(byPackage){
     report.packages=diffEntries(aggregatePackages(left),aggregatePackages(right),x,n,m,"package");
   }
@@ -1087,8 +1236,23 @@ function compare(left,right,opts={}){
 }
 
 // Files still in the comparison whose own summary declares more lines than the report holds.
-const incompleteReasons=(profile,files)=>(profile.incomplete||[])
-  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).slice(0,5).map(([,reason])=>reason);
+// One reason can cover many files; say it once.
+const incompleteReasons=(profile,files)=>[...new Set((profile.incomplete||[])
+  .filter(([name])=>files.has(name)||files.has(name.replaceAll("\\","/"))).map(([,reason])=>reason))].slice(0,5);
+
+// Mirrors _path_notes in coverwhy.py: says why names may not pair, and never matches them.
+function pathNotes(left,right){
+  const notes=[];
+  const styles=map=>new Set(Array.from(map.keys(),lcovSourcePathStyle));
+  const a=styles(left),b=styles(right);
+  if(a.size===1&&b.size===1&&((a.has("absolute")&&b.has("relative"))||(a.has("relative")&&b.has("absolute"))))
+    notes.push("One report uses absolute source paths and the other uses relative paths. Files are matched by their full reported paths, not by name alone. Generate both reports with the same project-relative paths before comparing individual files.");
+  const only=(map,other)=>new Set([...map.keys()].filter(k=>!other.has(k)).map(k=>k.replaceAll("\\","/")));
+  const headOnly=only(right,left),count=[...only(left,right)].filter(k=>headOnly.has(k)).length;
+  if(count)notes.push((count===1?"1 file path differs":count+" file paths differ")+
+    " only in \\ and / between the reports, so files are counted as removed and added. If they are the same files, compare again with --normalize-separators.");
+  return notes;
+}
 
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
@@ -1115,7 +1279,7 @@ function compareProfiles(leftP,rightP,opts={}){
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("No measurable "+leftP.unit+".");
   const files=diffEntries(lf,rf,x,n,m,"file",isPy?le:null,isPy?re:null);
   const scope_changed=lf.size!==rf.size||[...lf.keys()].some(k=>!rf.has(k));
-  const report={before,after,delta_pp:100*(y/m-x/n),scope_changed,files};
+  const report={before,after,delta_pp:100*(y*n-x*m)/(n*m),scope_changed,files};
   if(leftP.format!=="go"){report.format=leftP.format;report.unit=leftP.unit;}
   if(isPy){
     report.excluded_before=[...le.values()].reduce((a,b)=>a+b,0);
@@ -1123,12 +1287,7 @@ function compareProfiles(leftP,rightP,opts={}){
   }
   if(leftP.format!=="go"&&(leftP.branchDataPresent||rightP.branchDataPresent))report.branch_data_ignored=true;
   const notes=[...(leftP.notes||[]).map(t=>"base: "+t),...(rightP.notes||[]).map(t=>"head: "+t)];
-  if(leftP.format==="lcov"){
-    const styles=map=>new Set(Array.from(map.keys(),lcovSourcePathStyle));
-    const a=styles(lf),b=styles(rf);
-    if(a.size===1&&b.size===1&&((a.has("absolute")&&b.has("relative"))||(a.has("relative")&&b.has("absolute"))))
-      notes.push("One report uses absolute source paths and the other uses relative paths. Files are matched by their full reported paths, not by name alone. Generate both reports with the same project-relative paths before comparing individual files.");
-  }
+  notes.push(...pathNotes(lf,rf));
   if(leftP.format==="cobertura"&&lf.size&&rf.size&&![...lf.keys()].some(name=>rf.has(name)))
     notes.push("No file paths match between these Cobertura reports. Check that both runs included the same projects and used the same source roots before interpreting files as added or missing. CoverWhy does not match paths by suffix.");
   if(notes.length)report.notes=notes;
@@ -1216,7 +1375,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 </html>\n`;
 
   const branchNote=(report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"")+
-    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(t)}</p>`).join("");
+    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(pageNote(t))}</p>`).join("");
   if(report.mode==="single"){
     const [cov,tot]=report.total;
     const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_total");
@@ -1224,7 +1383,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td>${hasExcl?`<td class="num">${r.excluded||0}</td>`:""}<td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
       `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
-      `<div class="kpi"><small>Total</small><strong>${report.pct.toFixed(2)}%</strong></div>`+
+      `<div class="kpi"><small>Total</small><strong>${countText(...report.total)}%</strong></div>`+
       `<div class="kpi"><small>${esc(unit)}</small><strong>${cov}/${tot}</strong></div>`+
       (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_total}</strong></div>`:"")+
       `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
@@ -1256,8 +1415,8 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
     `<ul>${d.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`+
     (d.checks.length?`<p>Next checks:</p><ul>${d.checks.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:"")+
     `<p>Limits: ${esc(d.limits)}</p></div><div class="kpis">`+
-    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${(100*x/n).toFixed(2)}%</strong></div>`+
-    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${(100*y/m).toFixed(2)}%</strong></div>`+
+    `<div class="kpi"><small>Baseline (${esc(unit)})</small><strong>${countText(x,n)}%</strong></div>`+
+    `<div class="kpi"><small>Head (${esc(unit)})</small><strong>${countText(y,m)}%</strong></div>`+
     `<div class="kpi"><small>Delta</small><strong class="${cls}">${pp(report.delta_pp)}</strong></div>`+
     (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_before||0} → ${report.excluded_after||0}</strong></div>`:"")+
     `<div class="kpi"><small>File list</small><strong>${report.scope_changed?"Changed":"Unchanged"}</strong></div></div>`+
@@ -1269,7 +1428,8 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
   );
 }
 
-const pp=v=>(v>0?"+":"")+v.toFixed(3)+" pp";
+const pageNote=t=>t.replace("with --normalize-separators.","with “Normalize separators” ticked (under Options).");
+const pp=v=>(v>0?"+":"")+pyFixed(v,3)+" pp";
 let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
 
 const DEMO_BTNS=["demo","demo-scope-down","demo-counts","demo-regression","demo-go-real","demo-py","demo-py-pragma","demo-py-real"];
@@ -1349,7 +1509,7 @@ function renderReport(r,label){
   const unit=(r.unit||"statements").toUpperCase();
   const hasExcl=Object.prototype.hasOwnProperty.call(r,"excluded_total")||Object.prototype.hasOwnProperty.call(r,"excluded_before");
   $("kind").textContent=label+" · "+unit;
-  $("change").textContent=isSingle?(r.pct.toFixed(2)+"%"):pp(r.delta_pp);
+  $("change").textContent=isSingle?(countText(...r.total)+"%"):pp(r.delta_pp);
   const kpis=$("kpis");kpis.replaceChildren();
   const makeKpi=(title,val,cls="")=>{
     const card=add(kpis,"div","","kpi");
@@ -1358,12 +1518,12 @@ function renderReport(r,label){
   };
   $("bars").replaceChildren();
   $("branch-notice").hidden=!r.branch_data_ignored;
-  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+t).join(" ");
+  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+pageNote(t)).join(" ");
   $("notes").hidden=!(r.notes||[]).length;
   const v=$("verdict");
   let d;
   if(isSingle){
-    d={code:"single",severity:"neutral",headline:r.pct.toFixed(2)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
+    d={code:"single",severity:"neutral",headline:countText(...r.total)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
       facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
   }else d=diagnose(r);
   state.severity=d.severity;
@@ -1381,12 +1541,12 @@ function renderReport(r,label){
   $("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
   if(isSingle){
     v.hidden=true;
-    makeKpi("Total",r.pct.toFixed(2)+"%");
+    makeKpi("Total",countText(...r.total)+"%");
     makeKpi(unit,r.total[0]+"/"+r.total[1]);
     if(hasExcl)makeKpi("Excluded",String(r.excluded_total));
     makeKpi("Packages",String(r.packages.length));
     makeKpi("Files",String(r.files.length));
-    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+r.pct.toFixed(2)+"%)");
+    add($("bars"),"div","Total · "+r.total[0]+"/"+r.total[1]+" ("+countText(...r.total)+"%)");
     add(add($("bars"),"div","","track"),"div","","fill").style.width=r.pct+"%";
     $("notice").hidden=true;
     $("explain").textContent="Sorted lowest coverage first.";
@@ -1394,14 +1554,14 @@ function renderReport(r,label){
     const [x,n]=r.before,[y,m]=r.after;
     v.hidden=false;
     v.textContent=explainDelta(r);
-    makeKpi("Previous",(100*x/n).toFixed(2)+"%");
-    makeKpi("Current",(100*y/m).toFixed(2)+"%");
+    makeKpi("Previous",countText(x,n)+"%");
+    makeKpi("Current",countText(y,m)+"%");
     makeKpi("Delta",pp(r.delta_pp),TONES[d.severity]);
     if(hasExcl)makeKpi("Excluded",(r.excluded_before||0)+" → "+(r.excluded_after||0));
     makeKpi("File list",r.scope_changed?"Changed":"Unchanged");
     for(const [lbl,[a,b]] of [["Previous",r.before],["Current",r.after]]){
       const pct=100*a/b;
-      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+pct.toFixed(2)+"%)");
+      add($("bars"),"div",lbl+" · "+a+"/"+b+" ("+countText(a,b)+"%)");
       const tone=lbl==="Previous"?" base":d.severity==="better"?" good":"";
       add(add($("bars"),"div","","track"),"div","","fill"+tone).style.width=pct+"%";
     }
@@ -1533,17 +1693,26 @@ function recompute(){
 let revision=0;
 const HINT="Drop a report here, or choose a file";
 $("base-hint").textContent=$("head-hint").textContent=HINT;
-async function readInput(file,hintEl){
+// The chosen File per side. A picker's own list is emptied on click, so cancelling must not lose it.
+const picked={base:null,head:null};
+// Each File is read once: after it changes on disk a second read can fail.
+const reads=new WeakMap();
+async function readInput(file,hintEl,side){
   if(!file){hintEl.textContent=HINT;return null;}
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
-  if(file.size>10*1024*1024)throw Error("Use the CLI for files over 10 MiB.");
-  return {bytes:new Uint8Array(await file.arrayBuffer()),name:file.name};
+  if(file.size>10*1024*1024)throw Error(side+" report: Use the CLI for files over 10 MiB.");
+  if(!reads.has(file))reads.set(file,file.arrayBuffer().then(buffer=>({bytes:new Uint8Array(buffer),name:file.name})));
+  try{return await reads.get(file);}
+  catch(e){
+    reads.delete(file);
+    throw Error(side+" report: could not read the file; it may have changed since you chose it. Choose it again.");
+  }
 }
 
 async function handleFiles(){
   const id=++revision;
-  const fBase=$("base").files[0]||null;
-  const fHead=$("head").files[0]||null;
+  const fBase=picked.base;
+  const fHead=picked.head;
   if(!fBase&&!fHead){
     state.mode="empty";state.rawBase=null;state.rawHead=null;
     $("base-hint").textContent=HINT;
@@ -1555,14 +1724,14 @@ async function handleFiles(){
   $("err").textContent="Reading reports…";
   $("report").hidden=true;$("jump-to-result").hidden=true;
   try{
-    const [tb,th]=await Promise.all([readInput(fBase,$("base-hint")),readInput(fHead,$("head-hint"))]);
+    const [tb,th]=await Promise.all([readInput(fBase,$("base-hint"),"Previous"),readInput(fHead,$("head-hint"),"Current")]);
     if(id!==revision)return;
     state.mode="user";state.rawBase=tb;state.rawHead=th;
     recompute();
     // With one report loaded the reader still needs the other picker, so stay here.
     if(state.lastReport&&fBase&&fHead)showResult();
   }catch(e){
-    if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
+    if(id===revision){state.mode="read-error";$("sr-status").textContent="";$("err").textContent=e.message;}
   }
 }
 
@@ -1576,7 +1745,9 @@ function wireDrop(zoneId,inputId){
       const dt=new DataTransfer();
       dt.items.add(e.dataTransfer.files[0]);
       input.files=dt.files;
+      picked[inputId]=input.files[0];
       handleFiles();
+      if(e.dataTransfer.files.length>1)$(inputId+"-hint").textContent+=" · only the first of the dropped files is used";
     }
   });
 }
@@ -1585,6 +1756,7 @@ function wireDemo(id){
   $(id).onclick=()=>{
     revision++;
     $("base").value=$("head").value="";
+    picked.base=picked.head=null;
     $("base-hint").textContent=HINT;
     $("head-hint").textContent=HINT;
     state.mode=id;state.rawBase=null;state.rawHead=null;
@@ -1595,7 +1767,11 @@ function wireDemo(id){
 for(const id of DEMO_BTNS)wireDemo(id);
 wireDrop("drop-base","base");
 wireDrop("drop-head","head");
-$("base").onchange=$("head").onchange=handleFiles;
+for(const id of ["base","head"]){
+  $(id).onchange=()=>{picked[id]=$(id).files[0]||null;handleFiles();};
+  // Picking the same path again fires no change event unless the list is emptied first.
+  $(id).onclick=()=>{$(id).value="";};
+}
 $("format").onchange=recompute;
 $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
@@ -1614,6 +1790,7 @@ $("view-pkg").onclick=()=>{state.view="package";recompute();};
 $("clear").onclick=()=>{
   revision++;
   $("base").value=$("head").value="";
+  picked.base=picked.head=null;
   $("exclude").value=$("search").value="";
   $("format").value="auto";
   $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;

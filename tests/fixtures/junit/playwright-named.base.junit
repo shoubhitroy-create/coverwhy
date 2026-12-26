@@ -1,0 +1,32 @@
+<testsuites id="" name="" tests="10" failures="2" skipped="0" errors="0" time="2.0521459999999996">
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="chromium" tests="5" failures="1" skipped="0" time="0.017" errors="0">
+<testcase name="[chromium] shop › stays" classname="shop.spec.js" time="0.001">
+</testcase>
+<testcase name="[chromium] shop › breaks" classname="shop.spec.js" time="0">
+</testcase>
+<testcase name="[chromium] shop › gets_skipped" classname="shop.spec.js" time="0">
+</testcase>
+<testcase name="[chromium] shop › flaky" classname="shop.spec.js" time="0.007">
+<system-out>removed</system-out>
+</testcase>
+<testcase name="[chromium] shop › hard" classname="shop.spec.js" time="0.009">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+</testsuite>
+<testsuite name="shop.spec.js" timestamp="2026-01-01T00:00:00" hostname="firefox" tests="5" failures="1" skipped="0" time="0.015" errors="0">
+<testcase name="[firefox] shop › stays" classname="shop.spec.js" time="0.001">
+</testcase>
+<testcase name="[firefox] shop › breaks" classname="shop.spec.js" time="0">
+</testcase>
+<testcase name="[firefox] shop › gets_skipped" classname="shop.spec.js" time="0">
+</testcase>
+<testcase name="[firefox] shop › flaky" classname="shop.spec.js" time="0.005">
+<system-out>removed</system-out>
+</testcase>
+<testcase name="[firefox] shop › hard" classname="shop.spec.js" time="0.009">
+<system-out>removed</system-out>
+<failure message="removed" type="expect.toBe">removed</failure>
+</testcase>
+</testsuite>
+</testsuites>

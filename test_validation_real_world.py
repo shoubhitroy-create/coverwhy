@@ -119,11 +119,11 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Action outputs"):
                 check()
         outputs.write_text(orig)
-        good_summary = summary.read_text()
+        good_summary = summary.read_text(encoding="utf-8")
         for bad in ("", good_summary.replace("## CoverWhy · +40.000", "## CoverWhy · -40.000"),
                     good_summary.replace("Head 8/10", "Head 18/1000"),
                     good_summary.replace("Base 8/20 statements (40.00%)", "Base 8/20 lines (99.00%)")):
-            summary.write_text(bad)
+            summary.write_text(bad, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "summary"):
                 check()
 
