@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fractions import Fraction
+import re
 import unicodedata
 from typing import List, Optional
 
@@ -148,10 +149,27 @@ def _read_tests(test_report: dict):
     add("recovered", "Failing before, now passing")
     add("resumed", "Skipped before, not skipped now")
     add("ambiguous_identity", "Could not be matched reliably (duplicate or incomplete identity)")
+
+    def add_newer(text, statuses, categories=None):
+        """Name newer-run records with these outcomes, one entry per record."""
+        names = []
+        for r in rows:
+            if categories is None or r["category"] in categories:
+                records = r["head_records"] if "head_records" in r else [r["head"]]
+                names += [_case_name(r)] * sum(bool(x) and x["status"] in statuses for x in records)
+        if names:
+            facts.append(f"{text}: {len(names)} ({_names(names)}).")
+
+    failed = ("failure", "error")
+    add_newer("Failing in the newer run without a matched older result", failed,
+              ("candidate_only", "ambiguous_identity"))
+    add_newer("Failing in the newer run, older outcome unknown", failed, ("unknown_outcome",))
+    add_newer("Outcome unknown in the newer run (for example retried)", ("unknown",))
     facts.append(f"Newer test run: {after['passed']} passed, {failing} failing, "
                  f"{after['skipped']} skipped, {after['unknown']} unknown.")
 
-    if base.get("summary_mismatches") or head.get("summary_mismatches"):
+    mismatched = bool(base.get("summary_mismatches") or head.get("summary_mismatches"))
+    if mismatched:
         facts.append("A test report's own totals disagree with the tests it lists; the listed tests are used.")
         checks.append("Some test tools count retries, subtests or skipped tests differently. "
                       "Check the test log if the numbers matter.")
@@ -188,6 +206,29 @@ def _read_tests(test_report: dict):
     if after["unknown"]:
         checks.append("Some test outcomes are unknown (for example retries); check the test logs.")
 
+    matched = test_report["scope"]["matched_identities"]
+    old, new = (r["records"] - r["duplicate_records"] + r["duplicate_identities"] for r in (base, head))
+    smaller = min(old, new)
+    # Measured against the smaller report, so added tests alone do not count as a mismatch.
+    # A single unmatched test is already fully described by the other sentences.
+    unreliable = smaller >= 2 and 2 * matched < smaller
+    if unreliable:
+        checks.append("Make both test reports name tests the same way before relying on test changes.")
+        parts = {"suite": "suite names", "classname": "class names", "file": "file paths"}
+        differs = {part for r in test_report["possible_identity_changes"] for part in r["differs"]}
+        if differs:
+            hint = " and ".join(text for part, text in parts.items() if part in differs)
+            checks.append(f"Hint only: {hint} differ between some unmatched tests that share names. "
+                          "This does not show they are the same tests.")
+
+    def timestamped(category):
+        return any(re.search(r"-[0-9]{14}\Z", suite["name"])
+                   for r in rows if r["category"] == category for suite in r["identity"]["suite"])
+
+    if timestamped("baseline_only") and timestamped("candidate_only"):
+        checks.append("Unmatched suite names end in 14 digits, which may be a run time. With "
+                      "unittest-xml-reporting, use --outsuffix ci on both runs.")
+
     new_bad = any(
         r["category"] == "candidate_only" and r["head"]["status"] != "passed" for r in rows
     )
@@ -195,13 +236,23 @@ def _read_tests(test_report: dict):
         failing or after["unknown"] or skipped_up or new_bad or absent
         or counts["newly_skipped"] or not head["records"] or not base["records"]
         or head["records"] < base["records"] or counts["ambiguous_identity"]
+        or unreliable
+        # Equal counts on both sides are a producer habit; a difference is a change.
+        or base.get("summary_mismatches", 0) != head.get("summary_mismatches", 0)
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
         "baseline_only", "candidate_only"))
-    if not changed and not concern and not counts["ambiguous_identity"]:
+    if not (changed or concern or mismatched or counts["ambiguous_identity"]):
         facts = [f"Test outcomes: no changes seen across {head['records']} records."]
-    return facts, checks, sentences[:2], concern, changed
+    facts.append(f"Tests matched between the two test reports: {matched} "
+                 f"(older report: {old}, newer report: {new}).")
+    sentences = sentences[:2]
+    if unreliable:
+        count = f"Only {matched} of {smaller}" if matched else "None of the"
+        sentences = [f"{count} tests could be matched between the two test reports, "
+                     "so test changes are not reliable."] + sentences[:1]
+    return facts, checks, sentences, concern, changed
 
 
 def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:

@@ -1,12 +1,14 @@
 """Explain coverage changes between two reports: Go, coverage.py JSON, LCOV or Cobertura XML."""
 import argparse
 import contextlib
+import errno
 import fnmatch
 import html
 import io
 import json
 import os
 import re
+import stat
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -21,6 +23,8 @@ _FORMAT_SUFFIXES = {"lcov": {".info", ".lcov"}, "cobertura": {".xml"}}
 PROFILE_SUFFIXES = {".out", ".cov", ".json", ".info", ".lcov", ".xml"}
 FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
+# Go's own profile reader holds counts in 64-bit integers, which have at most 19 digits.
+MAX_GO_COUNT_DIGITS = 19
 UNITS = {
     "go": "statements",
     "coverage-py": "executable lines",
@@ -97,6 +101,9 @@ def parse(lines):
         if not match:
             raise ValueError(f"invalid block on line {number}")
         name, a_s, b_s, c_s, d_s, size_s, hits_s = match.groups()
+        if len(size_s) > MAX_GO_COUNT_DIGITS or len(hits_s) > MAX_GO_COUNT_DIGITS:
+            raise ValueError(f"statement or hit count on line {number} has more than "
+                             f"{MAX_GO_COUNT_DIGITS} digits; Go cannot produce it")
         a, b, c, d, size, hits = int(a_s), int(b_s), int(c_s), int(d_s), int(size_s), int(hits_s)
         if a < 1 or b < 1 or c < 1 or d < 1 or (a, b) > (c, d) or not name.isprintable():
             raise ValueError(f"invalid location on line {number}")
@@ -408,6 +415,8 @@ def _read_bounded_text(target):
 
 def _check_utf16(target, fmt):
     """Only the XML parser reads UTF-16; name the encoding instead of failing inside a parser."""
+    if not target.is_file():
+        return  # reading a pipe here would consume the report
     with target.open("rb") as binary:
         data = binary.read(512)
     if fmt == "cobertura" or data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
@@ -735,8 +744,8 @@ def _scan_profiles(directory):
         dirnames.sort()
         for dirname in dirnames:
             if (Path(dirpath) / dirname).is_symlink():
-                print(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
-                      "reports inside it are not compared", file=sys.stderr)
+                print(_printable(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
+                                 "reports inside it are not compared"), file=sys.stderr)
         for filename in sorted(filenames):
             full = Path(dirpath) / filename
             if full.suffix.lower() in PROFILE_SUFFIXES:
@@ -872,7 +881,7 @@ def _directory_profile(path, fmt):
     if (suffix == ".xml" and not _is_cobertura_candidate(path)) or (
         suffix in (".info", ".lcov") and not _is_lcov_candidate(path)
     ):
-        print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
+        print(_printable(f"Warning: skipping unrelated {suffix} file {str(path)!r}"), file=sys.stderr)
         return None
     if suffix != ".json":
         return read_profile(path, fmt=fmt)
@@ -882,7 +891,7 @@ def _directory_profile(path, fmt):
         if not text.lstrip().startswith("mode:"):
             data = _decode_json(text)
             if not _looks_like_coverage(data):
-                print(f"Warning: skipping unrelated JSON file {str(path)!r}", file=sys.stderr)
+                print(_printable(f"Warning: skipping unrelated JSON file {str(path)!r}"), file=sys.stderr)
                 return None
             if fmt in ("auto", "coverage-py"):
                 return _parse_python_data(data)
@@ -955,6 +964,10 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
 
 def parse_threshold(raw, *, name, maximum=None):
     text = str(raw).strip()
+    # Fraction() builds 10**exponent in full, so a few typed characters can hang the run.
+    exponent = re.search(r"[eE][+-]?(\d+)$", text)
+    if len(text) > 100 or (exponent and int(exponent[1]) > 100):
+        raise ValueError(f"invalid {name} value: use at most 100 characters and an exponent from -100 to 100")
     if not text or "_" in text:
         raise ValueError(f"invalid {name} value: {raw!r}")
     try:
@@ -1056,13 +1069,24 @@ def evaluate_thresholds(report, *, min_coverage=None, max_drop_pp=None):
     return _check_pair_thresholds(report, min_cov, max_drop)
 
 
+def _percent_text(pct, boundary):
+    """Two decimals, but only an exact 0 or 100 (boundary) may read as 0 or 100."""
+    if boundary:
+        return f"{pct:.2f}"
+    for places in range(2, 13):
+        text = f"{pct:.{places}f}"
+        if float(text) not in (0, 100):
+            return text
+    return "99.999999999999" if pct > 50 else "0.000000000001"
+
+
 def _format_score(pair):
     a, b = pair
-    return f"{a}/{b} ({100 * a / b:.2f}%)"
+    return f"{a}/{b} ({_percent_text(100 * a / b, a in (0, b))}%)"
 
 
 def format_pct(pct):
-    return "N/A" if pct is None else f"{pct:.2f}%"
+    return "N/A" if pct is None else f"{_percent_text(pct, pct in (0, 100))}%"
 
 
 def _report_unit(report):
@@ -1380,8 +1404,8 @@ def _html_pair_section(report, heading=None):
         parts.append(f"<h2>{_html_escape(heading)}</h2>")
     parts.append(
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline ({_html_escape(unit)})</small><strong>{_percent_text(100 * x / n, x in (0, n))}%</strong></div>'
+        f'<div class="kpi"><small>Head ({_html_escape(unit)})</small><strong>{_percent_text(100 * y / m, y in (0, m))}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{delta:+.3f} pp</strong></div>'
         f"{excl_kpi}"
         f'<div class="kpi"><small>{scope_label}</small><strong>{"Changed" if report["scope_changed"] else "Unchanged"}</strong></div>'
@@ -1484,7 +1508,8 @@ def _python_diff_report(args):
 
     base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
     head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
-    diff_text = args.diff.read_text(encoding="utf-8-sig")
+    # Not read_text(): universal newlines would turn a bare CR inside a line into a line break.
+    diff_text = args.diff.read_bytes().decode("utf-8-sig")
     try:
         diff_entries = pydiff.parse_git_diff(diff_text)
     except ValueError as error:
@@ -1569,6 +1594,92 @@ def _add_diagnosis(args, report):
     return report["diagnosis"]
 
 
+def _input_files(args):
+    """Every report, patch and test file this run was asked to read."""
+    for path in (args.base, args.head, args.diff, *(args.tests or ())):
+        if path is None:
+            continue
+        if not path.is_dir():
+            yield path
+            continue
+        for dirpath, _, filenames in os.walk(path):
+            for filename in filenames:
+                if os.path.splitext(filename)[1].lower() in PROFILE_SUFFIXES:
+                    yield Path(dirpath, filename)
+
+
+def _same_file(one, other):
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False
+
+
+def _writes_in_place(path, info):
+    """Devices, pipes and this process's own streams cannot be replaced by renaming."""
+    if not stat.S_ISREG(info.st_mode) or os.path.abspath(path).startswith(("/dev/", "/proc/")):
+        return True
+    for descriptor in (1, 2):
+        with contextlib.suppress(OSError):
+            if os.path.samestat(info, os.fstat(descriptor)):
+                return True
+    return False
+
+
+def _write_html(path, content, inputs=()):
+    """Write the HTML report whole or not at all, and never over one of the inputs."""
+    # A file name that is not valid text must not cost the report.
+    data = content.replace("\n", os.linesep).encode("utf-8", "backslashreplace")
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        info = None
+    if info is not None:
+        if stat.S_ISREG(info.st_mode) and any(_same_file(path, source) for source in inputs):
+            raise ValueError(f"--html {path} is one of the input files; choose another output file")
+        # Replacing needs only a writable folder, so keep refusing a read-only report.
+        # It would also detach a hard-linked report from its other names.
+        if _writes_in_place(path, info) or info.st_nlink > 1 or not os.access(path, os.W_OK):
+            path.write_bytes(data)
+            return
+    target = os.path.realpath(path)  # through a link, update what it points to
+    staged = os.path.join(os.path.dirname(target), f".coverwhy-{os.urandom(8).hex()}.tmp")
+    try:
+        try:
+            # Mode 0o666 lets the umask apply, as it does for any new file.
+            descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+        except PermissionError:
+            if info is None:
+                raise
+            path.write_bytes(data)  # a writable report in a read-only folder
+            return
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(data)
+            if info is not None:
+                created = os.stat(staged)
+                if (created.st_uid, created.st_gid) != (info.st_uid, info.st_gid):
+                    # Replacing would change the owner, for example when run as root.
+                    os.unlink(staged)
+                    path.write_bytes(data)
+                    return
+                os.chmod(staged, stat.S_IMODE(info.st_mode))
+            try:
+                os.replace(staged, target)
+            except OSError as error:
+                # A mounted file, a sticky folder, or a page open in another Windows program.
+                if info is None or error.errno not in (errno.EBUSY, errno.EPERM, errno.EACCES):
+                    raise
+                os.unlink(staged)
+                path.write_bytes(data)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(staged)
+            raise
+    except OSError as error:  # name the report, not the temporary file
+        raise OSError(error.errno, error.strerror, str(path)) from error
+
+
 def _print_report(args, report):
     # GitHub's log reader obeys "##[command]" anywhere in a line, and names come from the reports.
     # The JSON escape decodes to the same text.
@@ -1637,17 +1748,99 @@ def _escape_unprintable_output():
             reconfigure(errors="backslashreplace")
 
 
+def _discard(stream):
+    """Point a broken stream at devnull so that flushing it at exit cannot change the exit code."""
+    with contextlib.suppress(OSError, ValueError), open(os.devnull, "w") as sink:
+        os.dup2(sink.fileno(), stream.fileno())
+
+
+class _ErrorStream:
+    """stderr whose reader may leave early, as with 2>&1 | head, without changing the verdict."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        try:
+            return self._stream.write(text)
+        except BrokenPipeError:
+            _discard(self._stream)
+            return len(text)
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except BrokenPipeError:
+            _discard(self._stream)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _report_failure(message):
+    try:
+        print(_printable(message), file=sys.stderr)
+    except (OSError, ValueError):
+        pass  # stderr is the broken stream; the exit code still reports the failure
+
+
+def _exit_code(run, prefix):
+    """Return run()'s exit code, or 2 when the run could not be completed or reported.
+
+    Exit 1 means that a check failed, so an unwritable stream or exhausted memory must not end there.
+    """
+    original = sys.stderr
+    if original is not None:
+        sys.stderr = _ErrorStream(original)
+    code, problem, stop = 2, None, None
+    try:
+        try:
+            code = run()
+        except SystemExit as error:  # argparse: usage errors, --help and --version
+            stop, code = error, error.code
+        except OverflowError:
+            problem = "report counts are too large to compare"
+        except ValueError as error:
+            # Python refuses to print integers beyond its digit limit. Other ValueErrors are bugs here.
+            if "integer string conversion" not in str(error):
+                raise
+            problem = "report counts are too large to compare"
+        except MemoryError:
+            problem = "out of memory"
+        except OSError as error:
+            problem = str(error)
+        # Reported outside the handlers, after the failed run's frames are released.
+        if problem is not None:
+            _report_failure(f"{prefix}: {problem}")
+        for stream in (sys.stdout, original):
+            if stream is None:
+                continue
+            try:
+                stream.flush()
+            except BrokenPipeError:
+                _discard(stream)
+            except (OSError, ValueError) as error:
+                _discard(stream)
+                if code != 2:
+                    _report_failure(f"{prefix}: cannot write output: {error}")
+                    code, stop = 2, None
+    finally:
+        sys.stderr = original
+    if stop is not None:
+        raise stop
+    return code
+
+
 def main(argv=None):
     _escape_unprintable_output()
-    try:
-        return _run(argv)
-    except OverflowError:
-        print("coverwhy: error: report counts are too large to compare", file=sys.stderr)
-        return 2
+    return _exit_code(lambda: _run(argv), "coverwhy: error")
 
 
 def _run(argv):
     parser = _argument_parser()
+    # argparse echoes unrecognized arguments, which a glob can fill with a crafted file name.
+    usage_error = parser.error
+    parser.error = lambda message: usage_error(_printable(message))
     args = parser.parse_args(argv)
     try:
         report = _build_report(args)
@@ -1664,18 +1857,24 @@ def _run(argv):
                 content = render_html(report)
                 if "diagnosis" in report:
                     content = _with_html_diagnosis(content, report["diagnosis"])
-            args.html.write_text(content, encoding="utf-8")
+            inputs = list(_input_files(args))
+            if args.source_root is not None and args.html.suffix.lower() == ".py":
+                root = args.source_root.resolve()
+                if root in args.html.resolve().parents and args.html.exists():
+                    raise ValueError(f"--html {args.html} is a source file under --source-root")
+            _write_html(args.html, content, inputs)
     except (ValueError, OSError) as error:
         parser.error(_printable(error))
 
+    if sys.stdout is None:
+        raise OSError("standard output is closed")
     try:
         _print_report(args, report)
         sys.stdout.flush()
     except BrokenPipeError:
         # A consumer such as head exited. Prevent a second flush at shutdown
         # without changing the result of the coverage and scope checks.
-        with open(os.devnull, "w") as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
+        _discard(sys.stdout)
 
     for message in failures:
         print(f"Threshold failed: {_printable(message)}", file=sys.stderr)

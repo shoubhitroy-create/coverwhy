@@ -191,7 +191,7 @@ python3 coverwhy.py base/coverage.xml head/coverage.xml --format cobertura
 
 Limits:
 - **Line coverage only.** Branch and function records are never counted.
-- A line is identified by file path and line number. Repeated records are merged, so a line is counted once. Cobertura classes with the same filename are merged even if they come from different `<source>` roots (a note says so).
+- A line is identified by file path and line number. Repeated records are merged, so a line is counted once. Cobertura classes with the same filename are merged, except coverage.py files with the same name under different `<source>` roots: they are counted separately when the report's totals show it, and otherwise thresholds fail (see [known limits](docs/formats.md#known-limits)).
 - Summary numbers (`LF`/`LH`, `line-rate`, `lines-valid`) never override line records.
 - Producers differ in which lines they count, so compare reports from the same tool and settings. LCOV is never compared with Cobertura.
 - Reports over 32 MiB and XML with DTD subsets or entities are rejected. Paths are compared as written.

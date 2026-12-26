@@ -1,7 +1,6 @@
 """Optional source-aware Python coverage comparison using a Git unified diff and coverage.py JSON."""
 import ast
 import io
-import json
 import re
 import tokenize
 from fractions import Fraction
@@ -13,12 +12,14 @@ from coverwhy import (
     UNITS,
     Profile,
     _check_summary_count,
+    _decode_json,
+    _format_score,
     _html_escape,
     _html_shell,
     _is_int,
     _is_legacy_coverage_py_version,
-    _reject_duplicate_json_keys,
-    _reject_json_constant,
+    _percent_text,
+    _printable,
     _resolve_coverage_py_entry,
     detect_format,
     filter_files,
@@ -91,19 +92,7 @@ class DiffFile(NamedTuple):
 
 def parse_coverage_py_lines(text: str) -> PythonLineProfile:
     """Parse strict Python coverage.py JSON while preserving exact per-file line-number sets."""
-    if not isinstance(text, str):
-        raise ValueError("expected JSON text")
-    stripped = text.lstrip("\ufeff")
-    if not stripped.strip():
-        raise ValueError("empty JSON report")
-    try:
-        data = json.loads(
-            stripped,
-            object_pairs_hook=_reject_duplicate_json_keys,
-            parse_constant=_reject_json_constant,
-        )
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"invalid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
+    data = _decode_json(text)
     if not isinstance(data, dict):
         raise ValueError("coverage.py JSON root must be an object")
 
@@ -468,6 +457,40 @@ def _git_status(paths: Tuple[str, str], headers: Optional[Tuple[Optional[str], O
     return status
 
 
+# The source/destination prefixes of git's diff.mnemonicPrefix (git-config documentation),
+# and the same pairs swapped as "git diff -R" writes them.
+_MNEMONIC_PAIRS = tuple(
+    pair for old, new in (("i", "w"), ("c", "w"), ("c", "i"), ("o", "w"), ("1", "2"))
+    for pair in ((old, new), (new, old))
+)
+
+
+def _reject_mnemonic_prefixes(header: str, paths: Optional[Tuple[str, str]], metadata: Dict[str, str]) -> None:
+    """Such paths match no report, and identity would then ignore the patch's line shifts.
+
+    With --no-prefix, real folders called i, w, c, o, 1 or 2 give the same name on both
+    sides, or a rename whose "rename from/to" lines repeat the folder.
+    """
+    if header.startswith(("a/", '"a/')):
+        return
+    for old, new in _MNEMONIC_PAIRS:
+        if paths is None:
+            # Unparseable header, typically a mnemonic pair around a name with spaces.
+            found = re.fullmatch(rf"{old}/(.+) {new}/\1", header) is not None
+        else:
+            old_path, new_path = paths
+            if not (old_path.startswith(old + "/") and new_path.startswith(new + "/")):
+                continue
+            moved = next((s for s in ("rename", "copy") if s + " from" in metadata), None)
+            names = (metadata[moved + " from"], metadata.get(moved + " to")) if moved else (old_path[2:],) * 2
+            found = names == (old_path[2:], new_path[2:])
+        if found:
+            raise ValueError(
+                f"the diff uses git's mnemonic prefixes ({old}/ and {new}/), which do not match report paths; "
+                "regenerate it with: git -c diff.mnemonicPrefix=false diff ..."
+            )
+
+
 def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     """Return one file, its copy flag (also for binary copies), and the next index."""
     line = lines[idx]
@@ -476,8 +499,14 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     metadata: Dict[str, str] = {}
     binary = False
     hunks: List[Hunk] = []
+    header = ""
     if line.startswith("diff --git "):
-        paths = _parse_diff_git_header(line[len("diff --git "):])
+        header = line[len("diff --git "):]
+        try:
+            paths = _parse_diff_git_header(header)
+        except ValueError:
+            _reject_mnemonic_prefixes(header, None, {})
+            raise
         idx += 1
     elif line.startswith("--- "):
         headers = _file_headers(lines, idx)
@@ -525,6 +554,8 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
             raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
         idx += 1
 
+    if paths is not None:
+        _reject_mnemonic_prefixes(header, paths, metadata)
     action = _git_status(paths, headers, metadata) if paths is not None else ""
     pair = headers if headers is not None else paths
     assert pair is not None
@@ -647,6 +678,26 @@ def _safe_source_file(source_root: Path, rel_path: str) -> Optional[Path]:
     if not candidate.is_file():
         return None
     return candidate
+
+
+_BARE_CR = re.compile(rb"\r(?!\n|\Z)")
+
+
+def _has_bare_cr(hunks: Tuple[Hunk, ...], root: Optional[Path], path: str) -> bool:
+    """Python ends a line at a bare CR and Git does not, so their line numbers then differ."""
+    for hunk in hunks:
+        lines = [t for _, t in hunk.added_lines + hunk.deleted_lines] + [t for _, _, t in hunk.context_lines]
+        # parse_git_diff has already removed the CR of a CRLF ending.
+        if any("\r" in text for text in lines):
+            return True
+    if root is None:
+        return False
+    # A bare CR outside the hunks shifts the numbers too; only the source shows it.
+    try:
+        source = _safe_source_file(root, path)
+        return source is not None and _BARE_CR.search(source.read_bytes()) is not None
+    except (OSError, ValueError):
+        return False  # Reported where the source is read for mapping.
 
 
 def _non_code_lines(source_text: str) -> FrozenSet[int]:
@@ -834,12 +885,31 @@ def _candidate_source(
     return src_text
 
 
+def _without_bom(hunk: Hunk) -> Hunk:
+    """Python drops a UTF-8 byte order mark when it reads source; Git keeps it on line 1."""
+    def text(number: int, value: str) -> str:
+        return value[1:] if number == 1 and value.startswith("\ufeff") else value
+
+    return hunk._replace(
+        added_lines=tuple((n, text(n, t)) for n, t in hunk.added_lines),
+        context_lines=tuple((o, n, text(n, t)) for o, n, t in hunk.context_lines),
+    )
+
+
+def _unmapped_lines(lines: List[int]) -> dict:
+    return {
+        "changed_covered": [], "changed_missed": [], "changed_excluded": [],
+        "changed_unmapped": lines, "changed_skipped_non_code": [], "multiline_mappings": [],
+    }
+
+
 def _added_lines(
     hunks: Tuple[Hunk, ...], head: Optional[FileLines], new_key: Optional[str],
     root: Optional[Path], warnings: List[str],
     *, uncertain_executed: FrozenSet[int] = frozenset(),
 ) -> dict:
     """Resolve direct measurements first, then conservative multiline mappings."""
+    hunks = tuple(_without_bom(hunk) for hunk in hunks)
     added = [line for hunk in hunks for line in hunk.added_lines]
     result: dict = {
         "changed_covered": [], "changed_missed": [], "changed_excluded": [],
@@ -917,6 +987,7 @@ def _file_row(
 ) -> Optional[dict]:
     """Use one schema for patched files, mode changes and files outside the patch."""
     hunks = entry.hunks if entry is not None else ()
+    changed: List[int] = []
     # A legacy summary can give the exact count without identifying which
     # executed lines are statements. Preserve totals, but never credit those
     # ambiguous lines in changed, existing, or deleted identity metrics.
@@ -932,7 +1003,17 @@ def _file_row(
                      else len(head.executed) if head else 0)
     before = [before_covered, before_covered + (len(base.missing) if base else 0)]
     after = [after_covered, after_covered + (len(head.missing) if head else 0)]
+    shifted = bool(
+        hunks and path is not None and (base is not None or head is not None)
+        and _has_bare_cr(hunks, root, path)
+    )
+    if shifted:
+        warnings.append(f"{path}: a bare carriage return is a line break to Python but not to Git; "
+                        "line identities in this file are not proven, so changed lines are unmapped")
     existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
+    if shifted:
+        changed = sorted(n for hunk in hunks for n, _ in hunk.added_lines)
+        base_identity = head_identity = None
     if base_identity is not None and head_identity is not None and status != "copied":
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
         existing = _compare_existing_lines(base_identity, head_identity, mapper)
@@ -950,10 +1031,10 @@ def _file_row(
         "after": after,
         "excluded_before": len(base.excluded) if base else 0,
         "excluded_after": len(head.excluded) if head else 0,
-        **_added_lines(
+        **(_unmapped_lines(changed) if shifted else _added_lines(
             hunks, head, path, root, warnings,
             uncertain_executed=head.executed if head is not None and head_covered_count is not None else frozenset(),
-        ),
+        )),
         "existing_newly_covered": existing[0],
         "existing_lost_coverage": existing[1],
         "newly_excluded": existing[2],
@@ -1193,7 +1274,7 @@ def render_python_diff(report: dict) -> None:
     x, n = report["before"]
     y, m = report["after"]
     s = report["summary"]
-    print(f"{x}/{n} ({100 * x / n:.2f}%) -> {y}/{m} ({100 * y / m:.2f}%) {report['unit']}  {report['delta_pp']:+.3f} pp")
+    print(f"{_format_score((x, n))} -> {_format_score((y, m))} {report['unit']}  {report['delta_pp']:+.3f} pp")
     if report["excluded_before"] or report["excluded_after"]:
         print(f"Excluded lines: {report['excluded_before']} -> {report['excluded_after']}")
     if report.get("branch_data_ignored"):
@@ -1223,18 +1304,18 @@ def render_python_diff(report: dict) -> None:
     if report["renamed_files"]:
         print("Renamed files:")
         for item in report["renamed_files"]:
-            print(f"  - {item['old_path']} -> {item['new_path']}")
+            print(f"  - {_printable(item['old_path'])} -> {_printable(item['new_path'])}")
     if report["unmatched_diff_files"]:
         print("Unmatched diff files:")
         for path in report["unmatched_diff_files"]:
-            print(f"  - {path}")
+            print(f"  - {_printable(path)}")
     for warn in report["source_warnings"]:
-        print(f"Source warning: {warn}")
+        print(f"Source warning: {_printable(warn)}")
     if report["files"]:
         print("\nBy file:")
     for row in report["files"]:
         tag = f"{row['old_path']} -> {row['file']}" if row["status"] == "renamed" and row["old_path"] else row["file"]
-        print(f"  [{row['status']}] {tag}  ({row['before'][0]}/{row['before'][1]} -> {row['after'][0]}/{row['after'][1]})")
+        print(f"  [{row['status']}] {_printable(tag)}  ({row['before'][0]}/{row['before'][1]} -> {row['after'][0]}/{row['after'][1]})")
         if row["changed_covered"]:
             print(f"    changed covered: {_fmt_line_list(row['changed_covered'])}")
         if row["changed_missed"]:
@@ -1271,8 +1352,8 @@ def render_python_diff_html(report: dict) -> str:
         "<h1>CoverWhy · Source-Aware Python Coverage Diff</h1>",
         "<section>",
         '<div class="kpis">'
-        f'<div class="kpi"><small>Baseline</small><strong>{100 * x / n:.2f}%</strong></div>'
-        f'<div class="kpi"><small>Head</small><strong>{100 * y / m:.2f}%</strong></div>'
+        f'<div class="kpi"><small>Baseline</small><strong>{_percent_text(100 * x / n, x in (0, n))}%</strong></div>'
+        f'<div class="kpi"><small>Head</small><strong>{_percent_text(100 * y / m, y in (0, m))}%</strong></div>'
         f'<div class="kpi"><small>Delta</small><strong class="{cls}">{report["delta_pp"]:+.3f} pp</strong></div>'
         f'<div class="kpi"><small>Changed lines %</small><strong>{_html_escape(changed_pct_str)}</strong></div>'
         f'<div class="kpi"><small>Unmapped</small><strong>{s["changed_unmapped"]}</strong></div>'

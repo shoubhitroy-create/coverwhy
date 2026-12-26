@@ -56,7 +56,17 @@ coverwhy-tests baseline.xml candidate.xml --comparable --comparable-timing \
 - Exit 2: invalid or missing XML, invalid options or an inconclusive gate
   (no comparable scope assertion, no matched identity, empty report,
   ambiguous identity, unknown outcome, or unavailable eligible timing).
-- Scope or count changes are advisory, not arbitrary blocking thresholds.
+- `--fail-on-regression` is also inconclusive (exit 2) when a previously passing record is absent and a
+  new failing or errored record appears in the same suite, class and file (unreleased). The two may be one
+  test under a changed name. A regression proven by matched records still exits 1, with both reasons.
+  unittest-xml-reporting does this when a `subTest` fails: `test_x` becomes
+  `test_x (i=1)`. A real rename that also fails is treated the same way.
+- `--fail-on-skip` does the same when a previously passing record is absent and a new skipped record
+  has the same class and file (or the same suite and class when no file is written).
+  A skip inside a unittest-xml-reporting `subTest` looks like this.
+- These two checks cannot tell a rename from a removal: renaming a failing or skipped test while removing a
+  passing test of the same class also exits 2, on purpose, because netting counts could hide a real failure.
+- Other scope or count changes are advisory, not arbitrary blocking thresholds.
   A report whose declared aggregates contradict its records is invalid.
 
 Timing compares paired passing tests only, including faster and slower
@@ -123,14 +133,19 @@ We generated reports with each tool and compared them with results written down 
 | --- | --- |
 | pytest 7.4, 8.4, 9.2; pytest-xdist 3.9 | Works. `xfail` shows as skipped. A file skipped as a whole is counted, not matched to its tests |
 | Vitest 1.6, 3.2, 5.1; jest-junit 16, 17; Node 22; Bun 1.4 | Works |
-| Playwright 1.66 | Works for one project. With several projects the tests share names and cannot be matched |
+| Playwright 1.66 | Works for one project. With several projects, set `includeProjectInTestName: true` on the `junit` reporter (or `PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME=1`) for both runs; without it the tests share names and cannot be matched. Compare the same projects: the project is otherwise only in `hostname`, which is not used, so a Chromium run and a Firefox run look like the same tests |
 | Robot Framework 7.5, Cucumber 13.3, jasmine-reporters 2.5, behave 1.3 | Works |
-| pytest-rerunfailures 16.7, pytest subtests, Jest `todo`, mocha-junit-reporter 2.2, Mocha `xunit` | Works, with a note that the tool's totals differ from its listed tests |
-| unittest-xml-reporting 4.0 | Suite names contain the run time, so nothing matches. Run it with `--outsuffix ci` |
+| pytest-rerunfailures 16.7, pytest subtests, mocha-junit-reporter 2.2, Mocha `xunit` | Works, with a note that the tool's totals differ from its listed tests |
+| Jest `todo` with jest-junit 17 | The report lists a `todo` as a passing test, so turning a test into `todo` does not show as newly skipped. Only the totals disagree. This is a caution when only one report disagrees |
+| unittest-xml-reporting 4.0 | Suite names contain the run time, so nothing matches. Run it with `--outsuffix ci`. A failing or skipped `subTest` is listed under a different name from the passing test |
 | avocado, subunit, and tape or ava converters | Tests cannot be matched reliably |
 
 `coverwhy-tests` is stricter: because it can fail a build, it rejects reports whose totals disagree with their tests.
-A test file that stops loading in Vitest or Jest shows as absent tests, which `--fail-on-regression` alone does not fail.
+If fewer than half of the tests in the smaller report (of two or more) can be matched, the diagnosis says that test changes
+are not reliable.
+A test file that stops loading shows its tests as absent. With Vitest, `--fail-on-regression` then exits 2,
+because the file's error is listed in the same suite. Jest with jest-junit's default settings writes no record
+for that file, so the gate still passes.
 
 ## Additional report keys (unreleased)
 
@@ -139,7 +154,7 @@ These keys are additive. They describe what the reports contain; none of them pr
 | Key | Meaning |
 | --- | --- |
 | `baseline` / `candidate`: `executed_records`, `retry_marked_records`, `duplicate_identities`, `duplicate_records`, `suites_without_tests_count` | Per-report record counts |
-| `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities` | Identity differences between the reports |
+| `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities`, `unmatched_failure_scopes`, `unmatched_skip_scopes` | Identity differences between the reports |
 | `possible_identity_changes[]`: `assessment`, `differs`, `baseline_scope`, `candidate_scope`, `matching_names`, `baseline_only_in_scope`, `candidate_only_in_scope` | Unverified hints that records moved to another scope |
 | `possible_identity_changes_omitted` | Hints beyond the output limit |
 

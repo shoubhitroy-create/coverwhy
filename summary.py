@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (
     FORMAT_CHOICES,
+    _exit_code,
     _printable,
     compare,
     coverage_gaps,
@@ -77,8 +78,10 @@ def _print_verdict(out, report, failures, gated, strict_failed=False):
 
 
 def _pct_str(pair):
+    from coverwhy import _percent_text
+
     cov, tot = pair
-    return f"{float(Fraction(cov, tot) * 100):.2f}"
+    return _percent_text(float(Fraction(cov, tot) * 100), cov in (0, tot))
 
 
 def _fail(message):
@@ -146,10 +149,7 @@ def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
 
 
 def main():
-    try:
-        return _run()
-    except OverflowError:
-        return _fail("Cannot compare coverage: report counts are too large")
+    return _exit_code(_run, "Cannot compare coverage")
 
 
 def _run():
