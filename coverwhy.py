@@ -688,8 +688,8 @@ def _scan_profiles(directory):
         dirnames.sort()
         for dirname in dirnames:
             if (Path(dirpath) / dirname).is_symlink():
-                print(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
-                      "reports inside it are not compared", file=sys.stderr)
+                print(_printable(f"Warning: not following symlinked folder {str(Path(dirpath) / dirname)!r}; "
+                                 "reports inside it are not compared"), file=sys.stderr)
         for filename in sorted(filenames):
             full = Path(dirpath) / filename
             if full.suffix.lower() in PROFILE_SUFFIXES:
@@ -825,7 +825,7 @@ def _directory_profile(path, fmt):
     if (suffix == ".xml" and not _is_cobertura_candidate(path)) or (
         suffix in (".info", ".lcov") and not _is_lcov_candidate(path)
     ):
-        print(f"Warning: skipping unrelated {suffix} file {str(path)!r}", file=sys.stderr)
+        print(_printable(f"Warning: skipping unrelated {suffix} file {str(path)!r}"), file=sys.stderr)
         return None
     if suffix != ".json":
         return read_profile(path, fmt=fmt)
@@ -835,7 +835,7 @@ def _directory_profile(path, fmt):
         if not text.lstrip().startswith("mode:"):
             data = _decode_json(text)
             if not _looks_like_coverage(data):
-                print(f"Warning: skipping unrelated JSON file {str(path)!r}", file=sys.stderr)
+                print(_printable(f"Warning: skipping unrelated JSON file {str(path)!r}"), file=sys.stderr)
                 return None
             if fmt in ("auto", "coverage-py"):
                 return _parse_python_data(data)
@@ -1748,6 +1748,9 @@ def main(argv=None):
 
 def _run(argv):
     parser = _argument_parser()
+    # argparse echoes unrecognized arguments, which a glob can fill with a crafted file name.
+    usage_error = parser.error
+    parser.error = lambda message: usage_error(_printable(message))
     args = parser.parse_args(argv)
     try:
         report = _build_report(args)

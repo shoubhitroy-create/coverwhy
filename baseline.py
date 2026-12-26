@@ -31,6 +31,7 @@ except ImportError:  # without lzma, zipfile refuses such members with RuntimeEr
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (  # noqa: E402
     UNITS,
+    _printable,
     _reject_duplicate_json_keys,
     _reject_json_constant,
     read_profile,
@@ -1190,8 +1191,23 @@ def _emit_verify_outputs(result: Dict[str, Any]) -> None:
     ])
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):  # arguments may carry text that the log reader would obey
+        super().error(_printable(message))
+
+
+def _json_text(value: Any) -> str:
+    # The JSON escape decodes to the same text, and keeps "##[command]" out of the log.
+    return json.dumps(value, indent=2, sort_keys=True).replace("##[", "#\\u0023[")
+
+
+def _fallback_warning(message: str) -> str:
+    # "%" is escaped so that the runner shows "%0A" in a name instead of decoding it.
+    return f"::warning title=CoverWhy baseline fallback::{message.replace('%', '%25')}"
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _Parser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     # config-hash
@@ -1284,7 +1300,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 pairs.append(("artifact_name", out["artifact_name"]))
             _write_github_output(pairs)
             if args.json:
-                print(json.dumps(out, indent=2, sort_keys=True))
+                print(_json_text(out))
             else:
                 print(out.get("cache_key", cfg_hash))
             return 0
@@ -1327,9 +1343,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 ("manifest_path", str(manifest_path)),
             ])
             if args.json:
-                print(json.dumps(manifest, indent=2, sort_keys=True))
+                print(_json_text(manifest))
             else:
-                print(f"Created baseline manifest: {manifest_path}")
+                print(_printable(f"Created baseline manifest: {manifest_path}"))
                 print(f"Cache key: {manifest['cache_key']}")
                 print(f"Report SHA-256: {manifest['report_sha256']}")
             return 0
@@ -1349,17 +1365,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 max_age_days=args.max_age_days,
             )
             _emit_verify_outputs(result)
-            msg = f"Baseline verification failed ({result['status']}): {'; '.join(result['reasons'])}"
+            msg = _printable(f"Baseline verification failed ({result['status']}): {'; '.join(result['reasons'])}")
             if args.json:
                 if not result["verified"]:
                     print(msg, file=sys.stderr)
-                print(json.dumps(result, indent=2, sort_keys=True))
+                print(_json_text(result))
             elif result["verified"]:
-                print(f"Verified baseline ({result['status']}): {result['report_path']}")
+                print(_printable(f"Verified baseline ({result['status']}): {result['report_path']}"))
             else:
                 print(msg, file=sys.stderr)
                 if args.emit_fallback_output:
-                    print(f"::warning title=CoverWhy baseline fallback::{msg}")
+                    print(_fallback_warning(msg))
                     return 0
                 return 1
             return 0 if result["verified"] else (0 if args.emit_fallback_output else 1)
@@ -1380,23 +1396,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 api_base=args.api_base,
             )
             _emit_verify_outputs(result)
-            msg = f"Baseline artifact fetch failed ({result['status']}): {'; '.join(result['reasons'])}"
+            msg = _printable(f"Baseline artifact fetch failed ({result['status']}): {'; '.join(result['reasons'])}")
             if args.json:
                 if not result["verified"]:
                     print(msg, file=sys.stderr)
-                print(json.dumps(result, indent=2, sort_keys=True))
+                print(_json_text(result))
             elif result["verified"]:
-                print(f"Fetched and verified baseline ({result['artifact_name']}): {result['report_path']}")
+                print(_printable(f"Fetched and verified baseline ({result['artifact_name']}): {result['report_path']}"))
             else:
                 print(msg, file=sys.stderr)
                 if args.emit_fallback_output:
-                    print(f"::warning title=CoverWhy baseline fallback::{msg}")
+                    print(_fallback_warning(msg))
                     return 0
                 return 1
             return 0 if result["verified"] else (0 if args.emit_fallback_output else 1)
 
     except (BaselineError, ValueError, OverflowError, OSError, subprocess.CalledProcessError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print(_printable(f"Error: {exc}"), file=sys.stderr)
         return 2
     return 2
 

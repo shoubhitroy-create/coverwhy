@@ -405,5 +405,73 @@ class CachedBaselineFailures(Case):
         self.assertNotIn("Traceback", done.stderr)
 
 
+class BaselineLogText(Case):
+    """Manifest and argument text must not reach the runner as a command."""
+
+    verify = CachedBaselineFailures.verify
+    bundle = CachedBaselineFailures.bundle
+
+    def assert_no_command(self, done):
+        for text in (done.stdout, done.stderr):
+            self.assertNotIn("##[", text)
+            self.assertEqual([line for line in text.splitlines()
+                              if line.startswith("::") and not line.startswith("::warning title=CoverWhy ")], [])
+
+    def test_manifest_strings(self):
+        manifest = self.bundle(branch="##[error]x%0A::error::y")
+        for extra in (("--expected-branch", "main", "--emit-fallback-output"), ("--expected-branch", "main"),
+                      ("--json",)):
+            with self.subTest(extra=extra):
+                done = self.verify(manifest, *extra)
+                self.assert_no_command(done)
+                if "--emit-fallback-output" in extra:
+                    self.assertIn("%250A", done.stdout)  # the runner decodes this back to %0A
+                if "--json" in extra:
+                    self.assertEqual(json.loads(done.stdout)["manifest"]["branch"], "##[error]x%0A::error::y")
+
+    def test_argument_and_path_errors(self):
+        for args in (("verify", "--manifest", "m", "--expected-commit", SHA, "--expected-repo", "o/r",
+                      "x\n::error::argv"),
+                     ("x\n::error::command",),
+                     ("config-hash", "--format", "go", "--toolchain", "t", "--test-command", "c",
+                      "--config-file", "##[error]missing")):
+            with self.subTest(args=args[0]):
+                done = self.run_py("baseline.py", *args)
+                self.assertEqual(done.returncode, 2)
+                self.assert_no_command(done)
+
+
+class CliLogText(Case):
+    def assert_no_command(self, done):
+        for text in (done.stdout, done.stderr):
+            self.assertNotIn("##[", text)
+            self.assertEqual([line for line in text.splitlines() if line.lstrip().startswith("::")], [])
+
+    def test_skip_and_symlink_warnings(self):
+        for side in ("b", "h"):
+            self.put(f"{side}/r.out", "mode: set\nf.go:1.1,2.2 1 1\n")
+        self.put("h/##[error]a.json", "{}")
+        self.put("b/##[group]c.xml", "<testsuite/>")
+        done = self.run_py("coverwhy.py", "b", "h", "--min-coverage", "1")
+        self.assertIn("unrelated JSON file", done.stderr)
+        self.assert_no_command(done)
+        done = self.run_py("coverwhy.py", "b", "h", "--format", "cobertura")
+        self.assertIn("unrelated .xml file", done.stderr)
+        self.assert_no_command(done)
+        try:
+            os.symlink(self.tmp / "b", self.tmp / "h" / "##[warning]link", target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"cannot create links on this platform: {error}")
+        done = self.run_py("coverwhy.py", "b", "h")
+        self.assertIn("symlinked folder", done.stderr)
+        self.assert_no_command(done)
+
+    def test_argument_errors(self):
+        done = self.run_py("coverwhy.py", "a", "b", "x\n::error::argv ##[error]y")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("unrecognized arguments", done.stderr)
+        self.assert_no_command(done)
+
+
 if __name__ == "__main__":
     unittest.main()
