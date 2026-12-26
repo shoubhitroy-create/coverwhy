@@ -115,7 +115,6 @@ def _windows_lock(path, directory, *, new=False):
     # Hold each ancestor without FILE_SHARE_DELETE for the whole operation.
     import ctypes
     import msvcrt
-    import time
     from ctypes import wintypes
 
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -136,16 +135,9 @@ def _windows_lock(path, directory, *, new=False):
     # CREATE_NEW with OPEN_REPARSE_POINT checks the final entry itself.
     # A CRT exclusive open can follow a dangling link on Windows.
     access = 0x40000000 if new else (0x80 if directory else 0x80000000)
-    for attempt in range(5):
-        handle = create(str(path), access, 1, None, 1 if new else 3, flags, None)
-        if handle != ctypes.c_void_p(-1).value:
-            break
-        error = ctypes.get_last_error()
-        # A just-produced report may still have a transient sharing lock.
-        # Keep the original identity checks and never retry creation.
-        if new or error != 32 or attempt == 4:
-            raise ctypes.WinError(error)
-        time.sleep(0.01 * (2**attempt))
+    handle = create(str(path), access, 1, None, 1 if new else 3, flags, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
         mode = os.O_WRONLY if new else os.O_RDONLY
         return msvcrt.open_osfhandle(handle, mode | os.O_BINARY)
@@ -200,14 +192,25 @@ class Directory:
                 name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd
             )
         with os.fdopen(fd, "rb", buffering=0) as stream:
-            _stable(before, os.fstat(fd))
+            opened = os.fstat(fd)
+            if os.name == "nt":
+                # CPython's Windows lstat and fstat timestamps can differ for
+                # the same fresh file. Compare like with like under the
+                # no-write/no-delete handle, checking identity across APIs.
+                _same(before, opened)
+                check_regular(opened, limit)
+                if opened.st_size != before.st_size:
+                    raise OSError("file size changed")
+                _stable(before, self.stat(name))
+            else:
+                _stable(before, opened)
             chunks = bytearray()
             while len(chunks) <= before.st_size:
                 block = stream.read(min(65536, before.st_size + 1 - len(chunks)))
                 if not block:
                     break
                 chunks.extend(block)
-            _stable(before, os.fstat(fd))
+            _stable(opened, os.fstat(fd))
             _stable(before, self.stat(name))
             if len(chunks) != before.st_size:
                 raise OSError("short or growing file")
