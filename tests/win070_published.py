@@ -88,6 +88,7 @@ def audit(path, builder, cwd):
     child.pop("PYTHONPATH", None)
     child.pop("PYTHONHOME", None)
     child["COVERWHY_EXE"] = str(exe)
+    print("PASS", path.name, "installed version/provenance, launchers, Go, Python, LCOV, Cobertura and JUnit oracles", flush=True)
     for script in ("win070_cobertura.py", "win070_diagnostic.py"):
         extra = [str(exe)] if script == "win070_diagnostic.py" else []
         subprocess.run([python, "-I", str(ROOT / "tests" / script), *extra], cwd=ROOT,
@@ -122,10 +123,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix="coverwhy public QA ") as temp:
         root = Path(temp).resolve()
         wheel, sdist, builder = (fetch(root, spec) for spec in ARTIFACTS)
+        failed = []
         for label, artifact in (("wheel", wheel), ("sdist", sdist)):
+            print("AUDIT", artifact.name, platform.platform(), sys.version.split()[0], flush=True)
             cwd = root / (label + " fresh install")
             cwd.mkdir()
-            audit(artifact, builder, cwd)
+            try:
+                audit(artifact, builder, cwd)
+            except (AssertionError, OSError, subprocess.SubprocessError) as error:
+                failed.append(artifact.name)
+                print("FAIL", artifact.name, str(error), flush=True)
+        if failed:
+            raise RuntimeError("Published artifact checks failed: " + ", ".join(failed))
 
 
 if __name__ == "__main__":

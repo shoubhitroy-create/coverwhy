@@ -13,9 +13,11 @@ def verify_diagnostic(coverwhy_path):
     with tempfile.TemporaryDirectory() as tmp:
         cwd = Path(tmp) / "reports café 東京"
         cwd.mkdir()
-        def invoke(*args, expect):
-            p = subprocess.run([str(exe), *args], cwd=cwd, env=env, capture_output=True, timeout=30)
-            assert p.returncode == expect, (args, p.returncode, p.stdout[-500:], p.stderr[-500:])
+        def invoke(*args, expect=None, encoding=None):
+            child_env = env if encoding is None else {**env, "PYTHONIOENCODING": encoding}
+            p = subprocess.run([str(exe), *args], cwd=cwd, env=child_env, capture_output=True, timeout=30)
+            if expect is not None:
+                assert p.returncode == expect, (args, p.returncode, p.stdout[-500:], p.stderr[-500:])
             return p
 
         def write(name, lines):
@@ -46,12 +48,22 @@ def verify_diagnostic(coverwhy_path):
         assert (d["code"], d["severity"]) == ("tests_changed_only", "caution")
         assert "do not show what caused" in d["limits"]
         assert "Diagnosis [caution]: " + d["headline"] in (cwd / html).read_text(encoding="utf-8")
-        assert b"Diagnosis [caution]:" in invoke(*args, "--explain", expect=0).stdout
         gated = invoke(*args, "--json", "--min-coverage", "50.01", expect=1)
         assert json.loads(gated.stdout)["test_health"]["changes"] == changes
         assert b"Threshold failed:" in gated.stderr
         invalid = invoke("missing coverage.out", right, "--json", expect=2)
         assert not invalid.stdout and b"missing coverage.out" in invalid.stderr
+        print("PASS default JSON, HTML, JUnit identities, exits 0/1/2", flush=True)
+        utf8 = invoke(*args, "--explain", expect=0, encoding="utf-8").stdout.decode("utf-8")
+        assert "Diagnosis [caution]:" in utf8 and ("部" in utf8 or "東京" in utf8)
+        print("PASS PYTHONIOENCODING=utf-8 text; Unicode preserved", flush=True)
+        plain = invoke(*args, "--explain")
+        if plain.returncode:
+            # Preserve the genuine CLI traceback, not just an outer assertion.
+            sys.stderr.buffer.write(plain.stderr)
+            sys.stderr.buffer.flush()
+        assert plain.returncode == 0 and b"Diagnosis [caution]:" in plain.stdout
+        print("PASS default piped text", flush=True)
 
 
 if __name__ == "__main__":
