@@ -8,7 +8,14 @@ Which line records count, per <class>: the class-level <lines>. Lines under
 <methods> repeat them; Istanbul also lists function declaration lines there
 that its own lines-valid excludes. A method record can mark a class-level line
 as covered but never adds a line. Only a class with no class-level records
-falls back to its method records. Classes sharing a filename are merged.
+falls back to its method records. Classes sharing a filename are merged,
+with one exception. coverage.py names each class after its file. With more than
+one <source>, such a (package name, class name, filename) that occurs in several
+<class> elements is possibly several files. Nothing
+says which root each belongs to, so the root's lines-valid and lines-covered
+decide: if only separate counting matches both, the counts are added and shown
+under the one filename; if merging matches both, they are merged; otherwise
+they are merged and the file is marked incomplete, so that thresholds fail.
 
 DOCTYPE: several producers (Cobertura, Istanbul, gcovr, PHPUnit) emit one, so
 exactly one form is accepted: an external identifier for root `coverage` with
@@ -33,6 +40,7 @@ MAX_FILES = 100_000
 MAX_LINE = 10_000_000
 MAX_PATH = 4096
 MAX_NAMESPACE = 256
+_MAX_NAMED = 5
 _PARSE_CHUNK = 64 * 1024
 # Backlog of an unfinished XML token between feeds, not a process-memory cap.
 _MAX_PENDING_BYTES = 256 * 1024
@@ -98,6 +106,12 @@ class _Reader:
         self.root: dict[str, str] = {}
         self.files: dict[str, dict[int, bool]] = {}
         self.classes: dict[str, int] = {}
+        self.package = ""
+        self.classname = ""
+        # (package, class, filename) -> [classes, covered, measured]; only with several roots.
+        self.keys: dict[tuple[str, str, str], list[int]] = {}
+        self.untracked = False  # a class ended before a second <source> was seen
+        self.file_named: set[str] = set()  # files with a class named after them
         self.filename = ""
         self.class_lines: dict[int, bool] = {}
         self.method_lines: dict[int, bool] = {}
@@ -153,6 +167,8 @@ class _Reader:
             self.line(attrs)
         elif local == "class":
             self.begin_class(attrs)
+        elif local == "package":
+            self.package = attrs.get("name", "")
         elif local == "packages":
             self.has_packages = True
         elif local == "source":
@@ -164,6 +180,7 @@ class _Reader:
             _fail(f"<class> needs a printable filename of at most {MAX_PATH} characters "
                   f"(line {self.parser.CurrentLineNumber})")
         self.filename = filename
+        self.classname = attrs.get("name", "")
         self.class_lines = {}
         self.method_lines = {}
 
@@ -191,6 +208,16 @@ class _Reader:
                     records[number] = True
         else:
             records = self.method_lines
+        # Count before the merge below, which may take over or change `records`.
+        if self.sources > 1:
+            entry = self.keys.setdefault((self.package, self.classname, self.filename), [0, 0, 0])
+            entry[0] += 1
+            entry[1] += sum(records.values())
+            entry[2] += len(records)
+        else:
+            self.untracked = True
+            if _named_after_file(self.classname, self.filename):
+                self.file_named.add(self.filename)
         merged = self.files.get(self.filename)
         if merged is None:
             if len(self.files) >= MAX_FILES:
@@ -254,6 +281,65 @@ def _summary_notes(root: dict[str, str], covered: int, total: int) -> list[str]:
     return notes
 
 
+def _named_after_file(classname: str, filename: str) -> bool:
+    """coverage.py's shape. Other producers name classes after types, which may repeat."""
+    return classname == filename.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
+    """Handle classes that may be different files under different <source> roots.
+
+    Returns (notes, incomplete) and replaces the counts in `files` when the root
+    totals show that the classes were counted separately.
+    """
+    notes: list[str] = []
+    if reader.sources <= 1:
+        return notes, []
+    shared = {name for name, count in reader.classes.items() if count > 1}
+    separate: Optional[dict[str, tuple[int, int]]] = None
+    if reader.untracked:
+        # <source> came after some classes, so their names were not recorded.
+        unsure = sorted(shared & reader.file_named)
+    else:
+        unsure = sorted({key[2] for key, entry in reader.keys.items()
+                         if entry[0] > 1 and _named_after_file(key[1], key[2])})
+        sums = {key[2]: (entry[1], entry[2]) for key, entry in reader.keys.items()}
+        keys_per_file: dict[str, int] = {}
+        for key in reader.keys:
+            keys_per_file[key[2]] = keys_per_file.get(key[2], 0) + 1
+        # Beside a differently named class there is no telling which file that one belongs to.
+        if all(keys_per_file[name] == 1 for name in unsure):
+            separate = {name: sums[name] for name in unsure}
+    incomplete: list[tuple[str, str]] = []
+    if unsure:
+        merged_pair = (sum(c for c, _ in files.values()), sum(n for _, n in files.values()))
+        root = [reader.root.get(name, "") for name in ("lines-covered", "lines-valid")]
+        stated = (int(root[0]), int(root[1])) if all(map(_DIGITS.match, root)) else None
+        apart = None
+        if separate is not None:
+            apart = (merged_pair[0] + sum(c - files[name][0] for name, (c, _) in separate.items()),
+                     merged_pair[1] + sum(n - files[name][1] for name, (_, n) in separate.items()))
+        if separate is not None and stated == apart and stated != merged_pair:
+            for name in unsure[:_MAX_NAMED]:
+                count = reader.classes[name]
+                notes.append(f"{count} files share the name {name!r} under different source roots; "
+                             "their lines are counted separately and shown as one row")
+            if len(unsure) > _MAX_NAMED:
+                notes.append(f"{len(unsure) - _MAX_NAMED} more shared file names are counted the same way")
+            files.update(separate)
+            shared.difference_update(unsure)
+        # Equal pairs mean that no line number repeats, so both readings give the same counts.
+        elif stated != merged_pair and (apart is None or apart != merged_pair):
+            incomplete = [(name, f"{name}: several <class> entries under {reader.sources} <source> roots "
+                                 "share this name, and the report's totals do not show whether they are one "
+                                 "file, so the counts may be wrong. Use coverage JSON or LCOV, or a single "
+                                 "source root, or exclude this file") for name in unsure]
+    if shared:
+        notes.append(f"{reader.sources} <source> roots and {len(shared)} filename(s) in several classes: "
+                     "classes were merged by filename, though they could be different files")
+    return notes, incomplete
+
+
 def parse_cobertura(data: bytes) -> coverwhy.Profile:
     """Return a lines Profile. Raises ValueError; reads nothing but `data`."""
     if len(data) > MAX_BYTES:
@@ -267,16 +353,12 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
     if not reader.has_packages:
         _fail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)")
     files = {name: (sum(lines.values()), len(lines)) for name, lines in reader.files.items()}
+    root_notes, incomplete = _resolve_roots(reader, files)
     covered = sum(c for c, _ in files.values())
     total = sum(n for _, n in files.values())
     if not total:
         _fail("no line records, so no measurable lines (summary attributes are not used as counts)")
-    notes = _summary_notes(reader.root, covered, total)
-    if reader.sources > 1:
-        shared = sum(1 for count in reader.classes.values() if count > 1)
-        if shared:
-            notes.append(f"{reader.sources} <source> roots and {shared} filename(s) in several classes: "
-                         "classes were merged by filename, though they could be different files")
+    notes = _summary_notes(reader.root, covered, total) + root_notes
     return coverwhy.Profile(
         files=files,
         format="cobertura",
@@ -284,4 +366,5 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
         excluded={},
         branch_data_present=reader.branches,
         notes=tuple(notes),
+        incomplete=tuple(incomplete),
     )

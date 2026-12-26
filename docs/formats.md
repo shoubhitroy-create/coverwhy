@@ -9,8 +9,10 @@ producer is inferred. Expected counts came from separate scripts or hand counts,
 | Producer | Format | Evidence |
 | --- | --- | --- |
 | Go `go test -coverprofile` | Go | Ran |
-| coverage.py JSON | coverage.py | Ran |
-| Vitest, Jest, c8 | LCOV | Ran |
+| coverage.py JSON 5.0, 6.3, 6.5.0, 7.13.0, 7.13.1, 7.18.0 (also through pytest-cov 2.8.1 and 7.1.0) | coverage.py | Ran |
+| Vitest 5.1.2, Jest 30.5.2, c8 12.0.0, nyc 18.0.0 | LCOV | Ran |
+| Node 22.24.0 `--test` lcov reporter | LCOV | Ran |
+| gcovr 8.9 | LCOV | Ran |
 | gcc with lcov 2.0 and 2.3.1, clang `llvm-cov`, `cargo-llvm-cov`, coverage.py | LCOV | Ran |
 | Dart 2.17.6 with package:coverage 1.6.0 | LCOV | Ran |
 | Flutter `flutter test --coverage` | LCOV | **Parsed only** (6 public reports). The Flutter SDK could not be downloaded in our test environment |
@@ -20,11 +22,16 @@ producer is inferred. Expected counts came from separate scripts or hand counts,
 | Coverlet on Windows | Cobertura | Parsed only (1 public report) |
 | gocover-cobertura, simplecov-cobertura, Java Cobertura, JaCoCo through cover2cover | Cobertura | Ran |
 
-Details and hashes: [LCOV](../tests/fixtures/lcov/README.md), [Dart and Flutter](../tests/fixtures/lcov/dart/README.md),
+Details and hashes: [0.7.1 additions](../tests/fixtures/v071/README.md), [LCOV](../tests/fixtures/lcov/README.md), [Dart and Flutter](../tests/fixtures/lcov/dart/README.md),
 [Cobertura](../tests/fixtures/cobertura/README.md), [Coverlet and others](../tests/fixtures/cobertura/producers/README.md).
 
 ## Known limits
 
+- coverage.py before 7.13.1 on Python 3.11+ lists line 0 for empty modules in JSON; before 7.6.2 its LCOV does too. That line is ignored. Older coverage.py LCOV (seen in 6.3 and 6.5.0) also lists docstring and excluded lines, so its totals can be higher than `coverage report`; use JSON or upgrade.
+- `lcov -a` can drop checksums. A merged tracefile with `DA:0` and no checksum is still rejected.
+- Cobertura from coverage.py with several source roots names files relative to each root. Same-named files are counted separately and shown as one row when the report's totals show they are separate. If the totals do not decide, thresholds fail; use JSON or LCOV, or one source root. coverage.py 5.0 and 6.5.0 write only one of the files, which cannot be recovered; a note says the totals disagree.
+- Cobertura from other producers: classes with the same filename under several source roots are merged, with a note.
+- UTF-16 is read only for Cobertura XML. Save other reports as UTF-8.
 - Coverlet file names are relative to the common folder of the loaded modules. Adding a project can rename every file, so all of them look removed and added.
 - A Cobertura `<class>` placed directly in `<package>` (seen in one Swift sample) is rejected with exit 2.
 - A source file compiled into two Coverlet modules is counted once here and twice by Coverlet. A note says the totals differ.

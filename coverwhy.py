@@ -63,16 +63,18 @@ def _is_int(value):
     return type(value) is int
 
 
-def _validate_line_list(raw, field, file_path):
+def _validate_line_list(raw, field, file_path, allow_zero=False):
     if not isinstance(raw, list):
         raise ValueError(f"{file_path!r}: {field} must be a list of positive integers")
     seen = set()
     for item in raw:
-        if not _is_int(item) or item < 1:
+        if not _is_int(item) or item < (0 if allow_zero else 1):
             raise ValueError(f"{file_path!r}: {field} contains invalid line number {item!r}")
         if item in seen:
             raise ValueError(f"{file_path!r}: {field} contains duplicate line number {item}")
         seen.add(item)
+    # Line 0 is not a source line.
+    seen.discard(0)
     return seen
 
 
@@ -184,7 +186,9 @@ def _resolve_coverage_py_entry(file_path, entry, legacy):
         raise ValueError(f"{file_path!r}: file entry must be an object")
     if "executed_lines" not in entry or "missing_lines" not in entry:
         raise ValueError(f"{file_path!r}: missing 'executed_lines' or 'missing_lines'")
-    exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path)
+    # coverage.py < 7.13.1 on Python 3.11+ writes "executed_lines": [0] for an empty or
+    # comment-only module. Line 0 is dropped there; every other list and version rejects it.
+    exec_lines = _validate_line_list(entry["executed_lines"], "executed_lines", file_path, allow_zero=legacy)
     miss_lines = _validate_line_list(entry["missing_lines"], "missing_lines", file_path)
     overlap = exec_lines & miss_lines
     if overlap:
@@ -402,11 +406,23 @@ def _read_bounded_text(target):
     return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _check_utf16(target, fmt):
+    """Only the XML parser reads UTF-16; name the encoding instead of failing inside a parser."""
+    with target.open("rb") as binary:
+        data = binary.read(512)
+    if fmt == "cobertura" or data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+        return
+    if fmt == "auto" and data.decode("utf-16", "ignore").lstrip().startswith("<"):
+        return
+    raise ValueError("report is UTF-16 encoded; save it as UTF-8 and run again")
+
+
 def read_profile(path, fmt="auto"):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
     target = Path(path)
     try:
+        _check_utf16(target, fmt)
         if fmt == "go":
             with target.open(encoding="utf-8-sig") as stream:
                 return parse_go(stream)
