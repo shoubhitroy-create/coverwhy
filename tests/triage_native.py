@@ -186,6 +186,10 @@ def main():
                     shutil.copy(file, target / file.name)
         old, new = map(triage.read_run, paths)
         one, two = triage.diagnose_run(new), triage.compare_runs(old, new)
+        if os.environ.get("CI"):
+            # Real reports, so that the log shows exactly what each tool writes.
+            for file in sorted(paths[1].glob("*.xml")) if paths[1].is_dir() else [paths[1]]:
+                print(f"--- {file.name}\n{file.read_text(encoding='utf-8')[:12000]}")
     print(json.dumps({"one": one["headline"], "groups": [[c["count"], c["kind"], c["signature"]] for c in one["clusters"]],
                       "complete": one["completeness"], "two": two["headline"], "counts": two["counts"], "skips": [s["reason"] for s in one["skips"]]}, indent=1))
     counts = one["counts"]
@@ -197,7 +201,7 @@ def main():
     assert (two["status"], two["matched"]) == ("worse", 7), two["counts"]
     assert {k: v for k, v in two["counts"].items() if v} == {"newly_failing": 4}, two["counts"]
     assert [c["count"] for c in two["new_failure_groups"]] == [3, 1]
-    if producer not in ("vitest", "jest", "node"):  # these write no skip reason
+    if producer not in ("vitest", "jest", "node", "gradle", "dotnet"):  # these write no skip reason
         assert "needs a browser" in one["skips"][0]["reason"], one["skips"]
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

@@ -1964,7 +1964,7 @@ function maskText(text){
 const GENERIC_TYPES=new Set(["","failure","failed","fail","error","none","null","testcodefailure"]);
 const GENERIC_MESSAGES=new Set(["","failure","failed","fail","error","none","null","true","false","test failed","test failure","skipped","skip"]);
 const PHASES=new Map([["collection failure","collection"],["build error","build"]]);
-const ERROR_NAME=/^(?:Uncaught |Unhandled |Caused by: |cause: )?([A-Za-z_$][A-Za-z0-9_$]{0,120}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,120}){0,12})(?: \[[A-Z0-9_]{1,60}\])?(?:: ?(.*))?$/;
+const ERROR_NAME=/^(?:Uncaught |Unhandled |Caused by: |cause: )?([A-Za-z_$][A-Za-z0-9_$]{0,120}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,120}){0,12})(?: \[[A-Z0-9_]{1,60}\])?(?: ?: ?(.*))?$/;
 const ERROR_WORD=/(?:Error|Exception|Failure|Failed|Timeout|Interrupt|Exit|Fault|Panic|Throwable)[A-Za-z0-9_$]{0,20}$/;
 const FRAME=/^(?:at [^ ]|File "|\u276f |\u2771 |\.\.\. [0-9]|Traceback \(|=== |--- (?:FAIL|PASS|SKIP)|goroutine [0-9])/;
 const RULE=/^[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+$/;

@@ -117,6 +117,11 @@ class OneRun(Base):
         self.assertEqual(self.title(body=body, type_attr="java.lang.IllegalStateException"),
                          "java.lang.IllegalStateException: (no message) at shop.Cart.total")
 
+    def test_dotnet_writes_a_space_before_the_colon(self):
+        result = self.one(suite(case("a", "failure", "System.InvalidOperationException : no answer", type_attr="failure")))["clusters"][0]
+        self.assertEqual((result["type"], result["kind"], result["signature"]),
+                         ("System.InvalidOperationException", "exception", "System.InvalidOperationException: no answer"))
+
     def test_retries_are_unknown_not_passed(self):
         result = self.one(suite('<testcase name="a" classname="c"><flakyFailure/></testcase>', case("b")))
         self.assertEqual((result["counts"]["unknown"], result["counts"]["passed"]), (1, 1))

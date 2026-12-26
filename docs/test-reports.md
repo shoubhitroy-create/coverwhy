@@ -23,7 +23,7 @@ Prefer a browser? [The page](https://shoubhitroy-create.github.io/coverwhy/) doe
 | Vitest | `npx vitest run --reporter=junit --outputFile=results.xml` | 3.2, 5.1 |
 | Jest | `npx jest --reporters=jest-junit` (needs the `jest-junit` package) | Jest 30, jest-junit 16 and 17 |
 | Node.js | `node --test --test-reporter=junit --test-reporter-destination=results.xml` | Node 22 |
-| Go | `gotestsum --junitfile results.xml ./...` | gotestsum 1.12, go-junit-report 2.1 |
+| Go | `gotestsum --junitfile results.xml ./...` | gotestsum 1.13, go-junit-report 2.1 |
 | Maven | `mvn test`, then give the folder `target/surefire-reports` | Surefire 3.5.2 |
 | Gradle | `gradle test`, then give the folder `build/test-results/test` | JUnit 5.10 |
 | .NET | `dotnet test --logger "junit;LogFilePath=results.xml"` (needs `JunitXml.TestLogger`) | 4.1.0 with xUnit |

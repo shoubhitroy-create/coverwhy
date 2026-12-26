@@ -94,7 +94,7 @@ _GENERIC_MESSAGES = {"", "failure", "failed", "fail", "error", "none", "null", "
 _PHASES = {"collection failure": "collection", "build error": "build"}
 _ERROR_NAME = re.compile(
     r"(?:Uncaught |Unhandled |Caused by: |cause: )?([A-Za-z_$][A-Za-z0-9_$]{0,120}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,120}){0,12})"
-    r"(?: \[[A-Z0-9_]{1,60}\])?(?:: ?(.*))?\Z")
+    r"(?: \[[A-Z0-9_]{1,60}\])?(?: ?: ?(.*))?\Z")
 _ERROR_WORD = re.compile(r"(?:Error|Exception|Failure|Failed|Timeout|Interrupt|Exit|Fault|Panic|Throwable)[A-Za-z0-9_$]{0,20}\Z")
 _FRAME = re.compile(r"(?:at [^ ]|File \"|\u276f |\u2771 |\.\.\. [0-9]|Traceback \(|=== |--- (?:FAIL|PASS|SKIP)|goroutine [0-9])")
 _RULE = re.compile("[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+\\Z")
