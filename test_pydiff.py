@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -397,10 +399,26 @@ index 1111111..2222222 100644
             for bad_args in (
                 [str(bp), "--source-root", str(t)],
                 [str(bp), "--diff", str(patch)],
-                [str(bp), str(hp), "--diff", str(patch), "--by-package"],
             ):
                 res = subprocess.run(CLI + bad_args, capture_output=True, text=True)
                 self.assertEqual(res.returncode, 2)
+
+            # Recreate files with covered changed line for by-package test
+            bp.write_text(make_py_json({r"pkg\<script>.py": {"executed_lines": [1], "missing_lines": []}}, branch=True), encoding="utf-8")
+            hp.write_text(make_py_json({r"pkg\<script>.py": {"executed_lines": [1, 2], "missing_lines": []}}, branch=True), encoding="utf-8")
+
+            # --diff --by-package now works: returns 0 with packages in output
+            bpkg = subprocess.run(
+                CLI + [str(bp), str(hp), "--diff", str(patch), "--normalize-separators", "--json", "--by-package"],
+                capture_output=True, text=True, check=True,
+            )
+            pkg_data = json.loads(bpkg.stdout)
+            self.assertEqual(pkg_data["summary"]["changed_covered"], 1)
+            self.assertEqual(pkg_data["summary"]["changed_line_coverage_pct"], 100.0)
+            self.assertIsInstance(pkg_data.get("packages"), list)
+            self.assertGreaterEqual(len(pkg_data["packages"]), 1)
+            self.assertEqual(pkg_data["packages"][0]["changed_covered_count"], 1)
+            self.assertEqual(pkg_data["packages"][0]["changed_line_coverage_pct"], 100.0)
 
             # Text rendering smoke test (ensures no KeyError / formatting bug)
             text_run = subprocess.run(
@@ -499,6 +517,268 @@ index 1111111..2222222 100644
             render_python_diff(d_src)
             html_out = render_python_diff_html(d_src)
             self.assertIn("0.00%", html_out)
+
+
+def _pkg_report(files_diff, base_files, head_files, **kwargs):
+    return compare_python_diff(
+        parse_coverage_py_lines(make_py_json(base_files)),
+        parse_coverage_py_lines(make_py_json(head_files)),
+        parse_git_diff(files_diff),
+        **kwargs,
+    )
+
+
+class ByPackageAggregationTests(unittest.TestCase):
+    def test_multiple_files_same_package_aggregated(self):
+        diff = """diff --git a/pkg/one.py b/pkg/one.py
+--- a/pkg/one.py
++++ b/pkg/one.py
+@@ -1,0 +2,1 @@
++one_covered = 1
+diff --git a/pkg/two.py b/pkg/two.py
+--- a/pkg/two.py
++++ b/pkg/two.py
+@@ -1,0 +2,1 @@
++two_missed = 1
+"""
+        base = {"pkg/one.py": {"executed_lines": [1], "missing_lines": []},
+                "pkg/two.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/one.py": {"executed_lines": [1, 2], "missing_lines": []},
+                "pkg/two.py": {"executed_lines": [1], "missing_lines": [2]}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        self.assertEqual(len(report["packages"]), 1)
+        pkg = report["packages"][0]
+        self.assertEqual(pkg["package"], "pkg")
+        self.assertEqual(pkg["changed_covered"], [2])
+        self.assertEqual(pkg["changed_missed"], [2])
+        # 1 covered + 1 missed across the two files -> 50.0%
+        self.assertEqual(pkg["changed_line_coverage_pct"], 50.0)
+        # Package-level before/after must sum both files (not take the first).
+        self.assertEqual(pkg["before"], [2, 2])
+        self.assertEqual(pkg["after"], [3, 4])
+
+    def test_package_status_and_grouping_across_packages(self):
+        diff = """diff --git a/pkg/one.py b/pkg/one.py
+--- a/pkg/one.py
++++ b/pkg/one.py
+@@ -1,0 +2,1 @@
++x = 1
+"""
+        base = {"pkg/one.py": {"executed_lines": [1], "missing_lines": []},
+                "solo.py": {"executed_lines": [1], "missing_lines": [2]}}
+        head = {"pkg/one.py": {"executed_lines": [1, 2], "missing_lines": []},
+                "solo.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        by_pkg = {p["package"]: p for p in report["packages"]}
+        # Only rows that survive _file_row() appear; solo.py newly covered line 2 shows up.
+        self.assertEqual(set(by_pkg), {"pkg", "."})
+        self.assertEqual(by_pkg["pkg"]["status"], "both")
+        self.assertEqual(by_pkg["."]["status"], "both")
+        # pkg gained coverage (1/1 -> 2/2); "." too (1/2 -> 2/2)
+        self.assertEqual(by_pkg["pkg"]["after"], [2, 2])
+        self.assertEqual(by_pkg["."]["after"], [2, 2])
+
+    def test_renamed_files_grouped_under_new_path_package(self):
+        diff = """diff --git a/old/pkg/mod.py b/new/pkg/mod.py
+similarity index 90%
+rename from old/pkg/mod.py
+rename to new/pkg/mod.py
+--- a/old/pkg/mod.py
++++ b/new/pkg/mod.py
+@@ -1,0 +2,1 @@
++extra = 1
+"""
+        base = {"old/pkg/mod.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"new/pkg/mod.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        self.assertEqual(len(report["packages"]), 1)
+        pkg = report["packages"][0]
+        self.assertEqual(pkg["package"], "new/pkg")
+        self.assertEqual(pkg["status"], "both")
+        self.assertEqual(pkg["changed_covered"], [2])
+
+    def test_added_and_deleted_files_in_packages(self):
+        diff = """diff --git a/new_pkg/added.py b/new_pkg/added.py
+new file mode 100644
+--- /dev/null
++++ b/new_pkg/added.py
+@@ -0,0 +1,1 @@
++brand_new = 1
+diff --git a/gone_pkg/gone.py b/gone_pkg/gone.py
+deleted file mode 100644
+--- a/gone_pkg/gone.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-covered = 1
+-missed = 2
+"""
+        base = {"gone_pkg/gone.py": {"executed_lines": [1], "missing_lines": [2]}}
+        head = {"new_pkg/added.py": {"executed_lines": [1], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        by_pkg = {p["package"]: p for p in report["packages"]}
+        self.assertEqual(set(by_pkg), {"new_pkg", "gone_pkg"})
+        self.assertEqual(by_pkg["new_pkg"]["status"], "head-only")
+        self.assertFalse(by_pkg["new_pkg"]["in_base"])
+        self.assertEqual(by_pkg["new_pkg"]["changed_covered"], [1])
+        self.assertEqual(by_pkg["new_pkg"]["after"], [1, 1])
+        self.assertEqual(by_pkg["gone_pkg"]["status"], "base-only")
+        self.assertFalse(by_pkg["gone_pkg"]["in_head"])
+        self.assertEqual(by_pkg["gone_pkg"]["deleted_covered"], [1])
+        self.assertEqual(by_pkg["gone_pkg"]["deleted_missed"], [2])
+        self.assertEqual(by_pkg["gone_pkg"]["before"], [1, 2])
+        self.assertEqual(by_pkg["gone_pkg"]["after"], [0, 0])
+
+    def test_unmapped_changed_line_keeps_package_pct_none(self):
+        # Diff touches pkg/mystery.py which is absent from both coverage reports:
+        # the package must keep changed_line_coverage_pct None (never 100%).
+        diff = """diff --git a/pkg/mystery.py b/pkg/mystery.py
+--- a/pkg/mystery.py
++++ b/pkg/mystery.py
+@@ -1,0 +2,1 @@
++who_knows = 1
+diff --git a/pkg/known.py b/pkg/known.py
+--- a/pkg/known.py
++++ b/pkg/known.py
+@@ -1,0 +2,1 @@
++covered = 1
+"""
+        base = {"pkg/known.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/known.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        self.assertEqual(len(report["packages"]), 1)
+        pkg = report["packages"][0]
+        self.assertEqual(pkg["package"], "pkg")
+        self.assertEqual(pkg["changed_covered"], [2])
+        self.assertEqual(pkg["changed_unmapped"], [2])
+        self.assertIsNone(pkg["changed_line_coverage_pct"])
+        # Overall summary also stays None while any line is unmapped.
+        self.assertIsNone(report["summary"]["changed_line_coverage_pct"])
+
+    def test_by_package_text_and_json_rendering(self):
+        diff = """diff --git a/pkg/mod.py b/pkg/mod.py
+--- a/pkg/mod.py
++++ b/pkg/mod.py
+@@ -1,0 +2,1 @@
++covered = 1
+"""
+        base = {"pkg/mod.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/mod.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        # JSON round-trips every package field.
+        data = json.loads(json.dumps(report))
+        self.assertEqual(data["packages"][0]["package"], "pkg")
+        self.assertEqual(data["packages"][0]["changed_line_coverage_pct"], 100.0)
+        # Text renderer prints the package section without KeyError.
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            render_python_diff(report, by_package=True)
+        out = buf.getvalue()
+        self.assertIn("By package:", out)
+        self.assertIn("pkg", out)
+        # Without by_package the section is absent even if data were present.
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            render_python_diff(report)
+        self.assertNotIn("By package:", buf2.getvalue())
+
+        # HTML renderer with by_package shows the package section.
+        html_out = render_python_diff_html(report, by_package=True)
+        self.assertIn("By package", html_out)
+        self.assertIn("<th>Package</th>", html_out)
+        self.assertIn("pkg", html_out)
+        # Without by_package the package section should not appear.
+        html_out2 = render_python_diff_html(report, by_package=False)
+        self.assertNotIn("By package", html_out2)
+
+
+class PackagePercentageOutputTests(unittest.TestCase):
+    def test_text_output_includes_package_changed_line_pct(self):
+        """Text output shows package changed-line coverage percentage."""
+        diff = """diff --git a/pkg/mod.py b/pkg/mod.py
+--- a/pkg/mod.py
++++ b/pkg/mod.py
+@@ -1,0 +2,1 @@
++covered = 1
+"""
+        base = {"pkg/mod.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/mod.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            render_python_diff(report, by_package=True)
+        out = buf.getvalue()
+        self.assertIn("By package:", out)
+        self.assertIn("100.00%", out)
+
+    def test_html_output_includes_package_changed_line_pct(self):
+        """HTML output shows package changed-line coverage percentage in a column."""
+        diff = """diff --git a/pkg/mod.py b/pkg/mod.py
+--- a/pkg/mod.py
++++ b/pkg/mod.py
+@@ -1,0 +2,1 @@
++covered = 1
+"""
+        base = {"pkg/mod.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/mod.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        html_out = render_python_diff_html(report, by_package=True)
+        self.assertIn("By package", html_out)
+        self.assertIn("100.00%", html_out)
+        self.assertIn("<th>Changed %</th>", html_out)
+
+    def test_unmapped_package_displays_na(self):
+        """Unmapped changed lines display N/A rather than a misleading percentage."""
+        diff = """diff --git a/pkg/mystery.py b/pkg/mystery.py
+--- a/pkg/mystery.py
++++ b/pkg/mystery.py
+@@ -1,0 +2,1 @@
++who_knows = 1
+"""
+        base = {"pkg/other.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/other.py": {"executed_lines": [1, 2], "missing_lines": []}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            render_python_diff(report, by_package=True)
+        out = buf.getvalue()
+        # N/A should appear when changed_line_coverage_pct is None
+        self.assertIn("N/A", out)
+        html_out = render_python_diff_html(report, by_package=True)
+        self.assertIn("N/A", html_out)
+
+    def test_multiple_files_weighted_percentage(self):
+        """Package with multiple files computes correct weighted percentage.
+
+        File one.py: 1 changed line covered
+        File two.py: 2 changed lines covered, 1 missed
+        Combined: 3 covered, 1 missed = 4/4 = 75%
+        """
+        diff = """diff --git a/pkg/one.py b/pkg/one.py
+--- a/pkg/one.py
++++ b/pkg/one.py
+@@ -1,0 +2,1 @@
++one_covered = 1
+diff --git a/pkg/two.py b/pkg/two.py
+--- a/pkg/two.py
++++ b/pkg/two.py
+@@ -1,0 +2,3 @@
++two_covered1 = 1
++two_covered2 = 2
++two_missed = 3
+"""
+        base = {"pkg/one.py": {"executed_lines": [1], "missing_lines": []},
+                "pkg/two.py": {"executed_lines": [1], "missing_lines": []}}
+        head = {"pkg/one.py": {"executed_lines": [1, 2], "missing_lines": []},
+                "pkg/two.py": {"executed_lines": [1, 2, 3], "missing_lines": [4]}}
+        report = _pkg_report(diff, base, head, by_package=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            render_python_diff(report, by_package=True)
+        out = buf.getvalue()
+        # 3 covered + 1 missed = 4 changed lines -> 75%
+        self.assertIn("75.00%", out)
+        html_out = render_python_diff_html(report, by_package=True)
+        self.assertIn("75.00%", html_out)
 
 
 if __name__ == "__main__":
