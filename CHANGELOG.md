@@ -35,9 +35,7 @@ Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, fla
 - The page clears an old result when a report is chosen again, and follows the CLI's rules for all of the above.
 - Clearer messages for a raw `.coverage` database, Istanbul, SimpleCov, JaCoCo and HTML files, and for paths that differ only by separator or by absolute and relative style.
 
-## [Unreleased] - proposed 0.7.0
-
-Not tagged or published.
+## [0.7.0] - 2026-12-26
 
 ### Added
 - First-run guidance: distinguish changes in the list of measured files from changes in coverage, see tests beside coverage without assuming causation, and recover when a test XML report is selected instead of a coverage report.

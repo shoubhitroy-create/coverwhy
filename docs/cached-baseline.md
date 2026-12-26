@@ -22,7 +22,7 @@ CoverWhy provides an optional, stdlib-only verifier (`baseline.py` / `coverwhy-b
 | **Go** (`statement-coverage`) | [`examples/cached-baseline-go-save.yml`](../examples/cached-baseline-go-save.yml) | [`examples/cached-baseline-go-pr.yml`](../examples/cached-baseline-go-pr.yml) |
 | **Python** (`executable-line-coverage`) | [`examples/cached-baseline-python-save.yml`](../examples/cached-baseline-python-save.yml) | [`examples/cached-baseline-python-pr.yml`](../examples/cached-baseline-python-pr.yml) |
 
-All four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and are pinned consistently to immutable `v0.6.4` commit SHA `3c348968d019f052c1a48a5209b70c7186bc3d2c`. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
+All four example workflows use schema v2 (strict two-file allowlist, full 64-char SHA-256 config hash, workflow run-ID provenance) and are pinned consistently to immutable `v0.7.0` commit SHA `2548f26e808fe3e44eaa362243ef70e82a9cfcb3`. *(Historical PR `#7` commit `b2ebc74b6dec2207cf8a2832799b47e2697eaeec` used schema v1, which `0.6.0` rejects.)*
 
 The save workflows upload exactly `manifest.json` and `report.out` (Go) or
 `report.json` (Python). The pinned
@@ -67,7 +67,7 @@ Do not rename old artifacts or change their schema field to bypass validation.
 These are declared config identities, not proof of the precise execution
 environment. Include applicable toolchain, lockfiles, installed dependency and
 nonsecret environment identity as inputs when required; never include secrets.
-All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.6.4`); update producer and consumer pins together when upgrading from v1.
+All four `examples/cached-baseline-*.yml` templates target schema v2 (`v0.7.0`); update producer and consumer pins together when upgrading from v1.
 
 ## Verification statuses & fallback behavior
 

@@ -1,6 +1,6 @@
 # Report formats and how they were checked
 
-Go and coverage.py are supported in the published release. **LCOV and Cobertura are unreleased** (proposed 0.7.0).
+CoverWhy 0.7.0 supports Go coverprofiles, coverage.py JSON, LCOV tracefiles and Cobertura XML.
 Only line or statement counts are compared, and only between two reports of the same format.
 
 "Ran" means we produced the report with the tool. "Parsed" means we read a report published by someone else, so its

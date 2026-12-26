@@ -89,7 +89,7 @@ testcase children are supported. Pass means no outcome child; one
 `failure`, `error` or `skipped` child overrides it. Explicit status must
 agree with the child; recognized rerun/flaky child tags mark the record
 unknown, unless a `failure` or `error` child comes only with `rerunFailure`/`rerunError`: then every
-attempt failed and the record counts as failing (unreleased; v0.6.3 reports these as unknown). Unsupported structures or outcome attributes are rejected.
+attempt failed and the record counts as failing (v0.6.3 reported these as unknown). Unsupported structures or outcome attributes are rejected.
 Counts for tests/failures/errors/skipped are checked where present against
 descendant records; nonzero disabled aggregates are unsupported. Totals do not establish run completeness.
 Producer-specific retries, suite errors without testcase records,
@@ -125,7 +125,7 @@ Existing CI test report viewers (e.g. Surefire's report tool) already make
 single-run test results readable; the focus here is portable two-revision
 comparison without a service or coverage data.
 
-## Tools checked with `--tests` (unreleased)
+## Tools checked with `--tests`
 
 We generated reports with each tool and compared them with results written down first. Fixtures: `tests/fixtures/junit/`.
 
@@ -147,7 +147,7 @@ A test file that stops loading shows its tests as absent. With Vitest, `--fail-o
 because the file's error is listed in the same suite. Jest with jest-junit's default settings writes no record
 for that file, so the gate still passes.
 
-## Additional report keys (unreleased)
+## Additional report keys
 
 These keys are additive. They describe what the reports contain; none of them proves a test was deleted or renamed.
 
@@ -160,7 +160,7 @@ These keys are additive. They describe what the reports contain; none of them pr
 
 ## Privacy and input bounds
 
-The sum of suite, class, file and test names across all testcase records is limited to 32 MiB (unreleased).
+The sum of suite, class, file and test names across all testcase records is limited to 32 MiB.
 
 Standard-library streaming Expat parser, no runtime dependencies, no
 external entity/schema resolution or remote fetch, no report content
