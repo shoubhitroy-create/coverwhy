@@ -468,6 +468,40 @@ def _git_status(paths: Tuple[str, str], headers: Optional[Tuple[Optional[str], O
     return status
 
 
+# The source/destination prefixes of git's diff.mnemonicPrefix (git-config documentation),
+# and the same pairs swapped as "git diff -R" writes them.
+_MNEMONIC_PAIRS = tuple(
+    pair for old, new in (("i", "w"), ("c", "w"), ("c", "i"), ("o", "w"), ("1", "2"))
+    for pair in ((old, new), (new, old))
+)
+
+
+def _reject_mnemonic_prefixes(header: str, paths: Optional[Tuple[str, str]], metadata: Dict[str, str]) -> None:
+    """Such paths match no report, and identity would then ignore the patch's line shifts.
+
+    With --no-prefix, real folders called i, w, c, o, 1 or 2 give the same name on both
+    sides, or a rename whose "rename from/to" lines repeat the folder.
+    """
+    if header.startswith(("a/", '"a/')):
+        return
+    for old, new in _MNEMONIC_PAIRS:
+        if paths is None:
+            # Unparseable header, typically a mnemonic pair around a name with spaces.
+            found = re.fullmatch(rf"{old}/(.+) {new}/\1", header) is not None
+        else:
+            old_path, new_path = paths
+            if not (old_path.startswith(old + "/") and new_path.startswith(new + "/")):
+                continue
+            moved = next((s for s in ("rename", "copy") if s + " from" in metadata), None)
+            names = (metadata[moved + " from"], metadata.get(moved + " to")) if moved else (old_path[2:],) * 2
+            found = names == (old_path[2:], new_path[2:])
+        if found:
+            raise ValueError(
+                f"the diff uses git's mnemonic prefixes ({old}/ and {new}/), which do not match report paths; "
+                "regenerate it with: git -c diff.mnemonicPrefix=false diff ..."
+            )
+
+
 def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     """Return one file, its copy flag (also for binary copies), and the next index."""
     line = lines[idx]
@@ -476,8 +510,14 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     metadata: Dict[str, str] = {}
     binary = False
     hunks: List[Hunk] = []
+    header = ""
     if line.startswith("diff --git "):
-        paths = _parse_diff_git_header(line[len("diff --git "):])
+        header = line[len("diff --git "):]
+        try:
+            paths = _parse_diff_git_header(header)
+        except ValueError:
+            _reject_mnemonic_prefixes(header, None, {})
+            raise
         idx += 1
     elif line.startswith("--- "):
         headers = _file_headers(lines, idx)
@@ -525,6 +565,8 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
             raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
         idx += 1
 
+    if paths is not None:
+        _reject_mnemonic_prefixes(header, paths, metadata)
     action = _git_status(paths, headers, metadata) if paths is not None else ""
     pair = headers if headers is not None else paths
     assert pair is not None
