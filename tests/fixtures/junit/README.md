@@ -19,4 +19,5 @@ Core change in most pairs: one test breaks, one is skipped, one is removed, one 
 | `mocha-xunit` | Mocha 12.0.3 built-in `xunit` reporter |
 | `playwright*` | @playwright/test 1.66.1 (`-projects`: two projects; `-retry`: `--retries=2`) |
 | `xmlrunner-subtests` | unittest-xml-reporting 4.0.0, `--outsuffix ci`; one `subTest` starts failing, one test stays |
+| `jest-junit-todo-change` | Jest 30.5.2, jest-junit 17.0.0; a passing test becomes `test.todo` |
 | `cucumber`, `jasmine-reporters` | @cucumber/cucumber 13.3.0 `junit`; Jasmine 7.1.0, jasmine-reporters 2.5.2 |

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import diagnose
 import testhealth
 
 REPORTS = Path(__file__).parent / "tests" / "fixtures" / "junit"
@@ -37,6 +38,11 @@ def fixture(name):
     reports = [testhealth.read_report(REPORTS / f"{name}.{side}.junit", strict_totals=False)
                for side in ("base", "head")]
     return testhealth.compare_reports(*reports, comparable=True)
+
+
+def explain(test_report):
+    coverage = {"before": (5, 10), "after": (5, 10), "files": []}
+    return diagnose.diagnose(coverage, test_report)
 
 
 def nonzero(counts):
@@ -74,6 +80,46 @@ class GateOnUnmatchedFailure(unittest.TestCase):
                 self.assertEqual(report["presence"]["unmatched_failure_scopes"], scopes)
                 self.assertEqual(testhealth.gate_result(report, fail_on_regression=True)[0],
                                  2 if scopes else 0)
+
+
+class TotalsThatDisagree(unittest.TestCase):
+    def test_jest_test_turned_into_todo_is_not_called_unchanged(self):
+        # jest-junit writes the todo as a passing testcase; only tests="1" differs.
+        result = explain(fixture("jest-junit-todo-change"))
+        self.assertEqual(result["severity"], "caution")
+        self.assertIn("A test report's own totals disagree with the tests it lists; "
+                      "the listed tests are used.", result["facts"])
+        self.assertNotIn("no changes seen", " ".join(result["facts"]))
+
+
+class FailuresAreNamed(unittest.TestCase):
+    def test_ambiguous_failures_are_named(self):
+        # Two projects share names, so breaks, hard and the rest cannot be matched.
+        result = explain(compare(xml(case("a") * 2 + case("hard") * 2),
+                                 xml(case("a") * 2 + case("hard") + case("hard", FAIL))))
+        self.assertIn("Failing in the newer run without a matched older result: 1 (c::hard).",
+                      result["facts"])
+
+    def test_at_most_three_names(self):
+        result = explain(compare(xml(case("k")), xml(case("k") + "".join(case(f"n{i}", FAIL) for i in range(5)))))
+        self.assertIn("Failing in the newer run without a matched older result: 5 "
+                      "(c::n0, c::n1, c::n2, and 2 more).", result["facts"])
+
+    def test_unknown_outcomes_are_named(self):
+        result = explain(compare(xml(case("a")), xml(case("a", "<flakyFailure/>"))))
+        self.assertIn("Outcome unknown in the newer run (for example retried): 1 (c::a).", result["facts"])
+
+
+class TimestampHint(unittest.TestCase):
+    def test_needs_unmatched_suites_on_both_sides(self):
+        stamped = xml(case("a"), "c-20260101000000")
+        for label, base, head, hinted in (
+            ("both", stamped, xml(case("a"), "c-20260101000001"), True),
+            ("one", stamped, xml(case("a"), "c"), False),
+        ):
+            with self.subTest(label):
+                checks = " ".join(explain(compare(base, head))["checks"])
+                self.assertEqual("--outsuffix ci" in checks, hinted)
 
 
 if __name__ == "__main__":

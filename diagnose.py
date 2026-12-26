@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fractions import Fraction
+import re
 import unicodedata
 from typing import List, Optional
 
@@ -148,10 +149,27 @@ def _read_tests(test_report: dict):
     add("recovered", "Failing before, now passing")
     add("resumed", "Skipped before, not skipped now")
     add("ambiguous_identity", "Could not be matched reliably (duplicate or incomplete identity)")
+
+    def has_status(row, statuses):
+        records = row["head_records"] if "head_records" in row else [row["head"]]
+        return any(record and record["status"] in statuses for record in records)
+
+    # These categories already say that the tests they name fail.
+    named_failing = ("regression", "persistent_failure", "failure_kind_changed")
+    unnamed = [_case_name(r) for r in rows
+               if r["category"] not in named_failing and has_status(r, ("failure", "error"))]
+    if unnamed:
+        facts.append(f"Failing in the newer run without a matched older result: {len(unnamed)} "
+                     f"({_names(unnamed)}).")
+    unknown = [_case_name(r) for r in rows if has_status(r, ("unknown",))]
+    if unknown:
+        facts.append(f"Outcome unknown in the newer run (for example retried): {len(unknown)} "
+                     f"({_names(unknown)}).")
     facts.append(f"Newer test run: {after['passed']} passed, {failing} failing, "
                  f"{after['skipped']} skipped, {after['unknown']} unknown.")
 
-    if base.get("summary_mismatches") or head.get("summary_mismatches"):
+    mismatched = bool(base.get("summary_mismatches") or head.get("summary_mismatches"))
+    if mismatched:
         facts.append("A test report's own totals disagree with the tests it lists; the listed tests are used.")
         checks.append("Some test tools count retries, subtests or skipped tests differently. "
                       "Check the test log if the numbers matter.")
@@ -188,6 +206,14 @@ def _read_tests(test_report: dict):
     if after["unknown"]:
         checks.append("Some test outcomes are unknown (for example retries); check the test logs.")
 
+    def timestamped(category):
+        return any(re.search(r"-[0-9]{14}\Z", suite["name"])
+                   for r in rows if r["category"] == category for suite in r["identity"]["suite"])
+
+    if timestamped("baseline_only") and timestamped("candidate_only"):
+        checks.append("Unmatched suite names end in 14 digits, which may be a run time. With "
+                      "unittest-xml-reporting, use --outsuffix ci on both runs.")
+
     new_bad = any(
         r["category"] == "candidate_only" and r["head"]["status"] != "passed" for r in rows
     )
@@ -195,6 +221,7 @@ def _read_tests(test_report: dict):
         failing or after["unknown"] or skipped_up or new_bad or absent
         or counts["newly_skipped"] or not head["records"] or not base["records"]
         or head["records"] < base["records"] or counts["ambiguous_identity"]
+        or mismatched
     )
     changed = before != after or any(counts[k] for k in (
         "regression", "recovered", "newly_skipped", "resumed", "failure_kind_changed",
