@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="15" failures="10" errors="0" time="0.070605395">
+    <testsuite name="a.test.mjs" timestamp="2026-12-26T14:41:42.900Z" hostname="host" tests="14" failures="9" errors="0" skipped="4" time="0.070605395">
+        <testcase classname="a.test.mjs" name="cart &gt; api 0" time="0.004304339">
+            <failure message="Cannot read properties of undefined (reading &apos;items&apos;)" type="TypeError">
+TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+ ❯ a.test.mjs:4:50
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; api 1" time="0.000982172">
+            <failure message="Cannot read properties of undefined (reading &apos;items&apos;)" type="TypeError">
+TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+ ❯ a.test.mjs:4:50
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; api 2" time="0.00071188">
+            <failure message="Cannot read properties of undefined (reading &apos;items&apos;)" type="TypeError">
+TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+ ❯ a.test.mjs:4:50
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; eq" time="0.005903277">
+            <failure message="expected { a: 1 } to deeply equal { a: 2 }" type="AssertionError">
+AssertionError: expected { a: 1 } to deeply equal { a: 2 }
+
+- Expected
++ Received
+
+  {
+-   &quot;a&quot;: 2,
++   &quot;a&quot;: 1,
+  }
+
+ ❯ a.test.mjs:5:32
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; eq2" time="0.001239874">
+            <failure message="expected 1 to be 2 // Object.is equality" type="AssertionError">
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ a.test.mjs:6:29
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; real" time="0.000600378">
+            <failure message="Cannot read properties of undefined (reading &apos;items&apos;)" type="TypeError">
+TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+ ❯ total a.test.mjs:2:29
+ ❯ a.test.mjs:7:20
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; to" time="0.052077043">
+            <failure message="Test timed out in 50ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with &quot;testTimeout&quot;." type="TestTimeoutError">
+TestTimeoutError: Test timed out in 50ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with &quot;testTimeout&quot;.
+ ❯ a.test.mjs:8:2
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; str" time="0.000339223">
+            <failure message="plain string">
+Unknown Error: plain string
+            </failure>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; sk" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; later" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="a.test.mjs" name="cart &gt; ok" time="0.000673197">
+        </testcase>
+        <testcase classname="a.test.mjs" name="hooks &gt; h1" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="a.test.mjs" name="hooks &gt; h2" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="a.test.mjs" name="hooks" time="0.001427505">
+            <failure message="no db" type="Error">
+Error: no db
+ ❯ a.test.mjs:12:45
+            </failure>
+        </testcase>
+    </testsuite>
+    <testsuite name="b.test.mjs" timestamp="2026-12-26T14:41:42.918Z" hostname="host" tests="1" failures="1" errors="0" skipped="0" time="0">
+        <testcase classname="b.test.mjs" name="b.test.mjs" time="0">
+            <failure message="Cannot find module &apos;./nope.mjs&apos; imported from /work/shop/js/vt/b.test.mjs" type="Error">
+Error: Cannot find module &apos;./nope.mjs&apos; imported from /work/shop/js/vt/b.test.mjs
+ ❯ b.test.mjs:1:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: &apos;ERR_MODULE_NOT_FOUND&apos; }
+            </failure>
+        </testcase>
+    </testsuite>
+</testsuites>

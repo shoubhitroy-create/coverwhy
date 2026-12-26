@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "mode": "compare",
+  "advisory_only": true,
+  "status": "observed",
+  "representation": "member_inventory_or_bytes_changed",
+  "archive_bytes_equal": false,
+  "base": {
+    "kind": "wheel",
+    "file_members": 6,
+    "directory_members": 0,
+    "observed_file_categories": {
+      "source_or_configuration": 1,
+      "wheel_metadata": 5
+    },
+    "content_hashing_complete": true,
+    "sensitive_type_filename_candidates": [],
+    "package_metadata_checklist": {
+      "dist_info_roots": 1,
+      "essential_metadata_files": {
+        "METADATA": true,
+        "WHEEL": true,
+        "RECORD": true
+      },
+      "declared_license_targets": {},
+      "metadata_required_headers_present": true
+    },
+    "wheel_record_check": {
+      "status": "matched_nonself_members",
+      "verified_nonself_files": 5,
+      "missing_declared_files": 0,
+      "unlisted_archive_files": 0,
+      "mismatched_files": 0,
+      "withheld_or_unsupported_files": 0,
+      "unsupported_hash_rows": 0,
+      "self_row_present": true,
+      "self_hash_not_possible": true,
+      "findings": []
+    },
+    "compatibility_declarations": {
+      "status": "observed",
+      "requires_python_recorded": true,
+      "requires_dist_records": 1,
+      "entry_point_records": 1,
+      "wheel_tag_records": 1
+    }
+  },
+  "candidate": {
+    "kind": "wheel",
+    "file_members": 7,
+    "directory_members": 0,
+    "observed_file_categories": {
+      "source_or_configuration": 2,
+      "wheel_metadata": 5
+    },
+    "content_hashing_complete": true,
+    "sensitive_type_filename_candidates": [],
+    "package_metadata_checklist": {
+      "dist_info_roots": 1,
+      "essential_metadata_files": {
+        "METADATA": true,
+        "WHEEL": true,
+        "RECORD": true
+      },
+      "declared_license_targets": {},
+      "metadata_required_headers_present": true
+    },
+    "wheel_record_check": {
+      "status": "matched_nonself_members",
+      "verified_nonself_files": 6,
+      "missing_declared_files": 0,
+      "unlisted_archive_files": 0,
+      "mismatched_files": 0,
+      "withheld_or_unsupported_files": 0,
+      "unsupported_hash_rows": 0,
+      "self_row_present": true,
+      "self_hash_not_possible": true,
+      "findings": []
+    },
+    "compatibility_declarations": {
+      "status": "observed",
+      "requires_python_recorded": true,
+      "requires_dist_records": 1,
+      "entry_point_records": 1,
+      "wheel_tag_records": 1
+    }
+  },
+  "counts": {
+    "added": 1,
+    "removed": 0,
+    "content_changed": 3,
+    "same_bytes": 3,
+    "content_withheld": 0
+  },
+  "file_category_count_deltas": {
+    "source_or_configuration": 1
+  },
+  "recorded_file_metadata_changes": 0,
+  "cross_archive_path_spelling_changes": 0,
+  "changes": [
+    {
+      "status": "content_changed",
+      "base": {
+        "record": 1,
+        "category": "source_or_configuration",
+        "size": 25,
+        "sensitive_name_candidate": false
+      },
+      "candidate": {
+        "record": 1,
+        "category": "source_or_configuration",
+        "size": 25,
+        "sensitive_name_candidate": false
+      },
+      "recorded_member_metadata_changed": false
+    },
+    {
+      "status": "content_changed",
+      "base": {
+        "record": 2,
+        "category": "wheel_metadata",
+        "size": 151,
+        "sensitive_name_candidate": false
+      },
+      "candidate": {
+        "record": 3,
+        "category": "wheel_metadata",
+        "size": 152,
+        "sensitive_name_candidate": false
+      },
+      "recorded_member_metadata_changed": false
+    },
+    {
+      "status": "content_changed",
+      "base": {
+        "record": 6,
+        "category": "wheel_metadata",
+        "size": 514,
+        "sensitive_name_candidate": false
+      },
+      "candidate": {
+        "record": 7,
+        "category": "wheel_metadata",
+        "size": 593,
+        "sensitive_name_candidate": false
+      },
+      "recorded_member_metadata_changed": false
+    },
+    {
+      "status": "added",
+      "base": null,
+      "candidate": {
+        "record": 2,
+        "category": "source_or_configuration",
+        "size": 21,
+        "sensitive_name_candidate": false
+      },
+      "recorded_member_metadata_changed": false
+    }
+  ],
+  "compatibility_metadata_changes": {
+    "status": "observed",
+    "package_name": "same_recorded_text",
+    "package_version": "same_recorded_text",
+    "metadata_version": "same_recorded_text",
+    "requires_python": "recorded_text_changed",
+    "wheel_version": "same_recorded_text",
+    "purelib_declaration": "same_recorded_text",
+    "wheel_tag_records_changed": false,
+    "requires_dist_records_removed": 1,
+    "requires_dist_records_added": 1,
+    "provides_extra_records_changed": false,
+    "entry_point_declarations": {
+      "status": "observed",
+      "declaration_presence_changed": false,
+      "added": 0,
+      "removed": 0,
+      "changed": 0
+    }
+  },
+  "limits": [
+    "Saved archive contents only. No installation, execution, resolution, signing or provenance validation.",
+    "Member hashes establish equality of inspected bytes, not whether those bytes are trustworthy or safe.",
+    "Sensitive filename patterns are heuristic; neither a warning nor absence of warnings establishes actual secret exposure.",
+    "Private names and values are withheld by default; review even ordinal references/counts before sharing.",
+    "Different archive representation can mean timestamps, headers, directory entries, ordering or compression."
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "bomFormat": "CycloneDX", "specVersion": "1.6",
+  "components": [
+    {"type":"library","bom-ref":"p1","name":"fastapi","version":"0.1","purl":"pkg:pypi/fastapi@0.1","licenses":[{"license":{"id":"MIT"}}]},
+    {"type":"library","bom-ref":"n1","name":"react","version":"0.1","purl":"pkg:npm/react@0.1","licenses":[{"license":{"id":"MIT"}}]}
+  ]
+}

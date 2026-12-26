@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "mode": "compare",
+  "advisory_only": true,
+  "base": {
+    "status": "observed",
+    "format_version": "1.2",
+    "producer_complete": true,
+    "producer_errored": false,
+    "producer_applyable": true,
+    "issues": [],
+    "counts_scope": "recorded_resources_only",
+    "object_records": 3,
+    "counts": {
+      "no_op": 0,
+      "create": 0,
+      "read": 1,
+      "update": 1,
+      "delete": 1,
+      "destroy_before_create": 0,
+      "create_before_destroy": 0,
+      "forget": 0,
+      "data_state_remove": 0
+    },
+    "managed_destructive_records": 1,
+    "managed_replacement_records": 0,
+    "reported_import_records": 0,
+    "reported_move_records": 0,
+    "deposed_records": 0,
+    "unknown_marked_records": 0,
+    "sensitive_marked_records": 0,
+    "unknown_mask_unreported_records": 3,
+    "sensitive_mask_unreported_records": 3,
+    "deferred_records": 0,
+    "external_drift_records_not_analyzed": null
+  },
+  "candidate": {
+    "status": "observed",
+    "format_version": "1.2",
+    "producer_complete": true,
+    "producer_errored": false,
+    "producer_applyable": true,
+    "issues": [],
+    "counts_scope": "recorded_resources_only",
+    "object_records": 4,
+    "counts": {
+      "no_op": 0,
+      "create": 0,
+      "read": 1,
+      "update": 0,
+      "delete": 1,
+      "destroy_before_create": 1,
+      "create_before_destroy": 1,
+      "forget": 0,
+      "data_state_remove": 0
+    },
+    "managed_destructive_records": 3,
+    "managed_replacement_records": 2,
+    "reported_import_records": 0,
+    "reported_move_records": 0,
+    "deposed_records": 0,
+    "unknown_marked_records": 1,
+    "sensitive_marked_records": 0,
+    "unknown_mask_unreported_records": 3,
+    "sensitive_mask_unreported_records": 4,
+    "deferred_records": 0,
+    "external_drift_records_not_analyzed": null
+  },
+  "scope_verified": false,
+  "limits": [
+    "Recorded plan actions, not an executed operation or outage prediction. Create-before-destroy is not an availability guarantee.",
+    "The tool cannot verify workspace, state lineage, provider configuration, target scope, freshness, or that this plan can be applied.",
+    "External drift, output changes, provisioners, action invocations, resource values and dependency propagation are not analyzed.",
+    "Record references are one-based positions in resource_changes, not line numbers or real-world resource IDs.",
+    "No raw values, identifiers, provider names, paths, import IDs or arbitrary reasons are shown. Review even these counts before sharing.",
+    "Newly destructive means a matched record changed to a destructive planned action. Candidate-only records are separate.",
+    "Disappearing records are not proof of resolved hazards; different workspaces, targeting, moves, or state can invalidate a comparison."
+  ],
+  "status": "observed",
+  "comparison": {
+    "counts": {
+      "newly_destructive": 1,
+      "also_destructive": 1,
+      "now_nondestructive_action": 0,
+      "destructive_candidate_only": 1,
+      "destructive_base_only": 0,
+      "ambiguous_identity": 0,
+      "candidate_only": 0,
+      "base_only": 0,
+      "nondestructive_pair": 1
+    },
+    "metadata_changed_pairs": 1,
+    "records": [
+      {
+        "status": "newly_destructive",
+        "base": {
+          "record": 1,
+          "mode": "managed",
+          "deposed": false,
+          "recorded_move": false,
+          "action": "update",
+          "action_sequence": [
+            "update"
+          ],
+          "action_reason": "not_reported",
+          "replacement_path_count": null,
+          "importing": false,
+          "unknown_fields": "not_reported",
+          "sensitive_before": "not_reported",
+          "sensitive_after": "not_reported"
+        },
+        "candidate": {
+          "record": 1,
+          "mode": "managed",
+          "deposed": false,
+          "recorded_move": false,
+          "action": "destroy_before_create",
+          "action_sequence": [
+            "delete",
+            "create"
+          ],
+          "action_reason": "provider_requires_replacement",
+          "replacement_path_count": 1,
+          "importing": false,
+          "unknown_fields": "marked",
+          "sensitive_before": "not_reported",
+          "sensitive_after": "not_reported"
+        },
+        "metadata": {
+          "action_changed": true,
+          "reason_changed": true,
+          "replacement_paths_changed": null,
+          "replacement_path_reporting_changed": true,
+          "new_replacement_path_count": null,
+          "removed_replacement_path_count": null,
+          "import_marker_changed": false,
+          "unknown_marker_changed": true,
+          "sensitive_marker_changed": false
+        }
+      },
+      {
+        "status": "also_destructive",
+        "base": {
+          "record": 2,
+          "mode": "managed",
+          "deposed": false,
+          "recorded_move": false,
+          "action": "delete",
+          "action_sequence": [
+            "delete"
+          ],
+          "action_reason": "no_resource_configuration",
+          "replacement_path_count": null,
+          "importing": false,
+          "unknown_fields": "not_reported",
+          "sensitive_before": "not_reported",
+          "sensitive_after": "not_reported"
+        },
+        "candidate": {
+          "record": 2,
+          "mode": "managed",
+          "deposed": false,
+          "recorded_move": false,
+          "action": "delete",
+          "action_sequence": [
+            "delete"
+          ],
+          "action_reason": "no_resource_configuration",
+          "replacement_path_count": null,
+          "importing": false,
+          "unknown_fields": "not_reported",
+          "sensitive_before": "not_reported",
+          "sensitive_after": "not_reported"
+        },
+        "metadata": {
+          "action_changed": false,
+          "reason_changed": false,
+          "replacement_paths_changed": null,
+          "replacement_path_reporting_changed": false,
+          "new_replacement_path_count": null,
+          "removed_replacement_path_count": null,
+          "import_marker_changed": false,
+          "unknown_marker_changed": false,
+          "sensitive_marker_changed": false
+        }
+      },
+      {
+        "status": "destructive_candidate_only",
+        "base": null,
+        "candidate": {
+          "record": 3,
+          "mode": "managed",
+          "deposed": false,
+          "recorded_move": false,
+          "action": "create_before_destroy",
+          "action_sequence": [
+            "create",
+            "delete"
+          ],
+          "action_reason": "replacement_requested",
+          "replacement_path_count": null,
+          "importing": false,
+          "unknown_fields": "not_reported",
+          "sensitive_before": "not_reported",
+          "sensitive_after": "not_reported"
+        },
+        "metadata": null
+      }
+    ]
+  }
+}

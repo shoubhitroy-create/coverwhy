@@ -1,0 +1,425 @@
+{
+  "schema": "coverwhy-pr-health-v1",
+  "advisory_only": true,
+  "scope_attested_by_user": false,
+  "overall_status": "review_observations_present",
+  "rows": [
+    {
+      "slot": 1,
+      "family": "coverage",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "covered",
+          "label": "Covered units",
+          "value": "8 -> 8"
+        },
+        {
+          "code": "measured",
+          "label": "Measured units",
+          "value": "20 -> 10"
+        },
+        {
+          "code": "coverage_files_with_loss",
+          "label": "Matched files with covered-unit loss",
+          "value": 0
+        }
+      ],
+      "review_reasons": [
+        "measured_coverage_scope_or_total_changed"
+      ],
+      "change_reasons": [
+        "recorded_coverage_file_observations_changed",
+        "recorded_coverage_increased"
+      ],
+      "uncertainty_reasons": [
+        "coverage_scope_comparability_unverified",
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 2,
+      "family": "tests",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "test_records",
+          "label": "Test records",
+          "value": "415 -> 415"
+        },
+        {
+          "code": "candidate_failed_tests",
+          "label": "Candidate failure/error records",
+          "value": 1
+        },
+        {
+          "code": "new_test_regressions",
+          "label": "Matched test regressions",
+          "value": 1
+        },
+        {
+          "code": "new_test_skips",
+          "label": "Newly skipped matched tests",
+          "value": 0
+        },
+        {
+          "code": "missing_test_identities",
+          "label": "Baseline-only test identities",
+          "value": 0
+        }
+      ],
+      "review_reasons": [
+        "candidate_test_failure_records",
+        "matched_test_regression"
+      ],
+      "change_reasons": [],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 3,
+      "family": "quality",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "lint_findings",
+          "label": "Recorded findings",
+          "value": "1 -> 1"
+        },
+        {
+          "code": "new_lint_findings",
+          "label": "Candidate-only findings",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "new_recorded_lint_findings"
+      ],
+      "change_reasons": [
+        "other_lint_observations_changed"
+      ],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 4,
+      "family": "dependencies",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "dependency_locations",
+          "label": "Recorded dependency locations",
+          "value": "2 -> 2"
+        },
+        {
+          "code": "dependency_added",
+          "label": "Added locations",
+          "value": 0
+        },
+        {
+          "code": "dependency_downgraded",
+          "label": "Recorded downgrades",
+          "value": 0
+        },
+        {
+          "code": "dependency_metadata_changes",
+          "label": "Paired metadata changes",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "recorded_dependency_metadata_changed"
+      ],
+      "change_reasons": [
+        "dependency_location_or_version_changes"
+      ],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 5,
+      "family": "security",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "vulnerability_groups",
+          "label": "Recorded advisory groups",
+          "value": "1 -> 1"
+        },
+        {
+          "code": "new_vulnerability_groups",
+          "label": "New recorded advisory groups",
+          "value": 0
+        },
+        {
+          "code": "candidate_high_critical",
+          "label": "Candidate HIGH/CRITICAL groups",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "candidate_high_or_critical_reported_vulnerabilities"
+      ],
+      "change_reasons": [
+        "other_vulnerability_observations_changed"
+      ],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 6,
+      "family": "benchmark",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "benchmark_pairs",
+          "label": "Compared benchmark pairs",
+          "value": 2
+        },
+        {
+          "code": "benchmark_regressions",
+          "label": "Timing regression candidates",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "reported_timing_regression_candidates"
+      ],
+      "change_reasons": [
+        "reported_timing_improvement_candidates"
+      ],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 7,
+      "family": "api",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "api_breaking_candidates",
+          "label": "Documented breaking-change candidates",
+          "value": 5
+        },
+        {
+          "code": "api_additions",
+          "label": "Additive observations",
+          "value": 0
+        },
+        {
+          "code": "api_unknowns",
+          "label": "Inconclusive contract findings",
+          "value": 2
+        }
+      ],
+      "review_reasons": [
+        "documented_api_breaking_candidates"
+      ],
+      "change_reasons": [],
+      "uncertainty_reasons": [
+        "api_contract_partial_or_unknown",
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 8,
+      "family": "terraform",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "destructive_plan_records",
+          "label": "Candidate destructive planned records",
+          "value": 3
+        },
+        {
+          "code": "new_destructive_actions",
+          "label": "Matched newly destructive records",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "destructive_actions_recorded_in_candidate_plan"
+      ],
+      "change_reasons": [],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 10,
+      "family": "http",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "http_requests",
+          "label": "Listed HTTP requests",
+          "value": "6 -> 7"
+        },
+        {
+          "code": "http_errors",
+          "label": "Listed HTTP error responses",
+          "value": "1 -> 1"
+        },
+        {
+          "code": "http_new_errors",
+          "label": "Matched new HTTP error responses",
+          "value": 1
+        },
+        {
+          "code": "http_new_no_response",
+          "label": "Matched new no-response records",
+          "value": 0
+        },
+        {
+          "code": "http_slower_pairs",
+          "label": "Matched recorded duration increases",
+          "value": 2
+        }
+      ],
+      "review_reasons": [
+        "http_error_observations_increased_or_changed"
+      ],
+      "change_reasons": [
+        "http_request_status_or_duration_changes"
+      ],
+      "uncertainty_reasons": [
+        "http_scope_or_request_identity_inconclusive",
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 11,
+      "family": "web-quality",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "lighthouse_new_a11y_failures",
+          "label": "New reported binary accessibility failures",
+          "value": 1
+        },
+        {
+          "code": "lighthouse_increased_metrics",
+          "label": "Recorded lab metric increases",
+          "value": 2
+        }
+      ],
+      "review_reasons": [
+        "new_reported_lighthouse_accessibility_failures"
+      ],
+      "change_reasons": [
+        "reported_lighthouse_lab_metric_increases"
+      ],
+      "uncertainty_reasons": [
+        "lighthouse_accessibility_evidence_inconclusive",
+        "web_quality_scope_or_report_inconclusive",
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 12,
+      "family": "ci-doctor",
+      "status": "review_observed",
+      "metrics": [
+        {
+          "code": "ci_partial_log_units",
+          "label": "Partial saved log units",
+          "value": 0
+        },
+        {
+          "code": "ci_listed_jobs",
+          "label": "Listed CI jobs",
+          "value": 3
+        },
+        {
+          "code": "ci_failed_jobs",
+          "label": "Recorded failing jobs",
+          "value": 1
+        },
+        {
+          "code": "ci_failed_without_logs",
+          "label": "Failing jobs without paired logs",
+          "value": 1
+        }
+      ],
+      "review_reasons": [
+        "recorded_ci_failure_or_timeout"
+      ],
+      "change_reasons": [],
+      "uncertainty_reasons": [
+        "ci_job_evidence_incomplete_or_noncomplete",
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    },
+    {
+      "slot": 13,
+      "family": "tests",
+      "status": "missing",
+      "metrics": [],
+      "review_reasons": [],
+      "change_reasons": [],
+      "uncertainty_reasons": [
+        "expected_report_not_supplied"
+      ],
+      "provenance": "unavailable"
+    },
+    {
+      "slot": 9,
+      "family": "package",
+      "status": "needs_evidence",
+      "metrics": [
+        {
+          "code": "package_files",
+          "label": "Distribution file members",
+          "value": "6 -> 7"
+        },
+        {
+          "code": "package_changed_files",
+          "label": "Changed member bytes",
+          "value": 3
+        },
+        {
+          "code": "package_added_files",
+          "label": "Added members",
+          "value": 1
+        },
+        {
+          "code": "package_sensitive_paths",
+          "label": "Candidate sensitive filename hints",
+          "value": 0
+        }
+      ],
+      "review_reasons": [],
+      "change_reasons": [
+        "distribution_bytes_or_inventory_changed"
+      ],
+      "uncertainty_reasons": [
+        "common_pr_scope_not_attested"
+      ],
+      "provenance": "not_requested"
+    }
+  ],
+  "counts": {
+    "review_observed": 11,
+    "needs_evidence": 1,
+    "changes_observed": 0,
+    "no_selected_change_observed": 0,
+    "missing": 1,
+    "invalid": 0
+  }
+}

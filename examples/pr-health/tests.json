@@ -1,0 +1,119 @@
+{
+  "baseline": {
+    "aggregate_checks": 4,
+    "duplicate_identities": 0,
+    "duplicate_records": 0,
+    "executed_records": 415,
+    "outcomes": {
+      "error": 0,
+      "failure": 0,
+      "passed": 415,
+      "skipped": 0,
+      "unknown": 0
+    },
+    "records": 415,
+    "retry_marked_records": 0,
+    "suite_count": 1,
+    "suites_without_tests_count": 0
+  },
+  "caller_labels": {
+    "baseline_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "scope_label": null
+  },
+  "candidate": {
+    "aggregate_checks": 4,
+    "duplicate_identities": 0,
+    "duplicate_records": 0,
+    "executed_records": 415,
+    "outcomes": {
+      "error": 0,
+      "failure": 1,
+      "passed": 414,
+      "skipped": 0,
+      "unknown": 0
+    },
+    "records": 415,
+    "retry_marked_records": 0,
+    "suite_count": 1,
+    "suites_without_tests_count": 0
+  },
+  "change_counts": {
+    "ambiguous_identity": 0,
+    "baseline_only": 0,
+    "candidate_only": 0,
+    "failure_kind_changed": 0,
+    "newly_skipped": 0,
+    "persistent_failure": 0,
+    "recovered": 0,
+    "regression": 1,
+    "resumed": 0,
+    "unchanged": 414,
+    "unknown_outcome": 0
+  },
+  "changes": [
+    {
+      "base": {
+        "duration_seconds": null,
+        "status": "passed"
+      },
+      "category": "regression",
+      "head": {
+        "duration_seconds": null,
+        "status": "failure"
+      },
+      "identity": {
+        "classname": "tests.test_tbutils",
+        "file": null,
+        "name": "test_exception_info",
+        "suite": [
+          {
+            "kind": "testsuite",
+            "name": "pytest",
+            "package": ""
+          }
+        ]
+      }
+    }
+  ],
+  "decision": {
+    "exit_code": 0,
+    "messages": [
+      "advisory only; not a passing-test verdict"
+    ]
+  },
+  "format": "junit-xml",
+  "possible_identity_changes": [],
+  "possible_identity_changes_omitted": 0,
+  "presence": {
+    "new_identities": 0,
+    "newly_absent_by_baseline_outcome": {
+      "error": 0,
+      "failure": 0,
+      "passed": 0,
+      "skipped": 0,
+      "unknown": 0
+    },
+    "newly_absent_identities": 0,
+    "record_count_changed_identities": 0,
+    "unmatched_failure_scopes": 0,
+    "unmatched_skip_scopes": 0
+  },
+  "schema_version": 1,
+  "scope": {
+    "comparable_asserted": true,
+    "gate_uncertainty": [],
+    "matched_identities": 415,
+    "timing_comparable_asserted": false
+  },
+  "timing": {
+    "changes": [],
+    "matched_passing_missing_duration": 414,
+    "matched_passing_with_durations": 0,
+    "policy": {
+      "min_base_seconds": "0.1",
+      "min_change_pct": "50",
+      "min_change_seconds": "0.1"
+    }
+  }
+}
