@@ -863,7 +863,7 @@ function stripDoctype(text){
   const literal="(?:\"[^\"]*\"|'[^']*')", publicId="(?:\"[-\\r\\n a-zA-Z0-9'()+,./:=?;!*#@$_%]*\"|'[-\\r\\n a-zA-Z0-9()+,./:=?;!*#@$_%]*')";
   const doctype=new RegExp("^<!DOCTYPE[ \\t\\r\\n]+coverage[ \\t\\r\\n]+(?:SYSTEM|PUBLIC[ \\t\\r\\n]+"+publicId+")[ \\t\\r\\n]+"+literal+"[ \\t\\r\\n]*>").exec(rest);
   if(!doctype){
-    const hint=/^<!DOCTYPE[ \t\r\n]+report[ \t\r\n][^>]*JACOCO/i.test(rest)
+    const hint=/^<!DOCTYPE[ \t\r\n]+report[ \t\r\n\[>]/.test(rest)
       ?"This is a JaCoCo XML report, which is not supported. Convert it to Cobertura XML (for example with cover2cover) and choose that file."
       :/^<!DOCTYPE[ \t\r\n]+html[ \t\r\n>]/i.test(rest)?"This is an HTML page, not a coverage report. Choose the Go, coverage.py JSON, LCOV or Cobertura XML file.":"";
     xmlFail("DTD declarations, entities and external references are forbidden",hint);
@@ -1379,7 +1379,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 </html>\n`;
 
   const branchNote=(report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"")+
-    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(t)}</p>`).join("");
+    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(pageNote(t))}</p>`).join("");
   if(report.mode==="single"){
     const [cov,tot]=report.total;
     const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_total");
@@ -1432,6 +1432,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
   );
 }
 
+const pageNote=t=>t.replace("with --normalize-separators.","with “Normalize separators” ticked (under Options).");
 const pp=v=>(v>0?"+":"")+pyFixed(v,3)+" pp";
 let state={mode:"demo",rawBase:null,rawHead:null,view:"file",lastReport:null};
 
@@ -1521,7 +1522,7 @@ function renderReport(r,label){
   };
   $("bars").replaceChildren();
   $("branch-notice").hidden=!r.branch_data_ignored;
-  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+t).join(" ");
+  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+pageNote(t)).join(" ");
   $("notes").hidden=!(r.notes||[]).length;
   const v=$("verdict");
   let d;
@@ -1696,17 +1697,26 @@ function recompute(){
 let revision=0;
 const HINT="Drop a report here, or choose a file";
 $("base-hint").textContent=$("head-hint").textContent=HINT;
+// The chosen File per side. A picker's own list is emptied on click, so cancelling must not lose it.
+const picked={base:null,head:null};
+// Each File is read once: after it changes on disk a second read can fail.
+const reads=new WeakMap();
 async function readInput(file,hintEl,side){
   if(!file){hintEl.textContent=HINT;return null;}
   hintEl.textContent=file.name+" ("+Math.max(1,Math.round(file.size/1024))+" KiB)";
   if(file.size>10*1024*1024)throw Error(side+" report: Use the CLI for files over 10 MiB.");
-  return {bytes:new Uint8Array(await file.arrayBuffer()),name:file.name};
+  if(!reads.has(file))reads.set(file,file.arrayBuffer().then(buffer=>({bytes:new Uint8Array(buffer),name:file.name})));
+  try{return await reads.get(file);}
+  catch(e){
+    reads.delete(file);
+    throw Error(side+" report: could not read the file; it may have changed since you chose it. Choose it again.");
+  }
 }
 
 async function handleFiles(){
   const id=++revision;
-  const fBase=$("base").files[0]||null;
-  const fHead=$("head").files[0]||null;
+  const fBase=picked.base;
+  const fHead=picked.head;
   if(!fBase&&!fHead){
     state.mode="empty";state.rawBase=null;state.rawHead=null;
     $("base-hint").textContent=HINT;
@@ -1725,7 +1735,7 @@ async function handleFiles(){
     // With one report loaded the reader still needs the other picker, so stay here.
     if(state.lastReport&&fBase&&fHead)showResult();
   }catch(e){
-    if(id===revision){state.mode="read-error";$("err").textContent=e.message;}
+    if(id===revision){state.mode="read-error";$("sr-status").textContent="";$("err").textContent=e.message;}
   }
 }
 
@@ -1739,6 +1749,7 @@ function wireDrop(zoneId,inputId){
       const dt=new DataTransfer();
       dt.items.add(e.dataTransfer.files[0]);
       input.files=dt.files;
+      picked[inputId]=input.files[0];
       handleFiles();
       if(e.dataTransfer.files.length>1)$(inputId+"-hint").textContent+=" · only the first of the dropped files is used";
     }
@@ -1749,6 +1760,7 @@ function wireDemo(id){
   $(id).onclick=()=>{
     revision++;
     $("base").value=$("head").value="";
+    picked.base=picked.head=null;
     $("base-hint").textContent=HINT;
     $("head-hint").textContent=HINT;
     state.mode=id;state.rawBase=null;state.rawHead=null;
@@ -1759,9 +1771,11 @@ function wireDemo(id){
 for(const id of DEMO_BTNS)wireDemo(id);
 wireDrop("drop-base","base");
 wireDrop("drop-head","head");
-$("base").onchange=$("head").onchange=handleFiles;
-// Picking the same path again fires no change event, so a regenerated report would keep its old result.
-for(const id of ["base","head"])$(id).onclick=()=>{if($(id).value){$(id).value="";handleFiles();}};
+for(const id of ["base","head"]){
+  $(id).onchange=()=>{picked[id]=$(id).files[0]||null;handleFiles();};
+  // Picking the same path again fires no change event unless the list is emptied first.
+  $(id).onclick=()=>{$(id).value="";};
+}
 $("format").onchange=recompute;
 $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
@@ -1780,6 +1794,7 @@ $("view-pkg").onclick=()=>{state.view="package";recompute();};
 $("clear").onclick=()=>{
   revision++;
   $("base").value=$("head").value="";
+  picked.base=picked.head=null;
   $("exclude").value=$("search").value="";
   $("format").value="auto";
   $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;
