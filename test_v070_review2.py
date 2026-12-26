@@ -296,8 +296,8 @@ class DocumentClaims(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\((?!http|#)([^)#]+)", text):
                 self.assertTrue((ROOT / name).parent.joinpath(link).exists(), (name, link))
-        self.assertIn('RELEASED_VERSION="0.7.0"', self.read("docs/index.html"))
-        self.assertIn("pip install coverwhy==0.7.0", self.read("README.md"))
+        self.assertIn('RELEASED_VERSION="0.7.1"', self.read("docs/index.html"))
+        self.assertIn("pip install coverwhy==0.7.1", self.read("README.md"))
         self.assertNotIn("Preview: not in the published CLI yet", self.read("README.md"))
 
 

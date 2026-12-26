@@ -24,7 +24,7 @@ CoverWhy is now useful with a single failing test report. No new runtime depende
 - The page opens with test reports; the coverage view is at `#coverage`.
 - `coverwhy-tests` with one file still exits 2, and now names the command to use.
 
-## [0.7.1] - unreleased
+## [0.7.1] - 2026-12-26
 
 Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, flags or runtime dependencies. Default JSON keys keep their names and types.
 
