@@ -64,6 +64,8 @@ coverwhy-tests baseline.xml candidate.xml --comparable --comparable-timing \
 - `--fail-on-skip` does the same when a previously passing record is absent and a new skipped record
   has the same class and file (or the same suite and class when no file is written).
   A skip inside a unittest-xml-reporting `subTest` looks like this.
+- These two checks cannot tell a rename from a removal: renaming a failing or skipped test while removing a
+  passing test of the same class also exits 2, on purpose, because netting counts could hide a real failure.
 - Other scope or count changes are advisory, not arbitrary blocking thresholds.
   A report whose declared aggregates contradict its records is invalid.
 
@@ -141,7 +143,9 @@ We generated reports with each tool and compared them with results written down 
 `coverwhy-tests` is stricter: because it can fail a build, it rejects reports whose totals disagree with their tests.
 If fewer than half of the tests in the smaller report (of two or more) can be matched, the diagnosis says that test changes
 are not reliable.
-A test file that stops loading in Vitest or Jest shows as absent tests, which `--fail-on-regression` alone does not fail.
+A test file that stops loading shows its tests as absent. With Vitest, `--fail-on-regression` then exits 2,
+because the file's error is listed in the same suite. Jest with jest-junit's default settings writes no record
+for that file, so the gate still passes.
 
 ## Additional report keys (unreleased)
 

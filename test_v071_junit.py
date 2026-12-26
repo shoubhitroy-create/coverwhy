@@ -131,6 +131,22 @@ class GateOnUnmatchedSkip(unittest.TestCase):
                          (1, ["test newly skipped", self.REASON]))
 
 
+class RenameBesideRemoval(unittest.TestCase):
+    def test_stays_inconclusive(self):
+        # Nothing got worse, but the reports cannot show that: "old" may be "new", or "gone" may be.
+        for child, gate in ((FAIL, "fail_on_regression"), ("<skipped/>", "fail_on_skip")):
+            with self.subTest(gate):
+                report = compare(xml(case("keep") + case("gone") + case("old", child)),
+                                 xml(case("keep") + case("new", child)), comparable=True)
+                self.assertEqual(testhealth.gate_result(report, **{gate: True})[0], 2)
+
+
+class FileThatStopsLoading(unittest.TestCase):
+    def test_vitest_makes_the_regression_gate_inconclusive(self):
+        report = fixture("vitest-files")
+        self.assertEqual(testhealth.gate_result(report, fail_on_regression=True), (2, [UNMATCHED_FAILURE]))
+
+
 class TotalsThatDisagree(unittest.TestCase):
     def test_jest_test_turned_into_todo_is_not_called_unchanged(self):
         # jest-junit writes the todo as a passing testcase; only tests="1" differs.
