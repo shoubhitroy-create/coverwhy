@@ -218,6 +218,10 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
     body_lines = _lines(body)
     first = message_lines[0] if message_lines else ""
     rest = message_lines[1:]
+    if _is_noise(first):  # the message holds the test's whole output
+        found, following = _from_body(message_lines, name)
+        if found:
+            first, rest = found, following
     phase = _PHASES.get(first.lower())
     # Some tools put only the test's own name, or a fixed word, in the message.
     if phase or first.lower() in _GENERIC_MESSAGES or _only_names(first, name):
@@ -289,7 +293,10 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
 
 
 def _skip_reason(type_attr: str, message: str, body: str) -> str:
-    first = next(iter(_lines(message)), "")
+    lines = _lines(message)
+    first = lines[0] if lines else ""
+    if _is_noise(first):  # gotestsum puts the test's whole output in the message
+        first = _from_body(lines, "")[0] or first
     if first.lower() in _GENERIC_MESSAGES:
         first = _from_body(_lines(body), "")[0]
     if first.lower() in _GENERIC_MESSAGES:

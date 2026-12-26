@@ -118,6 +118,13 @@ class OneRun(Base):
         self.assertEqual(self.title(body=body, type_attr="java.lang.IllegalStateException"),
                          "java.lang.IllegalStateException: (no message) at shop.Cart.total")
 
+    def test_gotestsum_skip_message_holds_the_output(self):
+        message = "=== RUN   TestPage\n    shop_test.go:10: needs a browser\n--- SKIP: TestPage (0.00s)\n"
+        text = suite(case("a", "skipped", message), case("b", "failure", message))
+        result = self.one(text)
+        self.assertEqual(result["skips"][0]["reason"], "needs a browser")
+        self.assertEqual(result["clusters"][0]["signature"], "needs a browser")
+
     def test_dotnet_writes_a_space_before_the_colon(self):
         result = self.one(suite(case("a", "failure", "System.InvalidOperationException : no answer", type_attr="failure")))["clusters"][0]
         self.assertEqual((result["type"], result["kind"], result["signature"]),

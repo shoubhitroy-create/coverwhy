@@ -2030,6 +2030,10 @@ function failureKind(type,text,phase){
 function signFailure(typeAttr,message,body,name){
   const messageLines=tLines(message),bodyLines=tLines(body);
   let first=messageLines[0]||"",rest=messageLines.slice(1);
+  if(isNoise(first)){
+    const [found,following]=fromBody(messageLines,name);
+    if(found){first=found;rest=following;}
+  }
   let phase=PHASES.get(first.toLowerCase())||null;
   const generic=()=>GENERIC_MESSAGES.has(first.toLowerCase());
   if(phase||generic()||onlyNames(first,name)){
@@ -2084,7 +2088,9 @@ function signFailure(typeAttr,message,body,name){
   return [{type:type||null,text:shown,phase,kind:failureKind(type||null,shown,phase),masked:used},tClip(text,T_LIMITS.line)];
 }
 function skipReason(typeAttr,message,body){
-  let first=tLines(message)[0]||"";
+  const lines=tLines(message);
+  let first=lines[0]||"";
+  if(isNoise(first))first=fromBody(lines,"")[0]||first;
   if(GENERIC_MESSAGES.has(first.toLowerCase()))first=fromBody(tLines(body),"")[0];
   if(GENERIC_MESSAGES.has(first.toLowerCase()))first="";
   if(typeAttr==="pytest.xfail")return tClip("expected failure"+(first?": "+first:""),200);

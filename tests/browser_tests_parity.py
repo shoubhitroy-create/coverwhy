@@ -102,13 +102,13 @@ def hand_cases():
         ("thread 'main' panicked at src/lib.rs:5:9", "noise\nthread 'main' panicked at src/lib.rs:5:9:\ndisk full\nnote: x"), ("src/lib.rs:5:9", ""),
         ("a == b", "FAILED:\n  REQUIRE( a == b )\nwith expansion:\n  1 == 2\nat f.cpp:3"), ("", "M::NAME with data (0, 2)\nFailed asserting that x.\n--- Expected\n+++ Actual\n-'a'\n+'b'\n/p/x.php:12"),
         ("assert [1] == [2]\n  At index 0\n  Use -v to get more diff\n  Full diff:", ""), ("Failed", "    a_test.go:1: x\n    a_test.go:2: x\n    a_test.go:3: y"),
-        ("Lists differ:", "ignored"), ("a:\n- 1\n+ 2\n====\nb\na:\nc", ""),
+        ("=== RUN T\n    x_test.go:1: why\n--- FAIL: T", ""), ("Lists differ:", "ignored"), ("a:\n- 1\n+ 2\n====\nb\na:\nc", ""),
     ]
     for index, (message, body) in enumerate(messages):
         escaped = body.replace("&", "&amp;").replace("<", "&lt;")
         for type_attr in ("", "Error", "java.lang.AssertionError", "TestTimeoutError"):
             yield f"message {index} {type_attr}", suite("".join(case("NAME" + str(i) if i else "NAME", failure(message, escaped, type_attr=type_attr)) for i in range(2)))
-    for index, (message, body) in enumerate([("Skipped", "x_test.go:1: why"), ("true", ""), ("needs docker", "z"), ("", "line")]):
+    for index, (message, body) in enumerate([("Skipped", "x_test.go:1: why"), ("=== RUN T\n    x_test.go:1: why\n--- SKIP: T", ""), ("true", ""), ("needs docker", "z"), ("", "line")]):
         for type_attr in ("pytest.xfail", "pytest.skip", ""):
             yield f"skip {index} {type_attr}", suite(case("a", f"<skipped type='{type_attr}' message={quoteattr(message)}>{body}</skipped>"))
 
