@@ -912,6 +912,10 @@ def compare_dirs(base_dir, head_dir, *, normalize_separators=False, exclude=(), 
 
 def parse_threshold(raw, *, name, maximum=None):
     text = str(raw).strip()
+    # Fraction() builds 10**exponent in full, so a few typed characters can hang the run.
+    exponent = re.search(r"[eE][+-]?(\d+)$", text)
+    if len(text) > 100 or (exponent and int(exponent[1]) > 100):
+        raise ValueError(f"invalid {name} value: use at most 100 characters and an exponent from -100 to 100")
     if not text or "_" in text:
         raise ValueError(f"invalid {name} value: {raw!r}")
     try:
