@@ -1,0 +1,4 @@
+# Tests compare exact bytes, so Git must not rewrite line endings in reports on Windows.
+tests/fixtures/** -text
+tests/scenarios/** -text
+examples/** -text

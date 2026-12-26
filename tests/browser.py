@@ -342,6 +342,11 @@ with sync_playwright() as w:
         assert p.evaluate("diagnose(state.lastReport)") == diagnose.diagnose(report), path
         no_overflow()
 
+    # Reports from the producers added for 0.7.1
+    for path in sorted(Path("tests/fixtures/v071").iterdir()):
+        if path.suffix != ".md":
+            parity(path)
+
     # LCOV detection: the first line that is neither blank nor a # comment decides
     record = "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
     with tempfile.TemporaryDirectory() as tmp:
@@ -624,7 +629,9 @@ with sync_playwright() as w:
 
     # The real production page, even before scripts execute, advertises the published CLI.
     html = Path("docs/index.html").read_text(encoding="utf-8")
-    released = coverwhy.__version__
+    # Candidate builds must not tell visitors to install an unpublished package.
+    # Update this alongside the site pins after PyPI publication is verified.
+    released = "0.7.0"
     assert p.evaluate("RELEASED_VERSION") == released
     assert PREVIEW_LABEL not in html
     open_all()
@@ -648,6 +655,126 @@ with sync_playwright() as w:
                                    "v => [v.id, v.impact, v.nodes.map(n => n.target.join(' '))])")
                 assert not found, (width, name, found)
         print("axe-core: no violations")
+
+    # A regenerated report picked again from the same path is read again
+    with tempfile.TemporaryDirectory() as tmp:
+        again = Path(tmp) / "coverage.out"
+
+        def pick():
+            with p.expect_file_chooser() as chooser:
+                p.locator("#head").click()
+            chooser.value.set_files(str(again))
+
+        p.locator("#clear").click()
+        p.locator("#base").set_input_files("examples/base.out")
+        again.write_text("mode: set\na.go:1.1,2.2 1 0\n", encoding="utf-8")
+        pick()
+        p.locator("#change", has_text="-40.000 pp").wait_for(timeout=2000)
+        again.write_text("mode: set\na.go:1.1,2.2 1 1\n", encoding="utf-8")
+        pick()
+        p.locator("#change", has_text="+60.000 pp").wait_for(timeout=2000)
+
+        # Opening a picker and cancelling keeps both reports, by click or by Space
+        for open_picker in (lambda: p.locator("#head").click(), lambda: p.locator("#base").press("Space")):
+            with p.expect_file_chooser():
+                open_picker()  # no file is chosen: the dialog is cancelled
+            p.locator("#norm").evaluate("e => e.click()")  # recompute from what is still chosen
+            assert p.locator("#report").is_visible()
+            assert p.locator("#kind").text_content() == "YOUR REPORTS · STATEMENTS"
+            assert p.locator("#change").text_content() == "+60.000 pp"
+        # Re-picking one side does not read the other again; a failed read clears the old result
+        p.evaluate("""() => {
+            window.realRead = File.prototype.arrayBuffer;
+            window.readNames = [];
+            File.prototype.arrayBuffer = function () {
+                readNames.push(this.name);
+                return Promise.reject(new DOMException("changed", "NotReadableError"));
+            };
+        }""")
+        pick()
+        p.get_by_text("Current report: could not read the file").wait_for(timeout=2000)
+        assert p.locator("#report").is_hidden()
+        assert p.evaluate("readNames") == ["coverage.out"]
+        p.evaluate("() => { File.prototype.arrayBuffer = window.realRead; }")
+        pick()
+        p.locator("#change", has_text="+60.000 pp").wait_for(timeout=2000)
+
+        # The page words the separator note for its own checkbox
+        p.locator("#clear").click()
+        windows = Path(tmp) / "windows.out"
+        windows.write_text("mode: set\napp\\a.go:1.1,2.2 1 1\n", encoding="utf-8")
+        unix = Path(tmp) / "unix.out"
+        unix.write_text("mode: set\napp/a.go:1.1,2.2 1 1\n", encoding="utf-8")
+        p.locator("#base").set_input_files(str(windows))
+        p.locator("#head").set_input_files(str(unix))
+        p.locator("#notes", has_text="Normalize separators").wait_for(timeout=2000)
+        assert "--normalize" not in p.locator("#notes").text_content() + save("#save-html")
+        assert "--normalize-separators" in json.loads(save())["notes"][0]
+
+        big = Path(tmp) / "big.out"
+        big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+        p.locator("#head").set_input_files(str(big))
+        p.get_by_text("Current report: Use the CLI for files over 10 MiB.").wait_for(timeout=2000)
+
+    p.locator("#clear").click()
+    p.evaluate("""() => {
+        const dt = new DataTransfer();
+        for (const name of ["a.out", "b.out"]) dt.items.add(new File(["mode: set\\na.go:1.1,2.2 1 1\\n"], name));
+        document.querySelector("#drop-base").dispatchEvent(
+            new DragEvent("drop", {bubbles: true, cancelable: true, dataTransfer: dt}));
+    }""")
+    p.get_by_text("only the first of the dropped files is used").wait_for(timeout=2000)
+
+    # Exact rounding ties print as the CLI prints them
+    ties = [(1, 160), (1, 800), (3, 160), (7, 160), (1, 16), (3, 3200), (0, 7), (5, 5)]
+    assert p.evaluate("t => t.map(([x, n]) => fmtPct(100 * x / n))", ties) == [f"{100 * x / n:.2f}%" for x, n in ties]
+    values = [x / 64 for x in range(-700, 701)] + [0.0005, 2.675, -7.8125]
+    assert p.evaluate("v => v.map(pp)", values) == [
+        ("+" if v > 0 else "") + f"{v:+.3f}".lstrip("+") + " pp" for v in values]
+
+    # Only an exact 0 or 100 reads as 0 or 100, with the CLI's digits
+    near = [(99999, 100000), (1, 100000), (19999, 20000), (9999, 10000), (10**15 - 1, 10**15),
+            (1, 10**15), (7, 7), (0, 7), (199999, 200000), (1, 200000), (1, 3)]
+    assert p.evaluate("t => t.map(([x, n]) => countText(x, n))", near) == [
+        coverwhy._percent_text(100 * x / n, x in (0, n)) for x, n in near]
+    assert p.evaluate("t => t.map(([x, n]) => fmtPct(100 * x / n))", near) == [
+        coverwhy.format_pct(100 * x / n) for x, n in near]
+    p.locator("#clear").click()
+    p.locator("#head").set_input_files([{"name": "near.info", "mimeType": "text/plain", "buffer": (
+        "SF:a\n" + "".join(f"DA:{i},{int(i > 1)}\n" for i in range(1, 100001)) + "end_of_record\n").encode()}])
+    p.locator("#change", has_text="99.999%").wait_for(timeout=2000)
+    assert "100.00%" not in p.locator("article").text_content()
+    near_html = save("#save-html")
+    assert "99.999%" in near_html and "100.00%" not in near_html
+
+    # Path notes and the delta match the CLI in every format
+    pairs = ((["src\\a.py", "src\\b.py"], ["src/a.py", "src/b.py"]), (["src/a.py"], ["/ci/src/a.py"]),
+             (["/x/a.py"], ["/y/a.py"]), (["src\\a.py"], ["src/c.py"]))
+    for make in (go_text, py_text, lcov_text, xml_text):
+        for base, head in pairs:
+            random.seed(1)
+            data = [make([(n, 1, 3) for n in base]), make([(n, 1, 7) for n in head])]
+            wanted = coverwhy.compare(*[coverwhy.parse_profile(x) for x in data])
+            got = p.evaluate("d => compareProfiles(...d.map(x => parseProfile(x)))", data)
+            assert (got.get("notes"), got["delta_pp"]) == (wanted.get("notes"), wanted["delta_pp"]), (data, got)
+
+    # Uploads of the wrong file say what it is
+    p.locator("#clear").click()
+    jacoco = ('<?xml version="1.0"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">'
+              '<report name="x"/>')
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content, words in (
+            (".coverage", b"SQLite format 3\x00\x10\x00\x9d", "coverage json"),
+            ("coverage-final.json", b'{"/a.js": {"statementMap": {}, "s": {}}}', "Istanbul coverage-final.json"),
+            (".resultset.json", b'{"RSpec": {"coverage": {}, "timestamp": 1}}', "SimpleCov"),
+            ("coverage-summary.json", b'{"total": {"lines": {"pct": 1}}}', "totals only"),
+            ("jacoco.xml", jacoco.encode(), "JaCoCo XML report"),
+            ("index.html", b"<!DOCTYPE html><html></html>", "HTML page"),
+        ):
+            path = Path(tmp) / name
+            path.write_bytes(content)
+            p.locator("#head").set_input_files(str(path))
+            p.locator("#err", has_text=words).wait_for(timeout=2000)
 
     assert not [u for u in requests if not u.startswith(("file:", "blob:"))], requests
     assert not errors, f"Page errors occurred: {errors}"

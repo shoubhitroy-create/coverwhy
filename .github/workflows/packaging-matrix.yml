@@ -94,7 +94,7 @@ jobs:
           cd "$RUNNER_TEMP"
           VER="$("$BIN/coverwhy" --version)"
           echo "version=$VER"
-          test "$VER" = "coverwhy 0.7.0"
+          test "$VER" = "coverwhy 0.7.1"
           "$BIN/coverwhy-baseline" --help > /dev/null
 
           # Real walkthrough fixtures
@@ -111,7 +111,7 @@ jobs:
             "$REPO_DIR/examples/walkthrough/python-swapped-lines/base.json" \
             "$REPO_DIR/examples/walkthrough/python-swapped-lines/head.json" | grep -F "existing newly covered: 4"
 
-          # Formats and diagnosis proposed for 0.7.0, from the installed wheel
+          # Verify the released input formats and diagnosis from the installed wheel
           SC="$REPO_DIR/tests/scenarios/runner-upgrade"
           "$BIN/coverwhy" "$SC/base.lcov.info" "$SC/head.lcov.info" --explain | grep -F "Coverage: 48.00% -> 42.86%."
           "$BIN/coverwhy" "$SC/base.cobertura.xml" "$SC/head.cobertura.xml" --explain \
@@ -193,6 +193,6 @@ jobs:
           # Uninstall & reinstall from sdist
           "$BIN/pip" uninstall -y --quiet coverwhy
           "$BIN/pip" install --quiet --no-deps "$RUNNER_TEMP"/dist/*.tar.gz
-          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.7.0"
+          test "$("$BIN/coverwhy" --version)" = "coverwhy 0.7.1"
           "$BIN/coverwhy-tests" --help > /dev/null
           echo "ALL PACKAGING CHECKS PASSED"

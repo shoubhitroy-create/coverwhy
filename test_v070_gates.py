@@ -145,10 +145,63 @@ class Gates(Case):
     def test_legacy_console_encoding_does_not_crash(self):
         base = self.put("b.info", lcov(1, files=("src/\u65e5\u672c.js",)))
         head = self.put("h.info", lcov(0, files=("src/\u65e5\u672c.js",)))
-        result = subprocess.run([sys.executable, "-B", str(ROOT / "coverwhy.py"), str(base), str(head), "--explain"],
-                                env=dict(os.environ, PYTHONIOENCODING="cp1252"), capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(b"src/\\u65e5\\u672c.js", result.stdout)
+        for encoding, expected in (
+            ("cp1252", b"src/\\u65e5\\u672c.js"),
+            ("cp1252:surrogateescape", b"src/\\u65e5\\u672c.js"),
+            ("cp1252:replace", b"src/??.js"),
+            ("cp1252:ignore", b"src/.js"),
+            ("utf-8:surrogateescape", "src/日本.js".encode("utf-8")),
+        ):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run([sys.executable, "-B", str(ROOT / "coverwhy.py"),
+                                         str(base), str(head), "--explain"],
+                                        env=dict(os.environ, PYTHONIOENCODING=encoding), capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, result.stdout)
+
+    def test_combined_diagnosis_on_legacy_pipe_preserves_outputs_and_gate(self):
+        base = self.put("base report.out", GO.replace(" 1 1", " 2 1") + "f.go:3.1,4.2 2 0\n")
+        head = self.put("head report.out", base.read_text(encoding="utf-8"))
+        before = self.put("base tests.xml",
+                          '<testsuite name="suite"><testcase classname="test" name="café 東京"/></testsuite>')
+        after = self.put("head tests.xml", '<testsuite name="suite"><testcase classname="test" '
+                         'name="café 東京"><failure/></testcase></testsuite>')
+        page = self.tmp / "verdict.html"
+        args = [sys.executable, "-B", str(ROOT / "coverwhy.py"), str(base), str(head), "--tests",
+                str(before), str(after), "--explain"]
+
+        def invoke(encoding, *flags):
+            return subprocess.run([*args, *flags], env=dict(os.environ, PYTHONIOENCODING=encoding),
+                                  capture_output=True, timeout=30)
+
+        legacy = "cp1252:surrogateescape"
+        for encoding, identity in (
+            (legacy, b"caf\xe9 \\u6771\\u4eac"),
+            ("utf-8:surrogateescape", "café 東京".encode("utf-8")),
+        ):
+            with self.subTest(encoding=encoding):
+                for threshold, expected in (("50", 0), ("50.01", 1)):
+                    with self.subTest(threshold=threshold):
+                        result = invoke(encoding, "--min-coverage", threshold)
+                        self.assertEqual(result.returncode, expected, result.stderr)
+                        self.assertIn(b"Diagnosis [caution]:", result.stdout)
+                        self.assertIn(identity, result.stdout)
+                        self.assertEqual(b"Threshold failed:" in result.stderr, bool(expected))
+                        self.assertNotIn(b"Traceback", result.stderr)
+
+        outputs = []
+        for encoding in (legacy, "utf-8:surrogateescape"):
+            result = invoke(encoding, "--json", "--html", str(page))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data["before"], data["after"])
+            self.assertEqual(data["before"], [2, 4])
+            self.assertEqual(data["test_health"]["changes"][0]["identity"]["name"], "café 東京")
+            self.assertIn("do not show what caused", data["diagnosis"]["limits"])
+            html = page.read_bytes()
+            self.assertIn("café 東京".encode("utf-8"), html)
+            outputs.append((result.stdout, html))
+        self.assertEqual(*outputs)
 
 
 if __name__ == "__main__":
