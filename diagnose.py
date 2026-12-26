@@ -210,7 +210,8 @@ def _read_tests(test_report: dict):
     old, new = (r["records"] - r["duplicate_records"] + r["duplicate_identities"] for r in (base, head))
     smaller = min(old, new)
     # Measured against the smaller report, so added tests alone do not count as a mismatch.
-    unreliable = 2 * matched < smaller
+    # A single unmatched test is already fully described by the other sentences.
+    unreliable = smaller >= 2 and 2 * matched < smaller
     if unreliable:
         checks.append("Make both test reports name tests the same way before relying on test changes.")
         parts = {"suite": "suite names", "classname": "class names", "file": "file paths"}
