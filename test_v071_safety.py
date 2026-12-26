@@ -172,5 +172,130 @@ class OperationalErrors(Case):
             self.assertEqual(summary.main(), 2)
 
 
+class HtmlOutput(Case):
+    GOOD = "mode: set\na/b.go:1.1,2.2 1 1\n"
+    BAD = "mode: set\na/b.go:1.1,2.2 1 0\n"
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.put("base.out", self.GOOD)
+        self.head = self.put("head.out", self.BAD)
+
+    def html(self, output, *extra, sources=("base.out", "head.out"), **kwargs):
+        return self.run_py("coverwhy.py", *sources, *extra, "--html", output, **kwargs)
+
+    def assert_is_page(self, path):
+        data = path.read_bytes()
+        self.assertTrue(data.startswith(b"<!doctype html>"))
+        self.assertTrue(data.rstrip().endswith(b"</html>"))
+
+    def assert_refused(self, done, untouched, text):
+        self.assertEqual(done.returncode, 2, done.stdout)
+        self.assertIn("is one of the input files", done.stderr)
+        self.assertEqual(untouched.read_text(encoding="utf-8"), text)
+
+    def leftovers(self):
+        return [p.name for p in self.tmp.rglob(".coverwhy-*")]
+
+    def test_refuses_to_replace_a_report_input(self):
+        # Streams and devices are still written directly, even when stdout is a file.
+        self.assertEqual(self.html(os.devnull).returncode, 0)
+        if os.path.exists("/dev/stdout"):
+            done = self.html("/dev/stdout")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("</html>", done.stdout)
+            with open(self.tmp / "redirected", "w") as out:
+                self.assertEqual(self.html("/dev/stdout", stdout=out).returncode, 0)
+            self.assertNotEqual((self.tmp / "redirected").stat().st_size, 0)
+        for output in ("base.out", "head.out", str(self.head)):
+            with self.subTest(output=output):
+                self.assert_refused(self.html(output), self.base, self.GOOD)
+                self.assertEqual(self.head.read_text(encoding="utf-8"), self.BAD)
+
+    def test_refuses_an_input_reached_through_a_link(self):
+        for make in (os.symlink, os.link):
+            link = self.tmp / f"{make.__name__}.html"
+            try:
+                make(self.head, link)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"cannot create links on this platform: {error}")
+            with self.subTest(make=make.__name__):
+                self.assert_refused(self.html(link.name), self.head, self.BAD)
+
+    def test_refuses_patch_test_and_directory_inputs(self):
+        junit = '<testsuite name="s"><testcase classname="c" name="n"/></testsuite>'
+        tests = [self.put("tb.xml", junit), self.put("th.xml", junit)]
+        self.assert_refused(self.html("th.xml", "--tests", "tb.xml", "th.xml"), tests[1], junit)
+        self.put("c.json", PY)
+        patch = self.put("p.patch", added_file("n.py"))
+        self.assert_refused(self.html("p.patch", "--diff", "p.patch", sources=("c.json", "c.json")),
+                            patch, added_file("n.py"))
+        inner = self.put("bd/sub/r.out", self.GOOD)
+        self.put("hd/sub/r.out", self.GOOD)
+        self.assert_refused(self.html("bd/sub/r.out", sources=("bd", "hd")), inner, self.GOOD)
+        self.assertEqual(self.html("bd/page.html", sources=("bd", "hd")).returncode, 0)
+
+    def test_failed_write_keeps_the_earlier_report_and_success_keeps_its_nature(self):
+        page = self.put("page.html", "earlier report")
+        args = [str(self.base), str(self.head), "--html", str(page)]
+        with mock.patch("os.replace", side_effect=OSError(28, "No space left on device")), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+            coverwhy.main(args)
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("page.html", err.getvalue())
+        self.assertEqual(page.read_text(encoding="utf-8"), "earlier report")
+        self.assertEqual(self.leftovers(), [])
+        # An earlier report is still replaced, keeping its mode; a new one follows the umask.
+        os.chmod(page, 0o640)
+        old = os.umask(0o027)
+        try:
+            self.assertEqual(self.html("page.html").returncode, 0)
+            self.assertEqual(self.html("new.html").returncode, 0)
+        finally:
+            os.umask(old)
+        self.assert_is_page(page)
+        if os.name != "nt":  # Windows keeps only a read-only flag
+            self.assertEqual(page.stat().st_mode & 0o777, 0o640)
+            self.assertEqual((self.tmp / "new.html").stat().st_mode & 0o777, 0o640)
+        # A link stays a link and its target is updated.
+        try:
+            os.symlink(page, self.tmp / "latest.html")
+        except (OSError, NotImplementedError):
+            return  # links are not available here
+        page.write_text("earlier report", encoding="utf-8")
+        self.assertEqual(self.html("latest.html").returncode, 0)
+        self.assertTrue((self.tmp / "latest.html").is_symlink())
+        self.assert_is_page(page)
+        self.assertEqual(self.leftovers(), [])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs RLIMIT_FSIZE and SIGXFSZ")
+    def test_file_size_limit_leaves_no_partial_report(self):
+        import resource
+        import signal
+
+        def limit():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (512, 512))
+
+        page = self.put("page.html", "earlier report")
+        self.assertEqual(self.html("page.html", preexec_fn=limit).returncode, 2)
+        self.assertEqual(page.read_text(encoding="utf-8"), "earlier report")
+        self.assertEqual(self.html("new.html", preexec_fn=limit).returncode, 2)
+        self.assertFalse((self.tmp / "new.html").exists())
+        self.assertEqual(self.leftovers(), [])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs file names that are not valid UTF-8")
+    def test_file_name_that_is_not_text(self):
+        for side in ("bd", "hd"):
+            self.put(f"{side}/x", "")
+            (self.tmp / side / "x").rename(self.tmp / side / os.fsdecode(b"r\xff.out"))
+            (self.tmp / side / os.fsdecode(b"r\xff.out")).write_text(self.GOOD, encoding="utf-8")
+        page = self.put("page.html", "earlier report")
+        done = self.html("page.html", sources=("bd", "hd"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_is_page(page)
+        self.assertIn(rb"r\udcff.out", page.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

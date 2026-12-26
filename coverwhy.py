@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import stat
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -1517,6 +1518,78 @@ def _add_diagnosis(args, report):
     return report["diagnosis"]
 
 
+def _input_files(args):
+    """Every report, patch and test file this run was asked to read."""
+    for path in (args.base, args.head, args.diff, *(args.tests or ())):
+        if path is None:
+            continue
+        if not path.is_dir():
+            yield path
+            continue
+        for dirpath, _, filenames in os.walk(path):
+            for filename in filenames:
+                if os.path.splitext(filename)[1].lower() in PROFILE_SUFFIXES:
+                    yield Path(dirpath, filename)
+
+
+def _same_file(one, other):
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False
+
+
+def _writes_in_place(path, info):
+    """Devices, pipes and this process's own streams cannot be replaced by renaming."""
+    if not stat.S_ISREG(info.st_mode) or os.path.abspath(path).startswith(("/dev/", "/proc/")):
+        return True
+    for descriptor in (1, 2):
+        with contextlib.suppress(OSError):
+            if os.path.samestat(info, os.fstat(descriptor)):
+                return True
+    return False
+
+
+def _write_html(path, content, inputs=()):
+    """Write the HTML report whole or not at all, and never over one of the inputs."""
+    # A file name that is not valid text must not cost the report.
+    data = content.replace("\n", os.linesep).encode("utf-8", "backslashreplace")
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        info = None
+    if info is not None:
+        if stat.S_ISREG(info.st_mode) and any(_same_file(path, source) for source in inputs):
+            raise ValueError(f"--html {path} is one of the input files; choose another output file")
+        # Replacing needs only a writable folder, so keep refusing a read-only report.
+        if _writes_in_place(path, info) or not os.access(path, os.W_OK):
+            path.write_bytes(data)
+            return
+    target = os.path.realpath(path)  # through a link, update what it points to
+    staged = os.path.join(os.path.dirname(target), f".coverwhy-{os.urandom(8).hex()}.tmp")
+    try:
+        try:
+            # Mode 0o666 lets the umask apply, as it does for any new file.
+            descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+        except PermissionError:
+            if info is None:
+                raise
+            path.write_bytes(data)  # a writable report in a read-only folder
+            return
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(data)
+            if info is not None:
+                os.chmod(staged, stat.S_IMODE(info.st_mode))
+            os.replace(staged, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(staged)
+            raise
+    except OSError as error:  # name the report, not the temporary file
+        raise OSError(error.errno, error.strerror, str(path)) from error
+
+
 def _print_report(args, report):
     # GitHub's log reader obeys "##[command]" anywhere in a line, and names come from the reports.
     # The JSON escape decodes to the same text.
@@ -1691,7 +1764,12 @@ def _run(argv):
                 content = render_html(report)
                 if "diagnosis" in report:
                     content = _with_html_diagnosis(content, report["diagnosis"])
-            args.html.write_text(content, encoding="utf-8")
+            inputs = list(_input_files(args))
+            if args.source_root is not None and args.html.suffix.lower() == ".py":
+                root = args.source_root.resolve()
+                if root in args.html.resolve().parents and args.html.exists():
+                    raise ValueError(f"--html {args.html} is a source file under --source-root")
+            _write_html(args.html, content, inputs)
     except (ValueError, OSError) as error:
         parser.error(_printable(error))
 
