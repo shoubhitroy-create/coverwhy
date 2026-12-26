@@ -56,7 +56,11 @@ coverwhy-tests baseline.xml candidate.xml --comparable --comparable-timing \
 - Exit 2: invalid or missing XML, invalid options or an inconclusive gate
   (no comparable scope assertion, no matched identity, empty report,
   ambiguous identity, unknown outcome, or unavailable eligible timing).
-- Scope or count changes are advisory, not arbitrary blocking thresholds.
+- `--fail-on-regression` is also inconclusive (exit 2) when a previously passing record is absent and a
+  new failing or errored record appears in the same suite, class and file (unreleased). The two may be one
+  test under a changed name. unittest-xml-reporting does this when a `subTest` fails: `test_x` becomes
+  `test_x (i=1)`. A real rename that also fails is treated the same way.
+- Other scope or count changes are advisory, not arbitrary blocking thresholds.
   A report whose declared aggregates contradict its records is invalid.
 
 Timing compares paired passing tests only, including faster and slower
@@ -139,7 +143,7 @@ These keys are additive. They describe what the reports contain; none of them pr
 | Key | Meaning |
 | --- | --- |
 | `baseline` / `candidate`: `executed_records`, `retry_marked_records`, `duplicate_identities`, `duplicate_records`, `suites_without_tests_count` | Per-report record counts |
-| `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities` | Identity differences between the reports |
+| `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities`, `unmatched_failure_scopes` | Identity differences between the reports |
 | `possible_identity_changes[]`: `assessment`, `differs`, `baseline_scope`, `candidate_scope`, `matching_names`, `baseline_only_in_scope`, `candidate_only_in_scope` | Unverified hints that records moved to another scope |
 | `possible_identity_changes_omitted` | Hints beyond the output limit |
 

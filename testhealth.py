@@ -527,6 +527,9 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
         reasons.append("ambiguous test identities")
     if any(c.status == "unknown" for c in base.cases + head.cases):
         reasons.append("unknown testcase outcomes")
+    failing = ("failure", "error")
+    passed_scopes = {key[:3] for key in absent if any(c.status == "passed" for c in left[key])}
+    hidden = {key[:3] for key in new if any(c.status in failing for c in right[key])} & passed_scopes
     return {
         "schema_version": 1, "format": "junit-xml", "caller_labels": labels,
         "scope": {"comparable_asserted": comparable, "timing_comparable_asserted": comparable_timing,
@@ -540,6 +543,8 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
         # Includes ambiguous identities, which change_counts classifies separately.
         "presence": {"newly_absent_identities": len(absent), "new_identities": len(new),
                      "newly_absent_by_baseline_outcome": {s: absent_statuses[s] for s in STATUSES},
+                     # Scopes where a passing record is gone and an unmatched one fails.
+                     "unmatched_failure_scopes": len(hidden),
                      "record_count_changed_identities": sum(
                          len(left[k]) != len(right[k]) for k in left.keys() & right.keys())},
         "possible_identity_changes": shifts,
@@ -565,6 +570,11 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
             reasons.append("missing durations for matched passing tests")
         if not report["timing"]["matched_passing_with_durations"]:
             reasons.append("no measured matched passing tests")
+    if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
+        reasons.append("a previously passing record is absent and a new record fails in the same "
+                       "suite, class and file; this may be a regression under a changed test name")
+        if report["change_counts"]["regression"]:
+            reasons.append("previously passing test regressed")
     if reasons:
         return 2, reasons
     violations = []
