@@ -390,10 +390,48 @@ def _read_bounded_text(target):
     return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
 
 
+class _Replay(io.RawIOBase):
+    """Reads of a pipe, keeping what was read so that a later open starts at the beginning."""
+
+    def __init__(self, source, kept):
+        self.source = source
+        self.kept = kept
+        self.position = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        if self.position == len(self.kept):
+            self.kept += self.source.read1(len(buffer))
+        chunk = self.kept[self.position:self.position + len(buffer)]
+        buffer[:len(chunk)] = chunk
+        self.position += len(chunk)
+        return len(chunk)
+
+
+class _Pipe:
+    """The parts of Path that read_profile uses, for input that can only be read once.
+
+    Nothing is read before it is asked for, so the size limits stay those of a file.
+    """
+
+    def __init__(self, path, source):
+        self.suffix = path.suffix
+        self.source = source
+        self.kept = bytearray()
+
+    def open(self, mode="r", encoding=None):
+        stream = io.BufferedReader(_Replay(self.source, self.kept))
+        return stream if "b" in mode else io.TextIOWrapper(stream, encoding=encoding)
+
+    def read_text(self, encoding):
+        with self.open(encoding=encoding) as stream:
+            return stream.read()
+
+
 def _check_utf16(target, fmt):
     """Only the XML parser reads UTF-16; name the encoding instead of failing inside a parser."""
-    if not target.is_file():
-        return  # reading a pipe here would consume the report
     with target.open("rb") as binary:
         data = binary.read(512)
     if fmt == "cobertura" or data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
@@ -408,34 +446,42 @@ def read_profile(path, fmt="auto"):
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
     target = Path(path)
     try:
-        _check_utf16(target, fmt)
-        if fmt == "go":
-            with target.open(encoding="utf-8-sig") as stream:
-                return parse_go(stream)
-        if fmt == "auto":
-            with target.open("rb") as binary:
-                bom = binary.read(2)
-            if bom in (b"\xff\xfe", b"\xfe\xff") or _starts_as_xml(target):
-                return _read_cobertura(target)
-            with target.open(encoding="utf-8-sig") as stream:
-                first_line = stream.readline()
-                if first_line.strip() in {"mode: set", "mode: count", "mode: atomic"}:
-                    def _iter_lines():
-                        yield first_line
-                        yield from stream
-                    return parse_go(_iter_lines())
-        with target.open("rb") as binary:
-            head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
-        lcov_like = head.startswith((b"TN:", b"SF:", b"#")) or target.suffix.lower() in (".info", ".lcov")
-        if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
-            return _read_cobertura(target)
-        if fmt == "lcov" or (fmt == "auto" and lcov_like):
-            text = _read_bounded_text(target)
-        else:
-            text = target.read_text(encoding="utf-8-sig")
-        return parse_profile(text, fmt=fmt, path=path)
+        # A pipe or device (/dev/stdin, <(...)) cannot be opened again from the start.
+        if target.exists() and not target.is_file() and not target.is_dir():
+            with target.open("rb") as source:
+                return _read_report(_Pipe(target, source), fmt, path)
+        return _read_report(target, fmt, path)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
+
+
+def _read_report(target, fmt, path):
+    _check_utf16(target, fmt)
+    if fmt == "go":
+        with target.open(encoding="utf-8-sig") as stream:
+            return parse_go(stream)
+    if fmt == "auto":
+        with target.open("rb") as binary:
+            bom = binary.read(2)
+        if bom in (b"\xff\xfe", b"\xfe\xff") or _starts_as_xml(target):
+            return _read_cobertura(target)
+        with target.open(encoding="utf-8-sig") as stream:
+            first_line = stream.readline()
+            if first_line.strip() in {"mode: set", "mode: count", "mode: atomic"}:
+                def _iter_lines():
+                    yield first_line
+                    yield from stream
+                return parse_go(_iter_lines())
+    with target.open("rb") as binary:
+        head = binary.read(512).lstrip(b"\xef\xbb\xbf \t\r\n")
+    lcov_like = head.startswith((b"TN:", b"SF:", b"#")) or target.suffix.lower() in (".info", ".lcov")
+    if fmt == "cobertura" or (fmt == "auto" and head.startswith(b"<")):
+        return _read_cobertura(target)
+    if fmt == "lcov" or (fmt == "auto" and lcov_like):
+        text = _read_bounded_text(target)
+    else:
+        text = target.read_text(encoding="utf-8-sig")
+    return parse_profile(text, fmt=fmt, path=path)
 
 
 def read(path):
@@ -532,8 +578,10 @@ def _prepare_profile(profile, side, *, normalize_separators=False, exclude=()):
 
 def _incomplete_reasons(profile, files):
     """Reasons for the files that are still part of the comparison."""
-    return [reason for name, reason in profile.incomplete
-            if name in files or name.replace("\\", "/") in files][:5]
+    reasons = (reason for name, reason in profile.incomplete
+               if name in files or name.replace("\\", "/") in files)
+    # One reason can cover many files; say it once.
+    return list(dict.fromkeys(reasons))[:5]
 
 
 def aggregate_packages(files):
