@@ -2,7 +2,7 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [0.7.1] - unreleased
+## [0.7.1] - 2026-12-26
 
 Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, flags or runtime dependencies. Default JSON keys keep their names and types.
 
