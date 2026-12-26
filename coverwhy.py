@@ -15,7 +15,7 @@ from pathlib import Path
 from xml.parsers import expat
 from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
 NATIVE_SUFFIXES = {".out", ".cov", ".json"}
@@ -1813,7 +1813,9 @@ def _escape_unprintable_output():
     """Show names a legacy console encoding lacks as escapes instead of crashing."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None and getattr(stream, "errors", None) == "strict":
+        # Windows redirected streams may use surrogateescape, which still
+        # raises for valid Unicode names outside the stream's code page.
+        if reconfigure is not None and getattr(stream, "errors", None) in ("strict", "surrogateescape"):
             reconfigure(errors="backslashreplace")
 
 

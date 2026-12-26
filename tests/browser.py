@@ -629,7 +629,9 @@ with sync_playwright() as w:
 
     # The real production page, even before scripts execute, advertises the published CLI.
     html = Path("docs/index.html").read_text(encoding="utf-8")
-    released = coverwhy.__version__
+    # Candidate builds must not tell visitors to install an unpublished package.
+    # Update this alongside the site pins after PyPI publication is verified.
+    released = "0.7.0"
     assert p.evaluate("RELEASED_VERSION") == released
     assert PREVIEW_LABEL not in html
     open_all()

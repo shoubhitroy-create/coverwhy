@@ -331,6 +331,37 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(bad["status"], "mismatch")
             self.assertIsNone(bad["report_path"])
 
+    def test_cli_legacy_pipe_preserves_create_and_verify_with_unicode_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "東京"
+            folder.mkdir()
+            report = folder / "base.out"
+            manifest = folder / "manifest.json"
+            report.write_bytes(GO_BASE.read_bytes())
+            cli = [sys.executable, "-B", str(ROOT / "baseline.py")]
+            create = ["create", "--report", str(report), "--manifest", str(manifest),
+                      "--commit-sha", COMMIT_A, "--tree-sha", TREE_A, "--repository", REPO,
+                      "--toolchain", "go", "--test-command", "go test"]
+            verify = ["verify", "--manifest", str(manifest), "--expected-commit", COMMIT_A,
+                      "--expected-repo", REPO]
+            for encoding, display in (
+                ("cp1252:surrogateescape", b"\\u6771\\u4eac"),
+                ("cp1252:replace", b"??"),
+                ("utf-8:surrogateescape", "東京".encode("utf-8")),
+            ):
+                with self.subTest(encoding=encoding):
+                    env = dict(os.environ, PYTHONIOENCODING=encoding,
+                               GITHUB_OUTPUT=str(folder / "step-output"))
+                    for args in (create, verify):
+                        step = subprocess.run(cli + args, capture_output=True, env=env, timeout=30)
+                        self.assertEqual(step.returncode, 0, step.stderr)
+                        self.assertIn(display, step.stdout)
+                    raw = subprocess.run(cli + verify + ["--json"], capture_output=True, env=env, timeout=30)
+                    self.assertEqual(raw.returncode, 0, raw.stderr)
+                    data = json.loads(raw.stdout)
+                    self.assertTrue(data["verified"])
+                    self.assertEqual(Path(data["report_path"]).resolve(), report.resolve())
+
     def test_create_and_verify_go_and_python_happy_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)

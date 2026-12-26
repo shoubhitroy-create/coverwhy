@@ -31,6 +31,7 @@ except ImportError:  # without lzma, zipfile refuses such members with RuntimeEr
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverwhy import (  # noqa: E402
     UNITS,
+    _escape_unprintable_output,
     _printable,
     _reject_duplicate_json_keys,
     _reject_json_constant,
@@ -1207,6 +1208,7 @@ def _fallback_warning(message: str) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    _escape_unprintable_output()
     parser = _Parser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 

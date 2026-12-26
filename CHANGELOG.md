@@ -2,7 +2,7 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [Unreleased] - proposed 0.7.1
+## [0.7.1] - unreleased
 
 Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, flags or runtime dependencies. Default JSON keys keep their names and types.
 
@@ -30,6 +30,9 @@ Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, fla
 - File names in `--diff` text, warnings, argument errors, `coverwhy-tests` and cached-baseline messages can no longer start a GitHub log command or send control characters to a terminal.
 - `--html` writes a complete report or leaves the old one, except where the existing file can only be updated in place.
 - `coverwhy-baseline` reports a damaged download or archive as a status, so `--emit-fallback-output` works.
+
+### Fixed: Windows output
+- With the default legacy pipe encoding, text output escapes unencodable file and test names instead of raising a Unicode encoding error. This also preserves the success exit code of `coverwhy-baseline create` and `verify` when printing a path outside the active code page. Explicit output-error policies and UTF-8, JSON and HTML output are preserved.
 
 ### Fixed: Action and browser page
 - The Action summary keeps every failure reason and shows the safety warnings that the CLI prints.
