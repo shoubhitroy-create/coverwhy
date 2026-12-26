@@ -1,5 +1,5 @@
 name: CoverWhy Coverage Diff
-description: Explain coverage changes (Go, coverage.py JSON, LCOV, Cobertura) with escaped job summaries and optional thresholds.
+description: Explain coverage changes (Go, coverage.py JSON, LCOV, Cobertura) and JUnit test results in the job summary, with optional coverage thresholds.
 branding:
   icon: bar-chart-2
   color: green
@@ -9,8 +9,9 @@ inputs:
     required: false
     default: ''
   head:
-    description: Path to the candidate coverage report
-    required: true
+    description: Path to the candidate coverage report (required unless only tests-head is given)
+    required: false
+    default: ''
   format:
     description: Input report format (auto, go, coverage-py, lcov, or cobertura)
     default: 'auto'
@@ -32,6 +33,12 @@ inputs:
   max-drop-pp:
     description: Maximum allowed coverage drop in percentage points (>=0, exact decimal)
     default: ''
+  tests-head:
+    description: JUnit XML file or folder from the candidate test run; adds an explanation to the summary and never fails the job because of test results
+    default: ''
+  tests-base:
+    description: JUnit XML file or folder from the baseline test run, to show what changed
+    default: ''
 outputs:
   delta-pp:
     description: Change in percentage points (empty in single-profile mode)
@@ -48,6 +55,12 @@ outputs:
   threshold-failed:
     description: Whether min-coverage or max-drop-pp failed
     value: ${{ steps.diff.outputs.threshold_failed }}
+  tests-failing:
+    description: Failing tests in tests-head (empty when not given or not readable)
+    value: ${{ steps.diff.outputs.tests_failing }}
+  tests-missing:
+    description: Tests in tests-base that are not in tests-head (empty without both)
+    value: ${{ steps.diff.outputs.tests_missing }}
 runs:
   using: composite
   steps:
@@ -63,4 +76,6 @@ runs:
         COVER_EXCLUDE: ${{ inputs.exclude }}
         COVER_MIN_COVERAGE: ${{ inputs.min-coverage }}
         COVER_MAX_DROP_PP: ${{ inputs.max-drop-pp }}
+        COVER_TESTS_HEAD: ${{ inputs.tests-head }}
+        COVER_TESTS_BASE: ${{ inputs.tests-base }}
       run: python3 -I "$GITHUB_ACTION_PATH/summary.py"

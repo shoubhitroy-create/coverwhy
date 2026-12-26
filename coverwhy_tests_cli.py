@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import argparse
-import html
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 from typing import Callable, List, NoReturn, Optional, Sequence
@@ -37,9 +37,8 @@ class _Out:
     def text(self, value: object) -> str:
         if not self.markdown:
             return _t(value)
-        escaped = html.escape(_t(value), quote=True)
-        for char in "\\|[]`*_~#@":
-            escaped = escaped.replace(char, f"&#{ord(char)};") if char not in "#" else escaped
+        # In one pass: the entities themselves contain "&", "#" and ";".
+        escaped = re.sub(r"[&<>\"'\\|\[\]`*_~#@$]", lambda m: f"&#{ord(m.group())};", _t(value))
         return escaped.replace("://", "&#58;//").replace("www.", "www&#46;")
 
     def headline(self, value: str) -> None:

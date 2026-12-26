@@ -44,7 +44,7 @@ def hand_cases():
     yield "coverage", "<coverage/>"
     yield "trx", "<TestRun/>"
     yield "other root", "<x><testsuite/></x>"
-    yield "namespace", f'<j:testsuites xmlns:j="urn:x"><j:testsuite name="s"><j:testcase name="a" classname="c"/></j:testsuite></j:testsuites>'
+    yield "namespace", '<j:testsuites xmlns:j="urn:x"><j:testsuite name="s"><j:testcase name="a" classname="c"/></j:testsuite></j:testsuites>'
     yield "default namespace", f'<testsuites xmlns="urn:x">{suite(ok)}</testsuites>'
     yield "doctype", "<!DOCTYPE testsuites>" + suite(ok)
     yield "entity", '<!DOCTYPE x [<!ENTITY a "b">]>' + suite(ok)
@@ -71,7 +71,7 @@ def hand_cases():
     yield "outcome attributes", suite(case("a", attrs='classname="c" failure="x"'))
     yield "times", suite("".join(case(f"t{i}", attrs=f'classname="c" time="{t}"') for i, t in enumerate(
         ["1,234.5", "-1", "abc", "", "1e-05", "0.1234567890125", "0.1234567890135", ".5", "1.", " 2 ", "12,34", "99999999999", "0"])))
-    yield "names", suite(case("", attrs="") + "<testcase/>" + case("x" * 3000) + case("a\u202eb\u200bc") + case("\U0001f600" * 700)) 
+    yield "names", suite(case("", attrs="") + "<testcase/>" + case("x" * 3000) + case("a\u202eb\u200bc") + case("\U0001f600" * 700))
     yield "nested", suite(case("a", case("inner")) + "<group>" + case("g") + suite(ok) + "</group>")
     yield "suite error", suite("<error type='E' message='boom'>x</error>" + ok + "<failure>only body</failure><system-err>x\npanic: no\ny</system-err>")
     yield "wrong totals", suite(ok, ' tests="5" failures="2" errors="x"')

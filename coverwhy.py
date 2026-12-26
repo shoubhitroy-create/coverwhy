@@ -15,7 +15,7 @@ from pathlib import Path
 from xml.parsers import expat
 from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.7.1"
+__version__ = "0.8.0rc1"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
 NATIVE_SUFFIXES = {".out", ".cov", ".json"}

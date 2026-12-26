@@ -17,7 +17,7 @@ from typing import Dict, List, NoReturn, Optional, Sequence, Tuple, Union
 from xml.parsers import expat
 
 import testhealth
-from testhealth import Case, Identity, Report, ReportError, Suite
+from testhealth import Case, Identity, ReportError, Suite
 
 MAX_BYTES = testhealth.MAX_BYTES
 MAX_TOTAL_BYTES = 4 * MAX_BYTES
@@ -430,7 +430,7 @@ class _Collector:
                 self.run.problems["nested_test"] += 1
             if len(self.run.cases) >= MAX_CASES:
                 raise ReportError(f"the report has more than {MAX_CASES} tests")
-            keep = {key: attrs[key] for key in ("name", "classname", "file", "time", "status", "result",
+            keep: Dict[str, str] = {str(key): attrs[key] for key in ("name", "classname", "file", "time", "status", "result",
                                                 "failure", "error", "skipped") if key in attrs}
             self.stack.append(_Node("case", parent.suites, attrs=keep))
             return
@@ -882,7 +882,7 @@ def diagnose_run(run: Run) -> dict:
     places: Dict[str, Counter] = {}
     for case in run.cases:
         places.setdefault(group_of(case.identity), Counter())[case.status] += 1
-    hot = [{"name": name, "failing": c["failure"] + c["error"], "tests": sum(c.values()), "skipped": c["skipped"]}
+    hot: List[dict] = [{"name": name, "failing": c["failure"] + c["error"], "tests": sum(c.values()), "skipped": c["skipped"]}
            for name, c in places.items() if c["failure"] + c["error"]]
     hot.sort(key=lambda row: -row["failing"])
 
@@ -1033,7 +1033,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     before_counts, after_counts = _counts(old.cases), _counts(new.cases)
     places_before = Counter(group_of(c.identity) for c in old.cases if c.status != "skipped")
     places_after = Counter(group_of(c.identity) for c in new.cases)
-    vanished = [{"name": name, "tests": count} for name, count in places_before.items() if name not in places_after]
+    vanished: List[dict] = [{"name": name, "tests": count} for name, count in places_before.items() if name not in places_after]
     vanished.sort(key=lambda row: -row["tests"])
     n = {name: len(rows) for name, rows in lists.items()}
     smaller = min(len(left), len(right))
@@ -1316,7 +1316,11 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
             if note["code"] in ("missing_tests", "missing_failures", "crash_output"):
                 notes.append({"code": note["code"], "text": f"Run {number}: {note['text']}"})
 
-    mixed, started, stopped, always, gone = [], [], [], [], []
+    mixed: List[dict] = []
+    started: List[dict] = []
+    stopped: List[dict] = []
+    always: List[dict] = []
+    gone: List[dict] = []
     ambiguous = once = 0
     for key, row in outcomes.items():
         if "?" in row:
@@ -1346,7 +1350,8 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     mixed.sort(key=lambda r: (-r["changes"], -(r["failed"] + r["errors"])))
     always.sort(key=lambda r: -r["observations"])
 
-    slower, faster = [], []
+    slower: List[dict] = []
+    faster: List[dict] = []
     enough = few = 0
     half = total / 2
     for key, values in times.items():

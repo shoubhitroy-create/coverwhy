@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverwhy"
-version = "0.7.1"
+version = "0.8.0rc1"
 description = "Explain changes in coverage and test results from two saved reports, offline"
 requires-python = ">=3.9"
 readme = "PACKAGE.md"

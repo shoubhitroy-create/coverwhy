@@ -150,7 +150,55 @@ def _render_single_table(out, rows, key_name, title, unit, include_excl=False):
 
 
 def main():
-    return _exit_code(_run, "Cannot compare coverage")
+    return _exit_code(_run_all, "Cannot compare coverage")
+
+
+def _run_all():
+    """Coverage first and unchanged; test results are added below it and never change its exit code."""
+    base_tests, head_tests = (os.environ.get(name, "").strip() for name in ("COVER_TESTS_BASE", "COVER_TESTS_HEAD"))
+    if not base_tests and not head_tests:
+        return _run()
+    if not head_tests:
+        return _fail("tests-base needs tests-head")
+    for name, value in (("tests-base", base_tests), ("tests-head", head_tests)):
+        if value and not Path(value).exists():
+            return _fail(f"{name}: {value} does not exist")
+    only_tests = not os.environ.get("COVER_HEAD", "").strip()
+    if only_tests:
+        given = [name for name, key in (("base", "COVER_BASE"), ("min-coverage", "COVER_MIN_COVERAGE"), ("max-drop-pp", "COVER_MAX_DROP_PP"))
+                 if os.environ.get(key, "").strip()]
+        if os.environ.get("COVER_STRICT", "").strip().lower() not in ("", "false"):
+            given.append("strict-scope")
+        if given:
+            # A coverage check without its report must not end as a success.
+            return _fail(f"head input is required for {', '.join(given)}")
+    code = 0 if only_tests else _run()
+    if code == 2:
+        return code
+    return max(code, 2 if not _tests(base_tests, head_tests) and only_tests else 0)
+
+
+def _tests(base, head):
+    """Append the test results to the job summary; return whether they could be read."""
+    import coverwhy_tests_cli
+    import coverwhy_triage as triage
+    from testhealth import ReportError
+
+    try:
+        run = triage.read_run(head)
+        result = triage.compare_runs(triage.read_run(base), run) if base else triage.diagnose_run(run)
+    except ReportError as exc:
+        print(f"Test results were not read: {_printable(exc)}", file=sys.stderr)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+            print(f"\n## Test results\n\n**Warning:** test results were not read: {_cell(exc, MAX_MESSAGE)}", file=out)
+        return False
+    counts = result["after"] if base else result["counts"]
+    _write_outputs([("tests_failing", counts["failed"] + counts["errors"]),
+                    ("tests_missing", result["counts"]["missing"] if base else "")])
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+        print("\n## Test results\n\n" + coverwhy_tests_cli.render(result, markdown=True), file=out)
+        print("\nThis section explains the test report. It does not pass or fail the job.", file=out)
+    return True
 
 
 def _run():
