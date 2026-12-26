@@ -235,13 +235,31 @@ def _resolve_coverage_py_entry(file_path, entry, legacy):
     return eff_exec, miss_lines, excl_lines, has_excl, cov, miss, tot, excl_count
 
 
+def _other_json_hint(data):
+    """Name another tool's JSON report, only where its structure is unmistakable."""
+    entries = list(data.values())
+    if entries and all(isinstance(e, dict) for e in entries):
+        if all("statementMap" in e and "s" in e for e in entries):
+            return ("this is an Istanbul coverage-final.json (Jest, Vitest, nyc); "
+                    "use the tool's lcov or cobertura reporter and compare those reports")
+        if all(isinstance(e.get("coverage"), dict) and "timestamp" in e for e in entries):
+            return ("this is a SimpleCov .resultset.json; "
+                    "use an LCOV or Cobertura formatter for SimpleCov and compare those reports")
+    total = data.get("total")
+    if isinstance(total, dict) and isinstance(total.get("lines"), dict) and "pct" in total["lines"]:
+        return ("this is an Istanbul coverage-summary.json, which holds totals only; "
+                "use the tool's lcov or cobertura reporter and compare those reports")
+    return None
+
+
 def _parse_python_data(data):
     if not isinstance(data, dict):
         raise ValueError("coverage.py JSON root must be an object")
 
     meta = data.get("meta")
     if not isinstance(meta, dict):
-        raise ValueError("missing or invalid 'meta' object in coverage.py JSON")
+        hint = _other_json_hint(data)
+        raise ValueError("missing or invalid 'meta' object in coverage.py JSON" + (f": {hint}" if hint else ""))
     if "format" in meta:
         fmt_ver = meta["format"]
         if not _is_int(fmt_ver) or fmt_ver not in (2, 3):
@@ -327,7 +345,7 @@ def detect_format(text, path=None):
     first_nonempty = stripped.lstrip()
     if not first_nonempty:
         if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
-            return "go"
+            raise ValueError("missing or invalid profile mode: the file is empty; check that the test run wrote it")
         raise ValueError("empty coverage profile")
     if first_nonempty.startswith("{"):
         return "coverage-py"
@@ -510,6 +528,25 @@ def _prepare_profile(profile, side, *, normalize_separators=False, exclude=()):
     return files, excluded, (cov, tot)
 
 
+def _path_notes(base_files, head_files):
+    """Say why names may not pair. Files are never matched or renamed here."""
+    import lcov
+
+    notes = []
+    style = lcov.path_style_note(base_files, head_files)
+    if style:
+        notes.append(style)
+    # Only unmatched names, compared exactly after \ -> /. With --normalize-separators none are left.
+    base_only = {name.replace("\\", "/") for name in base_files.keys() - head_files.keys()}
+    head_only = {name.replace("\\", "/") for name in head_files.keys() - base_files.keys()}
+    count = len(base_only & head_only)
+    if count:
+        subject = "1 file path differs" if count == 1 else f"{count} file paths differ"
+        notes.append(f"{subject} only in \\ and / between the reports, so files are counted as removed and added. "
+                     "If they are the same files, compare again with --normalize-separators.")
+    return notes
+
+
 def _incomplete_reasons(profile, files):
     """Reasons for the files that are still part of the comparison."""
     return [reason for name, reason in profile.incomplete
@@ -594,13 +631,8 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
         if base_p.branch_data_present or head_p.branch_data_present:
             report["branch_data_ignored"] = True
     notes = [f"base: {n}" for n in base_p.notes] + [f"head: {n}" for n in head_p.notes]
-    if base_p.format == "lcov":
-        import lcov
-
-        path_note = lcov.path_style_note(base_files, head_files)
-        if path_note:
-            notes.append(path_note)
-    elif base_p.format == "cobertura" and base_files.keys().isdisjoint(head_files):
+    notes += _path_notes(base_files, head_files)
+    if base_p.format == "cobertura" and base_files.keys().isdisjoint(head_files):
         # A different source root can change every reported name in a multi-project run.
         # Use the full post-filter file sets, not the changed rows (which omit identical files).
         notes.append("No file paths match between these Cobertura reports. Check that both runs included "
@@ -1492,7 +1524,11 @@ def _add_diagnosis(args, report):
     if not (args.explain or args.tests):
         return None
     if args.head is None or args.diff is not None or report.get("mode") is not None:
-        raise ValueError("--explain/--tests need one base file and one head file (no --diff or directories)")
+        hint = ""
+        if args.tests and args.head is None:
+            hint = (". --tests takes the two arguments after it, both JUnit XML: "
+                    "coverwhy BASE HEAD --tests BASE.xml HEAD.xml")
+        raise ValueError("--explain/--tests need one base file and one head file (no --diff or directories)" + hint)
     import diagnose
 
     test_report = None
