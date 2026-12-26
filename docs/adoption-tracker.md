@@ -121,8 +121,10 @@
 
 ## v0.7.0 developer trial coordination · 2026-12-26 UTC
 
-Codex reservations for this wave. Please avoid duplicate outreach. No messages sent yet. No trials or repeats confirmed.
+Codex coordinates these records. Please avoid duplicate outreach. Verified independent trials 0, repeats 0. Local comparisons excluded.
 
-- [luongnv89/ccl #219](https://github.com/luongnv89/ccl/issues/219) · pytest-cov subprocess measurement
-- [TomMaple/Maple.Result #288](https://github.com/TomMaple/Maple.Result/issues/288) · per-file Cobertura comparison
-- [eXist-db/exist #6890](https://github.com/eXist-db/exist/issues/6890) · hold for Surefire comparison review
+- [luongnv89/ccl #219](https://github.com/luongnv89/ccl/issues/219#issuecomment-8087879296) · technical reply published 07:43 UTC after reservation d26b5d7. No follow-up unless invited.
+- [TomMaple/Maple.Result #288](https://github.com/TomMaple/Maple.Result/issues/288) · blocked, GitHub integration returned 403. No post. Do not retry.
+- [eXist-db/exist #6890](https://github.com/eXist-db/exist/issues/6890) · held, existing proposal and duplicate test identities. No post.
+- [MarcelRoozekrans/AI.Sentinel #749](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/749) · conditional, await matching raw reports and opt-in. No post.
+- [DEV Show DEV](https://dev.to/t/showdev) · Python subprocess example held for author and duplication checks. No submission.
