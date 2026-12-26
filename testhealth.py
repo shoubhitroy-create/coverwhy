@@ -36,6 +36,9 @@ OPAQUE = {"properties", "system-out", "system-err"}
 RETRY = {"rerunFailure", "rerunError", "flakyFailure", "flakyError"}
 NUMBER = re.compile(r"(?:[0-9]{1,10}(?:\.[0-9]{1,40})?|\.[0-9]{1,40})(?:[eE]-[0-9]{1,2})?\Z")
 
+# C0, DEL and C1.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
 Suite = tuple[tuple[str, str, str], ...]
 Identity = tuple[Suite, str, str, str]
 
@@ -66,7 +69,7 @@ def _pct(delta: int, before: int) -> Optional[str]:
 
 
 def _identity_text(value: str, label: str) -> str:
-    if len(value) > MAX_IDENTITY or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in value):
+    if len(value) > MAX_IDENTITY or CONTROL.search(value):
         raise ReportError(f"{label} contains control characters or exceeds the identity limit")
     return value
 

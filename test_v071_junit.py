@@ -276,6 +276,13 @@ class FailureCounts(unittest.TestCase):
         self.assertIn("Failing in the newer run, older outcome unknown: 1 (c::a).", result["facts"])
 
 
+class ControlCharacters(unittest.TestCase):
+    def test_pattern_matches_exactly_c0_del_and_c1(self):
+        wrong = [n for n in range(0x110000)
+                 if bool(testhealth.CONTROL.search(chr(n))) != (n < 32 or 127 <= n < 160)]
+        self.assertEqual(wrong, [])
+
+
 class PlaywrightProjectInTestName(unittest.TestCase):
     def test_both_projects_are_matched(self):
         report = fixture("playwright-named")
