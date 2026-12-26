@@ -1,0 +1,129 @@
+{
+  "candidate_sha": "8a2ed91a3e4dd0d042b447a6d9e122b21bf40f9a",
+  "candidate_tree": "91a857dabe06faf34439926dc9fe4c2e0be532ec",
+  "python_version": "3.13.18",
+  "passed": 12,
+  "total": 12,
+  "checks": [
+    {
+      "id": "WF-01",
+      "title": "Misleading coverage jump (removing uncovered module)",
+      "provenance": "Genuine coverage.py JSON",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 698,
+      "status": "PASS",
+      "summary": "delta_pp=+42.04545454545455, diag=caution: Coverage increased. More executable lines are covered and less code was measured; both raised the percentage."
+    },
+    {
+      "id": "WF-02",
+      "title": "Newly failing test regression (pytest JUnit XML)",
+      "provenance": "Genuine pytest JUnit XML",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 1502,
+      "status": "PASS",
+      "summary": "regression=1, test=test_discount, advisory_exit=0"
+    },
+    {
+      "id": "WF-03",
+      "title": "One-shot CI failure log explanation",
+      "provenance": "Genuine pytest stdout/stderr log",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 700,
+      "status": "PASS",
+      "summary": "signature=pytest.failed, verdict=inconclusive"
+    },
+    {
+      "id": "WF-04",
+      "title": "Dirty-baseline Ruff lint regression (F401 base + new F841)",
+      "provenance": "Genuine Ruff SARIF",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 1650,
+      "status": "PASS",
+      "summary": "same=2, only_in_candidate=1"
+    },
+    {
+      "id": "WF-05",
+      "title": "Hidden dependency downgrade (uv.lock packaging 24.2 -> 24.1)",
+      "provenance": "Genuine uv lock",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 623,
+      "status": "PASS",
+      "summary": "changed=1, versions=24.2->24.1"
+    },
+    {
+      "id": "WF-06",
+      "title": "Git unified diff context inspection",
+      "provenance": "Genuine git diff",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 1518,
+      "status": "PASS",
+      "summary": "files=None, status=ok"
+    },
+    {
+      "id": "NOV-01",
+      "title": "Novice: doctor on empty workspace (no reports)",
+      "provenance": "Genuine empty folder",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 1013,
+      "status": "PASS",
+      "summary": "status=missing, next_steps=7"
+    },
+    {
+      "id": "NOV-02",
+      "title": "Novice: doctor on single current report (missing baseline)",
+      "provenance": "Genuine coverage.py JSON",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 2024,
+      "status": "PASS",
+      "summary": "mode=file, status=current"
+    },
+    {
+      "id": "NOV-03",
+      "title": "Novice: incompatible report formats rejected safely",
+      "provenance": "Genuine coverage.py JSON vs JUnit XML",
+      "steps_to_verdict": 1,
+      "exit_code": 2,
+      "duration_ms": 3446,
+      "status": "PASS",
+      "summary": "exit=2, headline=The two reports use different formats, units or coverage modes."
+    },
+    {
+      "id": "NOV-04",
+      "title": "PR health: expected tests missing (never presented as pass)",
+      "provenance": "Genuine coverage report + missing expected tests",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 1378,
+      "status": "PASS",
+      "summary": "rows=2, missing=1, advisory_only=True"
+    },
+    {
+      "id": "WF-07",
+      "title": "Data quality CSV diff (duplicate key & changed row)",
+      "provenance": "Genuine Python csv.writer",
+      "steps_to_verdict": 1,
+      "exit_code": 0,
+      "duration_ms": 601,
+      "status": "PASS",
+      "summary": "exit=0, duplicate_keys=None, matched_changed=None"
+    },
+    {
+      "id": "NOV-05",
+      "title": "Novice: malformed JSON coverage report cleanly rejected",
+      "provenance": "Synthetic corrupt file",
+      "steps_to_verdict": 1,
+      "exit_code": 2,
+      "duration_ms": 1398,
+      "status": "PASS",
+      "summary": "exit=2, stderr_tail=coverwhy_platform.py: error: C:\\Users\\shoub\\AppData\\Local\\Temp\\cw_pr72_b4_da3xuz2o\\corrupt.json: invalid JSON: Expecting property name enclosed in double quotes (line 1, column 2)"
+    }
+  ]
+}
