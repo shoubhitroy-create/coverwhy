@@ -2784,8 +2784,9 @@ function combineChanges(coverage,tests){
     if((c.newly_failing||tests.added_failing)&&y<x)related.push("Tests started to fail and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
     if(c.added&&y>x)related.push("Tests were added and more "+unit+" are covered.");
     if(related.length)related.push("These changes happened between the same two runs. The reports do not show that one caused the other.");
-    if(cross>0n&&(warn||fewer))say.push("Find out what changed in the CI setup or test selection before you treat this as a testing improvement.");
   }
+  if(coverage&&cross>0n&&(warn||(tests&&(tests.counts.missing||tests.counts.newly_skipped))))
+    say.push("Find out what changed in the test setup or test selection before you treat this as a testing improvement.");
   const is=(coverage_,tests_)=>(cover&&cover.severity===coverage_)||(tests&&tests.status===tests_);
   const status=is("worse","worse")?"worse":warn||is("caution","caution")?"caution":is("better","better")?"better":"neutral";
   const next=[...new Set(checks)].filter(c=>!/^(?:Review the files with fewer covered |Read the Note lines )/.test(c));

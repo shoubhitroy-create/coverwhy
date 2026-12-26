@@ -1166,6 +1166,7 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
     checks: List[str] = []
     cover = None
     warn = False
+    cross = 0
     if coverage is not None:
         cover = diagnose.diagnose(coverage)
         (x, n), (y, m) = coverage["before"], coverage["after"]
@@ -1223,8 +1224,9 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
             related.append(f"Tests were added and more {unit} are covered.")
         if related:
             related.append("These changes happened between the same two runs. The reports do not show that one caused the other.")
-        if y * n > x * m and (warn or fewer):
-            sentences.append("Find out what changed in the CI setup or test selection before you treat this as a testing improvement.")
+    lost_tests = tests is not None and bool(tests["counts"]["missing"] or tests["counts"]["newly_skipped"])
+    if coverage is not None and cross > 0 and (warn or lost_tests):
+        sentences.append("Find out what changed in the test setup or test selection before you treat this as a testing improvement.")
     status = "neutral"
     bad_tests = tests is not None and tests["status"] == "worse"
     if bad_tests or (cover is not None and cover["severity"] == "worse"):
