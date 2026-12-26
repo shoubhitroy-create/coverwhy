@@ -649,6 +649,26 @@ def _safe_source_file(source_root: Path, rel_path: str) -> Optional[Path]:
     return candidate
 
 
+_BARE_CR = re.compile(rb"\r(?!\n|\Z)")
+
+
+def _has_bare_cr(hunks: Tuple[Hunk, ...], root: Optional[Path], path: str) -> bool:
+    """Python ends a line at a bare CR and Git does not, so their line numbers then differ."""
+    for hunk in hunks:
+        lines = [t for _, t in hunk.added_lines + hunk.deleted_lines] + [t for _, _, t in hunk.context_lines]
+        # parse_git_diff has already removed the CR of a CRLF ending.
+        if any("\r" in text for text in lines):
+            return True
+    if root is None:
+        return False
+    # A bare CR outside the hunks shifts the numbers too; only the source shows it.
+    try:
+        source = _safe_source_file(root, path)
+        return source is not None and _BARE_CR.search(source.read_bytes()) is not None
+    except (OSError, ValueError):
+        return False  # Reported where the source is read for mapping.
+
+
 def _non_code_lines(source_text: str) -> FrozenSet[int]:
     """Return 1-indexed line numbers that contain only whitespace/newlines/comments."""
     # Token positions count physical newlines, not form feeds or Unicode separators.
@@ -845,6 +865,13 @@ def _without_bom(hunk: Hunk) -> Hunk:
     )
 
 
+def _unmapped_lines(lines: List[int]) -> dict:
+    return {
+        "changed_covered": [], "changed_missed": [], "changed_excluded": [],
+        "changed_unmapped": lines, "changed_skipped_non_code": [], "multiline_mappings": [],
+    }
+
+
 def _added_lines(
     hunks: Tuple[Hunk, ...], head: Optional[FileLines], new_key: Optional[str],
     root: Optional[Path], warnings: List[str],
@@ -929,6 +956,7 @@ def _file_row(
 ) -> Optional[dict]:
     """Use one schema for patched files, mode changes and files outside the patch."""
     hunks = entry.hunks if entry is not None else ()
+    changed: List[int] = []
     # A legacy summary can give the exact count without identifying which
     # executed lines are statements. Preserve totals, but never credit those
     # ambiguous lines in changed, existing, or deleted identity metrics.
@@ -944,7 +972,17 @@ def _file_row(
                      else len(head.executed) if head else 0)
     before = [before_covered, before_covered + (len(base.missing) if base else 0)]
     after = [after_covered, after_covered + (len(head.missing) if head else 0)]
+    shifted = bool(
+        hunks and path is not None and (base is not None or head is not None)
+        and _has_bare_cr(hunks, root, path)
+    )
+    if shifted:
+        warnings.append(f"{path}: a bare carriage return is a line break to Python but not to Git; "
+                        "line identities in this file are not proven, so changed lines are unmapped")
     existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
+    if shifted:
+        changed = sorted(n for hunk in hunks for n, _ in hunk.added_lines)
+        base_identity = head_identity = None
     if base_identity is not None and head_identity is not None and status != "copied":
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
         existing = _compare_existing_lines(base_identity, head_identity, mapper)
@@ -962,10 +1000,10 @@ def _file_row(
         "after": after,
         "excluded_before": len(base.excluded) if base else 0,
         "excluded_after": len(head.excluded) if head else 0,
-        **_added_lines(
+        **(_unmapped_lines(changed) if shifted else _added_lines(
             hunks, head, path, root, warnings,
             uncertain_executed=head.executed if head is not None and head_covered_count is not None else frozenset(),
-        ),
+        )),
         "existing_newly_covered": existing[0],
         "existing_lost_coverage": existing[1],
         "newly_excluded": existing[2],

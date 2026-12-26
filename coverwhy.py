@@ -1436,7 +1436,8 @@ def _python_diff_report(args):
 
     base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
     head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
-    diff_text = args.diff.read_text(encoding="utf-8-sig")
+    # Not read_text(): universal newlines would turn a bare CR inside a line into a line break.
+    diff_text = args.diff.read_bytes().decode("utf-8-sig")
     try:
         diff_entries = pydiff.parse_git_diff(diff_text)
     except ValueError as error:
