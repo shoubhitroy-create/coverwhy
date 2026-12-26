@@ -1,0 +1,11 @@
+{
+  "schema": "coverwhy-config-contract-v1",
+  "scope": "synthetic-service",
+  "keys": [
+    {"key": "PORT", "required": true, "sensitive": false, "type": "integer", "default": "8000"},
+    {"key": "MODE", "required": false, "sensitive": false, "allowed_values": ["dev", "prod"], "default": "dev"},
+    {"key": "DB_PASSWORD", "required": true, "nonempty": true},
+    {"key": "OLD_MODE", "required": false, "deprecated": true, "replacement": "MODE"},
+    {"key": "WORKERS", "required": false, "sensitive": false, "type": "integer", "aliases": ["THREADS"], "default": "4"}
+  ]
+}

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="11" errors="1" failures="6" skipped="1">
+	<testsuite name="example.org/shop/boom" tests="2" failures="1" errors="0" id="0" hostname="host" time="0.006" timestamp="2026-12-26T20:12:27+05:30">
+		<testcase name="TestFine" classname="example.org/shop/boom" time="0.000"></testcase>
+		<testcase name="TestPanic" classname="example.org/shop/boom" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<system-out><![CDATA[panic: assignment to entry in nil map [recovered, repanicked]
+
+goroutine 19 [running]:
+testing.tRunner.func1.2({0x6b92b0, 0x6f1100})
+	/usr/local/go1.27.5/src/testing/testing.go:2125 +0x232
+testing.tRunner.func1()
+	/usr/local/go1.27.5/src/testing/testing.go:2128 +0x329
+panic({0x6b92b0?, 0x6f1100?})
+	/usr/local/go1.27.5/src/runtime/panic.go:859 +0x125
+example.org/shop/boom.TestPanic(0x2f26d25ca488?)
+	/work/shop/go/boom/b_test.go:4 +0x28
+testing.tRunner(0x2f26d25ca488, 0x6d6d70)
+	/usr/local/go1.27.5/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go1.27.5/src/testing/testing.go:2260 +0x4d4]]></system-out>
+	</testsuite>
+	<testsuite name="example.org/shop/cart" tests="8" failures="5" errors="0" id="1" hostname="host" skipped="1" time="0.004" timestamp="2026-12-26T20:12:27+05:30">
+		<testcase name="TestA" classname="example.org/shop/cart" time="0.000">
+			<failure message="Failed"><![CDATA[    cart_test.go:4: starting
+    cart_test.go:4: dial tcp 127.0.0.1:59389: connect: connection refused]]></failure>
+		</testcase>
+		<testcase name="TestB" classname="example.org/shop/cart" time="0.000">
+			<failure message="Failed"><![CDATA[    cart_test.go:5: dial tcp 127.0.0.1:41997: connect: connection refused]]></failure>
+		</testcase>
+		<testcase name="TestC" classname="example.org/shop/cart" time="0.000">
+			<failure message="Failed"><![CDATA[    cart_test.go:6: got 1 want 2]]></failure>
+		</testcase>
+		<testcase name="TestSub" classname="example.org/shop/cart" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestSub/x" classname="example.org/shop/cart" time="0.000"></testcase>
+		<testcase name="TestSub/y" classname="example.org/shop/cart" time="0.000">
+			<failure message="Failed"><![CDATA[    cart_test.go:7: bad y]]></failure>
+		</testcase>
+		<testcase name="TestSkip" classname="example.org/shop/cart" time="0.000">
+			<skipped message="Skipped"><![CDATA[    cart_test.go:8: needs docker]]></skipped>
+		</testcase>
+		<testcase name="TestOK" classname="example.org/shop/cart" time="0.000"></testcase>
+	</testsuite>
+	<testsuite name="example.org/shop/nobuild" tests="1" failures="0" errors="1" id="2" hostname="host" time="0.000" timestamp="2026-12-26T20:12:27+05:30">
+		<testcase name="[build failed]" classname="example.org/shop/nobuild" time="0.000">
+			<error message="Build error"><![CDATA[nobuild/n_test.go:3:27: undefined: undefined]]></error>
+		</testcase>
+	</testsuite>
+</testsuites>

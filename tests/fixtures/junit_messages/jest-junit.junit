@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="12" failures="10" errors="0" time="0.517">
+  <testsuite name="cart" errors="0" failures="10" skipped="1" timestamp="2026-12-26T14:41:41" time="0.319" tests="12">
+    <testcase classname="cart api 0" name="cart api 0" time="0.002">
+      <failure>TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+    at Object.&lt;anonymous&gt; (/work/shop/js/jest/a.test.js:3:50)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart api 1" name="cart api 1" time="0">
+      <failure>TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+    at Object.&lt;anonymous&gt; (/work/shop/js/jest/a.test.js:3:50)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart api 2" name="cart api 2" time="0">
+      <failure>TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+    at Object.&lt;anonymous&gt; (/work/shop/js/jest/a.test.js:3:50)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart eq" name="cart eq" time="0.005">
+      <failure>Error: expect(received).toEqual(expected) // deep equality
+
+- Expected  - 1
++ Received  + 1
+
+  Object {
+-   &quot;a&quot;: 2,
++   &quot;a&quot;: 1,
+  }
+    at Object.toEqual (/work/shop/js/jest/a.test.js:4:32)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart eq2" name="cart eq2" time="0.002">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 2
+Received: 1
+    at Object.toBe (/work/shop/js/jest/a.test.js:5:29)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart real" name="cart real" time="0.001">
+      <failure>TypeError: Cannot read properties of undefined (reading &apos;items&apos;)
+    at items (/work/shop/js/jest/a.test.js:1:29)
+    at Object.total (/work/shop/js/jest/a.test.js:6:20)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart to" name="cart to" time="0.05">
+      <failure>Error: thrown: &quot;Exceeded timeout of 50 ms for a test.
+Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.&quot;
+    at _getError (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1985:12)
+    at Array.map (&lt;anonymous&gt;)
+    at makeSingleTestResult (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1915:38)
+    at makeTestResults (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1945:26)
+    at makeRunResult (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1876:18)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:797:35)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)
+
+[cause]: Error: thrown: &quot;Exceeded timeout of 50 ms for a test.
+Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.&quot;
+    at test (/work/shop/js/jest/a.test.js:7:2)
+    at _dispatchDescribe (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:626:26)
+    at describe (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:594:44)
+    at Object.describe (/work/shop/js/jest/a.test.js:2:1)
+    at ModuleExecutor.exec (/work/shop/js/node_modules/jest-runtime/build/index.js:3055:26)
+    at CjsLoader.loadModule (/work/shop/js/node_modules/jest-runtime/build/index.js:440:36)
+    at CjsLoader.requireModule (/work/shop/js/node_modules/jest-runtime/build/index.js:335:12)
+    at Runtime.requireModule (/work/shop/js/node_modules/jest-runtime/build/index.js:4981:27)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:96:13)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart str" name="cart str" time="0.001">
+      <failure>Error: thrown: &quot;plain string&quot;
+    at _getError (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1985:12)
+    at Array.map (&lt;anonymous&gt;)
+    at makeSingleTestResult (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1915:38)
+    at makeTestResults (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1945:26)
+    at makeRunResult (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1876:18)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:797:35)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)
+
+[cause]: Error: thrown: &quot;plain string&quot;
+    at test (/work/shop/js/jest/a.test.js:8:2)
+    at _dispatchDescribe (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:626:26)
+    at describe (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:594:44)
+    at Object.describe (/work/shop/js/jest/a.test.js:2:1)
+    at ModuleExecutor.exec (/work/shop/js/node_modules/jest-runtime/build/index.js:3055:26)
+    at CjsLoader.loadModule (/work/shop/js/node_modules/jest-runtime/build/index.js:440:36)
+    at CjsLoader.requireModule (/work/shop/js/node_modules/jest-runtime/build/index.js:335:12)
+    at Runtime.requireModule (/work/shop/js/node_modules/jest-runtime/build/index.js:4981:27)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:96:13)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="cart sk" name="cart sk" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="cart later" name="cart later" time="0">
+    </testcase>
+    <testcase classname="cart ok" name="cart ok" time="0.001">
+    </testcase>
+    <testcase classname="hooks h1" name="hooks h1" time="0.001">
+      <failure>Error: no db
+    at Object.&lt;anonymous&gt; (/work/shop/js/jest/a.test.js:11:45)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusHook (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1136:40)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:941:7)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="hooks h2" name="hooks h2" time="0">
+      <failure>Error: no db
+    at Object.&lt;anonymous&gt; (/work/shop/js/jest/a.test.js:11:45)
+    at Promise.finally.completed (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusHook (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1136:40)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:941:7)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/work/shop/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/work/shop/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/work/shop/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/work/shop/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

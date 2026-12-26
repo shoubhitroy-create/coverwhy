@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactType": "filesystem",
+  "Results": [
+    {"Target":"lock.json","Class":"lang-pkgs","Type":"npm","Vulnerabilities":[
+      {"VulnerabilityID":"DEMO-PREEXISTING","PkgName":"sample-old","InstalledVersion":"1.0","Severity":"HIGH","FixedVersion":"1.1"},
+      {"VulnerabilityID":"DEMO-NEW-A","PkgName":"sample-new","InstalledVersion":"3.0","Severity":"HIGH","FixedVersion":"3.1"},
+      {"VulnerabilityID":"DEMO-NEW-B","PkgName":"sample-next","InstalledVersion":"4.0","Severity":"CRITICAL","FixedVersion":"4.1"},
+      {"VulnerabilityID":"DEMO-NEW-C","PkgName":"sample-no-reference","InstalledVersion":"5.0","Severity":"HIGH"}
+    ]}
+  ]
+}

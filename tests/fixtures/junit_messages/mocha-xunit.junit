@@ -1,0 +1,66 @@
+<testsuite name="Mocha Tests" tests="8" failures="0" errors="7" skipped="0" timestamp="Sat, 26 Dec 2026 14:41:43 GMT" time="0.039">
+<testcase classname="cart" name="api 0" file="/work/shop/js/mo/a.js" time="0"><failure>Cannot read properties of undefined (reading &#x27;items&#x27;)
+TypeError: Cannot read properties of undefined (reading &#x27;items&#x27;)
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:2:67)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+<testcase classname="cart" name="api 1" file="/work/shop/js/mo/a.js" time="0"><failure>Cannot read properties of undefined (reading &#x27;items&#x27;)
+TypeError: Cannot read properties of undefined (reading &#x27;items&#x27;)
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:2:67)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+<testcase classname="cart" name="api 2" file="/work/shop/js/mo/a.js" time="0"><failure>Cannot read properties of undefined (reading &#x27;items&#x27;)
+TypeError: Cannot read properties of undefined (reading &#x27;items&#x27;)
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:2:67)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+<testcase classname="cart" name="eq" file="/work/shop/js/mo/a.js" time="0.001"><failure>Expected values to be strictly equal:
+
+1 !== 2
+
+
+      + expected - actual
+
+      -1
+      +2
+      
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 2
+
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:3:16)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+<testcase classname="cart" name="deep" file="/work/shop/js/mo/a.js" time="0.001"><failure>Expected values to be strictly deep-equal:
++ actual - expected
+
+  {
++   a: 1
+-   a: 2
+  }
+
+
+      + expected - actual
+
+       {
+      -  &#x22;a&#x22;: 1
+      +  &#x22;a&#x22;: 2
+       }
+      
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  {
++   a: 1
+-   a: 2
+  }
+
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:3:51)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+<testcase classname="cart" name="to" file="/work/shop/js/mo/a.js" time="0.031"><failure>Timeout of 30ms exceeded. For async tests and hooks, ensure &#x22;done()&#x22; is called; if returning a Promise, ensure it resolves. (/work/shop/js/mo/a.js)
+Error: Timeout of 30ms exceeded. For async tests and hooks, ensure &#x22;done()&#x22; is called; if returning a Promise, ensure it resolves. (/work/shop/js/mo/a.js)
+    at listOnTimeout (node:internal/timers:585:17)
+    at process.processTimers (node:internal/timers:521:7)</failure></testcase>
+<testcase classname="cart" name="sk" file="/work/shop/js/mo/a.js" time="0"><skipped/></testcase>
+<testcase classname="cart" name="ok" file="/work/shop/js/mo/a.js" time="0"/>
+<testcase classname="cart hk" name="&#x22;before all&#x22; hook for &#x22;h1&#x22;" file="/work/shop/js/mo/a.js" time="0"><failure>no db
+Error: no db
+    at Context.&#x3C;anonymous&#x3E; (mo/a.js:4:40)
+    at process.processImmediate (node:internal/timers:484:21)</failure></testcase>
+</testsuite>

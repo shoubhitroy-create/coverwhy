@@ -1,6 +1,29 @@
 # CoverWhy
 
-**Why did coverage change?** A coverage percentage can go up without any more code being tested. Compare two reports and CoverWhy tells you what happened, in plain words.
+**Find out what changed in your tests.** Give CoverWhy the report your test runner wrote. It groups failures that share an error, shows tests that went missing, and checks what a coverage percentage really means. It runs on your computer, needs no account, and uses no AI.
+
+```text
+$ coverwhy-tests diagnose results.xml
+14 of 100 tests failed. 12 of them report the same error: ConnectionRefusedError: [Errno 111] Connection refused: orders-db at 127.0.0.1:<port>.
+```
+
+**Try it now:** [open the page](https://shoubhitroy-create.github.io/coverwhy/) and choose a file, or press an example. Nothing is uploaded.
+
+| You have | Command | You learn |
+| --- | --- | --- |
+| One test report | `coverwhy-tests diagnose results.xml` | Which failures belong together, where to start, whether the report looks complete |
+| Two test runs | `coverwhy-tests compare old.xml new.xml` | What broke, what was fixed, what is skipped or missing |
+| Several test runs | `coverwhy-tests history a.xml b.xml c.xml` | Which tests fail again and again, or change back and forth |
+| Two coverage reports | `coverwhy old.json new.json --explain` | Whether more code was tested, or less was measured |
+| Tests and coverage | `coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json` | One summary for a pull request |
+
+> The `coverwhy-tests` commands in this table are part of the **0.8.0 candidate and are not published yet**. [How to try them, how to get a report from your test runner, and the limits](docs/test-reports.md). [What changes for users of 0.7.1](docs/migration-v0.8.0.md). The coverage comparison is in the published version.
+
+CoverWhy adds an explanation next to your test runner and CI checks. It does not replace them, and it does not claim to know why a test failed.
+
+## Why did coverage change?
+
+A coverage percentage can go up without any more code being tested. Compare two reports and CoverWhy tells you what happened, in plain words.
 
 The demo's first example: coverage goes from **40% to 80%**, and the answer is:
 
@@ -16,7 +39,7 @@ Supports:
 - **Go coverprofiles** (`.out`, `.cov`) — unit: **statements**
 - **Python `coverage.py` JSON** (`.json`, format versions 2 & 3, including `coverage.py < 7.13.1` `executed_lines` overlap/non-statement compatibility and 5.x/6.x JSON with `meta.version`/`meta.branch_coverage`) — unit: **executable lines** *(executable-line coverage only; branch data is detected and flagged, not merged into the metric)*
 - **LCOV tracefiles** and **Cobertura XML** — unit: **lines** *([line coverage limits](#lcov-and-cobertura))*
-- **Optional `coverwhy-tests` CLI/API for JUnit XML** (new in `0.6.0`, CLI-only — **no browser test-health UI**) — compares reported test outcomes and single-run durations between revisions without coverage data. Verified with `pytest`, Node's built-in JUnit reporter, Maven Surefire, and `go-junit-report`; see [`docs/test-health.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-health.md). The standalone command is stricter about totals than advisory `--tests`; see the producer table for what was checked.
+- **Optional `coverwhy-tests` CLI/API for JUnit XML** (new in `0.6.0`) — the strict form compares reported test outcomes and single-run durations between revisions without coverage data. Verified with `pytest`, Node's built-in JUnit reporter, Maven Surefire, and `go-junit-report`; see [`docs/test-health.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-health.md). The standalone command is stricter about totals than advisory `--tests`; see the producer table for what was checked.
 
 Because Go statement coverage and Python executable-line coverage are different metrics, CoverWhy labels units explicitly and rejects mixed comparisons. In count-only mode, every diff prints a net-count verdict warning that line/statement identity is unknown without source/diff data (e.g., *"Net covered executable lines unchanged (5 -> 5); total measured executable lines dropped by 8 (14 -> 6). Line identity is unknown without source/diff data."*). For exact Python line-level attribution, pass the optional `--diff PATCH` (and `--source-root DIR` for multiline continuations).
 
@@ -57,11 +80,11 @@ Aggregate coverage deltas hide real causes:
 
 Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or open `docs/index.html` locally.
 
-The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura reports. Test-result comparisons are CLI-only.
+The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura reports. The page also reads JUnit test reports: one run, two runs, or tests and coverage together. Choose **Coverage** for the steps below.
 
 - Press **Try the demo**, or pick an example: less code measured (40% to 80%), more code measured (80% to 40%), same percentage with changed counts, or a real regression. Python examples are under **More examples**.
 - Choose or drop a **Previous report (optional)** and a **Current report**: Go coverprofile, coverage.py JSON, LCOV or Cobertura XML. Both must be the same format.
-- The result starts with a plain-language diagnosis and one next step. It is the same diagnosis as the CLI's `--explain` option. The browser does not read test reports. A change in what was measured is never shown in green.
+- The result starts with a plain-language diagnosis and one next step. It is the same diagnosis as the CLI's `--explain` option. A change in what was measured is never shown in green.
 - Open **Show files and packages** for search, **Scope only** and **Regressions only** filters; **Options** has format, separator normalisation and exclude globs.
 - Export **JSON** or a **standalone static HTML report** locked down by CSP (`default-src 'none'`).
 - Zero external requests. Use the CLI for reports over 10 MiB.
@@ -261,7 +284,7 @@ Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and
 | Input | Default | Description |
 | --- | --- | --- |
 | `base` | `''` | Baseline report path (omit for single-profile mode) |
-| `head` | *(required)* | Candidate or single report path |
+| `head` | *(required for coverage)* | Candidate or single report path |
 | `format` | `'auto'` | Report format: `'auto'`, `'go'`, `'coverage-py'`, `'lcov'`, or `'cobertura'` |
 | `strict-scope` | `'false'` | Fail when file lists differ |
 | `normalize-separators` | `'false'` | Compare `\` and `/` as equivalent |
@@ -269,6 +292,8 @@ Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and
 | `exclude` | `''` | Newline-separated glob patterns to exclude |
 | `min-coverage` | `''` | Minimum coverage percent (`0..100`, exact decimal) |
 | `max-drop-pp` | `''` | Maximum drop in percentage points (`>=0`, exact decimal) |
+| `tests-head` | `''` | 0.8.0 candidate: JUnit XML file or folder to explain below the coverage; never fails the job because of test results |
+| `tests-base` | `''` | 0.8.0 candidate: JUnit XML file or folder of the older run |
 
 ### Outputs
 
@@ -279,6 +304,7 @@ Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and
 | `before-pct` | Baseline percentage (empty in single-profile mode) |
 | `after-pct` | Candidate or single-profile percentage |
 | `threshold-failed` | Whether `min-coverage` or `max-drop-pp` failed (`true`/`false`) |
+| `tests-failing`, `tests-missing` | 0.8.0 candidate: counts from `tests-head` and `tests-base` |
 
 ## Reading the numbers
 
@@ -289,6 +315,8 @@ One percentage point (pp) is the difference between 40% and 41%. For each file o
 ```bash
 python3 -m unittest -v
 PYTHONPATH=. python3 tests/browser.py
+PYTHONPATH=. python3 tests/browser_tests_parity.py
+PYTHONPATH=. python3 tests/browser_tests_view.py
 ```
 
 - [Contributing](https://github.com/shoubhitroy-create/coverwhy/blob/main/CONTRIBUTING.md) · [Architecture](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/ARCHITECTURE.md) · [Roadmap](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/ROADMAP.md) · [Maintainer Learning Guide](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/LEARNING_GUIDE.md) · [Security Policy](https://github.com/shoubhitroy-create/coverwhy/blob/main/SECURITY.md) · [Code of Conduct](https://github.com/shoubhitroy-create/coverwhy/blob/main/CODE_OF_CONDUCT.md)

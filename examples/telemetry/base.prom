@@ -1,0 +1,13 @@
+# HELP demo_inflight_requests Synthetic example of an instant gauge.
+# TYPE demo_inflight_requests gauge
+demo_inflight_requests{service="example"} 2
+# TYPE demo_requests_total counter
+demo_requests_total{service="example"} 100
+# TYPE demo_requests_created gauge
+demo_requests_created{service="example"} 1700000000
+# TYPE demo_duration_seconds histogram
+demo_duration_seconds_bucket{service="example",le="0.1"} 90
+demo_duration_seconds_bucket{service="example",le="0.5"} 97
+demo_duration_seconds_bucket{service="example",le="+Inf"} 100
+demo_duration_seconds_count{service="example"} 100
+demo_duration_seconds_sum{service="example"} 13.2

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "ecosystem": "npm",
+  "advisory_only": true,
+  "identifiers_included": false,
+  "base_lockfile_version": 2,
+  "candidate_lockfile_version": 3,
+  "base_records": 2,
+  "candidate_records": 2,
+  "counts": {
+    "added": 0,
+    "removed": 0,
+    "upgraded": 2,
+    "downgraded": 0,
+    "changed": 0,
+    "uncomparable": 0,
+    "unchanged": 0
+  },
+  "counts_by_location": {
+    "installed_or_pinned": {
+      "added": 0,
+      "removed": 0,
+      "upgraded": 1,
+      "downgraded": 0,
+      "changed": 0,
+      "uncomparable": 0,
+      "unchanged": 0
+    },
+    "workspace_definitions": {
+      "added": 0,
+      "removed": 0,
+      "upgraded": 1,
+      "downgraded": 0,
+      "changed": 0,
+      "uncomparable": 0,
+      "unchanged": 0
+    }
+  },
+  "metadata_changed_records": 1,
+  "changes": [
+    {
+      "record_id": 1,
+      "package_id": "package-1",
+      "actual_package_before_id": "package-1",
+      "actual_package_after_id": "package-1",
+      "location_kind": "root_install",
+      "status": "upgraded",
+      "version_basis": "higher_version_precedence",
+      "version_before_recorded": true,
+      "version_after_recorded": true,
+      "version_before_orderable": true,
+      "version_after_orderable": true,
+      "directness_before": "root_declared",
+      "directness_after": "root_declared",
+      "scope_before": [
+        "runtime"
+      ],
+      "scope_after": [
+        "development",
+        "runtime"
+      ],
+      "recorded_flags_before": [],
+      "recorded_flags_after": [],
+      "declaration_changed": true,
+      "source_change": "same",
+      "integrity_change": "not_recorded",
+      "link_changed": false,
+      "recorded_name_changed": false,
+      "metadata_changed": true
+    },
+    {
+      "record_id": 2,
+      "package_id": "package-1",
+      "actual_package_before_id": "package-1",
+      "actual_package_after_id": "package-1",
+      "location_kind": "workspace_entry",
+      "status": "upgraded",
+      "version_basis": "higher_version_precedence",
+      "version_before_recorded": true,
+      "version_after_recorded": true,
+      "version_before_orderable": true,
+      "version_after_orderable": true,
+      "directness_before": "nonroot_location",
+      "directness_after": "nonroot_location",
+      "scope_before": [],
+      "scope_after": [],
+      "recorded_flags_before": [],
+      "recorded_flags_after": [],
+      "declaration_changed": false,
+      "source_change": "not_recorded",
+      "integrity_change": "not_recorded",
+      "link_changed": false,
+      "recorded_name_changed": false,
+      "metadata_changed": false
+    }
+  ],
+  "duplicate_installations": [],
+  "root_declaration_changes": [
+    {
+      "package_id": "package-1",
+      "scope_before": [
+        "runtime"
+      ],
+      "scope_after": [
+        "development",
+        "runtime"
+      ],
+      "declaration_changed": true
+    }
+  ],
+  "possible_location_move_groups": [],
+  "policy": null,
+  "limits": [
+    "Recorded locations and workspace definitions, not verified installed packages. A moved location may be added and removed.",
+    "Ordering uses a numeric version subset; uncomparable changes are not upgrades or downgrades.",
+    "Root declarations do not establish the transitive dependency graph; Python pins have unknown directness.",
+    "Source and integrity changes describe recorded fields, not trust, vulnerabilities or exploitability.",
+    "Same actual package names at unmatched install locations can conceal downgrades; no move is inferred.",
+    "Package names and version text are withheld; identifiers are report-local."
+  ]
+}

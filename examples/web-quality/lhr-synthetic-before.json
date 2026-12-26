@@ -1,0 +1,99 @@
+{
+  "lighthouseVersion": "12.0.0",
+  "gatherMode": "navigation",
+  "requestedUrl": "https://private-page.invalid",
+  "finalDisplayedUrl": "https://private-page.invalid",
+  "userAgent": "private-browser",
+  "environment": {
+    "hostUserAgent": "private-browser",
+    "benchmarkIndex": 1000
+  },
+  "configSettings": {
+    "formFactor": "mobile",
+    "throttlingMethod": "simulate",
+    "throttling": {
+      "rttMs": 100
+    },
+    "screenEmulation": {
+      "mobile": true
+    }
+  },
+  "runWarnings": [],
+  "audits": {
+    "largest-contentful-paint": {
+      "id": "largest-contentful-paint",
+      "score": 0.9,
+      "scoreDisplayMode": "numeric",
+      "title": "private title",
+      "description": "private description",
+      "numericValue": 1000,
+      "numericUnit": "millisecond"
+    },
+    "cumulative-layout-shift": {
+      "id": "cumulative-layout-shift",
+      "score": 0.8,
+      "scoreDisplayMode": "numeric",
+      "title": "private title",
+      "description": "private description",
+      "numericValue": 0.1,
+      "numericUnit": "unitless"
+    },
+    "total-blocking-time": {
+      "id": "total-blocking-time",
+      "score": 0.7,
+      "scoreDisplayMode": "numeric",
+      "title": "private title",
+      "description": "private description",
+      "numericValue": 100,
+      "numericUnit": "millisecond"
+    },
+    "private-a11y-audit": {
+      "id": "private-a11y-audit",
+      "score": 1,
+      "scoreDisplayMode": "binary",
+      "title": "private title",
+      "description": "private description"
+    },
+    "manual-test": {
+      "id": "manual-test",
+      "score": null,
+      "scoreDisplayMode": "manual",
+      "title": "private title",
+      "description": "private description"
+    }
+  },
+  "categories": {
+    "performance": {
+      "id": "performance",
+      "score": 0.8,
+      "auditRefs": [
+        {
+          "id": "largest-contentful-paint",
+          "weight": 1
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "weight": 1
+        },
+        {
+          "id": "total-blocking-time",
+          "weight": 1
+        }
+      ]
+    },
+    "accessibility": {
+      "id": "accessibility",
+      "score": 1,
+      "auditRefs": [
+        {
+          "id": "private-a11y-audit",
+          "weight": 1
+        },
+        {
+          "id": "manual-test",
+          "weight": 0
+        }
+      ]
+    }
+  }
+}

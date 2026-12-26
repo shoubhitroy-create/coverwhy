@@ -1,0 +1,63 @@
+{
+  "schema": "coverwhy-footprint-manifest-v1",
+  "scope": "demo-build",
+  "complete": true,
+  "gzip": {
+    "algorithm": "gzip",
+    "mode": "per-file",
+    "profile": "python gzip.compress level=9 mtime=0",
+    "measured": true
+  },
+  "files": [
+    {
+      "path": "dist/index.js.map",
+      "bytes": 326,
+      "gzip_bytes": 237
+    },
+    {
+      "path": "dist/index.js",
+      "bytes": 195,
+      "gzip_bytes": 174
+    },
+    {
+      "path": "dist/other.js.map",
+      "bytes": 203,
+      "gzip_bytes": 171
+    },
+    {
+      "path": "dist/other.js",
+      "bytes": 129,
+      "gzip_bytes": 133
+    },
+    {
+      "path": "dist/chunks/chunk-6OE22ZVQ.js.map",
+      "bytes": 158,
+      "gzip_bytes": 146
+    },
+    {
+      "path": "dist/chunks/chunk-6OE22ZVQ.js",
+      "bytes": 97,
+      "gzip_bytes": 112
+    },
+    {
+      "path": "dist/chunks/lazy-V74ORCEO.js.map",
+      "bytes": 232,
+      "gzip_bytes": 191
+    },
+    {
+      "path": "dist/chunks/lazy-V74ORCEO.js",
+      "bytes": 168,
+      "gzip_bytes": 161
+    },
+    {
+      "path": "dist/index.css.map",
+      "bytes": 230,
+      "gzip_bytes": 179
+    },
+    {
+      "path": "dist/index.css",
+      "bytes": 125,
+      "gzip_bytes": 123
+    }
+  ]
+}
