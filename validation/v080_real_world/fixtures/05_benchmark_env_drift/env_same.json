@@ -1,0 +1,14 @@
+{
+  "before": {
+    "benchmark": "dispatch/10e_50s",
+    "cpu": "AMD EPYC 7763",
+    "toolchain": "rustc 1.88.0-nightly (2026-05-20)",
+    "config": "release"
+  },
+  "after": {
+    "benchmark": "dispatch/10e_50s",
+    "cpu": "AMD EPYC 7763",
+    "toolchain": "rustc 1.88.0-nightly (2026-05-20)",
+    "config": "release"
+  }
+}

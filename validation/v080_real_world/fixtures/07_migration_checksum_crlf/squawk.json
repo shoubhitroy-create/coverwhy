@@ -1,0 +1,14 @@
+[
+  {
+    "file": "migrations/0002_drop_col.sql",
+    "line": 0,
+    "column": 0,
+    "line_end": 0,
+    "column_end": 34,
+    "level": "Warning",
+    "message": "Dropping a column may break existing clients.",
+    "note": null,
+    "help": "Remove column usage before dropping.",
+    "rule_name": "ban-drop-column"
+  }
+]

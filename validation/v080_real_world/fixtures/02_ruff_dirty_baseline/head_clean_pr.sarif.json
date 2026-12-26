@@ -1,0 +1,55 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "ruff",
+          "version": "0.16.4"
+        }
+      },
+      "results": [
+        {
+          "ruleId": "SIM401",
+          "level": "error",
+          "message": {
+            "text": "Use dict.get instead of an if block"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "tests/test_onboarding_endpoints.py"
+                },
+                "region": {
+                  "startLine": 1320,
+                  "startColumn": 16
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "I001",
+          "level": "error",
+          "message": {
+            "text": "Import block is un-sorted"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/service.py"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
