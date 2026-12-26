@@ -283,7 +283,9 @@ def _summary_notes(root: dict[str, str], covered: int, total: int) -> list[str]:
 
 def _named_after_file(classname: str, filename: str) -> bool:
     """coverage.py's shape. Other producers name classes after types, which may repeat."""
-    return classname == filename.replace("\\", "/").rsplit("/", 1)[-1]
+    name, path = classname.replace("\\", "/"), filename.replace("\\", "/")
+    # [xml] package_depth leaves folders in the class name.
+    return bool(name) and (path == name or path.endswith("/" + name))
 
 
 def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
@@ -334,6 +336,14 @@ def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
                                  "share this name, and the report's totals do not show whether they are one "
                                  "file, so the counts may be wrong. Use coverage JSON or LCOV, or a single "
                                  "source root, or exclude this file") for name in unsure]
+    # coverage.py before 7.18.0 totals same-named files but writes only one <class> for them.
+    valid = reader.root.get("lines-valid", "")
+    if _DIGITS.match(valid) and int(valid) > sum(n for _, n in files.values()):
+        named = reader.file_named | {key[2] for key in reader.keys if _named_after_file(key[1], key[2])}
+        lost = (f"the report totals more lines than it lists under {reader.sources} <source> roots, so a "
+                "same-named file is probably missing. Use coverage.py JSON or LCOV, a single source root, "
+                "or coverage.py 7.18+")
+        incomplete += [(name, lost) for name in sorted(named - {name for name, _ in incomplete})]
     if shared:
         notes.append(f"{reader.sources} <source> roots and {len(shared)} filename(s) in several classes: "
                      "classes were merged by filename, though they could be different files")
