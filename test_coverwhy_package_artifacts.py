@@ -425,7 +425,7 @@ class PackageArtifactTest(unittest.TestCase):
         sink = Mock(spec=io.TextIOBase)
         sink.fileno.return_value = 9
         with patch.object(pa.sys, "stdout", stale), patch.object(pa.sys, "__stdout__", stale), \
-                patch.object(pa, "open", return_value=sink, create=True), patch.object(pa.os, "dup2") as redirect:
+                patch("coverwhy_safe_output.open", return_value=sink, create=True), patch.object(pa.os, "dup2") as redirect:
             pa._discard_failed_stdout()
             redirect.assert_called_once_with(9, 1)
             stale.flush.assert_called_once()

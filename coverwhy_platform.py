@@ -114,7 +114,11 @@ def catalog() -> dict[str, Any]:
 def _write(text: str) -> int:
     # Use the already-tested cross-platform stdout quarantine for the launcher
     # itself. Delegated legacy commands preserve their original semantics.
-    from coverwhy_profile_changes import _broken_stdout_error, _discard_failed_stdout, _stdout_is_pipe
+    from coverwhy_safe_output import (
+        broken_stdout_error as _broken_stdout_error,
+        discard_failed_stdout as _discard_failed_stdout,
+        stdout_is_pipe as _stdout_is_pipe,
+    )
     pipe = _stdout_is_pipe()
     try:
         sys.stdout.write(text)

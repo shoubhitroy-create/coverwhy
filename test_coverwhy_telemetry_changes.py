@@ -443,7 +443,7 @@ class CliTests(unittest.TestCase):
         sink = Mock(spec=io.TextIOBase)
         sink.fileno.return_value = 9
         with patch.object(cw.sys, "stdout", stale), patch.object(cw.sys, "__stdout__", stale), \
-                patch.object(cw, "open", return_value=sink, create=True), \
+                patch("coverwhy_safe_output.open", return_value=sink, create=True), \
                 patch.object(cw.os, "dup2") as redirect:
             cw._discard_failed_stdout()
             redirect.assert_called_once_with(9, 1)

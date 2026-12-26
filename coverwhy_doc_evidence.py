@@ -6,7 +6,6 @@ The schemas are caller-declared interchange formats, not native checker imports.
 from __future__ import annotations
 
 import argparse
-import errno
 import heapq
 import json
 import os
@@ -17,6 +16,11 @@ from collections import Counter
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, Optional, Sequence
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 4 * 1024 * 1024
 MAX_DEPTH = 16
@@ -677,18 +681,6 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, "coverwhy-doc-evidence: invalid arguments; use --help.\n")
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE or
-            os.name == "nt" and pipe and (error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
 
 
 def _discard_failed_stdout() -> None:

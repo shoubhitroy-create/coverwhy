@@ -83,6 +83,7 @@ py-modules = [
     "coverwhy_profile_changes",
     "coverwhy_quality",
     "coverwhy_response_contract",
+    "coverwhy_safe_output",
     "coverwhy_samples",
     "coverwhy_sbom",
     "coverwhy_security_changes",

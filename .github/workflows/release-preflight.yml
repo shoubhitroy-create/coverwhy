@@ -1,0 +1,146 @@
+name: Release preflight (verification only)
+
+# Deliberately independent of publication. No push, release or tag trigger;
+# no write permissions, artifact uploads, environment approval or OIDC token.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_commit:
+        description: Exact reviewed 40-character candidate commit (selected ref must match)
+        required: true
+        type: string
+      candidate_tree:
+        description: Exact reviewed candidate Git tree SHA
+        required: true
+        type: string
+      candidate_version:
+        description: Exact candidate package version (not yet tagged)
+        required: true
+        type: string
+      production_commit:
+        description: Already independently verified public release commit
+        required: true
+        type: string
+      production_version:
+        description: Already independently verified public package version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_COMMIT: ${{ inputs.candidate_commit }}
+  CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+  CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+  PRODUCTION_COMMIT: ${{ inputs.production_commit }}
+  PRODUCTION_VERSION: ${{ inputs.production_version }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONIOENCODING: utf-8
+  # Prevent a Windows checkout from silently changing tested blob bytes.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+
+jobs:
+  verify:
+    name: release-cell/${{ matrix.cell }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cell: linux-py9, runner: ubuntu-24.04, python: '3.9'}
+          - {cell: linux-py10, runner: ubuntu-latest, python: '3.10'}
+          - {cell: linux-py11, runner: ubuntu-latest, python: '3.11'}
+          - {cell: linux-py12, runner: ubuntu-latest, python: '3.12'}
+          - {cell: linux-py13, runner: ubuntu-latest, python: '3.13'}
+          - {cell: linux-py14, runner: ubuntu-latest, python: '3.14'}
+          - {cell: windows-py9, runner: windows-latest, python: '3.9'}
+          - {cell: windows-py12, runner: windows-latest, python: '3.12'}
+          - {cell: windows-py13, runner: windows-latest, python: '3.13'}
+          - {cell: mac-intel-py12, runner: macos-15-intel, python: '3.12'}
+          - {cell: mac-intel-py13, runner: macos-15-intel, python: '3.13'}
+          - {cell: mac-arm-py12, runner: macos-15, python: '3.12'}
+    env:
+      CELL: ${{ matrix.cell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Use a real temporary folder on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Verify exact candidate and native runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py candidate --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+      - name: Install verification tools (not product runtime dependencies)
+        shell: bash
+        run: python -m pip install --quiet coverage 'setuptools>=77' wheel build twine
+      - name: Run full source suite
+        shell: bash
+        run: python -m unittest -v
+      - name: Check local artifact builds and offline installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py artifacts --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+      - name: Recheck exact candidate and public pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py candidate --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+
+  review:
+    name: Review exact preflight receipts (no release authorization)
+    if: always()
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch read-only receipts for this run attempt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          attempt="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          gh api --method GET "$attempt" > "$RUNNER_TEMP/preflight-run.json"
+          gh api --method GET "$attempt/jobs?per_page=100" > "$RUNNER_TEMP/preflight-jobs.json"
+      - name: Verify every expected completed cell and exact receipt identity
+        shell: bash
+        env:
+          MATRIX_RESULT: ${{ needs.verify.result }}
+        run: |
+          set -euo pipefail
+          python release_preflight.py review --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --run "$RUNNER_TEMP/preflight-run.json" \
+            --jobs "$RUNNER_TEMP/preflight-jobs.json" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          test "$MATRIX_RESULT" = success

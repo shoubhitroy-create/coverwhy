@@ -5,8 +5,6 @@ No database connection, query execution, SQL parser, workload benchmark or gate.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import errno
 import json
 import os
 import re
@@ -16,6 +14,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any, NoReturn, Optional, Sequence
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 48
@@ -852,38 +856,6 @@ class _Parser(argparse.ArgumentParser):
 
     def error(self, message: str) -> NoReturn:
         super().error("invalid arguments; see --help (input identifiers withheld)")
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    # Windows CRT can report EINVAL instead of EPIPE for a closed pipe.
-    # Only translate these Windows codes when stdout was a pipe handle.
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
-            or os.name == "nt" and pipe and (
-                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
-
-
-def _discard_failed_stdout() -> None:
-    """Retire the unusable buffered output before interpreter shutdown."""
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError, ValueError):
-        old.flush()
-    # On Windows, dup2 alone need not repair the existing wrapper/handle.
-    # Replacing both references prevents shutdown from retrying its flush.
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]
-    with contextlib.suppress(OSError, ValueError):
-        old.close()
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

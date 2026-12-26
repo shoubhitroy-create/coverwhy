@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from contextlib import suppress
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, localcontext
 import errno
@@ -19,6 +18,11 @@ import re
 import stat
 import sys
 from typing import Any, NoReturn, Optional, Sequence, Union
+
+from coverwhy_safe_output import (
+    discard_failed_stdout as _discard_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 INPUT = "coverwhy-eval-results-v1"
 CONTRACT = "coverwhy-eval-review-contract-v1"
@@ -741,31 +745,10 @@ class _Parser(argparse.ArgumentParser):
         super().error("invalid arguments; see --help (input identifiers withheld)")
 
 
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
 def _broken_stdout(exc: OSError, pipe: bool) -> bool:
     return (isinstance(exc, BrokenPipeError) or exc.errno == errno.EPIPE
             or os.name == "nt" and pipe and (
                 exc.errno == errno.EINVAL or getattr(exc, "winerror", None) in (109, 232, 233)))
-
-
-def _discard_stdout() -> None:
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with suppress(OSError, ValueError):
-        old.flush()
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]
-    with suppress(OSError, ValueError):
-        old.close()
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

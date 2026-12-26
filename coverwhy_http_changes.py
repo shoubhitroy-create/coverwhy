@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import contextlib
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
-import errno
 import json
 import os
 import re
@@ -20,6 +18,12 @@ import stat
 import sys
 from typing import Any, NoReturn, Optional
 from urllib.parse import urlsplit
+
+from coverwhy_safe_output import (
+    broken_stdout_error as _broken_stdout_error,
+    discard_failed_stdout as _discard_failed_stdout,
+    stdout_is_pipe as _stdout_is_pipe,
+)
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_ENTRIES = 20_000
@@ -748,46 +752,6 @@ def _render_comparison(report: dict[str,Any]) -> str:
                          f"observed {_show(row['observed_growth'])}.")
     lines.append(report["basis"])
     return "\n".join(lines)
-
-
-def _stdout_is_pipe() -> bool:
-    try:
-        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _broken_stdout_error(error: OSError, pipe: bool) -> bool:
-    # Windows CRT writes to an anonymous pipe whose reader closed can raise
-    # EINVAL rather than BrokenPipeError. Restrict that mapping to pipe
-    # handles so real file/device output errors are not reported as success.
-    return (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
-            or os.name == "nt" and pipe and (
-                error.errno == errno.EINVAL or getattr(error, "winerror", None) in (109, 232, 233)))
-
-
-def _discard_failed_stdout() -> None:
-    """Quarantine a failed buffered stream before interpreter shutdown.
-
-    Merely dup2'ing fd 1 may leave a Windows TextIOWrapper/BufferedWriter
-    with an unwritten buffer or an unusable handle. Drain/close the original
-    if possible, and replace the interpreter's stdout reference with a live
-    null stream so the shutdown flush cannot turn the intended exit into 120.
-    """
-    old = sys.stdout
-    sink = open(os.devnull, "w", encoding="utf-8")
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        os.dup2(sink.fileno(), old.fileno())
-    with contextlib.suppress(OSError, ValueError):
-        old.flush()
-    # Keep sink alive through interpreter finalization, even when close or
-    # flush of the old wrapper fails. Do not let its destructor retry via
-    # sys.stdout/sys.__stdout__.
-    sys.stdout = sink
-    if sys.__stdout__ is old:
-        sys.__stdout__ = sink  # type: ignore[misc]  # intentionally replace broken original stream
-    with contextlib.suppress(OSError, ValueError):
-        old.close()
 
 
 class _Parser(argparse.ArgumentParser):

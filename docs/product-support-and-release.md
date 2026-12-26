@@ -42,6 +42,10 @@ engines with a broad redesign.
 
 ## Verification and release sequence
 
+The separate [non-publishing release preflight](release-preflight.md) verifies
+exact candidate identity, the native matrix and local distribution artifacts.
+It does not change the production publishing workflow or authorize a release.
+
 1. Freeze the intended Git commit and tree; review the exact source,
    scope and limitations. Keep the production Action/PyPI pins and live
    release references unchanged while preview verification is ongoing.
