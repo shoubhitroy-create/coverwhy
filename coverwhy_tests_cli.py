@@ -98,7 +98,7 @@ def _diagnose_lines(out: _Out, result: dict) -> None:
         for row in result["skips"][:out.groups]:
             out.item(f"{row['count']}: {out.text(row['reason'] or 'no reason given in the report')}")
         if len(result["skips"]) > out.groups:
-            out.item(f"and {len(result['skips']) - out.groups} more reasons{out.hint}")
+            out.item(f"and {triage._n(len(result['skips']) - out.groups, 'more reason')}{out.hint}")
     if result["unknown"]:
         out.section(f"Unknown outcome: {len(result['unknown'])}")
         out.names([row["test"] for row in result["unknown"]], 1)
@@ -111,7 +111,7 @@ def _diagnose_lines(out: _Out, result: dict) -> None:
     elif checks["status"] == "not_declared":
         out.item("Unknown: the report does not state how many tests there should be.")
     if result["ignored_files"]:
-        out.item(f"{triage._n(result['ignored_files'], 'other XML file')} in the folder {triage._is(result['ignored_files'])} not a test report and left out.")
+        out.item(f"{triage._n(result['ignored_files'], 'other file')} in the folder {triage._is(result['ignored_files'])} not a test report and left out.")
     if result["slowest"] and float(result["slowest"][0]["seconds"]) >= 1:
         out.section("Slowest tests (one measurement each)")
         for row in result["slowest"]:
@@ -198,7 +198,7 @@ def _history_lines(out: _Out, result: dict) -> None:
     for number, run in enumerate(result["runs"], 1):
         out.item(f"{out.text(run['label'])}: {_totals(run)}", 1, f"{number}.")
     for name, title in (("mixed", "Passed and failed, changing more than once"), ("started_failing", "Started to fail"),
-                        ("always_failing", "Failed every time"), ("stopped_failing", "Stopped failing"),
+                        ("always_failing", "Failed in every run with a known result"), ("stopped_failing", "Stopped failing"),
                         ("missing_from_last_run", "Missing from the last run")):
         rows = result[name]
         if not rows:
@@ -246,7 +246,8 @@ def _changes_lines(out: _Out, result: dict) -> None:
     if result["coverage"]:
         out.section("Coverage")
         for fact in result["coverage"]["facts"]:
-            out.item(out.text(fact))
+            # The coverage commands say base and head; this summary says older and newer.
+            out.item(out.text(re.sub(r"^(Files only in the )(base|head) ", lambda m: m.group(1) + ("older " if m.group(2) == "base" else "newer "), fact)))
         for note in result["coverage_notes"]:
             out.item("note: " + out.text(note))
     if result["tests"]:

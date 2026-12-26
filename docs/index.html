@@ -37,7 +37,8 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0;colo
 .diagnosis{border-left:6px solid #53697f;background:#eef2f6;color:#1f3347;border-radius:4px 10px 10px 4px;padding:12px 16px;margin:8px 0 12px;overflow-wrap:anywhere}
 .diagnosis h2{margin:2px 0 8px;font-size:clamp(18px,2.6vw,23px);line-height:1.3}
 .diagnosis h2:focus{outline-offset:4px}
-.diagnosis .label{font:700 12px monospace;letter-spacing:.08em;text-transform:uppercase}
+.part>summary,.group>summary,.file{overflow-wrap:anywhere}
+.diagnosis .label{margin-bottom:7px;font:700 12px monospace;letter-spacing:.08em;text-transform:uppercase}
 .diagnosis ul{margin:0;padding-left:20px}
 .diagnosis details p{margin:6px 0}
 .diagnosis[data-severity="caution"]{border-color:#a96500;background:#fff2d9;color:#5c3207}
@@ -132,6 +133,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 }
 </style>
 <main>
+<p class="sr-only" id="sr-status" role="status"></p>
 <header>
   <strong class="brand">CoverWhy</strong>
   <nav class="links">
@@ -178,9 +180,10 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
     <span class="hint" id="h-cnew"></span></label>
 </section>
 <p class="meta" id="t-help"></p>
-<div class="err" id="t-err" role="alert"></div>
+<div class="err" id="t-err" role="alert" tabindex="-1"></div>
 <div class="actions">
   <button type="button" class="secondary" id="t-switch" hidden></button>
+  <button type="button" class="secondary" id="t-swap" hidden>Swap older and newer</button>
   <button type="button" class="secondary" id="t-clear">Clear files</button>
 </div>
 
@@ -191,6 +194,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
     <h2 id="t-headline" tabindex="-1"></h2>
     <div class="next-step"><b>What to do next</b><ol id="t-next"></ol></div>
   </section>
+  <div class="notice" id="t-offer" hidden><span id="t-offer-text"></span> <button type="button" class="secondary" id="t-offer-button"></button></div>
   <div class="kpis" id="t-kpis"></div>
   <label class="field-lbl" for="t-search">Filter by test, error or file name</label>
   <input type="text" id="t-search" autocomplete="off" spellcheck="false">
@@ -206,14 +210,14 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 <details class="help" id="t-make">
   <summary>How to get a test report</summary>
   <p>Most test runners can write JUnit XML. Run your tests with one of these, then choose the file here.</p>
-  <h3>Python (pytest)</h3><pre>pytest --junitxml=results.xml</pre>
-  <h3>JavaScript (Vitest, Jest with the jest-junit package, Node.js)</h3><pre>npx vitest run --reporter=junit --outputFile=results.xml
-npx jest --reporters=jest-junit
+  <p><b>Python (pytest)</b></p><pre>pytest --junitxml=results.xml</pre>
+  <p><b>JavaScript (Vitest, Jest with the jest-junit package, Node.js)</b></p><pre>npx vitest run --reporter=junit --outputFile=results.xml
+npx jest --reporters=jest-junit   # writes junit.xml
 node --test --test-reporter=junit --test-reporter-destination=results.xml</pre>
-  <h3>Go (with gotestsum)</h3><pre>gotestsum --junitfile results.xml ./...</pre>
-  <h3>Java (Maven, Gradle)</h3><pre>mvn test       # choose all files in target/surefire-reports
+  <p><b>Go (with gotestsum)</b></p><pre>gotestsum --junitfile results.xml ./...</pre>
+  <p><b>Java (Maven, Gradle)</b></p><pre>mvn test       # choose all files in target/surefire-reports
 gradle test    # choose all files in build/test-results/test</pre>
-  <h3>.NET (with the JunitXml.TestLogger package)</h3><pre>dotnet test --logger "junit;LogFilePath=results.xml"</pre>
+  <p><b>.NET (with the JunitXml.TestLogger package)</b></p><pre>dotnet test --logger "junit;LogFilePath=results.xml"</pre>
 </details>
 <details class="help" id="t-cli">
   <summary>The same result in a terminal or in CI</summary>
@@ -251,7 +255,6 @@ coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre
   </details>
 </section>
 
-<p class="sr-only" id="sr-status" role="status"></p>
 
 <article id="report" aria-label="Result">
   <section class="diagnosis" id="diagnosis" aria-labelledby="headline">
@@ -299,7 +302,7 @@ coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre
   </div>
 </article>
 
-<h2 id="yours">Compare your own reports</h2>
+<h2 id="yours" tabindex="-1">Compare your own reports</h2>
 <p class="meta">Choose one report to see its totals, or two from the same project to see what changed. Use the same format and settings: Go coverprofile, Python coverage.py JSON, LCOV or Cobertura XML.</p>
 <section class="drop-grid" aria-label="Coverage reports">
   <label class="drop" id="drop-base">
@@ -1071,7 +1074,7 @@ function parseCobertura(bytes){
   if(root.localName!=="coverage"){
     if(["testsuite","testsuites"].includes(root.localName))
       xmlFail("root element is <"+root.localName+">: this looks like JUnit test results, not coverage. Compare test results with coverwhy-tests BASE.xml HEAD.xml, or add --tests BASE.xml HEAD.xml to a comparison of two coverage reports",
-        "This looks like JUnit test results, not coverage. Choose a coverage report here. To compare two JUnit files locally, run: coverwhy-tests previous.xml current.xml.");
+        "This looks like JUnit test results, not coverage. Choose “One test report” or “Two test runs” at the top of this page for this file.");
     xmlFail("root element is not <coverage>");
   }
   const files=new Map(), classes=new Map();
@@ -1913,7 +1916,6 @@ $("clear").onclick=()=>{
   $("jump-to-result").hidden=true;
   $("report").hidden=true;$("err").textContent="Select a report to inspect or both reports to compare.";
 };
-$("demo").click();
 
 // ---------------------------------------------------------------- test reports
 // Port of coverwhy_triage.py, except history. tests/browser_tests_parity.py requires the same JSON from both.
@@ -1934,7 +1936,7 @@ const tClip=(v,limit)=>v.length<=limit||cpLength(v.slice(0,2*limit+2))<=limit?v:
 function tLines(value){
   const result=[];
   for(const raw of value.split(/\r\n|\r|\n/)){
-    const line=tLine(raw);
+    const line=raw?tLine(raw):"";
     if(line)result.push(raw.startsWith("E  ")&&line.startsWith("E ")?"E  "+line.slice(2):line);
   }
   return result;
@@ -1952,9 +1954,11 @@ const MASKS=[
   ["id",/\b(?=[0-9a-f]{0,63}[0-9])[0-9a-f]{12,64}\b/gi,"<id>"],
   ["long number",/\b[0-9]{6,20}\b/gi,"<number>"],
 ];
+const VALUES=/==|!=|\b(?:expected|actual|got|want)\b/i;
 function maskText(text){
-  const used=[];
+  const used=[],keep=VALUES.test(text);
   for(const [label,pattern,put] of MASKS){
+    if(keep&&["duration","long number","time"].includes(label))continue;
     const next=text.replace(pattern,put);
     if(next!==text&&!used.includes(label))used.push(label);
     text=next;
@@ -1971,7 +1975,8 @@ const RULE=/^[ =_*~^+\u2010-\u2015\u23af\u2500-\u257f.-]+$/;
 const PYTEST_E=/^E {2}([^ ].*)$/, TESTIFY=/^Error: +([^ ].*)$/, GO_LINE=/^[A-Za-z0-9_.\-/]{1,300}\.go:[0-9]{1,7}: (.*)$/;
 const CRASH_LINE=/^(?:panic: |fatal error: |Segmentation fault|Fatal Python error: )/;
 const PHASE_WRAP=/^failed on (setup|teardown) with "(.*)$/;
-const MATCHER=/^(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.[A-Za-z]{1,60}\(\) Failure|.{0,290}:$)/u;
+const MATCHER=/^(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.|[Ee]xpected\b|Expecting\b|Value of:|Multiple Failures \(|.{0,290}:$)/u;
+const HEADER=/^(?:[^ ]{1,300}:[0-9]{1,7}(?::[0-9]{1,7})?:?|unknown file:?|thread '.{0,250}' (?:\([0-9]{1,20}\) )?panicked at .{1,300})$/u;
 const JAVA_FRAME=/^at ([A-Za-z0-9_.$<>/@]{1,250})\(/;
 const FRAMEWORK=/^(?:org\.junit|junit\.|org\.opentest4j|org\.assertj|org\.hamcrest|org\.testng|java\.|jdk\.|sun\.|java\.base\/)/;
 const LOCATED=/^[^ ]{1,300}:[0-9]{1,7}:[0-9]{1,7} /u;
@@ -1987,7 +1992,7 @@ function signTitle(s){
 }
 const isNoise=line=>FRAME.test(line)||RULE.test(line);
 const onlyNames=(line,name)=>cpLength(name)>=2&&line.includes(name)&&
-  (line===name||line.includes(" \u203a ")||line.endsWith("::"+name)||(LOCATED.test(line)&&line.endsWith(" "+name)));
+  (line===name||line.includes(" \u203a ")||line.endsWith("::"+name)||(line.includes("::"+name)&&!line.slice(0,line.indexOf("::"+name)).includes(" "))||(LOCATED.test(line)&&line.endsWith(" "+name)));
 function splitType(text){
   const m=ERROR_NAME.exec(text);
   return m&&ERROR_WORD.test(m[1])?[m[1],stripSpaces(m[2]||"")]:[null,text];
@@ -2003,7 +2008,7 @@ function fromBody(lines,name){
   at=lines.findIndex(l=>CRASH_LINE.test(l));
   if(at>=0)return [lines[at],[]];
   const located=wanted(lines,GO_LINE).filter(Boolean);
-  if(located.length)return [located[located.length-1],[]];
+  if(located.length)return [[...new Set(located.slice(-6))].join(" | "),[]];
   if(lines.length&&lines[0].startsWith("Traceback (")){
     at=lines.findIndex(l=>splitType(l)[0]);
     if(at>=0)return [lines[at],lines.slice(at+1,at+12)];
@@ -2031,6 +2036,14 @@ function signFailure(typeAttr,message,body,name){
     const [found,following]=fromBody(bodyLines,name);
     if(found||generic()||phase){first=found;rest=following;}
   }
+  if(HEADER.test(first)){
+    if(!rest.length){
+      const start=bodyLines.findIndex(l=>HEADER.test(l));
+      rest=bodyLines.slice(start+1,start+12);
+    }
+    const useful=rest.find(l=>!isNoise(l)&&!HEADER.test(l));
+    if(useful!==undefined){rest=rest.slice(rest.indexOf(useful)+1);first=useful;}
+  }
   if(generic())first="";
   const wrapped=PHASE_WRAP.exec(first);
   if(wrapped){
@@ -2049,11 +2062,13 @@ function signFailure(typeAttr,message,body,name){
       if(other&&tail&&(tail===text||text.startsWith(tail))){type=other;break;}
     }
   }
-  if(text&&MATCHER.test(text)){
+  if(text&&bodyLines.includes("with expansion:"))text+=" | "+(bodyLines[bodyLines.indexOf("with expansion:")+1]||"");
+  else if(text&&(MATCHER.test(text)||(type&&ASSERT_TYPE.test(type))||ASSERT_TEXT.test(text))){
     const extra=[];
     for(const line of rest){
       if(isNoise(line)){if(FRAME.test(line))break;continue;}
       if(line.includes(text))break;
+      if(HEADER.test(line)||line.startsWith("Use -v to get "))continue;
       extra.push(line);
       if(extra.length===6)break;
     }
@@ -2151,6 +2166,8 @@ function xmlEvents(text,on){
       if(body)on.data(body.replace(/\r\n?/g,"\n"));
       at=end+3;
     }else if(text.startsWith("<!DOCTYPE",at)&&!done&&!open.length){
+      const named=/^<!DOCTYPE[ \t\r\n]+([^ \t\r\n>\[]{1,100})/.exec(text.slice(at,at+200));
+      if(named&&ROOT_HINTS.has(named[1]))throw new ReportError(ROOT_HINTS.get(named[1]));
       throw new ReportError("the XML declares a document type or entities, which are not read for safety");
     }else if(text.startsWith("<?",at)){
       const end=skipTo("?>",at+2);
@@ -2204,7 +2221,7 @@ const ROOT_HINTS=new Map([
   ["html","this is an HTML page. Choose the XML file that the test runner wrote"]]);
 const RETRY_TAGS=["rerunFailure","rerunError","flakyFailure","flakyError"];
 const newRun=()=>({cases:[],details:[],problems:{},examples:new Map(),declaredTests:null,declaredFailing:null,suiteErrors:[],crashLines:[],
-  cut:null,unread:[],ignored:0,files:0,identityChars:0,bytes:[]});
+  cuts:[],shortTests:0,shortFailing:0,unread:[],ignored:0,files:0,identityChars:0,bytes:[]});
 const problem=(run,code)=>{run.problems[code]=(run.problems[code]||0)+1;};
 
 function collector(run){
@@ -2221,7 +2238,7 @@ function collector(run){
     return null;
   };
   const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,belowTests:0,belowFailing:0,belowKnown:false,
-    attrs:new Map(),outcomes:[],flaky:false,retried:false,first:null,text:null,room:0,role:"",...more});
+    attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
   const reading=(role,attrs)=>make("text",[],{role,text:[],room:T_LIMITS.text,
     first:role==="suite_error"?[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text)]:null});
   function stated(attrs){
@@ -2243,7 +2260,7 @@ function collector(run){
     let duration=null;
     if(attrs.has("time")){
       let value=stripSpaces(attrs.get("time"));
-      if(/^[0-9]{1,3}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?$/.test(value))value=value.replaceAll(",","");
+      if(/^[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?$/.test(value))value=value.replaceAll(",","");
       duration=secondsOf(value);
       if(duration===null&&value)problem(run,"bad_time");
     }
@@ -2252,7 +2269,10 @@ function collector(run){
     if(failing.length){
       status=failing[0];
       if(new Set(node.outcomes).size>1)problem(run,"mixed_outcome");
-    }else status=node.outcomes.length?"skipped":stated(attrs);
+    }else{
+      status=node.outcomes.length?"skipped":stated(attrs);
+      if(node.odd&&status==="passed"){status="unknown";problem(run,"unknown_child");}
+    }
     if(node.retried&&(node.flaky||!isFail(status)))status="unknown";
     let detail={signature:null,message:"",reason:""};
     if(isFail(status)){
@@ -2310,7 +2330,11 @@ function collector(run){
       }
       if(parent.kind==="suite"&&isFail(local)){stack.push(reading("suite_error",attrs));return;}
       if(parent.kind==="suite"&&(local==="system-out"||local==="system-err")){stack.push(reading("output",attrs));return;}
-      if(["properties","system-out","system-err"].includes(local)||parent.kind==="case"){stack.push(make("text"));return;}
+      const opaque=["properties","system-out","system-err"].includes(local);
+      if(opaque||parent.kind==="case"){
+        if(!opaque&&local!=="attachments"&&local!=="attachment")parent.odd=true;
+        stack.push(make("text"));return;
+      }
       problem(run,"unknown_element");
       stack.push(make("other",parent.suites));
     },
@@ -2351,11 +2375,22 @@ function exampleOf(message,body){
   while(lines.length&&!stripSpaces(lines[0]))lines.shift();
   return tClip(lines.slice(0,30).join("\n").replace(/(?<![ \n])[ \n]+$/,""),T_LIMITS.example);
 }
+const NOT_XML="the file is not readable XML; a JUnit XML report was expected";
+// Encodings with one byte per character, which is what the CLI can read too.
+function otherEncoding(bytes){
+  const label=/encoding\s*=\s*["']([^"']*)["']/.exec(String.fromCharCode(...bytes.subarray(0,400)))[1];
+  try{
+    const decoder=new TextDecoder(label,{fatal:true});
+    if(/^(?:ibm866|iso-8859-|koi8-|macintosh|windows-|x-mac-)/.test(decoder.encoding))return decoder.decode(bytes);
+  }catch(e){/* unknown name or wrong bytes */}
+  throw new ReportError("the file uses a text encoding that cannot be read here; save it as UTF-8");
+}
 // Text of a report. Damaged UTF-8 is read up to the damage, as the CLI does.
 function reportText(bytes){
   try{return [decodeXml(bytes),""];}
   catch(e){
-    if(!e.message.includes("malformed text encoding"))throw new ReportError("the file is not readable XML");
+    if(e.message.includes("unsupported encoding"))return [otherEncoding(bytes),""];
+    if(!e.message.includes("malformed text encoding"))throw new ReportError(NOT_XML);
   }
   const decoder=new TextDecoder("utf-8",{fatal:true});
   let text="",at=0,damage="short"; // unless the loop meets a wrong byte, only the last character is cut off
@@ -2369,55 +2404,65 @@ function reportText(bytes){
   }
   return [text,damage];
 }
-function readReportFile(run,bytes){
+function readReportFile(run,bytes,fileName){
   if(bytes.length>T_LIMITS.bytes)throw new ReportError("the file is larger than "+T_LIMITS.bytes/1024/1024+" MiB");
   if(!bytes.length)throw new ReportError("the file is empty");
   const before=run.cases.length,on=collector(run),[text,damaged]=reportText(bytes);
+  let cut=false;
   try{
     try{xmlEvents(text,on);if(damaged)throw new XmlStop(false,text.length);}
     catch(e){if(e instanceof XmlStop&&damaged)e.ended=damaged==="short";throw e;}
   }catch(e){
     if(!(e instanceof XmlStop))throw e;
-    if(run.cases.length===before)throw new ReportError("the file is not readable XML");
+    if(run.cases.length===before)throw new ReportError(NOT_XML);
     let line=1;
     for(let i=text.indexOf("\n");i>=0&&i<e.at;i=text.indexOf("\n",i+1))line++;
-    run.cut=e.ended?"The file ends early":"The file stops being valid XML at line "+line;
+    let story=e.ended?"ends early":"stops being valid XML at line "+line;
     const node=[...on.stack].reverse().find(n=>n.kind==="case");
-    if(node&&node.attrs.get("name"))run.cut+=", inside the test "+tClip(tLine(node.attrs.get("name")),160);
+    if(node&&node.attrs.get("name"))story+=", inside the test "+tClip(tLine(node.attrs.get("name")),160);
+    cut=true;
+    run.cuts.push([story,run.cases.length-before,tClip(tLine(fileName),160)]);
   }
   const top=on.top;
-  if(top&&run.cut===null){
-    const own=[["declaredTests",top.tests,top.belowTests],["declaredFailing",top.failing,top.belowFailing]];
-    for(const [field,value,below] of own){
+  if(top&&!cut){
+    const listed=run.cases.slice(before),own=[["declaredTests","shortTests",top.tests,top.belowTests,listed.length],
+      ["declaredFailing","shortFailing",top.failing,top.belowFailing,listed.filter(c=>isFail(c.status)).length]];
+    for(const [field,short,value,below,count] of own){
       const total=value!==null?value:top.belowKnown?below:null;
-      if(total!==null)run[field]=(run[field]||0)+total;
+      if(total!==null){run[field]=(run[field]||0)+total;run[short]+=Math.max(0,total-count);}
       else if(run.cases.length>before&&field==="declaredTests")problem(run,"no_totals");
     }
   }
   run.files++;
   run.bytes.push(bytes);
 }
-const looksLikeJunit=bytes=>/<(?:[A-Za-z0-9_.-]+:)?testsuites?[\s/>]/.test(String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0",""));
+function looksLikeJunit(bytes){
+  const text=String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","").replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,"");
+  const root=/<([A-Za-z_][A-Za-z0-9_.:-]*)[ \t\n\r\f\v/>]/.exec(text);
+  return text.includes("<!--")||!root||["testsuite","testsuites"].includes(root[1].slice(root[1].lastIndexOf(":")+1));
+}
 // items: [{name, bytes}] of one run. Several files behave like a folder on the command line.
 function readRun(items){
   const run=newRun();
-  if(items.length===1){readReportFile(run,items[0].bytes);return run;}
+  if(items.length===1){readReportFile(run,items[0].bytes,items[0].name);return run;}
   for(const item of items){
     if(!looksLikeJunit(item.bytes)){run.ignored++;continue;}
-    try{readReportFile(run,item.bytes);}
+    try{readReportFile(run,item.bytes,item.name);}
     catch(e){
       if(!(e instanceof ReportError)||run.cases.length>=T_LIMITS.cases)throw e;
       run.unread.push(tClip(tLine(item.name),160)+": "+e.message);
     }
   }
-  if(!run.files&&!run.unread.length)throw new ReportError("none of these files is a JUnit XML report");
+  if(!run.files&&run.unread.length)throw new ReportError("nothing could be read: "+run.unread[0]);
+  if(!run.files)throw new ReportError("none of these files is a JUnit XML report");
   return run;
 }
 
 const tN=(count,noun,plural="")=>count===1?"1 "+noun:count+" "+(plural||noun+"s");
 const isAre=count=>count===1?"is":"are";
 function groupOf([suites,classname,file,name]){
-  if(pyStrip(classname)&&classname!=="test"&&!classname.includes(name))return tLine(classname);
+  const repeated=classname===name||classname.endsWith(" "+name)||name.endsWith(" "+classname);
+  if(pyStrip(classname)&&classname!=="test"&&!repeated)return tLine(classname);
   for(let i=suites.length-1;i>=0;i--)if(pyStrip(suites[i][1]))return tLine(suites[i][1]);
   return tLine(pyStrip(classname)&&classname!=="test"?classname:file)||"(no suite name)";
 }
@@ -2451,6 +2496,7 @@ const PROBLEM_TEXT=[
   ["odd_status",n=>(n===1?"1 test has":n+" tests have")+" a status this tool does not know; counted as unknown, not as passed"],
   ["mixed_outcome",n=>(n===1?"1 test has":n+" tests have")+" both a failure and another outcome; counted as failing"],
   ["nested_test",n=>(n===1?"1 test is":n+" tests are")+" written inside another test; each is counted on its own"],
+  ["unknown_child",n=>(n===1?"1 test has":n+" tests have")+" an element inside that this tool does not know; counted as unknown, not as passed"],
   ["bad_total",n=>(n===1?"1 declared total is":n+" declared totals are")+" not a number and ignored"],
   ["unknown_element",n=>(n===1?"1 element is":n+" elements are")+" not part of JUnit XML and skipped over"]];
 function completeness(run){
@@ -2458,19 +2504,28 @@ function completeness(run){
   const recorded=run.cases.length,failing=run.cases.filter(c=>isFail(c.status)).length;
   const declared=run.declaredTests,declaredFailing=run.declaredFailing;
   let incomplete=false,suspect=false;
-  if(run.cut){
+  const several=run.files+run.unread.length>1,no=n=>n+" "+(n===1?"has":"have")+" no record. ";
+  for(const [text,count,name] of run.cuts.slice(0,20)){
     incomplete=true;
-    note("cut_off",run.cut+". Only the "+tN(recorded,"test")+" before that point could be read. The test run may have crashed or been stopped while writing the report.");
+    note("cut_off","The file "+(several?name+" ":"")+text+". Only the "+tN(count,"test")+" before that point could be read. The test run may have crashed or been stopped while writing the report.");
   }
-  for(const text of run.unread){incomplete=true;note("unread_file","One report file could not be read and is left out: "+text+".");}
-  if(!run.cut){
-    if(declared!==null&&declared>recorded){
+  for(const text of run.unread.slice(0,20)){incomplete=true;note("unread_file","One report file could not be read and is left out: "+text+".");}
+  const more=Math.max(0,run.cuts.length-20)+Math.max(0,run.unread.length-20);
+  if(more)note("unread_file",tN(more,"more file")+" could not be read completely.");
+  if(!run.cuts.length){
+    if(declared!==null&&run.shortTests&&declared-recorded!==run.shortTests){
+      suspect=true;
+      note("missing_tests","Some of the files say more tests than they list: "+no(run.shortTests)+"The run may have stopped early, or the tool may count retries or subtests differently.");
+    }else if(declared!==null&&declared>recorded){
       suspect=true;
       note("missing_tests","The report says "+tN(declared,"test")+" but lists "+recorded+"; "+(declared-recorded)+" "+(declared-recorded===1?"has":"have")+
         " no record. The run may have stopped early, or the tool may count retries or subtests differently.");
     }else if(declared!==null&&declared<recorded)
       note("extra_tests","The report says "+tN(declared,"test")+" but lists "+recorded+". Some tools count retries, subtests or skipped tests differently. The listed tests are used here.");
-    if(declaredFailing!==null&&declaredFailing>failing){
+    if(declaredFailing!==null&&run.shortFailing&&declaredFailing-failing!==run.shortFailing){
+      suspect=true;
+      note("missing_failures","Some of the files say more failures than they list: "+no(run.shortFailing)+"Check the test log.");
+    }else if(declaredFailing!==null&&declaredFailing>failing){
       suspect=true;
       note("missing_failures","The report says "+tN(declaredFailing,"failure")+" but lists "+failing+". Check the test log for failures that have no record here.");
     }else if(declaredFailing!==null&&declaredFailing<failing)
@@ -2478,6 +2533,7 @@ function completeness(run){
     const odd=run.problems.suite_total||0;
     if(odd&&!notes.length)note("suite_totals","The totals of "+tN(odd,"suite")+" do not match the tests listed in "+(odd===1?"it":"them")+", although the overall totals agree.");
   }
+  if(run.crashLines.length||run.problems.suite_error)suspect=true;
   for(const text of run.crashLines)note("crash_output","A suite's output contains \u201c"+text+"\u201d. Tests after a crash may not have run, and may not be listed.");
   for(const [code,text] of PROBLEM_TEXT){
     const n=run.problems[code]||0;
@@ -2513,7 +2569,7 @@ function sameError(count,total,cluster){
   if(total===1)return "It reports: "+cluster.signature;
   if(count===total)return (total===2?"Both":"All of them")+" report the same error: "+cluster.signature;
   if(count>1)return count+" of them report the same error: "+cluster.signature;
-  return "Each one reports a different error.";
+  return "No two of them report the same error.";
 }
 const endSentence=v=>/[.!?]$/.test(v)?v:v+".";
 function diagnoseRun(run){
@@ -2529,7 +2585,10 @@ function diagnoseRun(run){
     headline="No failures recorded in "+tN(total,"test")+(extra.length?" ("+extra.join(", ")+")":"")+".";
   }
   if(checks.status==="incomplete")headline+=" The report is incomplete.";
-  else if(checks.status==="possibly_incomplete")headline+=" The report's own totals are higher than its list of tests.";
+  if(checks.status==="possibly_incomplete"&&checks.notes.some(n=>n.code==="missing_tests"||n.code==="missing_failures"))headline+=" The report's own totals are higher than its list of tests.";
+  const outside=run.problems.suite_error||0;
+  if(outside)headline+=" "+tN(outside,"error")+" "+isAre(outside)+" reported outside the tests.";
+  if(run.crashLines.length)headline+=" The output contains a crash.";
   const places=new Map();
   for(const c of run.cases){
     const name=groupOf(c.key);
@@ -2560,7 +2619,7 @@ function diagnoseRun(run){
   if(checks.status==="incomplete"||checks.status==="possibly_incomplete")steps.push("Check the end of the test log for a crash, a timeout or a stopped job.");
   if(counts.unknown)steps.push("Check "+tN(counts.unknown,"test")+" with an unknown outcome in the log; retried tests are listed this way.");
   if(!total)steps.push("Check that the test command selected some tests and that this is the file it wrote.");
-  else if(!ran)steps.push("Check why every test was skipped before you treat this run as a pass.");
+  else if(!ran&&!counts.unknown)steps.push("Check why every test was skipped before you treat this run as a pass.");
   return {schema:"coverwhy.tests.diagnose",schema_version:1,files:run.files,headline,counts,clusters,
     error_types:byCount(types).map(([type,count])=>({type,count})),
     hot_spots:[...places.values()].filter(r=>r.failing).sort((a,b)=>b.failing-a.failing),completeness:checks,
@@ -2571,7 +2630,7 @@ function diagnoseRun(run){
 }
 
 function requireWhole(run,which){
-  if(run.cut)throw new ReportError("the "+which+" report is incomplete, so its missing tests would look like removed tests. "+run.cut+
+  if(run.cuts.length)throw new ReportError("the "+which+" report is incomplete, so its missing tests would look like removed tests. The file "+run.cuts[0][0]+
     ". Look at it alone with: coverwhy-tests diagnose FILE");
   if(run.unread.length)throw new ReportError("a file of the "+which+" run could not be read: "+run.unread[0]);
 }
@@ -2632,20 +2691,22 @@ function sameBytes(a,b){
   }
   return true;
 }
-const INTEGRITY_CONCERNS=["missing_tests","missing_failures","crash_output","suite_error","odd_status"];
+const INTEGRITY_CONCERNS=["missing_tests","missing_failures","crash_output","suite_error","odd_status","unknown_child","skipped_link"];
 function compareRuns(older,newer){
   requireWhole(older,"older");requireWhole(newer,"newer");
   const grouped=run=>{const map=new Map();run.cases.forEach((c,i)=>{if(!map.has(c.id))map.set(c.id,[]);map.get(c.id).push(i);});return map;};
   const left=grouped(older),right=grouped(newer);
   const lists={newly_failing:[],fixed:[],still_failing:[],message_changed:[],newly_skipped:[],no_longer_skipped:[],missing:[],added:[],ambiguous:[],unknown:[]};
   const regressed=[],absent=[],fresh=[];
-  let matched=0,addedFailing=0,ambiguousWorse=0,missingRan=0,timed=0;
+  const newErrors=new Map();
+  let matched=0,addedFailing=0,ambiguousWorse=0,ambiguousChanged=0,ambiguousMissing=0,unknownFailing=0,missingRan=0,timed=0;
   for(const id of [...right.keys(),...[...left.keys()].filter(k=>!right.has(k))]){
     const a=left.get(id)||[],b=right.get(id)||[],before=a.map(i=>older.cases[i]),after=b.map(i=>newer.cases[i]);
     const key=(after[0]||before[0]).key;
     if(a.length>1||b.length>1||![...before,...after].every(c=>c.identifiable)){
       const worse=after.filter(c=>isFail(c.status)).length>before.filter(c=>isFail(c.status)).length;
-      ambiguousWorse+=worse;
+      const outcomes=cases=>cases.map(c=>c.status).sort().join();
+      ambiguousWorse+=worse;ambiguousChanged+=!worse&&outcomes(before)!==outcomes(after);ambiguousMissing+=!after.length;
       lists.ambiguous.push({...testRow(key),before:before.map(c=>c.status),after:after.map(c=>c.status),more_failing:worse});
       if(worse)for(const i of b)if(isFail(newer.cases[i].status))regressed.push([newer.cases[i],newer.details[i]]);
       continue;
@@ -2666,8 +2727,11 @@ function compareRuns(older,newer){
     const row={...testRow(key,y.status,y.duration),before:x.status};
     const oldSign=older.details[a[0]].signature,newSign=newer.details[b[0]].signature;
     if(newSign)row.error=signTitle(newSign);
-    if(x.status==="unknown"||y.status==="unknown")lists.unknown.push(row);
-    else if(isFail(y.status)&&!isFail(x.status))lists.newly_failing.push(row);
+    if(x.status==="unknown"||y.status==="unknown"){lists.unknown.push(row);unknownFailing+=isFail(y.status);}
+    else if(isFail(y.status)&&!isFail(x.status)){
+      lists.newly_failing.push(row);
+      if(newSign.type||newSign.text)newErrors.set(signKey(newSign),(newErrors.get(signKey(newSign))||0)+1);
+    }
     else if(isFail(x.status)&&isFail(y.status)){
       lists.still_failing.push(row);
       if(oldSign&&newSign&&signKey(oldSign)!==signKey(newSign))lists.message_changed.push({...row,error_before:signTitle(oldSign)});
@@ -2679,13 +2743,15 @@ function compareRuns(older,newer){
   }
   const renames=identityShifts(absent,fresh),beforeCounts=countsOf(older.cases),afterCounts=countsOf(newer.cases);
   const placesAfter=new Set(newer.cases.map(c=>groupOf(c.key)));
-  const vanished=byCount(tally(older.cases.filter(c=>c.status!=="skipped").map(c=>groupOf(c.key)))).filter(([name])=>!placesAfter.has(name))
+  const vanished=byCount(tally(older.cases.map(c=>groupOf(c.key)))).filter(([name])=>!placesAfter.has(name))
     .map(([name,tests])=>({name,tests}));
   const n=Object.fromEntries(Object.entries(lists).map(([k,rows])=>[k,rows.length]));
   const smaller=Math.min(left.size,right.size),unreliable=smaller>=2&&2*matched<smaller;
   const failingBefore=beforeCounts.failed+beforeCounts.errors,failingAfter=afterCounts.failed+afterCounts.errors;
   const ranBefore=beforeCounts.passed+failingBefore,ranAfter=afterCounts.passed+failingAfter;
   const integrity=[["older",older],["newer",newer]].flatMap(([run,data])=>completeness(data).notes.map(note=>({run,...note})));
+  for(const [run,data] of [["older",older],["newer",newer]])if(data.ignored)
+    integrity.push({run,code:"ignored_files",text:tN(data.ignored,"other file")+" in the folder "+isAre(data.ignored)+" not a test report and left out."});
   const same=sameBytes(older,newer);
   if(same)integrity.unshift({run:"both",code:"same_file",text:"Both runs are the same report, so no change can be seen."});
   const clusters=clustersOf(regressed,newer.examples),say=[];
@@ -2695,15 +2761,15 @@ function compareRuns(older,newer){
     if(unreliable)say.push(matched?"Only "+matched+" of "+smaller+" tests could be matched between the two reports, so the test changes are not reliable."
       :"No test could be matched between the two reports, so test changes cannot be judged.");
     if(n.newly_failing){
-      const count=n.newly_failing,first=clusters[0];
+      const count=n.newly_failing,first=Math.max(0,...newErrors.values());
       let text=tN(count,"test")+" "+(count===1?"fails":"fail")+" that did not fail before";
-      if(count>1&&first.count>1&&first.has_message&&!addedFailing&&!ambiguousWorse)
-        text+=first.count<count?"; "+first.count+" of them report the same error":", all with the same error";
+      if(count>1&&first>1)text+=first<count?"; "+first+" of them report the same error":", all with the same error";
       say.push(text+".");
       if(n.fixed&&failingBefore===failingAfter)say.push("The number of failing tests did not change ("+failingAfter+"), but they are not the same tests.");
     }
     if(addedFailing)say.push(tN(addedFailing,"failing test")+" "+isAre(addedFailing)+" only in the newer report.");
     if(ambiguousWorse)say.push(tN(ambiguousWorse,"test name")+" used more than once, or incomplete, "+(ambiguousWorse===1?"has":"have")+" more failures than before.");
+    if(unknownFailing)say.push(tN(unknownFailing,"test")+" "+(unknownFailing===1?"fails":"fail")+" now, after an unknown outcome before.");
     if(vanished.length){
       const lost=vanished.reduce((sum,r)=>sum+r.tests,0);
       say.push((lost===1?"The only test":"All "+lost+" tests")+" from "+vanished.slice(0,2).map(r=>r.name).join(", ")+
@@ -2712,17 +2778,23 @@ function compareRuns(older,newer){
       if(others>0)say.push(others+" more "+(others===1?"test is":"tests are")+" missing.");
     }else if(n.missing)say.push(tN(n.missing,"test")+" from the older report "+isAre(n.missing)+" missing.");
     if(n.newly_skipped)say.push(tN(n.newly_skipped,"test")+" "+isAre(n.newly_skipped)+" newly skipped.");
+    if(ambiguousChanged)say.push(tN(ambiguousChanged,"test name")+" used more than once, or incomplete, "+(ambiguousChanged===1?"has":"have")+" other results than before.");
+    const unclear=n.unknown-unknownFailing;
+    if(unclear)say.push(tN(unclear,"test")+" "+(unclear===1?"has":"have")+" an unknown outcome in one of the runs.");
+    if(n.no_longer_skipped)say.push(tN(n.no_longer_skipped,"test")+" "+isAre(n.no_longer_skipped)+" no longer skipped.");
     if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
     if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with a different error.");
     if(!say.length){
       if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
-      say.push(failingAfter?"No test changed its outcome. "+tN(failingAfter,"test")+" "+(failingAfter===1?"fails":"fail")+" in both reports."
+      const both=n.still_failing;
+      say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
         :"No test changed its outcome ("+tN(matched,"test")+" compared).");
     }
   }
   const noted=codes=>integrity.some(x=>codes.includes(x.code));
   if(noted(["missing_tests","missing_failures"]))say.push("A report's own totals are higher than its list of tests.");
-  const status=n.newly_failing||addedFailing||ambiguousWorse?"worse":
+  if(noted(["suite_error","crash_output"]))say.push("A report contains an error or a crash outside its tests.");
+  const status=n.newly_failing||addedFailing||ambiguousWorse||unknownFailing?"worse":
     unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||!afterCounts.tests||!beforeCounts.tests||
       noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
   const steps=[];
@@ -2738,7 +2810,8 @@ function compareRuns(older,newer){
   if(n.unknown)steps.push("Check tests with an unknown outcome in the log; retried tests are listed this way.");
   const {missing,added,ambiguous,...outcomes}=lists;
   return {schema:"coverwhy.tests.compare",schema_version:1,status,headline:say.join(" "),before:beforeCounts,after:afterCounts,
-    ran_before:ranBefore,ran_after:ranAfter,matched,matching_reliable:!unreliable,counts:n,added_failing:addedFailing,missing_that_ran:missingRan,
+    ran_before:ranBefore,ran_after:ranAfter,matched,matching_reliable:!unreliable,counts:n,added_failing:addedFailing,failing_after_unknown:unknownFailing,ambiguous_more_failing:ambiguousWorse,
+    ambiguous_missing:ambiguousMissing,missing_that_ran:missingRan,
     failure_swap:Boolean(n.newly_failing&&n.fixed&&failingBefore===failingAfter),new_failure_groups:clusters,outcomes,
     scope:{missing,added,ambiguous,vanished_groups:vanished,possible_renames:renames},integrity,
     timing:{requested:false,tests_with_times_in_both:timed,slower:[],faster:[]},next_steps:steps,
@@ -2766,7 +2839,9 @@ function combineChanges(coverage,tests){
     else if(m!==n)say.push((m<n?"Less":"More")+" code was measured ("+n+" -> "+m+" "+unit+").");
     warn=Boolean(gone.length||came.length||n!==m||coverage.scope_changed);
     list(4,"coverage","Files measured before and not now",gone.map(r=>tLine(r.file)));
-    list(5,"coverage","Files with fewer covered "+unit,files("both").filter(r=>r.after[0]<r.before[0]).map(r=>tLine(r.file)));
+    const lower=files("both").filter(r=>r.after[0]<r.before[0]);
+    if(lower.length&&y>=x){say.push(tN(lower.length,"file")+" "+(lower.length===1?"has":"have")+" fewer covered "+unit+" than before.");warn=warn||!cross;}
+    list(5,"coverage","Files with fewer covered "+unit,lower.map(r=>tLine(r.file)));
     checks=[...cover.checks];
   }
   if(tests){
@@ -2774,12 +2849,14 @@ function combineChanges(coverage,tests){
     const names=rows=>rows.map(r=>r.test);
     list(0,"tests","Tests that fail and did not fail before",names(tests.outcomes.newly_failing));
     list(1,"tests","Failing tests that are only in the newer report",names(tests.scope.added.filter(r=>isFail(r.status))));
+    list(1,"tests","Tests that fail now, after an unknown outcome before",names(tests.outcomes.unknown.filter(r=>isFail(r.status))));
+    list(1,"tests","Test names used more than once, with more failures",names(tests.scope.ambiguous.filter(r=>r.more_failing)));
     list(2,"tests","Tests in the older report only",names(tests.scope.missing));
     list(3,"tests","Tests newly skipped",names(tests.outcomes.newly_skipped));
     checks=[...tests.next_steps,...checks];
   }
   if(coverage&&tests){
-    const c=tests.counts,fewer=c.missing||c.newly_skipped;
+    const c=tests.counts,fewer=tests.ran_after<tests.ran_before;
     if(fewer&&(y<x||m<n))related.push("Fewer tests ran and "+(y<x?"fewer "+unit+" are covered":"less code was measured")+".");
     if((c.newly_failing||tests.added_failing)&&y<x)related.push("Tests started to fail and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
     if(c.added&&y>x)related.push("Tests were added and more "+unit+" are covered.");
@@ -2803,7 +2880,7 @@ const SLOTS={one:["one"],two:["old","new"],both:["old","new","cold","cnew"]};
 const ALL_SLOTS=["one","old","new","cold","cnew"];
 const slotNames={one:"Test report",old:"Older test run",new:"Newer test run",cold:"Older coverage report",cnew:"Newer coverage report"};
 const isCoverageSlot=slot=>slot==="cold"||slot==="cnew";
-const testState={mode:"one",files:Object.fromEntries(ALL_SLOTS.map(s=>[s,[]])),result:null,revision:0,query:"",example:""};
+const testState={mode:"one",files:Object.fromEntries(ALL_SLOTS.map(s=>[s,[]])),result:null,revision:0,query:""};
 
 // The same invented reports as coverwhy_samples.py.
 const passing=(prefix,count,ms=12)=>Array.from({length:count},(_,i)=>["test_"+prefix+"_"+(i+1),"","",ms+i+1]);
@@ -2850,7 +2927,7 @@ const EXAMPLE_IDS=["p-failures","p-vanished","p-coverage","p-both"];
 
 // What a file is, by content. Only used for guidance; the parsers decide.
 function kindOf(bytes){
-  if(looksLikeJunit(bytes))return "tests";
+  if(/<(?:[A-Za-z0-9_.-]+:)?testsuites?[\s/>]/.test(String.fromCharCode(...bytes.subarray(0,4096)).replaceAll("\0","")))return "tests";
   const start=pyStrip(new TextDecoder().decode(bytes.subarray(0,4096)).replaceAll("\0","").replace(/^\uFEFF/,""));
   if(/<coverage[\s>]/.test(start)||/^mode: (?:set|count|atomic)/.test(start)||isLcovStart(start)||(start.startsWith("{")&&start.includes('"files"')))return "coverage";
   return "other";
@@ -2859,10 +2936,18 @@ const plain=value=>value===0?"0":String(value);
 function analyzeTests(mode,data){
   const run=slot=>{
     try{return readRun(data[slot]);}
-    catch(e){if(e instanceof ReportError)throw new ReportError(slotNames[slot]+": "+e.message);throw e;}
+    catch(e){
+      if(!(e instanceof ReportError))throw e;
+      throw new ReportError(slotNames[slot]+": "+endSentence(e.message)+(e.message===NOT_XML?" See \u201cHow to get a test report\u201d below.":""));
+    }
+  };
+  const compare=()=>{
+    const runs=[run("old"),run("new")];
+    try{return compareRuns(...runs);}
+    catch(e){throw new ReportError(e.message.replace(/ Look at it alone with: .*$/," Look at it alone under \u201cOne test report\u201d."));}
   };
   if(mode==="one")return diagnoseRun(run("one"));
-  const tests=data.old.length&&data.new.length?compareRuns(run("old"),run("new")):null;
+  const tests=data.old.length&&data.new.length?compare():null;
   if(mode==="two")return tests;
   let coverage=null;
   if(data.cold.length&&data.cnew.length){
@@ -2901,17 +2986,20 @@ function section(title,open){
   add(box,"summary",title);
   return box;
 }
+const matches=new Set();
 const hit=(query,...values)=>!query||values.some(v=>v&&v.toLowerCase().includes(query));
-const rowHit=(query,row)=>hit(query,row.test,row.file,row.message,row.error,row.error_before);
+function rowHit(query,row){
+  const found=hit(query,row.test,row.file,row.message,row.error,row.error_before);
+  if(found)matches.add(row.test);
+  return found;
+}
 
 function drawGroups(title,clusters,query){
-  let found=0;
-  const wanted=clusters.map(c=>[c,hit(query,c.signature)?c.tests:c.tests.filter(t=>rowHit(query,t))]).filter(([,tests])=>tests.length);
-  if(!wanted.length)return 0;
+  const wanted=clusters.map(c=>[c,hit(query,c.signature)?c.tests.filter(t=>matches.add(t.test)):c.tests.filter(t=>rowHit(query,t))]).filter(([,tests])=>tests.length);
+  if(!wanted.length)return;
   const box=section(title+": "+clusters.length,true);
   let boxes=0;
   for(const [cluster,tests] of wanted){
-    found+=tests.length;
     if(++boxes>PAGE_ROWS)continue;
     const group=add(box,"details","","group");
     group.open=boxes===1||Boolean(query);
@@ -2928,62 +3016,60 @@ function drawGroups(title,clusters,query){
     }
   }
   if(boxes>PAGE_ROWS)add(box,"p",(boxes-PAGE_ROWS)+" smaller groups are not shown. Filter by name, or download the JSON for all of them.","meta");
-  return found;
 }
 function drawTests(title,rows,query,open=false){
   const wanted=rows.filter(r=>rowHit(query,r));
   if(wanted.length)rowList(section(title+": "+wanted.length,open||Boolean(query)),wanted,drawTest);
-  return wanted.length;
 }
 function drawNotes(title,texts,open){
   if(texts.length)rowList(section(title,open),texts,(li,text)=>{li.textContent=text;});
 }
 function drawCompare(r,query){
-  let found=drawGroups("New failures, grouped by error",r.new_failure_groups,query);
-  found+=drawTests("Still failing, with a different error",r.outcomes.message_changed,query,true);
+  drawGroups("New failures, grouped by error",r.new_failure_groups,query);
+  drawTests("Still failing, with a different error",r.outcomes.message_changed,query,true);
   if(!query)drawNotes("Missing classes, files or suites: "+r.scope.vanished_groups.length,r.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"),true);
-  found+=drawTests("Only in the older run",r.scope.missing,query,true);
-  found+=drawTests("Newly skipped",r.outcomes.newly_skipped,query,true);
-  found+=drawTests("Fixed",r.outcomes.fixed,query);
-  found+=drawTests("Failing in both runs",r.outcomes.still_failing,query);
-  found+=drawTests("No longer skipped",r.outcomes.no_longer_skipped,query);
-  found+=drawTests("Only in the newer run",r.scope.added,query);
-  found+=drawTests("Outcome unknown in one run",r.outcomes.unknown,query);
-  found+=drawTests("Not matched: names used more than once, or incomplete",r.scope.ambiguous,query);
+  drawTests("Only in the older run",r.scope.missing,query,true);
+  drawTests("Newly skipped",r.outcomes.newly_skipped,query,true);
+  drawTests("Fixed",r.outcomes.fixed,query);
+  drawTests("Failing in both runs",r.outcomes.still_failing,query);
+  drawTests("No longer skipped",r.outcomes.no_longer_skipped,query);
+  drawTests("Only in the newer run",r.scope.added,query);
+  drawTests("Outcome unknown in one run",r.outcomes.unknown,query);
+  drawTests("Not matched: names used more than once, or incomplete",r.scope.ambiguous,query);
   if(!query){
     drawNotes("Possible moves (not proven)",r.scope.possible_renames.map(m=>tN(m.tests,"test name")+" from "+m.before+" also in "+m.after),false);
     drawNotes("Problems in the reports",r.integrity.map(n=>({older:"Older run: ",newer:"Newer run: "}[n.run]||"")+n.text),true);
   }
-  return found;
 }
 function drawSections(){
   const r=testState.result,query=testState.query;
-  $("t-sections").replaceChildren();
+  $("t-sections").replaceChildren();matches.clear();
   if(!r)return;
-  let found=0;
   if(r.schema.endsWith("diagnose")){
-    found=drawGroups("Failure groups, largest first",r.clusters,query);
+    drawGroups("Failure groups, largest first",r.clusters,query);
     if(!query){
       drawNotes("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")),true);
       drawNotes("Is the report complete?",[...r.completeness.notes.map(n=>n.text),
         ...({consistent:["Its totals match the tests it lists. That does not prove that every test ran."],not_declared:["Unknown: the report does not state how many tests there should be."]}[r.completeness.status]||[]),
         ...(r.ignored_files?[tN(r.ignored_files,"file")+" "+isAre(r.ignored_files)+" not a test report and left out."]:[])],r.completeness.status!=="consistent");
     }
-    for(const s of r.skips)found+=drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),s.tests,hit(query,s.reason)?"":query);
-    found+=drawTests("Outcome unknown",r.unknown,query);
+    const skips=r.skips.map(s=>[s,s.tests.filter(t=>hit(query,s.reason)?matches.add(t.test):rowHit(query,t))]).filter(([,tests])=>tests.length);
+    for(const [s,tests] of skips.slice(0,PAGE_ROWS))drawTests("Skipped, "+(s.reason?"reason: "+s.reason:"no reason given"),tests,"",Boolean(query));
+    if(skips.length>PAGE_ROWS)add($("t-sections"),"p",(skips.length-PAGE_ROWS)+" more reasons for skipped tests are not shown. Filter by name, or download the JSON for all of them.","meta");
+    drawTests("Outcome unknown",r.unknown,query);
     if(!query)drawNotes("Slowest tests (one measurement each)",r.slowest.map(t=>Number(t.seconds).toFixed(3)+" s  "+t.test),false);
-  }else if(r.schema.endsWith("compare"))found=drawCompare(r,query);
+  }else if(r.schema.endsWith("compare"))drawCompare(r,query);
   else{
     if(!query)drawNotes("Possibly related (not proven)",r.related_observations,true);
-    if(r.coverage&&!query)drawNotes("Coverage facts",[...r.coverage.facts,...r.coverage_notes.map(t=>"Note: "+t)],true);
+    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)],true);
     for(const p of r.priority)if(p.about==="coverage"){
       const items=p.items.filter(i=>hit(query,i));
-      found+=items.length;
+      items.forEach(i=>matches.add(i));
       if(items.length)rowList(section(p.text+": "+items.length,true),items,(li,item)=>add(li,"code",item));
     }
-    if(r.tests)found+=drawCompare(r.tests,query);
+    if(r.tests)drawCompare(r.tests,query);
   }
-  $("t-matches").textContent=query?(found?tN(found,"match","matches"):"Nothing matches this filter."):"";
+  $("t-matches").textContent=query?(matches.size?tN(matches.size,"match","matches"):"No match among failing, skipped, missing or changed tests. Tests that simply passed are not listed here."):"";
 }
 const RESULT_LABELS={worse:"Worse \u00b7 new failures or lost coverage",caution:"Caution \u00b7 check before you trust this",better:"Better",same:"No change in outcomes",neutral:"No clear change",
   failing:"Failures found",clean:"No failures recorded",partial:"Caution \u00b7 the report may be incomplete"};
@@ -3025,6 +3111,8 @@ function renderTests(result,label){
   drawSections();
   $("t-report").hidden=false;
 }
+// The coverage view says base and head; here the reports are called older and newer.
+const coverageFacts=r=>r.coverage.facts.map(f=>f.replace(/^(Files only in the )(base|head) /,(_,a,b)=>a+(b==="base"?"older ":"newer ")));
 // Plain text of what the page shows, with every test.
 function testsText(r){
   const out=[r.headline,""],names=(title,rows)=>{if(rows.length)out.push(title+": "+rows.length,...rows.map(t=>"  - "+t),"");};
@@ -3037,18 +3125,24 @@ function testsText(r){
   if(r.schema.endsWith("diagnose")){
     groups("Failure groups, largest first",r.clusters);
     for(const s of r.skips)names("Skipped ("+(s.reason||"no reason given")+")",s.tests.map(t=>t.test));
+    names("Outcome unknown",r.unknown.map(t=>t.test));
+    names("Where the failures are",r.hot_spots.map(h=>h.name+": "+h.failing+" of "+tN(h.tests,"test")));
     names("Report checks",r.completeness.notes.map(n=>n.text));
   }
   if(r.schema.endsWith("changes")){
-    if(r.coverage)names("Coverage facts",r.coverage.facts);
-    for(const p of r.priority)names(p.text,p.items);
+    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...r.coverage_notes.map(t=>"Note: "+t)]);
+    for(const p of r.priority)if(p.about==="coverage")names(p.text,p.items);
     names("Possibly related (not proven)",r.related_observations);
   }
   const c=r.schema.endsWith("compare")?r:r.tests;
   if(c){
     groups("New failures, grouped by error",c.new_failure_groups);
-    if(c===r)for(const [title,rows] of [["Only in the older run",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
-      ["Failing in both runs",c.outcomes.still_failing],["Only in the newer run",c.scope.added],["Not matched",c.scope.ambiguous]])names(title,rows.map(t=>t.test));
+    names("Still failing, with a different error",c.outcomes.message_changed.map(t=>t.test+"\n      before: "+t.error_before+"\n      now: "+t.error));
+    names("Missing classes, files or suites",c.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"));
+    for(const [title,rows] of [["Only in the older run",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
+      ["Failing in both runs",c.outcomes.still_failing],["No longer skipped",c.outcomes.no_longer_skipped],["Only in the newer run",c.scope.added],
+      ["Outcome unknown in one run",c.outcomes.unknown],["Not matched: names used more than once, or incomplete",c.scope.ambiguous]])names(title,rows.map(t=>t.test));
+    names("Possible moves (not proven)",c.scope.possible_renames.map(m=>tN(m.tests,"test name")+" from "+m.before+" also in "+m.after));
     names("Problems in the reports",c.integrity.map(n=>n.run+": "+n.text));
   }
   out.push("What to do next",...r.next_steps.map((s,i)=>"  "+(i+1)+". "+s),"","Limits: "+r.limits,"");
@@ -3056,20 +3150,29 @@ function testsText(r){
 }
 
 const FILE_HINT="Drop a file here, or choose one";
-const HELP={one:"Choose the JUnit XML file from one test run. If your tool writes one file per class, choose all of them together.",
+const HELP={one:"JUnit XML is a file that most test runners can write, whatever the language; the commands are at the end of this page. If your tool writes one file per class, choose all of them together.",
   two:"Choose the JUnit XML of a run before the change and a run after it.",
   both:"Choose two test runs, two coverage reports, or all four."};
 function clearResult(){
-  testState.result=null;testState.example="";
+  testState.result=null;$("t-offer").hidden=true;
   $("t-report").hidden=true;$("t-sections").replaceChildren();$("t-err").textContent="";$("t-switch").hidden=true;$("sr-status").textContent="";
 }
 function showSlots(){
   for(const slot of ALL_SLOTS){
     $("z-"+slot).hidden=!(SLOTS[testState.mode]||[]).includes(slot);
     const files=testState.files[slot],size=files.reduce((n,f)=>n+f.size,0);
+    // Keep the browser's own file name next to the button in step: examples, drops and moves change it too.
+    const input=$("f-"+slot);
+    if(!files.length)input.value="";
+    else if(input.files.length!==files.length||files.some((f,i)=>f!==input.files[i])){
+      const transfer=new DataTransfer();
+      for(const file of files)if(file instanceof File)transfer.items.add(file);
+      input.files=transfer.files;
+    }
     $("h-"+slot).textContent=!files.length?FILE_HINT:(files.length===1?files[0].name:files.length+" files")+" ("+Math.max(1,Math.round(size/1024))+" KiB)";
   }
   $("t-help").textContent=HELP[testState.mode]||"";
+  $("t-swap").hidden=!["old","new","cold","cnew"].some(slot=>(SLOTS[testState.mode]||[]).includes(slot)&&testState.files[slot].length);
 }
 function offer(text,action){
   $("t-switch").textContent=text;$("t-switch").onclick=action;$("t-switch").hidden=false;
@@ -3113,8 +3216,9 @@ async function runTests(moveFocus=false){
       }
     }
     if(waiting.length){
-      $("t-err").textContent="";$("sr-status").textContent="";
-      $("t-help").textContent="Now choose: "+waiting.map(s=>slotNames[s].toLowerCase()).join(" and ")+".";
+      $("t-err").textContent="";
+      $("t-help").textContent=$("sr-status").textContent="Now choose: "+waiting.map(s=>slotNames[s].toLowerCase()).join(" and ")+".";
+      if(moveFocus&&document.activeElement===document.body)$("f-"+waiting[0]).focus();
       return;
     }
     // Let the browser paint the message before a long calculation.
@@ -3122,17 +3226,31 @@ async function runTests(moveFocus=false){
     if(id!==testState.revision)return;
     const result=analyzeTests(mode,data);
     renderTests(result,"Your reports");
-    if(mode==="one"&&testState.files.one.length===2)offer("These are two different runs: compare them",()=>{
-      [testState.files.old,testState.files.new]=testState.files.one.map(f=>[f]);testState.files.one=[];setMode("two",true);});
+    if(mode==="one"&&data.one.length===2)offerCompare(data.one);
     if(moveFocus){$("t-headline").focus({preventScroll:true});$("t-report").scrollIntoView();}
   }catch(e){
     if(id!==testState.revision)return;
     testState.result=null;$("t-report").hidden=true;$("sr-status").textContent="";
     $("t-err").textContent=e instanceof ReportError?e.message:"This report could not be analyzed ("+e.message+").";
+    if(moveFocus&&document.activeElement===document.body)$("t-err").focus();
   }
 }
+// Two files that list the same tests are probably two runs. Say which is taken as older: a wrong guess would turn the result around.
+function offerCompare(items){
+  let runs;
+  try{runs=items.map(item=>readRun([item]));}catch(e){return;}
+  const ids=new Set(runs[0].cases.map(c=>c.id));
+  if(!runs[1].cases.some(c=>ids.has(c.id)))return;
+  const files=[...testState.files.one],stamps=items.map(item=>(/\stimestamp\s*=\s*["']([0-9T:-]{19})/.exec(new TextDecoder().decode(item.bytes.subarray(0,65536)))||[])[1]);
+  const known=stamps[0]&&stamps[1]&&stamps[0]!==stamps[1];
+  if(known&&stamps[0]>stamps[1])files.reverse();
+  $("t-offer-text").textContent="Both files list some of the same tests. Are they two runs? Then compare them, with "+files[0].name+" as the older run"+
+    (known?" (by the start times in the files).":". You can swap them afterwards.");
+  $("t-offer-button").textContent="Compare the two files";
+  $("t-offer-button").onclick=()=>{[testState.files.old,testState.files.new]=files.map(f=>[f]);testState.files.one=[];setMode("two",true);};
+  $("t-offer").hidden=false;
+}
 function markExample(id){
-  testState.example=id;
   for(const b of EXAMPLE_IDS){$(b).classList.toggle("active",b===id);$(b).setAttribute("aria-pressed",String(b===id));}
 }
 function showExample(id){
@@ -3157,19 +3275,29 @@ function openCoverage(file,side){
   setMode("coverage");
   picked[side]=file;
   handleFiles();
-  $("yours").scrollIntoView();
+  $("yours").focus({preventScroll:true});$("yours").scrollIntoView();
 }
 for(const slot of ALL_SLOTS){
   const input=$("f-"+slot),zone=$("z-"+slot);
   const take=files=>{
-    testState.files[slot]=[...files].slice(0,isCoverageSlot(slot)?1:undefined);
+    // In name order, like a folder on the command line.
+    const chosen=[...files].sort((a,b)=>byCodePoint(a.name,b.name));
+    testState.files[slot]=isCoverageSlot(slot)?chosen.slice(0,1):chosen;
     runTests(true);
+    if(isCoverageSlot(slot)&&chosen.length>1)$("h-"+slot).textContent+=" \u00b7 only the first of the dropped files is used";
   };
   input.onchange=()=>take(input.files);
   input.onclick=()=>{input.value="";};
+  input.oncancel=showSlots;
   zone.addEventListener("dragover",e=>{e.preventDefault();zone.classList.add("over");});
   zone.addEventListener("dragleave",()=>zone.classList.remove("over"));
-  zone.addEventListener("drop",e=>{e.preventDefault();zone.classList.remove("over");if(e.dataTransfer&&e.dataTransfer.files.length)take(e.dataTransfer.files);});
+  zone.addEventListener("drop",e=>{e.preventDefault();zone.classList.remove("over");
+    const items=e.dataTransfer?[...e.dataTransfer.items]:[];
+    if(items.some(i=>{const entry=i.webkitGetAsEntry&&i.webkitGetAsEntry();return entry&&entry.isDirectory;})){
+      testState.revision++;testState.files[slot]=[];clearResult();markExample("");showSlots();
+      $("t-err").textContent=slotNames[slot]+": folders cannot be dropped here. Open the folder and drop or choose the files inside it.";
+    }else if(e.dataTransfer&&e.dataTransfer.files.length)take(e.dataTransfer.files);
+  });
 }
 for(const radio of document.querySelectorAll('input[name="mode"]'))radio.onchange=()=>setMode(radio.value);
 for(const [mode,id] of Object.entries(EXAMPLES))$(id).onclick=()=>{
@@ -3177,6 +3305,10 @@ for(const [mode,id] of Object.entries(EXAMPLES))$(id).onclick=()=>{
   setMode(mode);
 };
 $("p-coverage").onclick=()=>{setMode("coverage");$("demo").click();markExample("p-coverage");};
+$("t-swap").onclick=()=>{
+  for(const [a,b] of [["old","new"],["cold","cnew"]])[testState.files[a],testState.files[b]]=[testState.files[b],testState.files[a]];
+  runTests(true);
+};
 $("t-clear").onclick=()=>{
   testState.revision++;
   for(const slot of ALL_SLOTS){testState.files[slot]=[];$("f-"+slot).value="";}
@@ -3189,6 +3321,15 @@ $("t-search").oninput=()=>{
 };
 $("t-save").onclick=()=>{if(testState.result)downloadBlob(JSON.stringify(testState.result,null,2),"coverwhy-tests.json","application/json");};
 $("t-save-text").onclick=()=>{if(testState.result)downloadBlob(testsText(testState.result),"coverwhy-tests.txt","text/plain;charset=utf-8");};
-setMode(["one","two","both","coverage"].includes(location.hash.slice(1))?location.hash.slice(1):"one");
+for(const b of DEMO_BTNS)$(b).addEventListener("click",()=>markExample(""));
+$("clear").addEventListener("click",()=>markExample(""));
+for(const id of ["base","head"]){
+  $(id).addEventListener("change",()=>markExample(""));
+  $("drop-"+id).addEventListener("drop",()=>markExample(""));
+}
+$("demo").click();
+const modeOf=hash=>hash==="#yours"?"coverage":["one","two","both","coverage"].find(m=>"#"+m===hash);
+addEventListener("hashchange",()=>{const mode=modeOf(location.hash);if(mode&&mode!==testState.mode)setMode(mode);});
+setMode(modeOf(location.hash)||"one");
 </script>
 </html>

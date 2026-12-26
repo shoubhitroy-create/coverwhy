@@ -52,7 +52,7 @@ def _lines(value: str) -> List[str]:
     """Clean nonblank lines. pytest marks error lines with "E" and three spaces; two are kept to tell them apart."""
     result = []
     for raw in re.split("\r\n|\r|\n", value):
-        line = _line(raw)
+        line = _line(raw) if raw else ""
         if line:
             result.append("E  " + line[2:] if raw.startswith("E  ") and line.startswith("E ") else line)
     return result
@@ -77,9 +77,17 @@ _MASKS: Tuple[Tuple[str, str, str], ...] = (
 _MASK_RES = tuple((label, re.compile(pattern, re.ASCII | re.IGNORECASE), new) for label, pattern, new in _MASKS)
 
 
+# In a comparison these are the values that failed, not noise.
+_VALUES = re.compile(r"==|!=|\b(?:expected|actual|got|want)\b", re.ASCII | re.IGNORECASE)
+_VALUE_MASKS = ("duration", "long number", "time")
+
+
 def _mask(text: str) -> Tuple[str, Tuple[str, ...]]:
     used: List[str] = []
+    keep = bool(_VALUES.search(text))
     for label, pattern, new in _MASK_RES:
+        if keep and label in _VALUE_MASKS:
+            continue
         text, count = pattern.subn(new, text)
         if count and label not in used:
             used.append(label)
@@ -104,7 +112,9 @@ _GO_LINE = re.compile(r"[A-Za-z0-9_.\-/]{1,300}\.go:[0-9]{1,7}: (.*)\Z")
 _CRASH_LINE = re.compile(r"(?:panic: |fatal error: |Segmentation fault|Fatal Python error: )")
 _PHASE = re.compile(r"failed on (setup|teardown) with \"(.*)\Z")
 # These first lines only name the matcher; the values are on the lines below.
-_MATCHER = re.compile(r"(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.[A-Za-z]{1,60}\(\) Failure|.{0,290}:\Z)")
+_MATCHER = re.compile(r"(?:(?:[A-Za-z]{1,40}Error: )?expect\(|Assert\.|[Ee]xpected\b|Expecting\b|Value of:|Multiple Failures \(|.{0,290}:\Z)")
+# First lines that only say where it failed; the error is on the next line, or in the body.
+_HEADER = re.compile(r"(?:[^ ]{1,300}:[0-9]{1,7}(?::[0-9]{1,7})?:?|unknown file:?|thread '.{0,250}' (?:\([0-9]{1,20}\) )?panicked at .{1,300})\Z")
 _JAVA_FRAME = re.compile(r"at ([A-Za-z0-9_.$<>/@]{1,250})\(")
 _FRAMEWORK = re.compile(r"(?:org\.junit|junit\.|org\.opentest4j|org\.assertj|org\.hamcrest|org\.testng|java\.|jdk\.|sun\."
                         r"|java\.base/)")
@@ -142,7 +152,8 @@ class Signature:
 def _only_names(line: str, name: str) -> bool:
     """Playwright and PHPUnit start with a line that only says which test it was."""
     return len(name) >= 2 and name in line and bool(
-        line == name or " \u203a " in line or line.endswith("::" + name) or (_LOCATED.match(line) and line.endswith(" " + name)))
+        line == name or " \u203a " in line or line.endswith("::" + name) or " " not in line.partition("::" + name)[0] and "::" + name in line
+        or (_LOCATED.match(line) and line.endswith(" " + name)))
 
 
 def _is_noise(line: str) -> bool:
@@ -167,13 +178,13 @@ def _from_body(lines: List[str], name: str) -> Tuple[str, List[str]]:
             match = _TESTIFY.match(line)
             if match:
                 return match.group(1), lines[index + 1:index + 12]
-    for index, line in enumerate(lines):
+    for line in lines:
         if _CRASH_LINE.match(line):
             return line, []
-    # A Go log line looks like a failure line; t.Fatal stops the test, so the last one says most.
+    # A Go log line looks just like a failure line, so all of them are kept.
     located = [m.group(1) for m in map(_GO_LINE.match, lines) if m and m.group(1)]
     if located:
-        return located[-1], []
+        return " | ".join(dict.fromkeys(located[-6:])), []
     if lines and lines[0].startswith("Traceback ("):
         for index, line in enumerate(lines):
             if _split_type(line)[0]:
@@ -213,6 +224,13 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
         found, following = _from_body(body_lines, name)
         if found or first.lower() in _GENERIC_MESSAGES or phase:
             first, rest = found, following
+    if _HEADER.match(first):
+        if not rest:
+            start = next((i for i, line in enumerate(body_lines) if _HEADER.match(line)), -1)
+            rest = body_lines[start + 1:start + 12]
+        useful = [line for line in rest if not _is_noise(line) and not _HEADER.match(line)]
+        if useful:
+            first, rest = useful[0], rest[rest.index(useful[0]) + 1:]
     if first.lower() in _GENERIC_MESSAGES:
         first = ""
     wrapped = _PHASE.match(first)
@@ -239,7 +257,10 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
             if other and tail and (tail == text or text.startswith(tail)):
                 error_type = other
                 break
-    if text and _MATCHER.match(text):
+    if text and "with expansion:" in body_lines:  # Catch2 puts the values here
+        text += " | " + " ".join(body_lines[body_lines.index("with expansion:") + 1:][:1])
+    elif text and (_MATCHER.match(text) or (error_type and _ASSERT_TYPE.search(error_type)) or _ASSERT_TEXT.match(text)):
+        # One line of a failed comparison often leaves out the values, so keep the lines that belong to it.
         extra: List[str] = []
         for line in rest:
             if _is_noise(line):
@@ -248,6 +269,8 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
                 continue
             if text in line:
                 break  # Mocha prints the whole message a second time.
+            if _HEADER.match(line) or line.startswith("Use -v to get "):
+                continue
             extra.append(line)
             if len(extra) == 6:
                 break
@@ -291,14 +314,17 @@ class Run:
     cases: List[Case] = field(default_factory=list)
     details: List[Detail] = field(default_factory=list)
     problems: Counter = field(default_factory=Counter)
+    short_tests: int = 0     # tests that single files declare and do not list
+    short_failing: int = 0
     examples: Dict[Tuple[str, str, str], str] = field(default_factory=dict)
     declared_tests: Optional[int] = None
     declared_failing: Optional[int] = None
     suite_errors: List[str] = field(default_factory=list)
     crash_lines: List[str] = field(default_factory=list)
-    cut: Optional[str] = None
+    cuts: List[Tuple[str, int, str]] = field(default_factory=list)  # what happened, tests read, file name
     unread: List[str] = field(default_factory=list)
     ignored: int = 0
+    links: int = 0
     files: int = 0
     timestamps: List[str] = field(default_factory=list)
     digest: str = ""
@@ -309,7 +335,7 @@ _PASS_WORDS = {"passed", "pass", "success", "successful", "ok", "run", "complete
 _FAIL_WORDS = {"failed", "failure", "fail"}
 _ERROR_WORDS = {"error", "errored", "broken"}
 _SKIP_WORDS = {"skipped", "skip", "disabled", "notrun", "ignored", "pending", "suppressed", "todo"}
-_THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?\Z")
+_THOUSANDS = re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}(?:\.[0-9]{1,20})?\Z")
 _COUNT = re.compile(r"[0-9]{1,9}\Z")
 _ROOT_HINTS = {
     "coverage": "this is a coverage report, not test results. Compare coverage with: coverwhy OLD NEW",
@@ -341,6 +367,7 @@ class _Node:
     outcomes: List[str] = field(default_factory=list)
     flaky: bool = False
     retried: bool = False
+    odd: bool = False
     first: Optional[List[str]] = None  # type, message, body of the first outcome
     text: Optional[List[str]] = None   # where character data of this element goes
     room: int = 0
@@ -360,11 +387,16 @@ class _Collector:
         self.parser.StartElementHandler = self.start
         self.parser.EndElementHandler = self.end
         self.parser.CharacterDataHandler = self.data
-        self.parser.StartDoctypeDeclHandler = self.forbidden
+        self.parser.StartDoctypeDeclHandler = self.doctype
         self.parser.EntityDeclHandler = self.forbidden
         self.parser.ExternalEntityRefHandler = self.forbidden
         self.parser.SkippedEntityHandler = self.forbidden
         self.parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+
+    def doctype(self, name: str, *_args: object) -> NoReturn:
+        if name in _ROOT_HINTS:
+            raise ReportError(_ROOT_HINTS[name])
+        self.forbidden()
 
     @staticmethod
     def forbidden(*_args: object) -> NoReturn:
@@ -456,6 +488,8 @@ class _Collector:
             self.stack.append(_Node("text", attrs={"output": "1"}, text=[], room=MAX_TEXT))
             return
         if local in testhealth.OPAQUE or parent.kind == "case":
+            # For example PHPUnit's <warning>: it may well mean that the test did not pass.
+            parent.odd = parent.odd or local not in testhealth.OPAQUE and local not in ("attachments", "attachment")
             self.stack.append(_Node("text"))
             return
         # An unknown element between suites: look through it, so tests inside are not lost.
@@ -534,6 +568,9 @@ class _Collector:
             status = "skipped"
         else:
             status = self.stated(attrs)
+            if node.odd and status == "passed":
+                status = "unknown"
+                run.problems["unknown_child"] += 1
         if node.retried and (node.flaky or status not in FAILING):
             status = "unknown"
         detail = Detail()
@@ -576,6 +613,7 @@ def _example(message: str, body: str) -> str:
 
 def _read_file(run: Run, path: Path, file_root: Optional[str], digest: "hashlib._Hash", budget: int) -> int:
     before = len(run.cases)
+    cut = False
     collector = _Collector(run, file_root)
     size = 0
     with path.open("rb") as stream:
@@ -593,24 +631,39 @@ def _read_file(run: Run, path: Path, file_root: Optional[str], digest: "hashlib.
                 collector.parser.Parse(chunk, not chunk)
                 if not chunk:
                     break
-        except (expat.ExpatError, LookupError, UnicodeError) as error:
+        except ReportError:
+            raise
+        except (expat.ExpatError, LookupError, ValueError) as error:
             if size == 0:
                 raise ReportError("the file is empty") from error
+            # Python cannot give expat an encoding with more than one byte per character, such as Shift_JIS.
+            if not isinstance(error, expat.ExpatError) or error.code == expat.errors.codes[expat.errors.XML_ERROR_UNKNOWN_ENCODING]:
+                raise ReportError("the file uses a text encoding that cannot be read here; save it as UTF-8") from error
             if len(run.cases) == before:
-                raise ReportError("the file is not readable XML") from error
+                raise ReportError("the file is not readable XML; a JUnit XML report was expected") from error
             node = next((n for n in reversed(collector.stack) if n.kind == "case"), None)
             line = getattr(error, "lineno", 0) or 0
             ended = getattr(error, "code", 0) in _ENDED
-            run.cut = ("The file ends early" if ended else f"The file stops being valid XML at line {line}")
+            text = "ends early" if ended else f"stops being valid XML at line {line}"
             if node is not None and node.attrs.get("name"):
-                run.cut += f", inside the test {_clip(_line(node.attrs['name']), 160)}"
+                text += f", inside the test {_clip(_line(node.attrs['name']), 160)}"
+            cut = True
+            run.cuts.append((text, len(run.cases) - before, _clip(_line(path.name), 160)))
     top = collector.top
-    if top is not None and run.cut is None:
+    if top is not None and not cut:
+        listed = {"declared_tests": len(run.cases) - before,
+                  "declared_failing": sum(case.status in FAILING for case in run.cases[before:])}
         for attribute, own, below in (("declared_tests", top.tests, top.below_tests),
                                       ("declared_failing", top.failing, top.below_failing)):
             value = own if own is not None else below if top.below_known else None
             if value is not None:
                 setattr(run, attribute, (getattr(run, attribute) or 0) + value)
+                # Per file: extra tests in one file must not hide missing ones in another.
+                short = max(0, value - listed[attribute])
+                if attribute == "declared_tests":
+                    run.short_tests += short
+                else:
+                    run.short_failing += short
             elif len(run.cases) > before:
                 run.problems["no_totals"] += attribute == "declared_tests"
     return size
@@ -627,44 +680,56 @@ def _looks_like_junit(path: Path) -> bool:
             head = stream.read(4096)
     except OSError:
         return True  # Let the real read report it.
-    return bool(re.search(rb"<(?:[A-Za-z0-9_.-]+:)?testsuites?[\s/>]", head.replace(b"\0", b"")))
+    text = re.sub(rb"<!--.*?-->|<\?.*?\?>", b"", head.replace(b"\0", b""), flags=re.DOTALL)
+    root = re.search(rb"<([A-Za-z_][A-Za-z0-9_.:-]*)[\s/>]", text)
+    # Without a complete first element it may be what is left of a crashed worker, so do not skip it.
+    return b"<!--" in text or root is None or root.group(1).split(b":")[-1] in (b"testsuite", b"testsuites")
 
 
-def _expand(paths: Sequence[Union[str, Path]]) -> Tuple[List[Tuple[Path, bool]], int]:
-    """Files to read, whether each was named by the caller, and how many other XML files were left out."""
+def _expand(paths: Sequence[Union[str, Path]], run: Run) -> List[Tuple[Path, bool]]:
+    """Files to read, and whether each was named by the caller. What is left out is noted on the run."""
     found: List[Tuple[Path, bool]] = []
-    ignored = 0
+
+    def closed(error: OSError) -> None:
+        run.unread.append(f"{_clip(_line(Path(error.filename or '').name), 160)}: the folder cannot be opened")
+
     for item in map(Path, paths):
         if not item.is_dir():
             found.append((item, True))
             continue
         inside = 0
-        for folder, folders, names in os.walk(item):  # does not follow links to folders
+        for folder, folders, names in os.walk(item, onerror=closed):  # does not follow links to folders
+            run.links += sum(Path(folder, name).is_symlink() for name in folders)
             folders.sort()
             for name in sorted(names):
                 path = Path(folder, name)
-                if not name.lower().endswith(".xml") or path.is_symlink() or not path.is_file():
+                if not name.lower().endswith(".xml"):
+                    continue
+                if path.is_symlink():
+                    run.links += 1
+                    continue
+                if not path.is_file():
                     continue
                 if not _looks_like_junit(path):
-                    ignored += 1
+                    run.ignored += 1
                     continue
                 inside += 1
                 found.append((path, False))
                 if len(found) > MAX_FILES:
                     raise ReportError(f"more than {MAX_FILES} report files; choose a smaller folder")
-        if not inside:
+        if not inside and not run.unread:
             raise ReportError(f"no JUnit XML reports in the folder {_line(str(item))}")
-    return found, ignored
+    return found
 
 
 def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: Optional[str] = None) -> Run:
     """Read one run from a file, several files, or folders of JUnit XML files."""
     if isinstance(paths, (str, Path)):
         paths = [paths]
-    files, ignored = _expand(paths)
+    run = Run()
+    files = _expand(paths, run)
     if not files:
-        raise ReportError("no report given")
-    run = Run(ignored=ignored)
+        raise ReportError(f"nothing could be read: {run.unread[0]}" if run.unread else "no report given")
     digest = hashlib.sha256()
     total = 0
     seen = set()
@@ -702,7 +767,9 @@ def _is(count: int) -> str:
 def group_of(key: Identity) -> str:
     """The class, file or suite that a person would look for."""
     suites, classname, file, name = key
-    if classname.strip() and classname != "test" and name not in classname:
+    # Some JavaScript reporters repeat the test's name, or a part of it, as its class.
+    repeated = classname == name or classname.endswith(" " + name) or name.endswith(" " + classname)
+    if classname.strip() and classname != "test" and not repeated:
         return _line(classname)
     for _, suite, _ in reversed(suites):
         if suite.strip():
@@ -741,6 +808,7 @@ _PROBLEM_TEXT = {
     "odd_status": ("{n} a status this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
     "mixed_outcome": ("{n} both a failure and another outcome; counted as failing", "test has", "tests have"),
     "nested_test": ("{n} written inside another test; each is counted on its own", "test is", "tests are"),
+    "unknown_child": ("{n} an element inside that this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
     "bad_total": ("{n} not a number and ignored", "declared total is", "declared totals are"),
     "unknown_element": ("{n} not part of JUnit XML and skipped over", "element is", "elements are"),
 }
@@ -756,16 +824,28 @@ def _completeness(run: Run) -> dict:
     recorded = len(run.cases)
     failing = sum(case.status in FAILING for case in run.cases)
     incomplete = suspect = False
-    if run.cut:
+    several = run.files + len(run.unread) > 1
+    for text, count, name in run.cuts[:20]:
         incomplete = True
-        note("cut_off", f"{run.cut}. Only the {_n(recorded, 'test')} before that point could be read. "
+        note("cut_off", f"The file {name + ' ' if several else ''}{text}. Only the {_n(count, 'test')} before that point could be read. "
                         "The test run may have crashed or been stopped while writing the report.")
-    for text in run.unread:
+    for text in run.unread[:20]:
         incomplete = True
         note("unread_file", f"One report file could not be read and is left out: {text}.")
+    more = max(0, len(run.cuts) - 20) + max(0, len(run.unread) - 20)
+    if more:
+        note("unread_file", f"{_n(more, 'more file')} could not be read completely.")
+    if run.links:
+        suspect = True
+        note("skipped_link", f"{_n(run.links, 'link')} in the folder {'was' if run.links == 1 else 'were'} not followed. "
+                             "To include a linked report, give its file by name.")
     declared, declared_failing = run.declared_tests, run.declared_failing
-    if not run.cut:
-        if declared is not None and declared > recorded:
+    if not run.cuts:
+        if declared is not None and run.short_tests and declared - recorded != run.short_tests:
+            suspect = True
+            note("missing_tests", f"Some of the files say more tests than they list: {run.short_tests} {'has' if run.short_tests == 1 else 'have'} "
+                                  "no record. The run may have stopped early, or the tool may count retries or subtests differently.")
+        elif declared is not None and declared > recorded:
             suspect = True
             note("missing_tests", f"The report says {_n(declared, 'test')} but lists {recorded}; {declared - recorded} "
                                   f"{'has' if declared - recorded == 1 else 'have'} no record. The run may have stopped early, "
@@ -773,7 +853,11 @@ def _completeness(run: Run) -> dict:
         elif declared is not None and declared < recorded:
             note("extra_tests", f"The report says {_n(declared, 'test')} but lists {recorded}. "
                                 "Some tools count retries, subtests or skipped tests differently. The listed tests are used here.")
-        if declared_failing is not None and declared_failing > failing:
+        if declared_failing is not None and run.short_failing and declared_failing - failing != run.short_failing:
+            suspect = True
+            note("missing_failures", f"Some of the files say more failures than they list: {run.short_failing} {'has' if run.short_failing == 1 else 'have'} "
+                                     "no record. Check the test log.")
+        elif declared_failing is not None and declared_failing > failing:
             suspect = True
             note("missing_failures", f"The report says {_n(declared_failing, 'failure')} but lists {failing}. "
                                      "Check the test log for failures that have no record here.")
@@ -782,6 +866,8 @@ def _completeness(run: Run) -> dict:
         if run.problems["suite_total"] and not notes:
             note("suite_totals", f"The totals of {_n(run.problems['suite_total'], 'suite')} do not match the tests listed in "
                                  f"{'it' if run.problems['suite_total'] == 1 else 'them'}, although the overall totals agree.")
+    if run.crash_lines or run.problems["suite_error"]:
+        suspect = True
     for text in run.crash_lines:
         note("crash_output", f"A suite's output contains \u201c{text}\u201d. Tests after a crash may not have run, and may not be listed.")
     for code, (text, one, many) in _PROBLEM_TEXT.items():
@@ -848,7 +934,7 @@ def _same_error(count: int, total: int, cluster: dict) -> str:
         return f"{'Both' if total == 2 else 'All of them'} report the same error: {cluster['signature']}"
     if count > 1:
         return f"{count} of them report the same error: {cluster['signature']}"
-    return "Each one reports a different error."
+    return "No two of them report the same error."
 
 
 def _end(text: str) -> str:
@@ -876,8 +962,13 @@ def diagnose_run(run: Run) -> dict:
         headline = f"No failures recorded in {_n(total, 'test')}" + (f" ({', '.join(extra)})" if extra else "") + "."
     if completeness["status"] == "incomplete":
         headline += " The report is incomplete."
-    elif completeness["status"] == "possibly_incomplete":
+    codes = {note["code"] for note in completeness["notes"]}
+    if completeness["status"] == "possibly_incomplete" and codes & {"missing_tests", "missing_failures"}:
         headline += " The report's own totals are higher than its list of tests."
+    if run.problems["suite_error"]:
+        headline += f" {_n(run.problems['suite_error'], 'error')} {_is(run.problems['suite_error'])} reported outside the tests."
+    if run.crash_lines:
+        headline += " The output contains a crash."
 
     places: Dict[str, Counter] = {}
     for case in run.cases:
@@ -920,7 +1011,7 @@ def diagnose_run(run: Run) -> dict:
         steps.append(f"Check {_n(counts['unknown'], 'test')} with an unknown outcome in the log; retried tests are listed this way.")
     if not total:
         steps.append("Check that the test command selected some tests and that this is the file it wrote.")
-    elif not ran:
+    elif not ran and not counts["unknown"]:
         steps.append("Check why every test was skipped before you treat this run as a pass.")
 
     return {
@@ -939,9 +1030,9 @@ def diagnose_run(run: Run) -> dict:
 # ---------------------------------------------------------------- two runs
 
 def _require_whole(run: Run, which: str) -> None:
-    if run.cut:
+    if run.cuts:
         raise ReportError(f"the {which} report is incomplete, so its missing tests would look like removed tests. "
-                          f"{run.cut}. Look at it alone with: coverwhy-tests diagnose FILE")
+                          f"The file {run.cuts[0][0]}. Look at it alone with: coverwhy-tests diagnose FILE")
     if run.unread:
         raise ReportError(f"a file of the {which} run could not be read: {run.unread[0]}")
 
@@ -962,9 +1053,10 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         "newly_failing", "fixed", "still_failing", "message_changed", "newly_skipped", "no_longer_skipped",
         "missing", "added", "ambiguous", "unknown")}
     regressed: List[Tuple[Case, Detail]] = []
+    new_errors: Counter = Counter()  # signatures of the newly failing tests alone
     absent: List[Identity] = []
     fresh: List[Identity] = []
-    matched = added_failing = ambiguous_worse = missing_ran = 0
+    matched = added_failing = ambiguous_worse = ambiguous_changed = ambiguous_missing = missing_ran = unknown_failing = 0
     slower: List[dict] = []
     faster: List[dict] = []
     timed = 0
@@ -976,6 +1068,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         if len(a) > 1 or len(b) > 1 or not all(case.identifiable for case in before + after):
             worse = sum(c.status in FAILING for c in after) > sum(c.status in FAILING for c in before)
             ambiguous_worse += worse
+            ambiguous_changed += not worse and sorted(c.status for c in before) != sorted(c.status for c in after)
+            ambiguous_missing += not after
             lists["ambiguous"].append({**_test(key), "before": [c.status for c in before], "after": [c.status for c in after],
                                        "more_failing": worse})
             if worse:
@@ -1001,8 +1095,11 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             row["error"] = new_sign.title
         if x.status == "unknown" or y.status == "unknown":
             lists["unknown"].append(row)
+            unknown_failing += y.status in FAILING
         elif y.status in FAILING and x.status not in FAILING:
             lists["newly_failing"].append(row)
+            if new_sign:
+                new_errors[new_sign.key] += 1 if new_sign.type or new_sign.text else 0
         elif x.status in FAILING and y.status in FAILING:
             lists["still_failing"].append(row)
             if old_sign and new_sign and old_sign.key != new_sign.key:
@@ -1031,7 +1128,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
                 "tests": row["matching_names"], "differs": row["differs"]} for row in shifts]
 
     before_counts, after_counts = _counts(old.cases), _counts(new.cases)
-    places_before = Counter(group_of(c.identity) for c in old.cases if c.status != "skipped")
+    places_before = Counter(group_of(c.identity) for c in old.cases)
     places_after = Counter(group_of(c.identity) for c in new.cases)
     vanished: List[dict] = [{"name": name, "tests": count} for name, count in places_before.items() if name not in places_after]
     vanished.sort(key=lambda row: -row["tests"])
@@ -1043,6 +1140,10 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     ran_before = before_counts["passed"] + failing_before
     ran_after = after_counts["passed"] + failing_after
     integrity = [{"run": which, **note} for which, run in (("older", old), ("newer", new)) for note in _completeness(run)["notes"]]
+    for which, run in (("older", old), ("newer", new)):
+        if run.ignored:
+            integrity.append({"run": which, "code": "ignored_files",
+                              "text": f"{_n(run.ignored, 'other file')} in the folder {_is(run.ignored)} not a test report and left out."})
     same_file = bool(old.digest) and old.digest == new.digest
     if same_file:
         integrity.insert(0, {"run": "both", "code": "same_file", "text": "Both runs are the same report, so no change can be seen."})
@@ -1060,9 +1161,9 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         if n["newly_failing"]:
             count = n["newly_failing"]
             text = f"{_n(count, 'test')} {'fails' if count == 1 else 'fail'} that did not fail before"
-            top = clusters[0]
-            if count > 1 and top["count"] > 1 and top["has_message"] and not added_failing and not ambiguous_worse:
-                text += f"; {top['count']} of them report the same error" if top["count"] < count else ", all with the same error"
+            top = max(new_errors.values(), default=0)
+            if count > 1 and top > 1:
+                text += f"; {top} of them report the same error" if top < count else ", all with the same error"
             sentences.append(text + ".")
             if n["fixed"] and failing_before == failing_after:
                 sentences.append(f"The number of failing tests did not change ({failing_after}), but they are not the same tests.")
@@ -1070,6 +1171,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             sentences.append(f"{_n(added_failing, 'failing test')} {_is(added_failing)} only in the newer report.")
         if ambiguous_worse:
             sentences.append(f"{_n(ambiguous_worse, 'test name')} used more than once, or incomplete, {'has' if ambiguous_worse == 1 else 'have'} more failures than before.")
+        if unknown_failing:
+            sentences.append(f"{_n(unknown_failing, 'test')} {'fails' if unknown_failing == 1 else 'fail'} now, after an unknown outcome before.")
         if vanished:
             names = ", ".join(row["name"] for row in vanished[:2]) + (f" and {len(vanished) - 2} more" if len(vanished) > 2 else "")
             lost = sum(row["tests"] for row in vanished)
@@ -1081,6 +1184,13 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             sentences.append(f"{_n(n['missing'], 'test')} from the older report {_is(n['missing'])} missing.")
         if n["newly_skipped"]:
             sentences.append(f"{_n(n['newly_skipped'], 'test')} {_is(n['newly_skipped'])} newly skipped.")
+        if ambiguous_changed:
+            sentences.append(f"{_n(ambiguous_changed, 'test name')} used more than once, or incomplete, {'has' if ambiguous_changed == 1 else 'have'} other results than before.")
+        if n["unknown"] > unknown_failing:
+            count = n["unknown"] - unknown_failing
+            sentences.append(f"{_n(count, 'test')} {'has' if count == 1 else 'have'} an unknown outcome in one of the runs.")
+        if n["no_longer_skipped"]:
+            sentences.append(f"{_n(n['no_longer_skipped'], 'test')} {_is(n['no_longer_skipped'])} no longer skipped.")
         if n["fixed"] and not n["newly_failing"]:
             sentences.append(f"{_n(n['fixed'], 'test')} {'was' if n['fixed'] == 1 else 'were'} fixed.")
         if n["message_changed"]:
@@ -1089,17 +1199,22 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         if not sentences:
             if n["added"]:
                 sentences.append(f"{_n(n['added'], 'test')} {'was' if n['added'] == 1 else 'were'} added.")
+            same = n["still_failing"]
             sentences.append(f"No test changed its outcome ({_n(matched, 'test')} compared)."
                              if not failing_after else
-                             f"No test changed its outcome. {_n(failing_after, 'test')} {'fails' if failing_after == 1 else 'fail'} in both reports.")
+                             f"No test changed its outcome. {_n(same, 'test')} {'fails' if same == 1 else 'fail'} in both reports."
+                             if same == failing_after else
+                             f"No test changed its outcome. The newer report still has {_n(failing_after, 'failure')}.")
     if any(note["code"] in ("missing_tests", "missing_failures") for note in integrity):
         sentences.append("A report's own totals are higher than its list of tests.")
+    if any(note["code"] in ("suite_error", "crash_output") for note in integrity):
+        sentences.append("A report contains an error or a crash outside its tests.")
 
-    if n["newly_failing"] or added_failing or ambiguous_worse:
+    if n["newly_failing"] or added_failing or ambiguous_worse or unknown_failing:
         status = "worse"
     elif (unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
           or n["message_changed"] or not after_counts["tests"] or not before_counts["tests"]
-          or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status") for note in integrity)):
+          or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status", "unknown_child", "skipped_link") for note in integrity)):
         status = "caution"
     elif n["fixed"]:
         status = "better"
@@ -1128,7 +1243,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         "schema": "coverwhy.tests.compare", "schema_version": 1, "status": status, "headline": " ".join(sentences),
         "before": before_counts, "after": after_counts, "ran_before": ran_before, "ran_after": ran_after,
         "matched": matched, "matching_reliable": not unreliable, "counts": n,
-        "added_failing": added_failing, "missing_that_ran": missing_ran,
+        "added_failing": added_failing, "failing_after_unknown": unknown_failing, "ambiguous_more_failing": ambiguous_worse,
+        "ambiguous_missing": ambiguous_missing, "missing_that_ran": missing_ran,
         "failure_swap": bool(n["newly_failing"] and n["fixed"] and failing_before == failing_after),
         "new_failure_groups": clusters, "outcomes": {k: lists[k] for k in (
             "newly_failing", "fixed", "still_failing", "message_changed", "newly_skipped", "no_longer_skipped", "unknown")},
@@ -1197,6 +1313,9 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
         if gone:
             ranked.append((4, {"about": "coverage", "text": "Files measured before and not now", "items": [_line(f) for f in gone]}))
         lower = [r["file"] for r in rows if r["scope"] == "both" and r["after"][0] < r["before"][0]]
+        if lower and y >= x:
+            sentences.append(f"{_n(len(lower), 'file')} {'has' if len(lower) == 1 else 'have'} fewer covered {unit} than before.")
+            warn = warn or not cross
         if lower:
             ranked.append((5, {"about": "coverage", "text": f"Files with fewer covered {unit}", "items": [_line(f) for f in lower]}))
         checks += cover["checks"]
@@ -1206,6 +1325,8 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
         for rank, text, rows in (
                 (0, "Tests that fail and did not fail before", tests["outcomes"]["newly_failing"]),
                 (1, "Failing tests that are only in the newer report", [r for r in tests["scope"]["added"] if r["status"] in FAILING]),
+                (1, "Tests that fail now, after an unknown outcome before", [r for r in tests["outcomes"]["unknown"] if r["status"] in FAILING]),
+                (1, "Test names used more than once, with more failures", [r for r in tests["scope"]["ambiguous"] if r["more_failing"]]),
                 (2, "Tests in the older report only", tests["scope"]["missing"]),
                 (3, "Tests newly skipped", tests["outcomes"]["newly_skipped"])):
             if rows:
@@ -1215,7 +1336,7 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
         (x, n), (y, m) = coverage["before"], coverage["after"]
         unit = coverage.get("unit", "statements")
         counts = tests["counts"]
-        fewer = counts["missing"] or counts["newly_skipped"]
+        fewer = tests["ran_after"] < tests["ran_before"]
         if fewer and (y < x or m < n):
             related.append(f"Fewer tests ran and {'fewer ' + unit + ' are covered' if y < x else 'less code was measured'}.")
         if (counts["newly_failing"] or tests["added_failing"]) and y < x:
@@ -1318,18 +1439,24 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
             notes.append({"code": "order", "text": "The start times in the reports do not follow the order given. Give the oldest run first."})
     for number, run in enumerate(runs, 1):
         for note in _completeness(run)["notes"]:
-            if note["code"] in ("missing_tests", "missing_failures", "crash_output"):
+            if note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link"):
                 notes.append({"code": note["code"], "text": f"Run {number}: {note['text']}"})
+
+    for number, run in enumerate(runs, 1):
+        if run.ignored:
+            notes.append({"code": "ignored_files", "text": f"Run {number}: {_n(run.ignored, 'other file')} in the folder {_is(run.ignored)} not a test report and left out."})
 
     mixed: List[dict] = []
     started: List[dict] = []
     stopped: List[dict] = []
     always: List[dict] = []
     gone: List[dict] = []
-    ambiguous = once = 0
+    ambiguous = ambiguous_failing = once = unknown = 0
+    failing_names = [{case.identity for case in run.cases if case.status in FAILING} for run in runs]
     for key, row in outcomes.items():
         if "?" in row:
             ambiguous += 1
+            ambiguous_failing += any(key in names_ for names_ in failing_names)
             continue
         text = "".join(row)
         results = [(i, c) for i, c in enumerate(row) if c in "PFE"]
@@ -1342,6 +1469,7 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
             last = max(i for i, c in enumerate(row) if c != ".")
             gone.append({**item, "last_seen": last + 1})
         if not failed:
+            unknown += "U" in row
             continue
         flips = [i for (_, a), (i, b) in zip(results, results[1:]) if (a == "P") != (b == "P")]
         if len(flips) >= 2:
@@ -1379,9 +1507,20 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     if mixed:
         parts.append(f"{_n(len(mixed), 'test')} changed between passing and failing more than once.")
     if started:
-        parts.append(f"{_n(len(started), 'test')} started to fail and {'has' if len(started) == 1 else 'have'} not passed since.")
+        parts.append(f"{_n(len(started), 'test')} started to fail and {'has' if len(started) == 1 else 'have'} no recorded pass since.")
     if always:
-        parts.append(f"{_n(len(always), 'test')} failed every time {'it' if len(always) == 1 else 'they'} ran.")
+        parts.append(f"{_n(len(always), 'test')} failed in every run with a known result.")
+    if stopped:
+        parts.append(f"{_n(len(stopped), 'test')} failed earlier and passed since.")
+    if once:
+        parts.append(f"{_n(once, 'test')} failed in the only run with a result.")
+    if ambiguous_failing:
+        parts.append(f"{_n(ambiguous_failing, 'test name')} used more than once, or incomplete, had failures and cannot be followed.")
+    if unknown:
+        parts.append(f"{_n(unknown, 'test')} never failed but had an unknown outcome.")
+    empty = sum(not run.cases for run in runs)
+    if empty:
+        parts.append(f"{_n(empty, 'run')} {'contains' if empty == 1 else 'contain'} no tests.")
     if gone:
         parts.append(f"{_n(len(gone), 'test')} {_is(len(gone))} missing from the last run.")
     if slower:
@@ -1395,7 +1534,7 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         "runs": [{"label": name, **_counts(run.cases)} for name, run in zip(names, runs)],
         "tests": len(outcomes), "notes": notes,
         "mixed": mixed, "started_failing": started, "stopped_failing": stopped, "always_failing": always,
-        "failed_in_only_observation": once, "missing_from_last_run": gone, "ambiguous_tests": ambiguous,
+        "failed_in_only_observation": once, "missing_from_last_run": gone, "ambiguous_tests": ambiguous, "ambiguous_with_failures": ambiguous_failing, "with_unknown_outcome": unknown,
         "timing": {"method": "median of passing times in the earlier and later half of the runs; listed only when no times overlap, "
                              "with at least 50% and 0.1 s difference",
                    "minimum_samples_per_half": MIN_TREND, "tests_with_enough_samples": enough, "tests_with_too_few_samples": few,

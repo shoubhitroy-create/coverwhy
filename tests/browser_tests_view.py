@@ -50,7 +50,13 @@ def presets(page):
     page.locator("#p-coverage").click()
     expect(page.locator("#headline")).to_contain_text("less code was measured")
     expect(page.locator("#tests-view")).to_be_hidden()
+    assert page.locator("#p-coverage").get_attribute("aria-pressed") == "true"
+    page.locator("#demo-regression").click()
+    assert page.locator("#p-coverage").get_attribute("aria-pressed") == "false"
     page.locator("#p-both").click()
+    # The status is read out in every view, so it must not sit inside a hidden one
+    assert page.evaluate("$('sr-status').closest('[hidden]')") is None
+    assert "Coverage rose" in page.locator("#sr-status").text_content()
     expect(page.locator("#t-sections")).to_contain_text("The reports do not show that one caused the other")
 
 
@@ -99,8 +105,27 @@ def uploads(page):
 
     # Two files may really be two runs
     page.locator("#f-one").set_input_files([xml("old.xml", suite(ok("a"))), xml("new.xml", suite(bad("a", "x")))])
-    page.get_by_role("button", name="These are two different runs: compare them").click()
+    expect(page.locator("#t-offer")).to_contain_text("with new.xml as the older run")  # name order; nothing better is known
+    page.get_by_role("button", name="Compare the two files").click()
+    expect(page.locator("#t-headline")).to_contain_text("1 test was fixed")
+    page.get_by_role("button", name="Swap older and newer").click()
     expect(page.locator("#t-headline")).to_contain_text("1 test fails that did not fail before")
+    # With start times the older run is known, whatever the names are
+    stamped = [xml(name, suite(body).replace("name='s'", f"name='s' timestamp='2026-01-0{day}T00:00:00'")) for name, day, body in (("after.xml", 2, bad("a", "x")), ("before.xml", 1, ok("a")))]
+    page.locator("input[name=mode][value=one]").check()
+    page.locator("#f-one").set_input_files(stamped)
+    expect(page.locator("#t-offer")).to_contain_text("with before.xml as the older run (by the start times")
+    page.get_by_role("button", name="Compare the two files").click()
+    expect(page.locator("#t-headline")).to_contain_text("1 test fails that did not fail before")
+    # Two class files of one run are not taken for two runs
+    page.locator("input[name=mode][value=one]").check()
+    page.locator("#f-one").set_input_files([xml("a.xml", suite(ok("a"))), xml("b.xml", suite(ok("b")))])
+    expect(page.locator("#t-headline")).to_contain_text("2 tests")
+    expect(page.locator("#t-offer")).to_be_hidden()
+    # The browser's own file name follows examples
+    page.locator("#p-failures").click()
+    assert page.evaluate("$('f-one').files.length") == 0
+    page.locator("input[name=mode][value=two]").check()
     page.locator("#t-clear").click()
     expect(page.locator("#t-report")).to_be_hidden()
     expect(page.locator("#h-old")).to_contain_text("Drop a file here")
@@ -163,6 +188,13 @@ def hostile(page):
         page.locator("#f-one").set_input_files(xml("odd.xml", suite(f"<testcase classname='c' name='t'><failure message='{text}'>{text}</failure></testcase>")))
         expect(page.locator("#t-headline")).to_contain_text("1 of 1 test failed", timeout=20000)
         assert time.monotonic() - started < 8, text[:10]
+    skips = [f"<testcase classname='c' name='t{i}'><skipped message='reason {i}'/></testcase>" for i in range(20000)]
+    page.locator("#f-one").set_input_files(xml("skips.xml", suite(*skips)))
+    expect(page.locator("#t-headline")).to_contain_text("20000", timeout=20000)
+    assert page.evaluate("document.querySelectorAll('#t-report *').length") < 5000
+    page.locator("#f-one").set_input_files(xml("url.xml", suite(f"<testcase classname='c' name='t'><skipped message='https://example.org/{'x' * 190}'/></testcase>")))
+    expect(page.locator("#t-headline")).to_contain_text("No test ran")
+    assert page.evaluate("[...document.querySelectorAll('#t-report summary')].every(e => e.scrollWidth <= innerWidth)")
     page.evaluate("""() => { const f = new File([new Uint8Array(11 * 1024 * 1024)], "huge.xml"); testState.files.one = [f]; runTests(); }""")
     expect(page.locator("#t-err")).to_contain_text("up to 10 MiB")
     expect(page.locator("#t-report")).to_be_hidden()
@@ -194,7 +226,7 @@ def downloads(page):
     page.locator("#t-search").fill("PAYMENT_1")
     expect(page.locator("#t-matches")).to_have_text("4 matches")
     page.locator("#t-search").fill("nothing like this")
-    expect(page.locator("#t-matches")).to_have_text("Nothing matches this filter.")
+    expect(page.locator("#t-matches")).to_contain_text("Tests that simply passed are not listed here")
     page.locator("#t-search").fill("")
     expect(page.locator("#t-sections")).to_contain_text("Newly skipped: 1")
 

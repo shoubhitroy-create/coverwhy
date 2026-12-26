@@ -41,7 +41,7 @@ def test_mobile_flow(page):
     head.set_input_files({"name": "results.xml", "mimeType": "application/xml",
                           "buffer": b'<testsuites><testsuite name="example"/></testsuites>'})
     expect(page.get_by_role("alert")).to_contain_text("Current report:")
-    expect(page.get_by_role("alert")).to_contain_text("coverwhy-tests previous.xml current.xml")
+    expect(page.get_by_role("alert")).to_contain_text("One test report")
     expect(page.locator("#report")).to_be_hidden()
     expect(jump).to_be_hidden()
 

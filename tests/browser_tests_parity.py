@@ -76,6 +76,10 @@ def hand_cases():
     yield "suite error", suite("<error type='E' message='boom'>x</error>" + ok + "<failure>only body</failure><system-err>x\npanic: no\ny</system-err>")
     yield "wrong totals", suite(ok, ' tests="5" failures="2" errors="x"')
     yield "summed totals", "<testsuites>" + suite(ok, ' tests="1"') + suite(ok + ok, ' tests="4"') + suite(ok) + "</testsuites>"
+    yield "unknown children", suite("".join(case(f"t{i}", f"<{tag} message='x'/>") for i, tag in enumerate(("warning", "ignored", "Failure", "attachments"))) + case("f", failure("x") + "<warning/>"))
+    yield "classes like names", suite("".join(case(n, attrs=f'classname="{c}"') for n, c in (("test_login", "tests.test_login"), ("a b", "a b"), ("b", "a b"), ("x y", "y"), ("t", "test"))))
+    yield "jacoco doctype", '<!DOCTYPE report PUBLIC "a" "b"><report/>'
+    yield "html doctype", "<!DOCTYPE html><html/>"
     yield "too deep", "<testsuite>" * 40 + "</testsuite>" * 40
     yield "outer total only", f'<testsuites tests="1">{suite(ok, chr(32) + "tests=" + chr(34) + "3" + chr(34))}</testsuites>'
     messages = [
@@ -93,6 +97,11 @@ def hand_cases():
         ("Assert.Equal() Failure: Values differ\nExpected: 2\nActual:   1", ""), ("x" * 400, ""), ("\U0001f600" * 299 + "ab", ""), ("\U0001f600" * 301, ""),
         ("worker 'gw0' crashed while running 'x'", ""), ("Timeout of 30ms exceeded", ""), ("deadline exceeded", ""), ("SIGSEGV", ""),
         ("\u2028weird\u0085line", ""), ("E  only", ""), ("connect 10.0.0.1:80 localhost:65535 ::1", ""), ("Failed", "\n\n   \n"), ("\u0130 TIMED OUT", ""),
+        ("a.cc:1\nExpected equality of these values:\n  1\n  2", ""), ("unknown file\nC++ exception with description \"x\"", ""),
+        ("  Expected: 1\n  But was:  2\nat x", ""), ("Multiple Failures (2 failures)\n\tE: price\n\tE: b", ""), ("expected 5 seconds got 1000000", ""),
+        ("thread 'main' panicked at src/lib.rs:5:9", "noise\nthread 'main' panicked at src/lib.rs:5:9:\ndisk full\nnote: x"), ("src/lib.rs:5:9", ""),
+        ("a == b", "FAILED:\n  REQUIRE( a == b )\nwith expansion:\n  1 == 2\nat f.cpp:3"), ("", "M::NAME with data (0, 2)\nFailed asserting that x.\n--- Expected\n+++ Actual\n-'a'\n+'b'\n/p/x.php:12"),
+        ("assert [1] == [2]\n  At index 0\n  Use -v to get more diff\n  Full diff:", ""), ("Failed", "    a_test.go:1: x\n    a_test.go:2: x\n    a_test.go:3: y"),
         ("Lists differ:", "ignored"), ("a:\n- 1\n+ 2\n====\nb\na:\nc", ""),
     ]
     for index, (message, body) in enumerate(messages):
@@ -142,7 +151,7 @@ def main():
           window.two = (a, b) => safely(() => compareRuns(...[a, b].map(t => readRun([{name: "r.xml", bytes: fromB64(t)}]))));
         }""")
         path = Path(folder, "r.xml")
-        checked = {"diagnose": 0, "errors": 0, "compare": 0, "combine": 0}
+        checked = {"diagnose": 0, "errors": 0, "compare": 0, "files": 0, "combine": 0}
 
         differences = []
 
@@ -158,6 +167,8 @@ def main():
                 differences.append((label, got))
                 return
             wanted, got = normal(wanted), normal({k: v for k, v in got.items() if k != "expected"})
+            if label.startswith("damaged") and "error" in wanted and "error" in got:
+                return  # Both refuse it; which fault is named first may differ.
             if label.startswith("damaged"):
                 # Two parsers may name damage differently, but must keep the same tests.
                 wanted, got = (json.loads(re.sub(r"The file (?:ends early|stops being valid XML at line N)", "Damaged", json.dumps(x)))
@@ -200,6 +211,28 @@ def main():
         for encoding in ("utf-16", "iso-8859-1", "utf-8-sig"):
             text = f'<?xml version="1.0" encoding="{encoding.replace("-sig", "")}"?>' + suite(case("caf\u00e9", failure("na\u00efve")))
             check_one(encoding, text.encode(encoding))
+        for encoding in ("latin1", "cp1252", "iso-8859-15", "windows-1251", "koi8-r", "ascii", "shift_jis", "euc-kr", "big5", "gb2312", "nonsense"):
+            check_one(f"declared {encoding}", (f'<?xml version="1.0" encoding="{encoding}"?>' + suite(case("a"))).encode())
+        check_one("windows-1251 text", ('<?xml version="1.0" encoding="windows-1251"?>' + suite(case("\u0442\u0435\u0441\u0442"))).encode("cp1251"))
+
+        # Several files of one run: a folder for the command line, a selection for the page.
+        def check_files(label, parts):
+            target = Path(folder, f"many-{checked['files']}")
+            target.mkdir()
+            for name, data in parts.items():
+                (target / name).write_bytes(data)
+            wanted = python(lambda: triage.diagnose_run(triage.read_run(target)), target, target / "a.xml")
+            got = page.evaluate("p => safely(() => diagnoseRun(readRun(p.map(([name, t]) => ({name, bytes: fromB64(t)})))))",
+                                [[name, b64(data)] for name, data in sorted(parts.items())])
+            same(label, wanted, got)
+            checked["files"] += 1
+
+        good, short = suite(case("a"), ' tests="1"').encode(), suite(case("b"), ' tests="4" failures="1"').encode()
+        for label, second in (("fine", suite(case("b"), ' tests="1"').encode()), ("empty", b""), ("prolog", b'<?xml version="1.0"?>\n'), ("cut", suite(case("b") + case("c")).encode()[:-30]),
+                              ("other", b"<project/>"), ("short", short), ("long", suite(case("b") + case("c") + case("d"), ' tests="1"').encode()), ("text", b"hello"),
+                              ("comment", b"<!-- " + b"x" * 5000 + b" -->" + good), ("no totals", suite(case("z")).encode())):
+            check_files(f"two files: {label}", {"a.xml": good, "b.xml": second})
+            check_files(f"three files: {label}", {"a.xml": short, "b.xml": second, "c.xml": suite(case("q"), ' tests="0"').encode()})
         check_one("invalid utf-8", suite(case()).encode()[:-12] + b"<testcase name='q' classname='c'><failure>\xff</failure></testcase></testsuite>")
 
         # Every cut of a real report: the same tests must survive, and the same story must be told.

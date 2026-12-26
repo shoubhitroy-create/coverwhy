@@ -30,7 +30,7 @@ Prefer a browser? [The page](https://shoubhitroy-create.github.io/coverwhy/) doe
 
 "Checked" means that [a script](../tests/triage_native.py) ran the real tool in CI, or that a report from it is in `tests/fixtures`. See the [other tools whose report shape was checked](test-health.md#tools-checked-with---tests). Visual Studio TRX, NUnit and xUnit.net XML are other formats; you get a message that says so.
 
-A folder counts as one run. All JUnit files in it are read, including subfolders; other XML files are left out and counted. Links are not followed.
+A folder counts as one run. All JUnit files in it are read, including subfolders; other XML files are left out and counted. Links are not followed; you are told if there were any. A damaged or empty report in the folder makes the result "incomplete", and is refused in a comparison.
 
 ## What you get
 
@@ -51,7 +51,8 @@ Failure groups, largest first
 
 Failures are in one group when the report gives them the same error type and text. Details that change from run to run are replaced first: addresses, ports, ids, dates, durations, temporary paths, line numbers and numbers of six or more digits. The output says which were replaced, and shows an original message.
 
-- Other numbers stay, so `assert 1 == 2` and `assert 3 == 4` are two groups.
+- Other numbers stay, so `assert 1 == 2` and `assert 3 == 4` are two groups. In a comparison, no value is replaced.
+- When in doubt, failures stay apart. Go writes log lines exactly like errors, so a test that also logs can end up in a group of its own.
 - **The same error text does not prove the same cause.** Different texts can also have one cause.
 - Labels such as `timeout`, `assertion`, `setup` or `crash` come from words in the report. Without evidence there is no label.
 - A failure without a message is shown as such, not guessed.
@@ -124,7 +125,7 @@ Add `--json` to any command. Each result has `schema` (`coverwhy.tests.diagnose`
 
 ## Limits
 
-- JUnit XML has no single standard. Unknown parts are skipped and counted; an unknown status is never treated as passed.
+- JUnit XML has no single standard. Unknown parts are skipped and counted; an unknown status or an unknown element inside a test is never treated as passed.
 - 32 MiB per file and 128 MiB per run, 100,000 tests per run. The page reads 10 MiB per file.
 - Document type declarations and entities are refused. Files named inside a report are never opened.
 - Messages, class names and file names can be private. Look before you share a result. The strict comparison prints no messages; these commands do.

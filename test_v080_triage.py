@@ -70,7 +70,8 @@ class OneRun(Base):
             "vitest": ("TypeError: Cannot read properties of undefined (reading 'items')", 4),
             "mocha-xunit": ("TypeError: Cannot read properties of undefined (reading 'items')", 3),
             "node": ("TypeError: Cannot read properties of undefined (reading 'items')", 3),
-            "go-junit-report": ("dial tcp 127.0.0.1:<port>: connect: connection refused", 2)}
+            # One of the two tests also logs a line, which Go writes exactly like an error.
+            "go-junit-report": ("No error message recorded", 2)}
         for name, (title, count) in wanted.items():
             with self.subTest(name):
                 top = triage.diagnose_run(triage.read_run(MESSAGES / f"{name}.junit"))["clusters"][0]
@@ -87,7 +88,7 @@ class OneRun(Base):
     def test_ordinary_numbers_do_not_merge(self):
         result = self.one(suite(case("a", "failure", "assert 1 == 2"), case("b", "failure", "assert 3 == 4")))
         self.assertEqual(len(result["clusters"]), 2)
-        self.assertIn("Each one reports a different error.", result["headline"])
+        self.assertIn("No two of them report the same error.", result["headline"])
 
     def test_masks(self):
         for text, wanted in {

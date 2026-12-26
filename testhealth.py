@@ -340,7 +340,9 @@ def read_report(path: Union[str, Path], *, file_root: Optional[str] = None,
                 reader.parser.Parse(chunk, not chunk)
                 if not chunk:
                     break
-    except (expat.ExpatError, LookupError, UnicodeError) as exc:
+    except ReportError:
+        raise
+    except (expat.ExpatError, LookupError, ValueError) as exc:  # ValueError: a multi-byte encoding
         raise ReportError("malformed or unsupported XML encoding/structure") from exc
     return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
                   reader.unchecked_suites, reader.summary_mismatches)

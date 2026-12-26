@@ -194,7 +194,7 @@ def _tests(base, head):
         return False
     counts = result["after"] if base else result["counts"]
     _write_outputs([("tests_failing", counts["failed"] + counts["errors"]),
-                    ("tests_missing", result["counts"]["missing"] if base else "")])
+                    ("tests_missing", result["counts"]["missing"] + result["ambiguous_missing"] if base else "")])
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
         print("\n## Test results\n\n" + coverwhy_tests_cli.render(result, markdown=True), file=out)
         print("\nThis section explains the test report. It does not pass or fail the job.", file=out)

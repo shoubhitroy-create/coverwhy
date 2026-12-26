@@ -19,6 +19,8 @@ You do not have to change anything. Existing commands, flags, JSON keys, exit co
 5. **The Action input `head` is no longer marked as required**, so that you can use `tests-head` alone. Without `head`, the Action still fails if `base`, `min-coverage`, `max-drop-pp` or `strict-scope` is set, or if there is no `tests-head`.
 6. **`coverwhy-tests` with one file** still exits 2; the message now names `diagnose`.
 
+7. **One exit code changed.** The strict comparison of a report in a multi-byte encoding (for example Shift_JIS) crashed with exit 1. It now says that it cannot read the file and exits 2.
+
 ## Going back
 
 Install 0.7.1 and remove the new Action inputs. No data or settings are stored anywhere.

@@ -17,6 +17,9 @@ CoverWhy is now useful with a single failing test report. No new runtime depende
 - Action: optional `tests-head` and `tests-base` inputs add an explanation to the job summary. They never change the result of the job's coverage checks.
 - CI runs pytest, Vitest, Jest, Node.js, gotestsum, Maven, Gradle and .NET and checks what CoverWhy says about their reports.
 
+### Fixed
+- The strict comparison ended with a traceback and exit 1 for reports in a multi-byte encoding such as Shift_JIS. It now exits 2, like other unreadable reports.
+
 ### Changed
 - The page opens with test reports; the coverage view is at `#coverage`.
 - `coverwhy-tests` with one file still exits 2, and now names the command to use.
