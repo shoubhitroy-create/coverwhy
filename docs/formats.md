@@ -30,6 +30,7 @@ Details and hashes: [0.7.1 additions](../tests/fixtures/v071/README.md), [LCOV](
 - coverage.py before 7.13.1 on Python 3.11+ lists line 0 for empty modules in JSON; before 7.6.2 its LCOV does too. That line is ignored. Older coverage.py LCOV (seen in 6.3 and 6.5.0) also lists docstring and excluded lines, so its totals can be higher than `coverage report`; use JSON or upgrade.
 - `lcov -a` can drop checksums. A merged tracefile with `DA:0` and no checksum is still rejected.
 - Cobertura from coverage.py with several source roots names files relative to each root. Same-named files are counted separately and shown as one row when the report's totals show they are separate. If the totals do not decide, thresholds fail; use JSON or LCOV, or one source root. coverage.py before 7.18.0 writes only one of the files, which cannot be recovered; when the report totals more lines than it lists under several roots, thresholds fail.
+- In such a report, deleting one of two same-named files leaves the file list unchanged, so `--strict-scope` alone does not fail; a warning is printed.
 - Cobertura from other producers: classes with the same filename under several source roots are merged, with a note.
 - UTF-16 is read only for Cobertura XML. Save other reports as UTF-8.
 - Coverlet file names are relative to the common folder of the loaded modules. Adding a project can rename every file, so all of them look removed and added.

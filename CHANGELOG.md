@@ -7,9 +7,9 @@ All notable changes to CoverWhy are documented in this file.
 Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, flags or runtime dependencies. Default JSON keys keep their names and types.
 
 ### Upgrade notes
-- **Some gates that passed can now fail, on purpose.** Cobertura reports from coverage.py that measure several source roots containing same-named files were undercounted. `--min-coverage` and `--max-drop-pp` now use the exact counts, or fail when the report does not contain enough to know. coverage.py JSON and LCOV are not affected.
+- **Some gates that passed can now fail, on purpose.** Cobertura reports from coverage.py that measure several source roots containing same-named files were undercounted. `--min-coverage` and `--max-drop-pp` now use the exact counts, or fail when the report does not contain enough to know. coverage.py JSON and LCOV are not affected. A gate that failed only because the base was undercounted can now pass.
 - `coverwhy-tests --fail-on-regression` and `--fail-on-skip` can exit 2 (inconclusive) where 0.7.0 exited 0: a previously passing test is absent and an unmatched test fails or is skipped in the same place. A proven regression still exits 1.
-- A run whose output cannot be written, or that runs out of memory, exits 2 instead of 1 or 120.
+- When output cannot be written or memory runs out, `coverwhy` and the Action exit 2 instead of 1 or 120. (`coverwhy-tests` and `coverwhy-baseline` can still exit 120 when output cannot be written.)
 - `--html` refuses to overwrite one of its own inputs (exit 2).
 - Percentages that are not exactly 0 or 100 are shown with more decimals instead of as `0.00%` or `100.00%`. This includes the Action's `before-pct` and `after-pct` outputs. Thresholds were and are exact.
 
@@ -17,13 +17,14 @@ Correctness, safety and compatibility fixes on top of 0.7.0. No new formats, fla
 - Cobertura from coverage.py: files with the same name under different `<source>` roots are counted separately when the report's own totals show they are separate. Before 7.18.0 coverage.py leaves one of the files out of the XML; thresholds then fail with an explanation instead of passing.
 - coverage.py JSON before 7.13.1 on Python 3.11+ is accepted when it lists line 0 for an empty module, such as an empty `__init__.py`. The same line in coverage.py LCOV before 7.6.2 is ignored with a note.
 - `--diff`: Python files with a UTF-8 byte order mark, and patches containing a bare carriage return, no longer stop the run. Lines whose identity a bare carriage return makes uncertain stay unmapped. Patches made with Git's `diff.mnemonicPrefix` are refused with the command to regenerate them; 0.7.0 could report a false "newly covered" line. The same applies to other custom path prefixes, and `--no-prefix` patches with a top folder named `a` or `b` now keep that folder.
-- Piped input (`/dev/stdin`, `<(...)`) works for every format. UTF-16 input is named as such.
+- Piped input (`/dev/stdin`, `<(...)`) works for every coverage format; `--tests` still needs regular files. UTF-16 input is named as such.
 - Very large numbers, deeply nested JSON with `--diff`, and thresholds such as `1e-99999999` give a prompt input error instead of a traceback or a hang. Limits: 19 digits for Go counts, 4294967295 for Go and coverage.py line numbers, 100 characters and exponents up to 100 for thresholds.
 - Long `--exclude` lists on Python 3.9 and 3.10, and `--diff --source-root` on very large new files, no longer take quadratic time.
 
 ### Fixed: test results
 - The diagnosis says first when most tests could not be matched between the two reports, always states how many were matched, and names the tests that fail or have an unknown outcome.
 - A test report whose totals disagree with its records is never summarised as "no changes seen".
+- New JSON keys `presence.unmatched_failure_scopes` and `presence.unmatched_skip_scopes` in `coverwhy-tests` output. Go and coverage.py comparisons can now carry `notes`, as LCOV and Cobertura already did.
 
 ### Fixed: safety
 - File names in `--diff` text, warnings, argument errors, `coverwhy-tests` and cached-baseline messages can no longer start a GitHub log command or send control characters to a terminal.
