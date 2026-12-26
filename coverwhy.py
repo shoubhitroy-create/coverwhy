@@ -1585,13 +1585,92 @@ def _escape_unprintable_output():
             reconfigure(errors="backslashreplace")
 
 
+def _discard(stream):
+    """Point a broken stream at devnull so that flushing it at exit cannot change the exit code."""
+    with contextlib.suppress(OSError, ValueError), open(os.devnull, "w") as sink:
+        os.dup2(sink.fileno(), stream.fileno())
+
+
+class _ErrorStream:
+    """stderr whose reader may leave early, as with 2>&1 | head, without changing the verdict."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        try:
+            return self._stream.write(text)
+        except BrokenPipeError:
+            _discard(self._stream)
+            return len(text)
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except BrokenPipeError:
+            _discard(self._stream)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _report_failure(message):
+    try:
+        print(_printable(message), file=sys.stderr)
+    except (OSError, ValueError):
+        pass  # stderr is the broken stream; the exit code still reports the failure
+
+
+def _exit_code(run, prefix):
+    """Return run()'s exit code, or 2 when the run could not be completed or reported.
+
+    Exit 1 means that a check failed, so an unwritable stream or exhausted memory must not end there.
+    """
+    original = sys.stderr
+    if original is not None:
+        sys.stderr = _ErrorStream(original)
+    code, problem, stop = 2, None, None
+    try:
+        try:
+            code = run()
+        except SystemExit as error:  # argparse: usage errors, --help and --version
+            stop, code = error, error.code
+        except OverflowError:
+            problem = "report counts are too large to compare"
+        except ValueError as error:
+            # Python refuses to print integers beyond its digit limit. Other ValueErrors are bugs here.
+            if "integer string conversion" not in str(error):
+                raise
+            problem = "report counts are too large to compare"
+        except MemoryError:
+            problem = "out of memory"
+        except OSError as error:
+            problem = str(error)
+        # Reported outside the handlers, after the failed run's frames are released.
+        if problem is not None:
+            _report_failure(f"{prefix}: {problem}")
+        for stream in (sys.stdout, original):
+            if stream is None:
+                continue
+            try:
+                stream.flush()
+            except BrokenPipeError:
+                _discard(stream)
+            except (OSError, ValueError) as error:
+                _discard(stream)
+                if code != 2:
+                    _report_failure(f"{prefix}: cannot write output: {error}")
+                    code, stop = 2, None
+    finally:
+        sys.stderr = original
+    if stop is not None:
+        raise stop
+    return code
+
+
 def main(argv=None):
     _escape_unprintable_output()
-    try:
-        return _run(argv)
-    except OverflowError:
-        print("coverwhy: error: report counts are too large to compare", file=sys.stderr)
-        return 2
+    return _exit_code(lambda: _run(argv), "coverwhy: error")
 
 
 def _run(argv):
@@ -1616,14 +1695,15 @@ def _run(argv):
     except (ValueError, OSError) as error:
         parser.error(_printable(error))
 
+    if sys.stdout is None:
+        raise OSError("standard output is closed")
     try:
         _print_report(args, report)
         sys.stdout.flush()
     except BrokenPipeError:
         # A consumer such as head exited. Prevent a second flush at shutdown
         # without changing the result of the coverage and scope checks.
-        with open(os.devnull, "w") as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
+        _discard(sys.stdout)
 
     for message in failures:
         print(f"Threshold failed: {_printable(message)}", file=sys.stderr)
