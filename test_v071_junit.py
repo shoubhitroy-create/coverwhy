@@ -237,6 +237,20 @@ class RunnerCommandsInNames(unittest.TestCase):
         self.assertEqual((code, err), (2, "coverwhy-tests: #\\x23[error]x\n"))
 
 
+class FailureCounts(unittest.TestCase):
+    def test_same_named_failing_records_are_each_counted(self):
+        result = explain(compare(xml(case("k")), xml(case("k") + case("a", FAIL) * 2)))
+        self.assertIn("2 tests fail in the newer run.", result["headline"])
+        self.assertIn("Failing in the newer run without a matched older result: 2 (c::a, c::a).",
+                      result["facts"])
+
+    def test_unknown_older_outcome_is_not_called_unmatched(self):
+        result = explain(compare(xml(case("a", "<flakyFailure/>")), xml(case("a", FAIL))))
+        facts = " ".join(result["facts"])
+        self.assertNotIn("without a matched older result", facts)
+        self.assertIn("Failing in the newer run, older outcome unknown: 1 (c::a).", result["facts"])
+
+
 class PlaywrightProjectInTestName(unittest.TestCase):
     def test_both_projects_are_matched(self):
         report = fixture("playwright-named")
