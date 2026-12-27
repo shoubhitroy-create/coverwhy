@@ -1329,6 +1329,7 @@ def compare_python_diff(
     renamed_files: List[dict] = []
     unmatched_diff_files: List[str] = []
     unmatched_edits: List[str] = []
+    matched_binary: List[str] = []
     source_warnings: List[str] = []
     file_rows: List[dict] = []
 
@@ -1348,6 +1349,23 @@ def compare_python_diff(
         if b_fl is None and h_fl is None and new_key is not None and old_key == new_key and df.status in ("modified", "binary"):
             unmatched_edits.append(new_key)
         if df.status == "binary":
+            if b_fl is None and h_fl is None:
+                continue
+            matched_binary.append(str(display_path))
+            if h_fl is not None:
+                source_warnings.append(
+                    f"{display_path}: the patch has no text for this measured file (Git calls it binary, for example because of "
+                    "a -diff or binary attribute), so its changed and existing lines are not classified. "
+                    "Regenerate the patch with: git diff --text"
+                )
+            row = _file_row(
+                display_path, old_key, df.status, b_fl, h_fl, source_warnings, None, entry=df,
+                base_covered_count=base_cc.get(old_key) if b_fl is not None and old_key is not None else None,
+                head_covered_count=head_cc.get(new_key) if h_fl is not None and new_key is not None else None,
+                withheld=True,
+            )
+            if row is not None:
+                file_rows.append(row)
             continue
         if df.status == "mode-only":
             if old_key != new_key:
@@ -1371,7 +1389,7 @@ def compare_python_diff(
     # Check all remaining files NOT in diff (catches unchanged-code swaps even on empty diffs!)
     remaining_keys = sorted((base_files.keys() - handled_base_keys) | (head_files.keys() - handled_head_keys))
     in_both = [k for k in remaining_keys if k in base_files and k in head_files]
-    withheld, mentioned = _possible_path_mismatches(unmatched_edits, in_both, matched_diff_code_files > 0)
+    withheld, mentioned = _possible_path_mismatches(unmatched_edits, in_both, bool(matched_diff_code_files or matched_binary))
     for key, edits in withheld.items():
         source_warnings.append(f"{key}: the patch edits {_some(edits)}, which may be this file under another path, so "
                                f"existing-line results for {key} are withheld. If it is the same file, {_PATH_REMEDY}.")
@@ -1394,7 +1412,12 @@ def compare_python_diff(
         if row is not None:
             file_rows.append(row)
 
-    disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0)
+    binary_in_both = [row["file"] for row in file_rows if row["status"] == "binary" and row["in_base"] and row["in_head"]]
+    summary = _summarize_rows(file_rows, bool(withheld or binary_in_both))
+    if any(row["status"] == "binary" and row["in_head"] for row in file_rows):
+        # Some changed lines were never seen, so no percentage describes the change.
+        summary["changed_line_coverage_pct"] = None
+    disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0 and not matched_binary)
     report = {
         "mode": "python-diff",
         "format": "coverage-py",
@@ -1407,7 +1430,7 @@ def compare_python_diff(
         "excluded_after": ea,
         "source_aware": source_root_path is not None,
         "disjoint_paths": disjoint_paths,
-        "summary": _summarize_rows(file_rows, bool(withheld)),
+        "summary": summary,
         "renamed_files": renamed_files,
         "unmatched_diff_files": unmatched_diff_files,
         "source_warnings": source_warnings,
@@ -1430,8 +1453,8 @@ def compare_python_diff(
                   and not (head_files[k].executed or head_files[k].missing)]
     if unmeasured:
         report["unmeasured_in_head"] = unmeasured
-    if withheld:
-        report["identity_withheld"] = sorted(withheld)
+    if withheld or binary_in_both:
+        report["identity_withheld"] = sorted({*withheld, *binary_in_both})
     return report
 
 
