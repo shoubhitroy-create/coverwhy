@@ -1,30 +1,63 @@
 # Independent Tester Program
 
-CoverWhy is looking for honest technical feedback from Go and Python developers willing to try it on one real repository for five minutes. There are **no incentives** for stars or positive reviews — negative feedback and *"native tooling / Codecov is better for us"* are genuinely useful.
+CoverWhy is looking for honest technical feedback from developers willing to try it on one real repository for five minutes. There are **no incentives** for stars or positive reviews — negative feedback and *"native tooling / Codecov is better for us"* are genuinely useful.
 
 ## 5-Minute Testing Procedure
 
-1. **Try the offline demo (no install):** open [https://shoubhitroy-create.github.io/coverwhy/](https://shoubhitroy-create.github.io/coverwhy/) and click one misleading example (*deleted file* or *`# pragma: no cover`*) vs *real new test*.
-2. **Install v0.7.0 in a disposable virtualenv (Python 3.9+, zero dependencies):**
-   ```bash
-   python3 -m venv /tmp/cw-test
-   /tmp/cw-test/bin/pip install coverwhy==0.7.0
-   /tmp/cw-test/bin/coverwhy --version   # expect: coverwhy 0.7.0
+1. **Try the demo (no install):** open [the browser demo](https://shoubhitroy-create.github.io/coverwhy/) and press **Try the demo**. Coverage jumps from 40% to 80%, but the number of covered statements stays at eight.
+2. **Choose your own saved reports:** use a previous and a current report from the same project, with comparable test and coverage settings. No test rerun, checkout change or CI setup is necessary if you already have the reports. Choose two files of the same format:
+
+   | Format | Example filenames (replace with your own) |
+   | --- | --- |
+   | Go coverprofile (statement coverage) | `base.out`, `head.out` |
+   | Python coverage.py JSON (executable-line coverage) | `base.json`, `head.json` |
+   | LCOV (line coverage) | `base.lcov`, `head.lcov` |
+   | Cobertura XML (line coverage) | `base.xml`, `head.xml` |
+
+   Use **Previous report** and **Current report** in the browser if each file is 10 MiB or smaller, or try the CLI below. For help generating compatible reports, see [Try it](try-it.md).
+3. **Try the published CLI v0.7.1 (Python 3.9+, no runtime dependencies).** If you already have `uvx`, run this in the folder containing your reports on Windows or POSIX:
+
+   ```sh
+   uvx coverwhy@0.7.1 --version
+   uvx coverwhy@0.7.1 "base.out" "head.out" --explain
    ```
-   *(Check [PyPI](https://pypi.org/project/coverwhy/) or [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) for availability. Avoid the optional artifact-download command on earlier versions.)*
-3. **Run on one real pair of commits (or one profile):**
-   - **Go:** `go test -coverprofile=/tmp/base.out ./...` and `head.out`, then `/tmp/cw-test/bin/coverwhy /tmp/base.out /tmp/head.out --by-package`
-   - **Python:** `coverage run -m pytest && coverage json -o /tmp/base.json` (with `relative_files = true`) and `head.json`, then `/tmp/cw-test/bin/coverwhy /tmp/base.json /tmp/head.json --by-package`
-4. **Compare against your native tool:** check whether `coverwhy` matches `go tool cover` / `coverage report` totals (or flags an explainable difference like rounding or raw-profile vs AST function extent).
-5. **Clean up:** `rm -rf /tmp/cw-test` (or `pip uninstall coverwhy`).
+
+   Replace the two example filenames with your own paths. The version should be `coverwhy 0.7.1`. If you only have one report, pass just its path without `--explain` to inspect it (for example, `uvx coverwhy@0.7.1 "head.out"`).
+
+   **Without uvx:** choose a new, unused virtualenv directory (the example name is `.cw-test-071`). No activation is necessary. Choose the commands for your shell.
+
+   POSIX (Linux/macOS):
+
+   ```sh
+   python3 -m venv .cw-test-071
+   ./.cw-test-071/bin/python -m pip install coverwhy==0.7.1
+   ./.cw-test-071/bin/coverwhy --version
+   ./.cw-test-071/bin/coverwhy "base.out" "head.out" --explain
+   ```
+
+   Windows (PowerShell):
+
+   ```powershell
+   py -3 -m venv .cw-test-071
+   .\.cw-test-071\Scripts\python.exe -m pip install coverwhy==0.7.1
+   .\.cw-test-071\Scripts\coverwhy.exe --version
+   .\.cw-test-071\Scripts\coverwhy.exe "base.out" "head.out" --explain
+   ```
+
+   If the Windows Python launcher `py` is unavailable, use your installed Python 3.9+ command instead. See [PyPI v0.7.1](https://pypi.org/project/coverwhy/0.7.1/) and [the release notes](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.7.1). If you created the environment, you can remove just that folder using your file manager when you are done; your project's environment is unaffected.
+
+4. **Compare the explanation with your native tool.** Check covered and measured counts as well as rounded percentages. Did the measured scope change? Did the result help you decide what to check next? LCOV and Cobertura support line coverage, not branch totals. Upgrade from v0.7.0 for Cobertura gates: duplicate relative filenames under distinct source roots could have overstated coverage. v0.7.1 distinguishes files when the report provides enough evidence and fails affected threshold checks when necessary evidence is missing. See [the upgrade notes](../CHANGELOG.md#071---2026-12-26). The trial command is advisory; it does not replace your existing CI gate or prove why a test or file is missing.
 
 ## Reporting Bugs or Feedback
-Open an issue via [**Bug report**](https://github.com/shoubhitroy-create/coverwhy/issues/new/choose) or post in [**Discussions → Show and tell**](https://github.com/shoubhitroy-create/coverwhy/discussions) with:
-- OS, Python/Go/`coverage.py` version, and approximate repo size.
-- Whether counts matched your native tool (paste the exact mismatch if not).
+
+If you want to share feedback, open an issue via [**Bug report**](https://github.com/shoubhitroy-create/coverwhy/issues/new/choose) or post in [**Discussions**](https://github.com/shoubhitroy-create/coverwhy/discussions) with:
+
+- OS, CoverWhy and report-producer versions, report format, and approximate repo size.
+- Whether counts matched your native tool (share the counts, not private reports).
 - What was confusing, broken, or missing.
 - Whether you would run CoverWhy again on a real PR (and why / why not).
 
 ## Protecting Sensitive Data
-- CoverWhy runs **100% locally** — no uploads, accounts, tokens, or telemetry.
-- When reporting a bug, **do not paste private source code, credentials, or internal paths**. Reduce the issue to a minimal anonymized fixture (`pkg/a.go` or `src/mod.py`) with dummy line numbers.
+
+- Local report comparisons require no uploads, accounts, tokens or telemetry. Reports and their output can still contain private project names, paths or other sensitive details.
+- Public feedback does not require sharing your reports. **Do not paste private source code, credentials, internal paths or unreviewed exported reports.** If needed and appropriate to share, reduce the issue to a minimal anonymized fixture (`pkg/a.go` or `src/mod.py`) with dummy line numbers.
