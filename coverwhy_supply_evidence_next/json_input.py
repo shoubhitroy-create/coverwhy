@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from coverwhy_json_contract import unique_object
 
 from .common import EvidenceError, text
 
@@ -12,12 +13,7 @@ MAX_NODES = 100_000
 
 
 def _pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in items:
-        if key in result:
-            raise EvidenceError("duplicate JSON key")
-        result[key] = value
-    return result
+    return unique_object(items, lambda: EvidenceError("duplicate JSON key"))
 
 
 def _integer(value: str) -> int:

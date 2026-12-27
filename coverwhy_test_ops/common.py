@@ -5,6 +5,7 @@ import json
 import unicodedata
 from pathlib import Path
 from typing import Any
+from coverwhy_json_contract import unique_object
 from coverwhy_evidence_io import EvidenceIOError, read_selected_bytes
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -24,11 +25,7 @@ def require(ok: Any, reason: str) -> None:
 
 
 def _pairs(rows: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in rows:
-        require(key not in out, "duplicate JSON key")
-        out[key] = value
-    return out
+    return unique_object(rows, lambda: InputError("duplicate JSON key"))
 
 
 def _number(text: str) -> int:

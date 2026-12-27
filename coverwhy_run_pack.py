@@ -12,6 +12,7 @@ import re
 import time
 from typing import Any, Optional, Sequence
 
+from coverwhy_json_contract import lossless_json_integers
 from coverwhy_doctor import DoctorError, Snapshot, _engine, _snapshot
 from coverwhy_evidence_io import (
     EvidenceArgumentParser, EvidenceIOError, _check_windows_drive,
@@ -529,13 +530,7 @@ def compare_directories(base: str,head: str,confirmation: str,scope_confirmed: b
 
 
 def _lossless(value: Any) -> Any:
-    if type(value) is int and abs(value)>2**53-1:
-        return str(value)
-    if isinstance(value,dict):
-        return {k:_lossless(v) for k,v in value.items()}
-    if isinstance(value,list):
-        return [_lossless(v) for v in value]
-    return value
+    return lossless_json_integers(value)
 
 
 def _error_report(mode: str,status: str) -> dict[str,Any]:

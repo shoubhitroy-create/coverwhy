@@ -294,7 +294,20 @@ def _local_interface(command: str, args: list[str]) -> int:
         print("The editor preview requires the trusted source checkout; it is not included in the Python wheel.",
               file=sys.stderr)
         return 2
-    return _write("Open this trusted source folder in VS Code and follow README.md: " + str(directory) + "\n")
+    text = "Open this trusted source folder in VS Code and follow README.md: " + str(directory) + "\n"
+    # A native path must be exact when displayed. On a narrow console an
+    # escaped filename is not a usable filesystem path, and writing the
+    # unencodable name would raise UnicodeEncodeError. Use its lossless
+    # ASCII local URI only when the native path cannot be represented.
+    encoding = getattr(sys.stdout, "encoding", None)
+    if encoding:
+        try:
+            text.encode(encoding, errors="strict")
+        except UnicodeEncodeError:
+            text = ("The console cannot display this folder's native path. Use a UTF-8 terminal to show it, "
+                    "or locate the trusted source folder using this local URI: "
+                    + directory.as_uri() + "\n")
+    return _write(text)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

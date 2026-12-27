@@ -13,48 +13,78 @@ on:
         options:
           - testpypi
           - pypi
+      reviewed_commit:
+        description: "Full independently reviewed candidate commit SHA"
+        required: true
+        type: string
+      reviewed_tree:
+        description: "Full independently reviewed candidate Git tree SHA"
+        required: true
+        type: string
+      reviewed_version:
+        description: "Exact independently reviewed package version"
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      COVERWHY_DISPATCH_TARGET: ${{ inputs.repository }}
+      COVERWHY_REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+      COVERWHY_REVIEWED_TREE: ${{ inputs.reviewed_tree }}
+      COVERWHY_REVIEWED_VERSION: ${{ inputs.reviewed_version }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      handoff: ${{ steps.bind.outputs.handoff }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Build sdist and wheel and verify metadata
-        env:
-          GITHUB_REF: ${{ github.ref }}
+      - name: Verify exact release event and expected source identity
         run: |
           set -euo pipefail
-          python -m pip install --upgrade build twine
-          python -m build
-          twine check --strict dist/*
-          python -m venv "$RUNNER_TEMP/verify-venv"
-          "$RUNNER_TEMP/verify-venv/bin/pip" install --no-deps --no-cache-dir dist/*.whl
-          version_out="$("$RUNNER_TEMP/verify-venv/bin/coverwhy" --version)"
-          echo "Built version: $version_out"
-          "$RUNNER_TEMP/verify-venv/bin/coverwhy-baseline" --help > /dev/null
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            expected="${GITHUB_REF#refs/tags/v}"
-            if [[ "$version_out" != "coverwhy $expected" ]]; then
-              echo "::error::Tag $GITHUB_REF does not match built version '$version_out'"
-              exit 1
-            fi
-          fi
+          python -B release_workflow_binding.py identity > "$RUNNER_TEMP/release-identity.json"
+      - name: Build and verify the actual upload distributions
+        run: |
+          set -euo pipefail
+          # One reviewed build-tool environment for the direct build and the
+          # verifier's offline source-distribution rebuild. Install tools
+          # before verification; do not install project runtime dependencies.
+          python -m pip install --upgrade 'setuptools>=77' wheel build twine
+          python -m build --no-isolation --sdist --wheel
+          python -B release_workflow_binding.py verify --dist dist \
+            --identity "$RUNNER_TEMP/release-identity.json" > "$RUNNER_TEMP/upload-verification.json"
       - name: Upload built distributions
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: python-package-distributions
+          name: python-package-distributions-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
+          if-no-files-found: error
+          overwrite: false
+          archive: true
           retention-days: 7
+      - name: Bind uploaded artifact ID to the verified build and this run attempt
+        id: bind
+        env:
+          COVERWHY_UPLOADED_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          handoff="$(python -B release_workflow_binding.py handoff --dist dist \
+            --identity "$RUNNER_TEMP/release-identity.json" \
+            --verification "$RUNNER_TEMP/upload-verification.json")"
+          printf 'handoff=%s\n' "$handoff" >> "$GITHUB_OUTPUT"
 
   publish-testpypi:
     if: github.event_name == 'workflow_dispatch' && inputs.repository == 'testpypi'
@@ -66,11 +96,202 @@ jobs:
       url: https://test.pypi.org/p/coverwhy
     permissions:
       id-token: write
+    env:
+      COVERWHY_RELEASE_TARGET: testpypi
     steps:
+      - &require_artifact_selector
+        name: Require a verified build handoff and exact artifact selector
+        shell: bash
+        env:
+          VERIFIED_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          VERIFIED_HANDOFF: ${{ needs.build.outputs.handoff }}
+        run: |
+          set -euo pipefail
+          # Empty artifact-ids can otherwise request every artifact in a run.
+          if [[ ! "$VERIFIED_ARTIFACT_ID" =~ ^[1-9][0-9]{0,15}$ ]] || (( 10#$VERIFIED_ARTIFACT_ID > 9007199254740991 )) || [[ -z "$VERIFIED_HANDOFF" ]]; then
+            echo "Missing verified release handoff or exact artifact ID" >&2
+            exit 1
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-package-distributions
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: dist/
+          digest-mismatch: error
+      - &verify_downloaded_distributions
+        name: Verify downloaded exact release files (no checkout or package execution)
+        shell: bash
+        env:
+          VERIFIED_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          VERIFIED_HANDOFF: ${{ needs.build.outputs.handoff }}
+          COVERWHY_DISPATCH_TARGET: ${{ inputs.repository }}
+          COVERWHY_REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+          COVERWHY_REVIEWED_TREE: ${{ inputs.reviewed_tree }}
+          COVERWHY_REVIEWED_VERSION: ${{ inputs.reviewed_version }}
+        run: |
+          set -euo pipefail
+          # Keep this hash-only guard in the reviewed workflow, not in a
+          # downloaded file or checked-out candidate. Isolated stdlib only.
+          python3 -I -S - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import stat
+
+          REPO = "shoubhitroy-create/coverwhy"
+          WORKFLOW = ".github/workflows/publish-pypi.yml"
+          MAX = 32 * 1024 * 1024
+          SHA = re.compile(r"[0-9a-f]{40}\Z")
+          HASH = re.compile(r"[0-9a-f]{64}\Z")
+          VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:rc[1-9][0-9]*)?\Z")
+          POSITIVE = re.compile(r"[1-9][0-9]{0,19}\Z")
+          CHECKOUT = {"candidate_commit", "candidate_tree", "version", "ref",
+                      "target", "tracked_blobs_verified", "manifest_sha256"}
+
+          def require(ok):
+              if not ok:
+                  raise ValueError("Invalid release handoff or downloaded files")
+
+          def unique(items):
+              values = dict(items)
+              require(len(values) == len(items))
+              return values
+
+          def no_constant(_):
+              raise ValueError("Unsupported JSON number")
+
+          def exactly(obj, keys):
+              require(isinstance(obj, dict) and set(obj) == keys)
+
+          def full(pattern, value):
+              return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+          def stat_key(info):
+              return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                      info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+          def names(fd):
+              result = set()
+              with os.scandir(fd) as entries:
+                  for entry in entries:
+                      result.add(entry.name)
+                      require(len(result) <= 2)
+              return result
+
+          try:
+              raw = os.environ["VERIFIED_HANDOFF"]
+              require(0 < len(raw) <= 16384)
+              handoff = json.loads(raw, object_pairs_hook=unique, parse_constant=no_constant)
+              exactly(handoff, {"schema", "identity", "verification", "artifact_id",
+                                "human_review_verified", "release_authorized"})
+              require(handoff["schema"] == "coverwhy-release-workflow-handoff-v1"
+                      and handoff["human_review_verified"] is False
+                      and handoff["release_authorized"] is False)
+              identity = handoff["identity"]
+              exactly(identity, CHECKOUT | {"schema", "repository", "event", "workflow_ref",
+                      "workflow_sha", "run_id", "run_attempt", "artifact_name", "identity_source",
+                      "release_publish_eligible", "human_review_verified"})
+              receipt = handoff["verification"]
+              exactly(receipt, CHECKOUT | {"schema", "artifacts", "verified_sdist_sources",
+                                         "offline_installed_smoke", "release_authorized"})
+              require(identity["schema"] == "coverwhy-release-workflow-identity-v1"
+                      and identity["human_review_verified"] is False
+                      and identity["release_publish_eligible"] is True
+                      and receipt["schema"] == "coverwhy-release-upload-verification-v1"
+                      and receipt["release_authorized"] is False
+                      and receipt["offline_installed_smoke"] is True
+                      and all(identity[k] == receipt[k] for k in CHECKOUT))
+              target = os.environ["COVERWHY_RELEASE_TARGET"]
+              event = os.environ["GITHUB_EVENT_NAME"]
+              ref = os.environ["GITHUB_REF"]
+              commit = os.environ["GITHUB_SHA"]
+              run_id, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
+              artifact_id = os.environ["VERIFIED_ARTIFACT_ID"]
+              version = identity["version"]
+              require(target in ("testpypi", "pypi") and target == identity["target"]
+                      and os.environ["GITHUB_JOB"] == "publish-" + target
+                      and os.environ["GITHUB_REPOSITORY"] == identity["repository"] == REPO
+                      and full(SHA, commit) and full(SHA, identity["candidate_tree"])
+                      and full(HASH, identity["manifest_sha256"]) and full(VERSION, version)
+                      and identity["candidate_commit"] == commit and identity["ref"] == ref
+                      and full(POSITIVE, run_id) and full(POSITIVE, attempt)
+                      and identity["run_id"] == run_id and identity["run_attempt"] == attempt
+                      and full(POSITIVE, artifact_id) and int(artifact_id) <= 2**53 - 1
+                      and handoff["artifact_id"] == artifact_id
+                      and identity["artifact_name"] == f"python-package-distributions-{run_id}-{attempt}"
+                      and identity["event"] == event
+                      and identity["workflow_ref"] == os.environ["GITHUB_WORKFLOW_REF"] == f"{REPO}/{WORKFLOW}@{ref}"
+                      and identity["workflow_sha"] == os.environ["GITHUB_WORKFLOW_SHA"] == commit
+                      and type(identity["tracked_blobs_verified"]) is int and identity["tracked_blobs_verified"] > 0
+                      and type(receipt["tracked_blobs_verified"]) is int
+                      and type(receipt["verified_sdist_sources"]) is int and receipt["verified_sdist_sources"] > 0)
+              if target == "pypi" or ref.startswith("refs/tags/"):
+                  require(ref == "refs/tags/v" + version)
+              else:
+                  require(ref.startswith("refs/heads/"))
+              if event == "workflow_dispatch":
+                  require(identity["identity_source"] == "dispatch_expected_identity"
+                          and os.environ["COVERWHY_DISPATCH_TARGET"] == target
+                          and os.environ["COVERWHY_REVIEWED_COMMIT"] == commit
+                          and os.environ["COVERWHY_REVIEWED_TREE"] == identity["candidate_tree"]
+                          and os.environ["COVERWHY_REVIEWED_VERSION"] == version)
+              elif event == "release":
+                  require(target == "pypi" and identity["identity_source"] == "release_event_tag_identity")
+                  with open(os.environ["GITHUB_EVENT_PATH"], "rb") as stream:
+                      payload = stream.read(1048577)
+                  require(len(payload) <= 1048576)
+                  payload = json.loads(payload, object_pairs_hook=unique, parse_constant=no_constant)
+                  release = payload["release"]
+                  require(payload["action"] == "published" and release["tag_name"] == "v" + version
+                          and release["draft"] is False and release["prerelease"] is False)
+              else:
+                  require(False)
+              expected = {f"coverwhy-{version}-py3-none-any.whl", f"coverwhy-{version}.tar.gz"}
+              files = receipt["artifacts"]
+              exactly(files, expected)
+              # Only the two ordinary local files downloaded from the exact
+              # artifact ID. No extraction, import, wheel install or checkout.
+              before_dir = os.lstat("dist")
+              require(stat.S_ISDIR(before_dir.st_mode))
+              directory = os.open("dist", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+              try:
+                  opened_dir = os.fstat(directory)
+                  require(os.path.samestat(before_dir, opened_dir) and names(directory) == expected)
+                  identities = {}
+                  for name in sorted(expected):
+                      info = files[name]
+                      exactly(info, {"sha256", "size"})
+                      size = info["size"]
+                      require(type(size) is int and 0 < size <= MAX and full(HASH, info["sha256"]))
+                      before = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                      require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size == size)
+                      fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                      try:
+                          opened = os.fstat(fd)
+                          require(stat_key(opened) == stat_key(before))
+                          digest = hashlib.sha256()
+                          count = 0
+                          while count <= size:
+                              chunk = os.read(fd, min(65536, size + 1 - count))
+                              if not chunk:
+                                  break
+                              count += len(chunk)
+                              digest.update(chunk)
+                          require(count == size and digest.hexdigest() == info["sha256"]
+                                  and stat_key(os.fstat(fd)) == stat_key(before))
+                      finally:
+                          os.close(fd)
+                      identities[name] = stat_key(before)
+                  require(names(directory) == expected and stat_key(os.fstat(directory)) == stat_key(opened_dir)
+                          and stat_key(os.lstat("dist")) == stat_key(opened_dir)
+                          and all(stat_key(os.stat(n, dir_fd=directory, follow_symlinks=False)) == v
+                                  for n, v in identities.items()))
+              finally:
+                  os.close(directory)
+          except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
+              raise SystemExit("Release file handoff verification failed; publication blocked.")
+          print("Verified exact downloaded wheel and sdist against this run attempt's build receipt; human approval remains separate.")
+          PY
       - name: Publish to TestPyPI via Trusted Publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
@@ -90,10 +311,15 @@ jobs:
       url: https://pypi.org/p/coverwhy
     permissions:
       id-token: write
+    env:
+      COVERWHY_RELEASE_TARGET: pypi
     steps:
+      - *require_artifact_selector
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-package-distributions
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: dist/
+          digest-mismatch: error
+      - *verify_downloaded_distributions
       - name: Publish to PyPI via Trusted Publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

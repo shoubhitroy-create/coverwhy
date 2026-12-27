@@ -2,7 +2,11 @@
 
 tests/fixtures/lcov/dart/README.md records how each report was obtained.
 """
+import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -115,6 +119,79 @@ class ShardTests(unittest.TestCase):
         for name in ("dart-merged-format-coverage", "dart-merged-lcov-2.0", "dart-merged-lcov-2.3.1"):
             with self.subTest(name):
                 self.assertEqual(lcov.parse_lcov(read(name)).files, MERGED)
+
+    def test_duplicate_da_cannot_conceal_missing_declared_distinct_line(self):
+        # A complete section from the saved native Dart 2.17.6 producer export.
+        # The corruption is synthetic: replace one uncovered line with a
+        # duplicate hit without changing raw DA-row count or LF/LH summaries.
+        path = "/work/shapes/lib/src/area.dart"
+        text = read("dart-run-a")
+        good = text[text.index("SF:" + path):]
+        self.assertEqual(oracle(good), {path: (4, 5)})
+        self.assertEqual(producer_totals(good), (4, 5))
+        covered_duplicate = good.replace("DA:3,0\n", "DA:3,0\nDA:1,0\n", 1)
+        honest = lcov.parse_lcov(covered_duplicate)
+        self.assertEqual(honest.files, {path: (4, 5)})
+        self.assertEqual(honest.incomplete, ())
+        self.assertEqual(honest.notes, ())
+        bad = good.replace("DA:3,0\n", "DA:1,1\n", 1)
+        self.assertEqual(good.count("DA:"), bad.count("DA:"))
+        broken = lcov.parse_lcov(bad)
+        reason = f"{path}: LF declares 5 lines but only 4 distinct DA records are present"
+        self.assertEqual(broken.files, {path: (4, 4)})
+        self.assertEqual(broken.incomplete, ((path, reason),))
+        self.assertEqual(oracle(bad), broken.files)
+        inspection = coverwhy.inspect_profile(broken)
+        self.assertEqual(inspection["total"], [4, 4])
+        self.assertEqual(inspection["incomplete"], {"head": [reason]})
+        self.assertTrue(coverwhy.evaluate_thresholds(inspection, min_coverage="100"))
+        # Existing valid duplicate rows and real shard union remain admissible;
+        # neither another file nor another SF section can erase a known gap.
+        self.assertEqual(lcov.parse_lcov(covered_duplicate + good).incomplete, ())
+        combined = lcov.parse_lcov(bad + good + "SF:other.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+        self.assertEqual(combined.files, {path: (4, 5), "other.dart": (1, 1)})
+        self.assertEqual(combined.incomplete, ((path, reason),))
+        explicitly_excluded = coverwhy.inspect_profile(combined, exclude=[path])
+        self.assertEqual(explicitly_excluded["total"], [1, 1])
+        self.assertNotIn("incomplete", explicitly_excluded)
+        self.assertEqual(coverwhy.evaluate_thresholds(explicitly_excluded, min_coverage="100"), [])
+        # The actual CLI must fail closed even if the observed percentage rises.
+        with tempfile.TemporaryDirectory() as tmp:
+            base, head, duplicate = (Path(tmp) / name for name in ("base.info", "head.info", "duplicate.info"))
+            base.write_text(good, encoding="utf-8")
+            head.write_text(bad, encoding="utf-8")
+            duplicate.write_text(covered_duplicate, encoding="utf-8")
+            cli = Path(__file__).parent.resolve() / "coverwhy.py"
+            for args, expected_code, expected_counts, incomplete in (
+                ([base, "--min-coverage", "100"], 1, [4, 5], False),
+                ([duplicate, "--min-coverage", "80"], 0, [4, 5], False),
+                ([head, "--min-coverage", "100"], 1, [4, 4], True),
+                ([base, head, "--max-drop-pp", "0"], 1, [4, 4], True),
+                ([head], 0, [4, 4], True),
+            ):
+                with self.subTest(args=args):
+                    proc = subprocess.run([sys.executable, "-B", str(cli), *map(str, args), "--json"],
+                                          cwd=tmp, capture_output=True, text=True, check=False)
+                    self.assertEqual(proc.returncode, expected_code, proc.stderr)
+                    obj = json.loads(proc.stdout)
+                    self.assertEqual(obj.get("total", obj.get("after")), expected_counts)
+                    self.assertEqual(bool(obj.get("incomplete")), incomplete)
+                    if incomplete:
+                        self.assertEqual(obj["incomplete"]["head"], [reason])
+
+    def test_distinct_lf_keeps_legacy_coveragepy_zero_line_behavior(self):
+        fixtures = DART.parent.parent / "v071"
+        for name in ("coveragepy-6.5.0-empty-module.info", "coveragepy-7.6.1-empty-module.info"):
+            with self.subTest(name=name):
+                profile = lcov.parse_lcov((fixtures / name).read_text(encoding="utf-8"))
+                self.assertEqual(tuple(map(sum, zip(*profile.files.values()))), (4, 4))
+                self.assertEqual(profile.incomplete, ())
+        # Some old producers include the ignored virtual line in LF. It is
+        # not measured; the following real line is the only denominator.
+        text = ("SF:empty.py\nDA:0,1,1B2M2Y8AsgTpgAmY7PhCfg\nLF:1\nLH:1\nend_of_record\n"
+                "SF:real.py\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+        self.assertEqual(lcov.parse_lcov(text).files, {"empty.py": (0, 0), "real.py": (1, 1)})
+        self.assertEqual(lcov.parse_lcov(text).incomplete, ())
 
     def test_shard_cut_mid_record_then_concatenated(self):
         a, b = read("dart-run-a"), read("dart-run-b")

@@ -147,9 +147,13 @@ def parse_lcov(text):
             for key, hit in section.items():
                 merged[key] = merged.get(key, False) or hit
             actual = {"LF": len(section), "LH": sum(section.values())}
-            if summary.get("LF", 0) > records + zero_hit:
-                incomplete.append((path, f"{path}: LF declares {summary['LF']} lines but only {records} "
-                                         "DA records are present"))
+            # LF counts measured line identities, not duplicate DA rows.
+            # Repeated rows still merge by OR, but cannot conceal a missing
+            # declared line. Preserve the legacy coverage.py DA:0 exception.
+            if summary.get("LF", 0) > len(section) + zero_hit:
+                distinct = "distinct " if records != len(section) else ""
+                incomplete.append((path, f"{path}: LF declares {summary['LF']} lines but only {len(section)} "
+                                         f"{distinct}DA records are present"))
             for field, claimed in summary.items():
                 # The ignored DA:0 may or may not be included in LF and LH.
                 if claimed != actual[field] and not (zero_hit and claimed == 1):

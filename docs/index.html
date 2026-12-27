@@ -854,8 +854,11 @@ function parseLcov(text){
       let hitCount=0;
       for(const [key,hit] of section){merged.set(key,merged.get(key)||hit);if(hit)hitCount++;}
       const actual={LF:section.size,LH:hitCount};
-      if(Number(summary.get("LF")||0)>records+(zeroHit?1:0))
-        incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+records+" DA records are present"]);
+      // LF counts distinct line identities; duplicate DA rows cannot hide a gap.
+      if(Number(summary.get("LF")||0)>section.size+(zeroHit?1:0)){
+        const distinct=records!==section.size?"distinct ":"";
+        incomplete.push([path,path+": LF declares "+summary.get("LF")+" lines but only "+section.size+" "+distinct+"DA records are present"]);
+      }
       for(const [field,claimed] of summary){
         // The ignored DA:0 may or may not be included in LF and LH.
         if(claimed!==String(actual[field])&&!(zeroHit&&claimed==="1"))note([path,field],path+": "+field+" says "+claimed+" but line records give "+actual[field]+"; using line records");

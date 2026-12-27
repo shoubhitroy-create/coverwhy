@@ -76,6 +76,25 @@ class WorkspaceFormats(unittest.TestCase):
             with self.subTest(prefix=data[:64]), self.assertRaises(ValueError):
                 identify(data)
 
+    def test_duplicate_da_cannot_make_declared_gap_a_current_report(self):
+        from coverwhy_doctor import _single
+
+        native = (FIXTURES / "lcov/dart/dart-run-a.info").read_bytes()
+        control = native[native.index(b"SF:/work/shapes/lib/src/area.dart"):]
+        honest = control.replace(b"DA:3,0\n", b"DA:3,0\nDA:1,0\n", 1)
+        bad = control.replace(b"DA:3,0\n", b"DA:1,1\n", 1)
+        self.assertEqual(identify(control), ("lcov", "lines", ""))
+        self.assertEqual(identify(honest), ("lcov", "lines", ""))
+        with self.assertRaises(ValueError):
+            identify(bad)
+        # The doctor can still display partial observed counts, but discovery
+        # may not classify the incomplete report as a comparable current pair.
+        result = _single(bad)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["signature"], ["lcov", "lines", None])
+        self.assertEqual((result["metrics"]["covered"], result["metrics"]["measured"]), (4, 4))
+        self.assertIn("Full-run coverage is unknown", result["headline"])
+
     def test_hostile_xml_and_json(self):
         for data in (
             b'<!DOCTYPE testsuite SYSTEM "file:///absent">' + CASE,

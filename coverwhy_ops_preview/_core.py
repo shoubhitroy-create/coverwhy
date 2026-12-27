@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 
+from coverwhy_json_contract import unique_object
 from coverwhy_evidence_io import emit_stdout, read_selected_bytes
 
 BYTE_LIMIT = 512 * 1024
@@ -127,11 +128,7 @@ class Report:
 
 
 def _pairs(pairs):
-    out = {}
-    for key, value in pairs:
-        require(key not in out, "Duplicate JSON key.")
-        out[key] = value
-    return out
+    return unique_object(pairs, lambda: InputError("Duplicate JSON key."))
 
 
 def _parse_int(text):
