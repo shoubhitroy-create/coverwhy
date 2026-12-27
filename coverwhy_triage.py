@@ -1295,7 +1295,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             sentences.append(f"{_n(count, 'test')} still {'fails' if count == 1 else 'fail'}, but with different error text.")
         if not sentences:
             if n["added"]:
-                sentences.append(f"{_n(n['added'], 'test')} {'was' if n['added'] == 1 else 'were'} added.")
+                sentences.append(f"{_n(n['added'], 'test')} {_is(n['added'])} listed only in the newer report.")
             same = n["still_failing"]
             if n["ambiguous"]:
                 sentences.append((f"{_n(matched, 'test')} compared, with no change. " if matched and not outcome_uncertain else "")
@@ -1390,6 +1390,9 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
     cross = 0
     if coverage is not None:
         cover = diagnose.diagnose(coverage)
+        uncertain = diagnose.coverage_evidence_uncertain(coverage)
+        if uncertain:
+            sentences.append(diagnose.COVERAGE_EVIDENCE_WARNING)
         (x, n), (y, m) = coverage["before"], coverage["after"]
         unit = coverage.get("unit", "statements")
         rows = coverage.get("files", [])
@@ -1408,13 +1411,15 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
             text += f", although the same number of {unit} is covered ({y})"
         elif y != x:
             text += f" ({x} -> {y} covered {unit})"
+        if uncertain:
+            text = "Observed " + text[0].lower() + text[1:]
         sentences.append(text + ".")
         if gone or came:
             parts = ([f"{_n(len(gone), 'file')} left out"] if gone else []) + ([f"{_n(len(came), 'file')} added"] if came else [])
             sentences.append(f"The set of measured files changed ({', '.join(parts)}).")
         elif m != n:
             sentences.append(f"{'Less' if m < n else 'More'} code was measured ({n} -> {m} {unit}).")
-        warn = bool(gone or came or n != m or coverage.get("scope_changed"))
+        warn = bool(uncertain or gone or came or n != m or coverage.get("scope_changed"))
         if gone:
             ranked.append((4, {"about": "coverage", "text": "Files measured before and not now", "items": [_line(f) for f in gone]}))
         lower = [r["file"] for r in rows if r["scope"] == "both" and r["after"][0] < r["before"][0]]
@@ -1437,19 +1442,19 @@ def combine(coverage: Optional[dict], tests: Optional[dict]) -> dict:
             if rows:
                 ranked.append((rank, {"about": "tests", "text": text, "items": [r["test"] for r in rows]}))
         checks = tests["next_steps"] + checks
-    if coverage is not None and tests is not None:
+    if coverage is not None and tests is not None and not diagnose.coverage_evidence_uncertain(coverage):
         (x, n), (y, m) = coverage["before"], coverage["after"]
         unit = coverage.get("unit", "statements")
         counts = tests["counts"]
         fewer = tests["ran_after"] + tests["after"]["unknown"] < tests["ran_before"] + tests["before"]["unknown"]
         if fewer and (y < x or m < n):
-            related.append(f"Fewer tests ran and {'fewer ' + unit + ' are covered' if y < x else 'less code was measured'}.")
+            related.append(f"The newer report lists fewer non-skipped test records and {'fewer ' + unit + ' are covered' if y < x else 'less code was measured'}.")
         if (counts["newly_failing"] or tests["added_failing"]) and y < x:
-            related.append(f"Tests started to fail and fewer {unit} are covered. A failing test can stop before it reaches all of its code.")
+            related.append(f"The newer report lists failures not observed in the older report, and fewer {unit} are covered. A failing test can stop before it reaches all of its code.")
         if counts["added"] and y > x:
-            related.append(f"Tests were added and more {unit} are covered.")
+            related.append(f"Tests are listed only in the newer report and more {unit} are covered.")
         if related:
-            related.append("These changes happened between the same two runs. The reports do not show that one caused the other.")
+            related.append("These are differences between the supplied reports. The reports do not show that one caused the other, or that the same test selection and all shards were present.")
     lost_tests = tests is not None and bool(tests["counts"]["missing"] or tests["counts"]["newly_skipped"])
     if coverage is not None and cross > 0 and (warn or lost_tests):
         sentences.append("Find out what changed in the test setup or test selection before you treat this as a testing improvement.")

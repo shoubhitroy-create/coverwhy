@@ -20,7 +20,9 @@ ROOT = Path(__file__).resolve().parent
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:rc[1-9][0-9]*)?\Z")
 SCRIPTS = {"coverwhy": "coverwhy:main", "coverwhy-baseline": "baseline:main",
-           "coverwhy-tests": "testhealth:main", "coverwhy-platform": "coverwhy_platform:main"}
+           "coverwhy-tests": "testhealth:main", "coverwhy-platform": "coverwhy_platform:main",
+           "coverwhy-merge-lines": "coverwhy_multi_report:main",
+           "coverwhy-diff": "coverwhy_candidate_diff:main"}
 # Exact planned matrix, not proof of general operating-system compatibility.
 CELLS = {
     **{f"linux-py{minor}": ("Linux", "x86_64", f"3.{minor}") for minor in range(9, 15)},
@@ -373,6 +375,8 @@ def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, envir
     if diagnosis["counts"]["failed"] != 1:
         raise PreflightError("installed advisory diagnosis lost recorded failure")
     invoke("coverwhy-baseline", "--help")
+    invoke("coverwhy-merge-lines", "--help")
+    invoke("coverwhy-diff", "--help")
     catalog = json.loads(invoke("coverwhy-platform", "catalog", "--json"))
     if catalog.get("published_release_claim") is not False:
         raise PreflightError("local preview cannot claim publication")

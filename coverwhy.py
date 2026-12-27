@@ -254,6 +254,30 @@ def _resolve_coverage_py_entry(file_path, entry, legacy):
     return eff_exec, miss_lines, excl_lines, has_excl, cov, miss, tot, excl_count
 
 
+def _unsupported_coverage_json_hint(data):
+    """Recognize unsupported coverage reports, without accepting their metrics."""
+    if data.get("type") == "llvm.coverage.json.export" and isinstance(data.get("data"), list):
+        return ("this looks like LLVM coverage JSON (not supported); "
+                "export LCOV using llvm-cov export --format=lcov with the same binary and profile")
+    # Coverlet JSON is modules -> source documents -> classes -> methods. Require
+    # a real method-shaped leaf and an assembly filename, not just a generic
+    # Lines field or a coverage.json filename. Empty/ambiguous objects are not named.
+    for module_name, documents in data.items():
+        if not module_name.lower().endswith((".dll", ".exe")) or not isinstance(documents, dict):
+            continue
+        for classes in documents.values():
+            if not isinstance(classes, dict):
+                continue
+            for methods in classes.values():
+                if not isinstance(methods, dict):
+                    continue
+                if any(isinstance(method, dict) and isinstance(method.get("Lines"), dict)
+                       and isinstance(method.get("Branches"), list) for method in methods.values()):
+                    return ("this looks like Coverlet JSON (not supported); "
+                            "configure Coverlet to emit Cobertura XML or LCOV and compare those reports")
+    return None
+
+
 def _other_json_hint(data):
     """Name another tool's JSON report, only where its structure is unmistakable."""
     entries = list(data.values())
@@ -277,6 +301,9 @@ def _parse_python_data(data):
 
     meta = data.get("meta")
     if not isinstance(meta, dict):
+        unsupported = _unsupported_coverage_json_hint(data)
+        if unsupported:
+            raise ValueError(unsupported)
         hint = _other_json_hint(data)
         raise ValueError("missing or invalid 'meta' object in coverage.py JSON" + (f": {hint}" if hint else ""))
     if "format" in meta:
@@ -1284,7 +1311,7 @@ def explain_delta(report):
     excl_note = f" Excluded lines changed {eb} -> {ea} ({ea - eb:+d})." if eb != ea else ""
     id_note = (
         "Line identity is unknown without source/diff data."
-        if report.get("format") in ("coverage-py", "lcov", "cobertura")
+        if report.get("format") in ("coverage-py", "lcov", "cobertura", "jacoco", "clover")
         else "Statement identity is unknown without source/diff data."
     )
     if dx == 0 and dn == 0:
@@ -1314,7 +1341,14 @@ def render_pair(report, *, by_package=False):
     print(f"{_format_score(report['before'])} -> {_format_score(report['after'])} {unit}  {report['delta_pp']:+.3f} pp")
     eb = report.get("excluded_before", 0)
     ea = report.get("excluded_after", 0)
-    if report["before"] != report["after"] or eb != ea:
+    import diagnose
+
+    if diagnose.coverage_evidence_uncertain(report):
+        print(f"Warning: {diagnose.COVERAGE_EVIDENCE_WARNING}")
+    # Preserve historical Go output; equal-count line comparisons must still
+    # disclose that an aggregate ratio cannot prove equal covered identities.
+    if (report["before"] != report["after"] or eb != ea or
+            report.get("format") in ("coverage-py", "lcov", "cobertura", "jacoco", "clover")):
         print(explain_delta(report))
     if ("excluded_before" in report or "excluded_after" in report) and (eb or ea):
         print(f"Excluded lines: {eb} -> {ea}")
@@ -1557,6 +1591,8 @@ def _html_pair_section(report, heading=None):
         "</div>"
     )
     verdict = _html_escape(explain_delta(report))
+    if "diagnosis" not in report and diagnose.coverage_evidence_uncertain(report):
+        parts.append(f'<p class="notice">{_html_escape(diagnose.COVERAGE_EVIDENCE_WARNING)}</p>')
     if "diagnosis" in report:
         parts.append(f'<p class="verdict {cls}" style="background:{bg}"><strong>{label}:</strong> {verdict}</p>')
     else:
@@ -1614,8 +1650,8 @@ def _argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
     parser.add_argument("head", type=Path, nargs="?", help="candidate profile or directory")
-    parser.add_argument("--format", dest="fmt", choices=FORMAT_CHOICES, default="auto",
-                        help="input format (default: auto-detect Go, coverage.py JSON, LCOV or Cobertura XML)")
+    parser.add_argument("--format", dest="fmt", choices=FORMAT_CHOICES + ("jacoco", "clover"), default="auto",
+                        help="input format (Java formats are explicit --diff only; default auto-detect unchanged)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable output")
     parser.add_argument("--strict-scope", action="store_true", help="exit 1 when file or profile lists differ")
     parser.add_argument("--normalize-separators", action="store_true",
@@ -1626,20 +1662,133 @@ def _argument_parser():
                         help="exclude files matching glob pattern (repeatable)")
     parser.add_argument("--min-coverage", metavar="PCT",
                         help="exit 1 if coverage percent is below PCT (exact Fraction, 0..100)")
+    parser.add_argument("--min-changed-coverage", metavar="PCT",
+                        help="with --diff, exit 1 when changed-line coverage is below PCT or unverifiable (exact 0..100)")
+    parser.add_argument("--changed-branches", action="store_true",
+                        help="with --diff, report explicit changed branch outcomes for LCOV/Cobertura/JaCoCo/OpenClover")
+    parser.add_argument("--min-changed-branch-coverage", metavar="PCT",
+                        help="with --diff, fail on low or inconclusive changed branch outcome coverage (exact 0..100)")
+    parser.add_argument("--project-prefix", metavar="PREFIX",
+                        help="JaCoCo package source path prefix relative to Git root; use an empty string if identical")
     parser.add_argument("--max-drop-pp", metavar="PP",
                         help="exit 1 if coverage drops by more than PP percentage points (exact Fraction, >=0)")
     parser.add_argument("--html", type=Path, metavar="FILE",
                         help="write a standalone escaped, CSP-locked HTML report")
     parser.add_argument("--diff", type=Path, metavar="PATCH",
-                        help="optional Git unified diff for source-aware Python coverage.py JSON comparison")
+                        help="Git unified diff for Python coverage.py JSON, or explicit LCOV/Cobertura/JaCoCo/OpenClover candidate-line evidence")
+    parser.add_argument("--git-root", type=Path, metavar="DIR",
+                        help="explicit trusted local Git worktree root, instead of --diff")
+    parser.add_argument("--git-mode", choices=("committed", "merge-base", "staged", "working-tree", "unstaged"),
+                        help="explicit local Git patch scope")
+    parser.add_argument("--git-base", metavar="REF", help="literal local base ref")
+    parser.add_argument("--git-head", metavar="REF", help="literal local head ref (immutable modes only)")
+    parser.add_argument("--diff-include", action="append", default=[], metavar="GLOB",
+                        help="include canonical repository-relative changed paths (repeatable)")
+    parser.add_argument("--diff-exclude", action="append", default=[], metavar="GLOB",
+                        help="exclude canonical repository-relative changed paths (repeatable; wins)")
+    parser.add_argument("--allow-no-applicable", action="store_true",
+                        help="explicitly permit proved zero-addition immutable Git line scope; no coverage score")
     parser.add_argument("--source-root", type=Path, metavar="DIR",
-                        help="optional candidate Python source root for AST multiline continuation mapping (with --diff)")
+                        help="candidate source root for --diff (required for strict generic changed-line/branch evidence)")
+    parser.add_argument("--head-report-root", metavar="PREFIX",
+                        help="explicit LCOV/Cobertura/OpenClover candidate report path prefix to remove, only with --diff")
     parser.add_argument("--explain", action="store_true",
                         help="put a plain-language diagnosis first (advisory)")
     parser.add_argument("--tests", nargs=2, type=Path, metavar=("BASE.xml", "HEAD.xml"),
                         help="add JUnit outcome changes to the diagnosis (experimental, advisory; implies --explain)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
+
+
+def _has_diff(args):
+    return args.diff is not None or args.git_root is not None
+
+
+def _prepare_diff(args):
+    """Capture one exact patch. Scope selection never guesses report provenance."""
+    git_options = any(value is not None for value in (args.git_mode, args.git_base, args.git_head))
+    if args.git_root is None and git_options:
+        raise ValueError("Git options require --git-root and --git-mode")
+    if args.git_root is not None and (args.diff is not None or args.git_mode is None):
+        raise ValueError("--git-root requires --git-mode and cannot be combined with --diff")
+    if (args.diff_include or args.diff_exclude or args.allow_no_applicable) and not _has_diff(args):
+        raise ValueError("changed-path selection requires --diff or explicit local Git scope")
+    if args.exclude and (args.diff_include or args.diff_exclude or args.git_root is not None):
+        raise ValueError("use --diff-exclude for changed-path scope; do not combine with legacy --exclude")
+    if args.allow_no_applicable and (args.git_mode not in ("committed", "merge-base")
+            or args.fmt not in ("lcov", "cobertura", "jacoco", "clover")
+            or args.min_changed_coverage is None):
+        raise ValueError("--allow-no-applicable requires immutable local Git scope, explicit generic line format and threshold")
+    args.git_patch = None
+    args.diff_selection = None
+    args.diff_text = None
+    if args.git_root is not None:
+        from coverwhy_git_diff import acquire_git_diff
+        args.git_patch = acquire_git_diff(args.git_root, mode=args.git_mode,
+                                          base=args.git_base, head=args.git_head)
+        args.diff_text = args.git_patch.text
+
+
+def _read_diff(args):
+    if args.diff is not None:
+        # Preserve CR inside patch lines and bound newly filtered input.
+        with args.diff.open("rb") as stream:
+            raw = stream.read(MAX_REPORT_BYTES + 1)
+        if len(raw) > MAX_REPORT_BYTES:
+            raise ValueError("Git patch exceeds maximum report size")
+        args.diff_text = raw.decode("utf-8-sig")
+    if args.git_root is not None or args.diff_include or args.diff_exclude:
+        from coverwhy_diff_scope import select_patch
+        args.diff_selection = select_patch(args.diff_text, include=args.diff_include,
+                                           exclude=args.diff_exclude,
+                                           normalize_separators=args.normalize_separators)
+
+
+def _scope_notices(report):
+    notices = []
+    if "git_patch" in report:
+        git = report["git_patch"]
+        notices.append(f"Local Git patch scope: {git['mode']}; report-to-commit provenance unverified")
+        if git["untracked_paths_omitted"]:
+            notices.append("Untracked paths omitted by Git; explicit changed coverage gates are inconclusive")
+    if "diff_scope" in report:
+        scope = report["diff_scope"]
+        notices.append(f"Changed-path scope: {scope['selected']['entries']} of {scope['unfiltered']['entries']} entries selected")
+    if "no_applicable_decision" in report:
+        notices.append("No-applicable policy: " + report["no_applicable_decision"]["reason"])
+    return notices
+
+
+def _label_diff_scope(args, report):
+    if args.git_patch is not None:
+        from dataclasses import asdict
+        receipt = asdict(args.git_patch)
+        del receipt["text"]
+        report["git_patch"] = receipt
+        if receipt["untracked_paths_omitted"]:
+            for key in ("changed_line_gate", "changed_branch_gate"):
+                if key in report:
+                    gate = report[key]
+                    gate["complete"] = False
+                    gate["status"] = "fail"
+                    gate["failures"].append("untracked paths omitted by Git; cannot verify complete changed coverage")
+            if "changed_line_evidence" in report:
+                evidence = report["changed_line_evidence"]
+                evidence["status"] = "inconclusive"
+                evidence["observed_subset_coverage_percent"] = evidence["coverage_percent"] or evidence.get("observed_subset_coverage_percent")
+                evidence["coverage_percent"] = None
+            elif "summary" in report:
+                report["summary"]["changed_line_coverage_pct"] = None
+            if "changed_branch_evidence" in report:
+                report["changed_branch_evidence"]["status"] = "inconclusive"
+                report["changed_branch_evidence"]["coverage_percent"] = None
+    if args.diff_selection is not None:
+        from coverwhy_diff_scope import attach_scope_evidence
+        for key in ("changed_line_evidence", "changed_branch_evidence"):
+            if key in report:
+                report[key] = attach_scope_evidence(args.diff_selection, report[key])
+        report["diff_scope"] = args.diff_selection.as_dict()
+    return report
 
 
 def _python_diff_report(args):
@@ -1654,12 +1803,14 @@ def _python_diff_report(args):
     base_py = pydiff.read_python_line_profile(args.base, fmt=args.fmt)
     head_py = pydiff.read_python_line_profile(args.head, fmt=args.fmt)
     # Not read_text(): universal newlines would turn a bare CR inside a line into a line break.
-    diff_text = args.diff.read_bytes().decode("utf-8-sig")
+    _read_diff(args)
+    diff_text = args.diff_text
     try:
-        diff_entries = pydiff.parse_git_diff(diff_text)
+        diff_entries = (list(args.diff_selection.entries) if args.diff_selection is not None
+                        else pydiff.parse_git_diff(diff_text))
     except ValueError as error:
         raise ValueError(f"{args.diff}: {error}") from error
-    return pydiff.compare_python_diff(
+    report = pydiff.compare_python_diff(
         base_py,
         head_py,
         diff_entries,
@@ -1667,13 +1818,195 @@ def _python_diff_report(args):
         normalize_separators=args.normalize_separators,
         exclude=tuple(args.exclude),
     )
+    if args.min_changed_coverage is not None:
+        minimum = parse_threshold(args.min_changed_coverage, name="--min-changed-coverage", maximum=Fraction(100))
+        summary = report["summary"]
+        covered = summary["changed_covered"]
+        measured = covered + summary["changed_missed"]
+        failures = _check_incomplete(report, sides=("head",))
+        # The existing report omits entirely unmeasured binary files and may
+        # exclude a copy's unedited destination lines. An explicit gate must
+        # not certify either as covered. Reuse the comparison's exact path,
+        # alias and exclusion rules, without reading any additional files.
+        entries = pydiff._normalized_entries(diff_entries, args.normalize_separators,
+                                             tuple(p for p in args.exclude if p))
+        for entry, _, target in entries:
+            if target is None:  # deleted file: no candidate lines to cover
+                continue
+            if entry.is_binary:
+                failures.append(f"{target}: binary patch has no changed-line evidence; regenerate with git diff --text or explicitly exclude")
+            elif entry.status == "copied":
+                failures.append(f"{target}: copy patch may omit introduced lines; regenerate with git diff --no-renames to include the full destination")
+        if args.source_root is not None:
+            # An explicitly requested source check must not quietly degrade to
+            # report-only evidence; the advisory renderer may otherwise do so.
+            for warning in report["source_warnings"]:
+                if (warning.endswith(": source file not found under --source-root")
+                        or ": could not read source for multiline mapping (" in warning
+                        or ": could not parse source for multiline mapping (" in warning):
+                    failures.append(f"source verification incomplete: {warning}")
+        if summary["changed_unmapped"]:
+            failures.append(f"{summary['changed_unmapped']} changed line(s) are unmapped; cannot verify changed coverage")
+        if report.get("disjoint_paths") or report.get("identity_withheld"):
+            failures.append("patch and report line identities are not comparable; cannot verify changed coverage")
+        if not measured:
+            failures.append("no measured changed executable lines; cannot verify changed coverage")
+        elif not failures and summary["changed_line_coverage_pct"] is None:
+            failures.append("changed-line coverage is unavailable; cannot verify changed coverage")
+        complete = not failures
+        if complete:
+            failures.extend(_check_single_thresholds((covered, measured), minimum, "changed-line"))
+        else:
+            # Do not display a deceptively complete percentage for the measured
+            # subset when the requested gate cannot assess the full patch.
+            summary["changed_line_coverage_pct"] = None
+        report["changed_line_gate"] = {
+            "complete": complete,
+            "status": "fail" if failures else "pass",
+            "covered": covered,
+            "measured": measured,
+            "threshold": args.min_changed_coverage,
+            "failures": failures,
+        }
+    return report
+
+
+def _line_diff_report(args):
+    """Existing pair totals plus separate candidate-only changed-line evidence."""
+    import coverwhy_line_diff
+    if args.head is None or not args.base.is_file() or not args.head.is_file():
+        raise ValueError("explicit generic --diff requires regular base, head and Git patch files")
+    if args.exclude:
+        raise ValueError("--exclude is not supported with generic --diff; use --diff-exclude to select changed paths")
+    if args.by_package:
+        raise ValueError("--by-package is not supported with --diff")
+
+    def saved_bytes(path):
+        with path.open("rb") as stream:
+            data = stream.read(MAX_REPORT_BYTES + 1)
+        if len(data) > MAX_REPORT_BYTES:
+            raise ValueError(f"{path}: input exceeds the supported report size")
+        return data
+
+    def profile(data):
+        if args.fmt == "lcov":
+            import lcov
+            return lcov.parse_lcov(data.decode("utf-8-sig"))
+        if args.fmt in ("jacoco", "clover"):
+            from coverwhy_java_line_profiles import parse_java_line_profile
+            return parse_java_line_profile(data, args.fmt).profile
+        import cobertura
+        return cobertura.parse_cobertura(data)
+
+    base_data, head_data = saved_bytes(args.base), saved_bytes(args.head)
+    report = compare(profile(base_data), profile(head_data), normalize_separators=args.normalize_separators)
+    _read_diff(args)
+    diff_text = args.diff_text
+    scope_kwargs = (dict(diff_include=tuple(args.diff_include), diff_exclude=tuple(args.diff_exclude))
+                    if args.diff_selection is not None else {})
+    if args.fmt in ("jacoco", "clover"):
+        from coverwhy_java_line_profiles import compare_java_changed_lines
+        evidence = compare_java_changed_lines(
+            head_data, args.fmt, diff_text,
+            source_root=args.source_root, report_root=args.head_report_root,
+            project_prefix=args.project_prefix, normalize_separators=args.normalize_separators, **scope_kwargs,
+        )
+        report["coverage_metric"] = evidence["metric"]
+        # Java parser-level caution cannot silently certify a total threshold.
+        if args.min_coverage is not None or args.max_drop_pp is not None:
+            if report.get("notes"):
+                report.setdefault("incomplete", {}).setdefault("head", []).append(
+                    "Java coverage evidence has parser or identity warnings")
+    else:
+        evidence = coverwhy_line_diff.compare_changed_lines(
+            head_data, args.fmt, diff_text,
+            source_root=args.source_root, report_root=args.head_report_root,
+            normalize_separators=args.normalize_separators, **scope_kwargs,
+        )
+    complete = evidence["status"] == "complete"
+    observed_covered = evidence["counts"]["covered"]
+    observed_measured = observed_covered + evidence["counts"]["uncovered"]
+    if observed_measured:
+        evidence["coverage_percent"] = _percent_text(
+            100 * observed_covered / observed_measured,
+            observed_covered in (0, observed_measured),
+        )
+    if not complete:
+        evidence["observed_subset_coverage_percent"] = evidence["coverage_percent"]
+        evidence["coverage_percent"] = None
+    report["changed_line_evidence"] = evidence
+    if args.min_changed_coverage is not None:
+        minimum = parse_threshold(args.min_changed_coverage, name="--min-changed-coverage", maximum=Fraction(100))
+        counts = evidence["counts"]
+        covered = counts["covered"]
+        measured = covered + counts["uncovered"]
+        failures = _check_incomplete(report, sides=("head",))
+        waived = False
+        if args.allow_no_applicable:
+            from dataclasses import asdict
+            from coverwhy_diff_scope import verified_no_applicable
+            decision = verified_no_applicable(args.diff_selection, acquisition=args.git_patch, evidence=evidence, allow=True)
+            report["no_applicable_decision"] = asdict(decision)
+            waived = decision.allowed and not failures
+        if not measured and not waived:
+            failures.append("no measured changed lines; cannot verify changed coverage")
+        if evidence["status"] == "inconclusive":
+            failures.append("changed-line evidence is inconclusive: "
+                            f"{counts['unmeasured']} unmeasured, {counts['unknown']} unknown, "
+                            f"{counts['opaque_files']} opaque file(s); source verified: {evidence['source_verified']}; "
+                            f"report notes: {evidence['report_note_count']}, incomplete: {evidence['report_incomplete_count']}")
+        gate_complete = complete and bool(measured) and not failures
+        if gate_complete:
+            failures.extend(_check_single_thresholds((covered, measured), minimum, "changed-line"))
+        report["changed_line_gate"] = {
+            "complete": gate_complete, "status": "not_applicable" if waived else ("fail" if failures else "pass"),
+            "covered": covered, "measured": measured, "threshold": args.min_changed_coverage,
+            "failures": failures,
+        }
+    if args.changed_branches or args.min_changed_branch_coverage is not None:
+        from coverwhy_branch_diff import compare_changed_branches, evaluate_changed_branch_threshold
+        branches = compare_changed_branches(
+            head_data, args.fmt, diff_text,
+            source_root=args.source_root, report_root=args.head_report_root,
+            project_prefix=args.project_prefix, normalize_separators=args.normalize_separators, **scope_kwargs,
+        )
+        report["changed_branch_evidence"] = branches
+        if args.min_changed_branch_coverage is not None:
+            status = evaluate_changed_branch_threshold(branches, args.min_changed_branch_coverage)
+            counts = branches["counts"]
+            total = counts["covered"] + counts["missed"]
+            failures = []
+            if status == "inconclusive":
+                failures.append(f"changed branch outcome coverage is inconclusive ({branches['status']}); cannot verify threshold")
+            elif status == "failed":
+                minimum = parse_threshold(args.min_changed_branch_coverage, name="--min-changed-branch-coverage", maximum=Fraction(100))
+                failures.extend(_check_single_thresholds((counts["covered"], total), minimum, "changed-branch outcome"))
+            report["changed_branch_gate"] = {
+                "complete": status != "inconclusive", "status": "fail" if failures else "pass",
+                "covered": counts["covered"], "measured": total,
+                "threshold": args.min_changed_branch_coverage, "failures": failures,
+            }
+    return report
 
 
 def _build_report(args):
-    if args.source_root is not None and args.diff is None:
+    generic_diff = _has_diff(args) and args.fmt in ("lcov", "cobertura", "jacoco", "clover")
+    if args.fmt in ("jacoco", "clover") and not generic_diff:
+        raise ValueError("JaCoCo/OpenClover require explicit --diff with two reports")
+    if args.project_prefix is not None and not (generic_diff and args.fmt == "jacoco"):
+        raise ValueError("--project-prefix requires --diff and explicit --format jacoco")
+    if args.head_report_root is not None and not (generic_diff and args.fmt in ("lcov", "cobertura", "clover")):
+        raise ValueError("--head-report-root requires --diff and explicit --format lcov, cobertura or clover")
+    if (args.changed_branches or args.min_changed_branch_coverage is not None) and not (generic_diff and args.fmt in ("lcov", "cobertura", "jacoco", "clover")):
+        raise ValueError("changed branch outcomes require --diff and explicit --format lcov, cobertura, jacoco or clover")
+    if args.min_changed_coverage is not None and not _has_diff(args):
+        raise ValueError("--min-changed-coverage requires --diff with two compatible reports")
+    if generic_diff:
+        return _label_diff_scope(args, _line_diff_report(args))
+    if args.source_root is not None and not _has_diff(args):
         raise ValueError("--source-root requires --diff")
-    if args.diff is not None:
-        return _python_diff_report(args)
+    if _has_diff(args):
+        return _label_diff_scope(args, _python_diff_report(args))
     if args.head is None:
         if args.strict_scope:
             raise ValueError("--strict-scope requires both base and head profiles")
@@ -1709,7 +2042,7 @@ def _build_report(args):
 def _add_diagnosis(args, report):
     if not (args.explain or args.tests):
         return None
-    if args.head is None or args.diff is not None or report.get("mode") is not None:
+    if args.head is None or _has_diff(args) or report.get("mode") is not None:
         hint = ""
         if args.tests and args.head is None:
             hint = (". --tests takes the two arguments after it, both JUnit XML: "
@@ -1842,12 +2175,48 @@ def _write_report(args, report):
         print()
     if args.json:
         print(json.dumps(report, indent=2))
-    elif args.diff is not None:
-        import pydiff
+    elif _has_diff(args):
+        if "changed_line_evidence" in report:
+            render(report, by_package=args.by_package)
+            evidence = report["changed_line_evidence"]
+            counts = evidence["counts"]
+            percentage = evidence["coverage_percent"]
+            display = f"{percentage}%" if percentage is not None else "N/A (incomplete evidence)"
+            if "coverage_metric" in report:
+                print(f"Line metric: {report['coverage_metric']} (not branch outcomes or native Clover TPC)")
+            print(f"Candidate changed lines only: {counts['covered']} covered, {counts['uncovered']} missed, "
+                  f"{counts['unmeasured']} unmeasured, {counts['unknown']} unknown, "
+                  f"{counts['opaque_files']} opaque files ({display})")
+        else:
+            import pydiff
 
-        pydiff.render_python_diff(report)
+            pydiff.render_python_diff(report)
+        if "changed_line_gate" in report:
+            gate = report["changed_line_gate"]
+            print(f"Changed-line gate: {gate['status']} ({gate['covered']}/{gate['measured']} measured; "
+                  f"minimum {gate['threshold']}%)")
+        for line in _scope_notices(report) + _branch_notices(report):
+            print(line)
     else:
         render(report, by_package=args.by_package)
+
+
+def _branch_notices(report):
+    if "changed_branch_evidence" not in report:
+        return []
+    evidence = report["changed_branch_evidence"]
+    counts = evidence["counts"]
+    percentage = evidence["coverage_percent"]
+    display = f"{percentage}%" if percentage is not None else "N/A (no complete evidence)"
+    lines = [f"Changed branch outcomes ({evidence['metric']}): {counts['covered']} covered, "
+             f"{counts['missed']} missed; {counts['branchless_lines']} branchless, "
+             f"{counts['unknown_lines']} unknown, {counts['unmeasured_lines']} unmeasured changed lines; "
+             f"{counts['opaque_files']} opaque files ({display})"]
+    if "changed_branch_gate" in report:
+        gate = report["changed_branch_gate"]
+        lines.append(f"Changed-branch gate: {gate['status']} ({gate['covered']}/{gate['measured']} outcomes; minimum {gate['threshold']}%)")
+        lines.extend(gate["failures"])
+    return lines
 
 
 def coverage_gaps(report, *, strict=False):
@@ -1986,25 +2355,63 @@ def _run(argv):
     parser.error = lambda message: usage_error(_printable(message))
     args = parser.parse_args(argv)
     try:
+        _prepare_diff(args)
         report = _build_report(args)
         failures = evaluate_thresholds(
             report, min_coverage=args.min_coverage, max_drop_pp=args.max_drop_pp
         )
+        if "changed_line_gate" in report:
+            failures.extend(report["changed_line_gate"]["failures"])
+        if "changed_branch_gate" in report:
+            failures.extend(report["changed_branch_gate"]["failures"])
         _add_diagnosis(args, report)
         if args.html is not None:
-            if args.diff is not None:
-                import pydiff
+            if _has_diff(args):
+                if "changed_line_evidence" in report:
+                    content = render_html(report)
+                    evidence = report["changed_line_evidence"]
+                    counts = evidence["counts"]
+                    percentage = evidence["coverage_percent"]
+                    display = f"{percentage}%" if percentage is not None else "N/A (incomplete evidence)"
+                    notice = (f"Candidate changed lines only: {counts['covered']} covered, {counts['uncovered']} missed, "
+                              f"{counts['unmeasured']} unmeasured, {counts['unknown']} unknown, "
+                              f"{counts['opaque_files']} opaque files ({display})")
+                    content = content.replace("</h1>", f'</h1><p class="notice">{_html_escape(notice)}</p>', 1)
+                else:
+                    import pydiff
 
-                content = pydiff.render_python_diff_html(report)
+                    content = pydiff.render_python_diff_html(report)
+                if "changed_line_gate" in report:
+                    gate = report["changed_line_gate"]
+                    text = (f"Changed-line gate: {gate['status']} ({gate['covered']}/{gate['measured']} measured; "
+                            f"minimum {gate['threshold']}%)")
+                    block = f'<p class="notice">{_html_escape(text)}</p>'
+                    for failure in gate["failures"]:
+                        block += f'<p class="notice">{_html_escape(failure)}</p>'
+                    content = content.replace("</h1>", "</h1>" + block, 1)
             else:
                 content = render_html(report)
                 if "diagnosis" in report:
                     content = _with_html_diagnosis(content, report["diagnosis"])
+            metric_notices = _scope_notices(report) + _branch_notices(report)
+            if "coverage_metric" in report:
+                metric_notices.insert(0, f"Line metric: {report['coverage_metric']} (not branch outcomes or native Clover TPC)")
+            if metric_notices:
+                block = "".join(f'<p class="notice">{_html_escape(line)}</p>' for line in metric_notices)
+                content = content.replace("</h1>", "</h1>" + block, 1)
             inputs = list(_input_files(args))
-            if args.source_root is not None and args.html.suffix.lower() == ".py":
+            if args.source_root is not None and (args.html.suffix.lower() == ".py" or
+                    args.fmt in ("lcov", "cobertura", "jacoco", "clover")):
                 root = args.source_root.resolve()
                 if root in args.html.resolve().parents and args.html.exists():
                     raise ValueError(f"--html {args.html} is a source file under --source-root")
+            if args.git_root is not None:
+                root = args.git_root.resolve()
+                output = args.html.resolve()
+                # Native Git acquisition must not mutate the selected repository;
+                # require output outside this worktree (and its metadata).
+                if output == root or root in output.parents:
+                    raise ValueError("--html must be outside --git-root for native Git acquisition")
             _write_html(args.html, content, inputs)
     except (ValueError, OSError) as error:
         parser.error(_printable(error))

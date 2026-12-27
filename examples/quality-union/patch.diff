@@ -1,0 +1,15 @@
+diff --git a/app.py b/app.py
+new file mode 100644
+--- /dev/null
++++ b/app.py
+@@ -0,0 +1,4 @@
++import os
++
++def f():
++    return missing_name
+diff --git a/clean.py b/clean.py
+new file mode 100644
+--- /dev/null
++++ b/clean.py
+@@ -0,0 +1 @@
++value = 2

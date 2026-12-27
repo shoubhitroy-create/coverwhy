@@ -1,0 +1,6 @@
+Starting audit...
+[WARN] /tmp/cw-quality-adapter-native/project/Example.java:1: Line is longer than 10 characters (found 15). [LineLength]
+[WARN] /tmp/cw-quality-adapter-native/project/Example.java:2: Line is longer than 10 characters (found 13). [LineLength]
+[WARN] /tmp/cw-quality-adapter-native/project/Example.java:3: Line is longer than 10 characters (found 13). [LineLength]
+[WARN] /tmp/cw-quality-adapter-native/project/Example.java:4: Line is longer than 10 characters (found 13). [LineLength]
+Audit done.

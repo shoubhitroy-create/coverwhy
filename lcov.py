@@ -82,8 +82,8 @@ def _valid_detail(tag, value):
     return len(fields) >= 2 and _is_number(fields[0])
 
 
-def parse_lcov(text):
-    """Parse an LCOV tracefile into a coverwhy.Profile of (covered, measured) lines."""
+def _parse_lcov(text):
+    """Return aggregate profile and the validated line identities."""
     if not isinstance(text, str):
         raise ValueError("expected LCOV text")
     limit = coverwhy.MAX_REPORT_BYTES
@@ -102,6 +102,7 @@ def parse_lcov(text):
     noted = set()
     branches = False
     repeated_relative = False
+    uncertain = set()
     path = None  # open SF section
     section = {}
     summary = {}
@@ -182,6 +183,7 @@ def parse_lcov(text):
             section[line_no] = section.get(line_no, False) or fields[1].strip("0") != ""
             if len(fields) == 3 and fields[2]:
                 if checksums.setdefault((path, line_no), fields[2]) != fields[2]:
+                    uncertain.add(path)
                     note(
                         (path, "checksum"),
                         f"{path}: conflicting checksums for line {line_no}; "
@@ -201,8 +203,9 @@ def parse_lcov(text):
                 if len(files) >= MAX_FILES:
                     raise ValueError(f"LCOV report exceeds {MAX_FILES} source files")
                 files[path] = {}
-            elif not repeated_relative and _source_path_style(path) == "relative":
+            elif _source_path_style(path) == "relative":
                 repeated_relative = True
+                uncertain.add(path)
         elif tag in ("LF", "LH"):
             if path is None:
                 raise ValueError(f"{tag} record outside an SF section on line {number}")
@@ -238,7 +241,7 @@ def parse_lcov(text):
         note(("relative-repeat",), _RELATIVE_REPEAT_NOTE)
     if dropped_notes:
         notes.append(f"{dropped_notes} further notes omitted")
-    return coverwhy.Profile(
+    profile = coverwhy.Profile(
         files=counts,
         format="lcov",
         unit=coverwhy.UNITS["lcov"],
@@ -247,3 +250,15 @@ def parse_lcov(text):
         notes=tuple(notes),
         incomplete=tuple(incomplete),
     )
+
+    return profile, files, frozenset(uncertain)
+
+
+def parse_lcov(text):
+    """Parse an LCOV tracefile into a coverwhy.Profile of (covered, measured) lines."""
+    return _parse_lcov(text)[0]
+
+
+def parse_lcov_lines(text):
+    """Return aggregate profile, line hit maps, and potentially ambiguous paths."""
+    return _parse_lcov(text)

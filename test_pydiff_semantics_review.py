@@ -56,7 +56,7 @@ class SourceAttributionTests(unittest.TestCase):
                 with self.subTest(stale=stale):
                     Path(d, "demo.py").write_text(stale, encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, "does not match patch head"):
-                        compare_python_diff(parsed, parsed, diff, source_root=Path(d))
+                        compare_python_diff(parsed, parsed, diff, source_root=Path(d).resolve())
 
     def test_report_cannot_refer_to_lines_beyond_candidate(self):
         old, new = "x = 0\n", "x = 1\n"
@@ -64,7 +64,7 @@ class SourceAttributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "demo.py").write_text(new, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "coverage extends past"):
-                compare_python_diff(parsed, parsed, parse_git_diff(patch(old, new)), source_root=Path(d))
+                compare_python_diff(parsed, parsed, parse_git_diff(patch(old, new)), source_root=Path(d).resolve())
 
     def test_decorated_first_body_is_not_part_of_outer_definition_header(self):
         base = "def outer():\n    @decorator(\n        value='A',\n    )\n    def inner():\n        pass\n"
@@ -72,7 +72,7 @@ class SourceAttributionTests(unittest.TestCase):
         parsed = parse_coverage_py_lines(profile({"demo.py": {"executed_lines": [1], "missing_lines": [2, 5, 6]}}))
         with tempfile.TemporaryDirectory() as d:
             Path(d, "demo.py").write_text(head, encoding="utf-8")
-            result = compare_python_diff(parsed, parsed, parse_git_diff(patch(base, head)), source_root=Path(d))
+            result = compare_python_diff(parsed, parsed, parse_git_diff(patch(base, head)), source_root=Path(d).resolve())
         self.assertEqual(result["files"][0]["changed_unmapped"], [3])
         self.assertIsNone(result["summary"]["changed_line_coverage_pct"])
 
@@ -109,7 +109,7 @@ class SourceAttributionTests(unittest.TestCase):
             with self.subTest(content=content), tempfile.TemporaryDirectory() as d:
                 Path(d, "demo.py").write_text(head, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, r"demo\.py:2: .*non-code"):
-                    compare_python_diff(data, data, parse_git_diff(patch(base, head)), source_root=Path(d))
+                    compare_python_diff(data, data, parse_git_diff(patch(base, head)), source_root=Path(d).resolve())
 
     def test_commentlike_string_content_and_excluded_pragma_do_not_conflict(self):
         base = 's = """text\nold\n"""\n# old\n'
@@ -119,7 +119,7 @@ class SourceAttributionTests(unittest.TestCase):
         }}))
         with tempfile.TemporaryDirectory() as d:
             Path(d, "demo.py").write_text(head, encoding="utf-8")
-            result = compare_python_diff(data, data, parse_git_diff(patch(base, head)), source_root=Path(d))
+            result = compare_python_diff(data, data, parse_git_diff(patch(base, head)), source_root=Path(d).resolve())
         self.assertEqual(result["files"][0]["changed_covered"], [2])
         self.assertEqual(result["files"][0]["changed_excluded"], [4])
 

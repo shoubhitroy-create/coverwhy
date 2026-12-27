@@ -491,6 +491,20 @@ function coverageHeadline(x,n,y,m,unit,afterPct,filesDiffer,countsDiffer){
   return ["unchanged","Coverage did not change ("+afterPct+")."];
 }
 
+// Must match the conservative line-evidence policy in diagnose.py.
+const UNCERTAIN_COVERAGE_NOTES=[
+  "disagrees with line records",
+  "but line records give",
+  "classes were merged by filename, though they could be different files",
+  "records may come from different source versions",
+  "been joined mid-line, so lines can be lost or counted under the wrong file",
+  "report-level counters disagree with recorded source evidence",
+  "grouped modules have unresolved source-root identity",
+];
+const COVERAGE_EVIDENCE_WARNING="Coverage evidence is incomplete or inconsistent; observed counts do not establish a reliable coverage change.";
+const coverageEvidenceUncertain=r=>Object.values(r.incomplete||{}).some(reasons=>reasons.length)||
+  (r.notes||[]).some(note=>UNCERTAIN_COVERAGE_NOTES.some(phrase=>note.includes(phrase)));
+
 function diagnose(report){
   const [x,n]=report.before,[y,m]=report.after,unit=report.unit||"statements",rows=report.files||[];
   const baseOnly=rows.filter(r=>r.scope==="base-only"),headOnly=rows.filter(r=>r.scope==="head-only");
@@ -500,8 +514,9 @@ function diagnose(report){
   const moved=both.some(r=>r.before[1]!==r.after[1]);
   const scopeChanged=filesDiffer||n!==m||moved||eb!==ea;
   const pct=percentages(x,n,y,m);
-  const [code,headline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
-  const facts=["Coverage: "+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
+  const [code,observedHeadline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
+  const uncertain=coverageEvidenceUncertain(report),headline=uncertain?COVERAGE_EVIDENCE_WARNING:observedHeadline;
+  const facts=[(uncertain?"Observed coverage: ":"Coverage: ")+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
   const checks=[];
   for(const [group,side,key] of [[baseOnly,"base","before"],[headOnly,"head","after"]]){
     if(!group.length)continue;
@@ -523,6 +538,7 @@ function diagnose(report){
   if(baseOnly.length||headOnly.length)checks.push("Check whether files listed on one side only were added, removed, renamed or left out of a run.");
   if(lower.some(r=>r.after[0]===0))checks.push("Some files had covered code before and have none now. Check that every CI shard and test ran.");
   if(lower.length||y<x)checks.push("Review the files with fewer covered "+unit+" in the list below.");
+  if(uncertain)checks.push("Regenerate complete, comparable coverage reports before relying on the observed changes.");
   if(report.notes&&report.notes.length){
     facts.push("Report consistency notes: "+report.notes.length+".");
     checks.push("Read the Note lines in the coverage output.");
@@ -530,7 +546,7 @@ function diagnose(report){
   let limits="Based only on counts in the two coverage reports. It cannot show which code was added, removed or moved, why the counts differ, or whether the change is safe to merge. Matching file lists do not show that every CI shard or test ran.";
   if(report.branch_data_ignored)limits+=" Branch coverage is not counted.";
   limits+=" Test results were not compared.";
-  const severity=code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
+  const severity=uncertain?"caution":code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
   return {version:1,code,severity,headline:cleanText(headline),facts:facts.map(cleanText),checks:checks.map(cleanText),limits};
 }
 // One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.
@@ -2854,7 +2870,7 @@ function compareRuns(older,newer){
     if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
     if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with different error text.");
     if(!say.length){
-      if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"was":"were")+" added.");
+      if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"is":"are")+" listed only in the newer report.");
       const both=n.still_failing;
       if(n.ambiguous)say.push((matched&&!outcomeUncertain?tN(matched,"test")+" compared, with no change. ":"")+tN(n.ambiguous,"test name")+" used more than once, or incomplete, cannot be compared one to one.");
       else if(!outcomeUncertain)say.push(failingAfter?"No test changed its outcome. "+(both===failingAfter?tN(both,"test")+" "+(both===1?"fails":"fail")+" in both reports.":"The newer report still has "+tN(failingAfter,"failure")+".")
@@ -2898,6 +2914,8 @@ function combineChanges(coverage,tests){
   const cross=BigInt(y)*BigInt(n)-BigInt(x)*BigInt(m);
   if(coverage){
     cover=diagnose(coverage);
+    const uncertain=coverageEvidenceUncertain(coverage);
+    if(uncertain)say.push(COVERAGE_EVIDENCE_WARNING);
     const files=scope=>coverage.files.filter(r=>r.scope===scope),gone=files("base-only"),came=files("head-only"),[from,to]=percentages(x,n,y,m);
     let text=cross?"Coverage "+(cross>0n?"rose":"fell")+" from "+from+" to "+to:"Coverage stayed at "+to;
     if(cross>0n&&y<x)text+=", but fewer "+unit+" are covered ("+x+" -> "+y+")";
@@ -2905,11 +2923,12 @@ function combineChanges(coverage,tests){
     else if(cross<0n&&y>x)text+=", although more "+unit+" are covered ("+x+" -> "+y+")";
     else if(cross<0n&&y===x)text+=", although the same number of "+unit+" is covered ("+y+")";
     else if(y!==x)text+=" ("+x+" -> "+y+" covered "+unit+")";
+    if(uncertain)text="Observed "+text[0].toLowerCase()+text.slice(1);
     say.push(text+".");
     if(gone.length||came.length)say.push("The set of measured files changed ("+
       [gone.length?tN(gone.length,"file")+" left out":"",came.length?tN(came.length,"file")+" added":""].filter(Boolean).join(", ")+").");
     else if(m!==n)say.push((m<n?"Less":"More")+" code was measured ("+n+" -> "+m+" "+unit+").");
-    warn=Boolean(gone.length||came.length||n!==m||coverage.scope_changed);
+    warn=Boolean(uncertain||gone.length||came.length||n!==m||coverage.scope_changed);
     list(4,"coverage","Files measured before and not now",gone.map(r=>tLine(r.file)));
     const lower=files("both").filter(r=>r.after[0]<r.before[0]);
     if(lower.length&&y>=x){say.push(tN(lower.length,"file")+" "+(lower.length===1?"has":"have")+" fewer covered "+unit+" than before.");warn=warn||!cross;}
@@ -2927,12 +2946,12 @@ function combineChanges(coverage,tests){
     list(3,"tests","Tests newly skipped",names(tests.outcomes.newly_skipped));
     checks=[...tests.next_steps,...checks];
   }
-  if(coverage&&tests){
+  if(coverage&&tests&&!coverageEvidenceUncertain(coverage)){
     const c=tests.counts,fewer=tests.ran_after+tests.after.unknown<tests.ran_before+tests.before.unknown;
-    if(fewer&&(y<x||m<n))related.push("Fewer tests ran and "+(y<x?"fewer "+unit+" are covered":"less code was measured")+".");
-    if((c.newly_failing||tests.added_failing)&&y<x)related.push("Tests started to fail and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
-    if(c.added&&y>x)related.push("Tests were added and more "+unit+" are covered.");
-    if(related.length)related.push("These changes happened between the same two runs. The reports do not show that one caused the other.");
+    if(fewer&&(y<x||m<n))related.push("The newer report lists fewer non-skipped test records and "+(y<x?"fewer "+unit+" are covered":"less code was measured")+".");
+    if((c.newly_failing||tests.added_failing)&&y<x)related.push("The newer report lists failures not observed in the older report, and fewer "+unit+" are covered. A failing test can stop before it reaches all of its code.");
+    if(c.added&&y>x)related.push("Tests are listed only in the newer report and more "+unit+" are covered.");
+    if(related.length)related.push("These are differences between the supplied reports. The reports do not show that one caused the other, or that the same test selection and all shards were present.");
   }
   if(coverage&&cross>0n&&(warn||(tests&&(tests.counts.missing||tests.counts.newly_skipped))))
     say.push("Find out what changed in the test setup or test selection before you treat this as a testing improvement.");
@@ -3108,12 +3127,12 @@ function drawCompare(r,query){
   drawGroups("New failures, grouped by error",r.new_failure_groups,query);
   drawTests("Still failing, with different error text",r.outcomes.message_changed,query,true);
   if(!query)drawNotes("Missing classes, files or suites: "+r.scope.vanished_groups.length,r.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"),true);
-  drawTests("Only in the older run",r.scope.missing,query,true);
+  drawTests("Only in the older report",r.scope.missing,query,true);
   drawTests("Newly skipped",r.outcomes.newly_skipped,query,true);
   drawTests("Fixed",r.outcomes.fixed,query);
   drawTests("Failing in both runs",r.outcomes.still_failing,query);
   drawTests("No longer skipped",r.outcomes.no_longer_skipped,query);
-  drawTests("Only in the newer run",r.scope.added,query);
+  drawTests("Only in the newer report",r.scope.added,query);
   drawTests("Outcome unknown in one run",r.outcomes.unknown,query);
   drawTests("Not matched: names used more than once, or incomplete",r.scope.ambiguous,query);
   if(!query){
@@ -3225,8 +3244,8 @@ function testsText(r){
     groups("New failures, grouped by error",c.new_failure_groups);
     names("Still failing, with different error text",c.outcomes.message_changed.map(t=>t.test+"\n      before: "+t.error_before+"\n      now: "+t.error));
     names("Missing classes, files or suites",c.scope.vanished_groups.map(g=>g.name+" ("+tN(g.tests,"test")+")"));
-    for(const [title,rows] of [["Only in the older run",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
-      ["Failing in both runs",c.outcomes.still_failing],["No longer skipped",c.outcomes.no_longer_skipped],["Only in the newer run",c.scope.added],
+    for(const [title,rows] of [["Only in the older report",c.scope.missing],["Newly skipped",c.outcomes.newly_skipped],["Fixed",c.outcomes.fixed],
+      ["Failing in both runs",c.outcomes.still_failing],["No longer skipped",c.outcomes.no_longer_skipped],["Only in the newer report",c.scope.added],
       ["Outcome unknown in one run",c.outcomes.unknown],["Not matched: names used more than once, or incomplete",c.scope.ambiguous]])names(title,rows.map(t=>t.test));
     names("Possible moves (not proven)",c.scope.possible_renames.map(m=>tN(m.tests,"test name")+" from "+m.before+" also in "+m.after));
     names("Problems in the reports",c.integrity.map(n=>n.run+": "+n.text));

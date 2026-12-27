@@ -166,10 +166,10 @@ def _compare_lines(out: _Out, result: dict, heading: bool = True) -> None:
         for row in scope["vanished_groups"][:out.groups]:
             out.item(f"nothing left from {out.text(row['name'])} ({triage._n(row['tests'], 'test')})")
         if scope["missing"]:
-            out.item(f"{triage._n(len(scope['missing']), 'test')} only in the older run ({result['missing_that_ran']} of them ran there)")
+            out.item(f"{triage._n(len(scope['missing']), 'test')} only in the older report ({result['missing_that_ran']} listed with non-skipped outcomes)")
             out.names([row["test"] for row in scope["missing"]])
         if scope["added"]:
-            out.item(f"{triage._n(len(scope['added']), 'test')} only in the newer run")
+            out.item(f"{triage._n(len(scope['added']), 'test')} only in the newer report")
             out.names([row["test"] for row in scope["added"]])
         if scope["ambiguous"]:
             out.item(f"{triage._n(len(scope['ambiguous']), 'test name')} used more than once or incomplete, so not matched")

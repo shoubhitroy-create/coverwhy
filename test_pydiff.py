@@ -227,7 +227,7 @@ index 1111111..2222222 100644
         # With --source-root: AST maps line 11 -> statement start line 9 (missed) -> 0.0%
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "sample.py").write_text(source_head, encoding="utf-8")
-            with_src = compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp))
+            with_src = compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp).resolve())
         self.assertEqual(with_src["summary"]["changed_unmapped"], 0)
         self.assertEqual(with_src["summary"]["changed_missed"], 1)
         self.assertEqual(with_src["summary"]["changed_line_coverage_pct"], 0.0)
@@ -280,7 +280,7 @@ index 1111111..2222222 100644
         }))
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "m.py").write_text(source, encoding="utf-8")
-            report = compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp))
+            report = compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp).resolve())
         row = report["files"][0]
         # Line 3 maps to def f( (line 1, covered)
         self.assertEqual(row["changed_covered"], [3])
@@ -322,7 +322,7 @@ index 1111111..2222222 100644
         head = parse_coverage_py_lines(make_py_json({"../escape.py": {"executed_lines": [1], "missing_lines": []}}))
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "path traversal"):
-                compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp))
+                compare_python_diff(base, head, parse_git_diff(diff), source_root=Path(tmp).resolve())
 
         # Symlink escaping root
         diff_sym = """diff --git a/link.py b/link.py
@@ -338,7 +338,7 @@ index 1111111..2222222 100644
             base_s = parse_coverage_py_lines(make_py_json({"link.py": {"executed_lines": [1], "missing_lines": []}}))
             head_s = parse_coverage_py_lines(make_py_json({"link.py": {"executed_lines": [1], "missing_lines": []}}))
             with self.assertRaisesRegex(ValueError, "outside --source-root"):
-                compare_python_diff(base_s, head_s, parse_git_diff(diff_sym), source_root=Path(root_dir))
+                compare_python_diff(base_s, head_s, parse_git_diff(diff_sym), source_root=Path(root_dir).resolve())
 
     def test_cli_integration_go_rejection_branch_notice_windows_and_xss_html(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -486,7 +486,7 @@ index 1111111..2222222 100644
 
             # With source-root: maps line 7 -> call_greet's `return greet(` line 5 (missed) -> 0.0%
             r_src = subprocess.run(
-                CLI + [str(base_json), str(head_json), "--diff", str(patch_file), "--source-root", str(repo), "--json"],
+                CLI + [str(base_json), str(head_json), "--diff", str(patch_file), "--source-root", str(repo.resolve()), "--json"],
                 capture_output=True, text=True, check=True,
             )
             d_src = json.loads(r_src.stdout)
