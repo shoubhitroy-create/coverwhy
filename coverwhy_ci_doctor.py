@@ -692,6 +692,27 @@ def _first_ref(rows: list[dict[str, Any]]) -> str:
     return ", ".join(f"unit {item['unit']} line {item['line_numbers'][0]}" for item in rows[:3])
 
 
+def _shown(rows: list[tuple[int, int, str]], total: int, limit: int = 3) -> str:
+    """Show (rank, unit, text) rows worst rank first, always counting omissions.
+
+    Within a rank, log units take turns: one repetitive log cannot push out
+    another unit's only timeout or out-of-memory record.
+    """
+    turn: Counter[tuple[int, int]] = Counter()
+    order = []
+    for rank, unit, item in rows:
+        order.append((rank, turn[rank, unit], unit, item))
+        turn[rank, unit] += 1
+    order.sort(key=lambda row: row[:3])
+    text = "; ".join(row[3] for row in order[:limit])
+    omitted = total - min(len(rows), limit)
+    return text + (f"; {omitted} more record(s) not shown" if omitted else "")
+
+
+_OUTCOME_ORDER = {"cancellation": 1, "zero_exit": 2, "job_success_marker": 2}
+_RETRY_ORDER = {"failure_marker": 0, "success_marker": 2}
+
+
 def _text(report: dict[str, Any]) -> str:
     current = report["after"] if report["mode"] == "compare" else report
     overview = current["overview"]
@@ -724,17 +745,26 @@ def _text(report: dict[str, Any]) -> str:
     term = []
     resources = []
     retries = []
+    term_total = resource_total = retry_total = adverse = 0
     loc = []
     timing = []
     for unit in current["logs"]:
         number = unit["unit"]
-        for record in unit["termination"]["outcome_records"][:2]:
-            term.append(f"unit {number} line {record['line']}: {record['kind']}" +
-                        (f" code {record['code']}" if "code" in record else ""))
-        for record in unit["termination"]["resource_records"][:2]:
-            resources.append(f"unit {number} line {record['line']}: {record['kind']}")
-        for record in unit["termination"]["retry_sequences"][:1]:
-            retries.append(f"unit {number} line {record['start_line']}: initial {record['initial_observed']}, final {record['final_observed']}")
+        ending = unit["termination"]
+        term_total += sum(ending["outcome_counts"].values())
+        adverse += sum(n for kind, n in ending["outcome_counts"].items() if _OUTCOME_ORDER.get(kind, 0) < 2)
+        resource_total += sum(ending["resource_counts"].values())
+        retry_total += len(ending["retry_sequences"]) + ending["omitted_retry_sequences"]
+        for record in ending["outcome_records"]:
+            term.append((_OUTCOME_ORDER.get(record["kind"], 0), number,
+                         f"unit {number} line {record['line']}: {record['kind']}" +
+                         (f" code {record['code']}" if "code" in record else "")))
+        for record in ending["resource_records"]:
+            resources.append((0, number, f"unit {number} line {record['line']}: {record['kind']}"))
+        for record in ending["retry_sequences"]:
+            retries.append((_RETRY_ORDER.get(record["final_observed"], 1), number,
+                            f"unit {number} line {record['start_line']}: initial {record['initial_observed']}, "
+                            f"final {record['final_observed']}"))
         for record in unit["locations"]["diagnostics"][:1]:
             loc.append(f"unit {number} log line {record['log_refs'][0]['location_line']}: "
                        f"{record['description']} source {record['source_id']}:{record['source_line']}")
@@ -751,9 +781,11 @@ def _text(report: dict[str, Any]) -> str:
                           f"{seconds} s ({item['source']})")
     if any(u["input"]["partial"] for u in current["logs"]):
         output.append("Tail evidence line references are relative to the retained window, not original file lines.")
-    if term: output.append("Printed outcome evidence (not job verdict): " + "; ".join(term[:3]) + ".")
-    if resources: output.append("Explicit resource markers: " + "; ".join(resources[:3]) + ".")
-    if retries: output.append("Printed retry evidence (not a flakiness claim): " + "; ".join(retries[:3]) + ".")
+    if term:
+        output.append("Printed outcome evidence (not job verdict): " + _shown(term, term_total) +
+                      (f" ({adverse} of {term_total} not zero/success)" if term_total > 3 else "") + ".")
+    if resources: output.append("Explicit resource markers: " + _shown(resources, resource_total) + ".")
+    if retries: output.append("Printed retry evidence (not a flakiness claim): " + _shown(retries, retry_total) + ".")
     if loc: output.append("Source references (private aliases): " + "; ".join(loc[:3]) + ".")
     if timing: output.append("Recorded interval/producer timing (may overlap): " + "; ".join(timing[:3]) + ".")
     metadata = current["metadata"]

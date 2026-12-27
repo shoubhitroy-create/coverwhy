@@ -419,5 +419,50 @@ class CounterpartTests(Fixture):
         self.assertNotIn("Unmatched between",text)
 
 
+class BoundedTextTests(Fixture):
+    def shown(self,log):
+        return _text(diagnose_file(str(self.write("log.txt",log))).report)
+
+    def test_adverse_outcomes_lead_and_omissions_are_counted(self):
+        text=self.shown("Exit status: 0\n"*4+"Command terminated by signal 9\n")
+        self.assertIn("(not job verdict): unit 1 line 5: signal_termination;",text)
+        self.assertIn("2 more record(s) not shown (1 of 5 not zero/success)",text)
+
+    def test_exhausted_retry_leads(self):
+        ok=("##[group]Attempt 1\nCommand completed after 1 attempt(s).\n##[endgroup]\n")
+        bad="##[group]Attempt 1\nboom\n##[endgroup]\nFinal attempt failed. PRIVATE\n"
+        text=self.shown(ok*3+bad)
+        self.assertIn("flakiness claim): unit 1 line 10: initial failure_marker, final failure_marker;",text)
+        self.assertIn("1 more record(s) not shown",text)
+        self.assertNotIn("PRIVATE",text)
+
+    def test_each_unit_keeps_its_worst_record(self):
+        retry="##[group]Attempt 1\nboom\n##[endgroup]\nFinal attempt failed. PRIVATE\n"
+        first=("Command terminated by signal 9\n"*3+"MemoryError\n"*3+retry*3)
+        second="ERROR: Job failed: execution took longer than 1h0m0s\nOOMKilled\n"+retry
+        self.write("a.txt",first); self.write("b.txt",second)
+        path=self.manifest("two.json",[{"label":"a","path":"a.txt"},{"label":"b","path":"b.txt"}])
+        text=_text(diagnose_manifest(str(path)).report)
+        self.assertIn("unit 2 line 1: timeout;",text)
+        self.assertIn("unit 2 line 2: oom_kill_marker;",text)
+        self.assertIn("unit 2 line 3: initial failure_marker, final failure_marker;",text)
+        self.assertEqual(text.count("; 1 more record(s) not shown"),3)
+
+    def test_late_failure_is_not_displaced_by_other_units(self):
+        # Unit 2 fails only after a zero exit; units 3-4 fail immediately.
+        bad="Command terminated by signal 9\n"
+        for name,log in (("a",bad*2),("b","Exit status: 0\n"+bad),("c",bad),("d",bad)):
+            self.write(name+".txt",log)
+        path=self.manifest("four.json",[{"label":n,"path":n+".txt"} for n in "abcd"])
+        text=_text(diagnose_manifest(str(path)).report)
+        self.assertIn("unit 1 line 1: signal_termination; unit 2 line 2: signal_termination; unit 3 line 1: signal_termination; "
+                      "3 more record(s) not shown (5 of 6 not zero/success)",text)
+
+    def test_short_lists_keep_log_order_without_notice(self):
+        text=self.shown("Exit status: 0\nExit status: 0\n")
+        self.assertIn("unit 1 line 1: zero_exit code 0; unit 1 line 2: zero_exit code 0.",text)
+        self.assertNotIn("not shown",text)
+
+
 if __name__=="__main__":
     unittest.main()
