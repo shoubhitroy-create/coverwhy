@@ -458,5 +458,38 @@ class TestSecurityChanges(unittest.TestCase):
         self.assertEqual((proc.returncode, proc.stderr), (0, b""))
 
 
+class TestRpmEpoch(unittest.TestCase):
+    """Trivy reports installed epoch:version, while the PURL keeps the epoch in a qualifier."""
+
+    def imported(self, installed: str, purl: str) -> bool:
+        row = {"VulnerabilityID": "DEMO-1", "PkgName": "openssl-libs", "InstalledVersion": installed,
+               "Severity": "HIGH", "PkgIdentifier": {"PURL": purl}}
+        report = trivy(target([row], Class="os-pkgs", Type="centos"))
+        result = compare(report, report)
+        self.assertEqual(result["base"]["issues"], {} if result["status_counts"]["unchanged"] else
+                         {"missing_finding_identity_or_version": 1})
+        return result["status_counts"]["unchanged"] == 1
+
+    def test_epoch_qualifier_agrees_with_installed_prefix(self) -> None:
+        rpm = "pkg:rpm/centos/openssl-libs@1.0.2k-16.el7?arch=x86_64"
+        for installed, purl in (("1:1.0.2k-16.el7", rpm + "&distro=centos-7&epoch=1"),
+                                ("1:1.0.2k-16.el7", rpm + "&epoch=1&distro=centos-7"),
+                                ("0:1.0.2k-16.el7", rpm), ("0:1.0.2k-16.el7", rpm + "&epoch=0"),
+                                ("1.0.2k-16.el7", rpm), ("1.0.2k-16.el7", rpm + "&epoch=1")):
+            with self.subTest(installed=installed, purl=purl):
+                self.assertTrue(self.imported(installed, purl))
+
+    def test_contradictory_or_unsupported_epoch_is_still_rejected(self) -> None:
+        rpm = "pkg:rpm/centos/openssl-libs@1.0.2k-16.el7?arch=x86_64"
+        for installed, purl in (("1:1.0.2k-16.el7", rpm), ("2:1.0.2k-16.el7", rpm + "&epoch=1"),
+                                ("0:1.0.2k-16.el7", rpm + "&epoch=1"), ("1:1.0.2k-17.el7", rpm + "&epoch=1"),
+                                ("1:1.0.2k-16.el7", rpm + "&epoch=1&epoch=2"),
+                                ("1:1.0.2k-16.el7", rpm + "&xepoch=1"),
+                                ("1:10.0p1", "pkg:deb/ubuntu/openssh-client@10.0p1?epoch=1"),
+                                ("0:1.0", "pkg:npm/sample@1.0")):
+            with self.subTest(installed=installed, purl=purl):
+                self.assertFalse(self.imported(installed, purl))
+
+
 if __name__ == "__main__":
     unittest.main()

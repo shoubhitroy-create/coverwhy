@@ -92,6 +92,18 @@ def _id(value: Any) -> str:
     return value
 
 
+def _rpm_epoch(stem: str, qualifiers: str) -> str:
+    """Epoch prefix that a scanner may show before the version of an rpm PURL.
+
+    The PURL rpm type keeps the epoch out of the version, in an optional qualifier.
+    A missing epoch means 0 in RPM. Repeated or non-numeric epochs give no evidence.
+    """
+    if not stem.startswith("pkg:rpm/"):
+        return ""
+    epochs = [item[6:] for item in qualifiers.split("&") if item.startswith("epoch=")] or ["0"]
+    return epochs[0] + ":" if len(epochs) == 1 and re.fullmatch(r"[0-9]{1,10}", epochs[0]) else ""
+
+
 def _purl(value: Any, installed_version: str) -> str:
     """Exact version-free PURL identity including qualifiers/subpath.
 
@@ -109,7 +121,8 @@ def _purl(value: Any, installed_version: str) -> str:
     if at and version and "/" not in version and stem.startswith("pkg:"):
         # Version-bearing PURLs may percent-encode epochs or other characters.
         # The explicit version must agree; never combine contradictory identity.
-        if unquote(version) != installed_version:
+        recorded = unquote(version)
+        if recorded != installed_version and installed_version != _rpm_epoch(stem, qualifiers) + recorded:
             raise MissingIdentity()
         core = stem
     if not core or not core.split("/")[-1]:
