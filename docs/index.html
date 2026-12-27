@@ -1051,6 +1051,10 @@ function parseCobertura(bytes){
     }
     if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
   }
+  if(sources>1&&notes.length){
+    const alreadyIncomplete=new Set(incomplete.map(([name])=>name));
+    incomplete.push(...[...shared].filter(name=>!alreadyIncomplete.has(name)).sort(byCodePoint).map(name=>[name,name+": classes share a filename under several source roots and the report's totals disagree with the merged line records. Export unambiguous paths or use a single source root before applying coverage thresholds"]));
+  }
   notes.push(...rootNotes);
   return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
