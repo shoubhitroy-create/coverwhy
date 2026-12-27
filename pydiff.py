@@ -1041,11 +1041,82 @@ def _deleted_lines(hunks: Tuple[Hunk, ...], base: Optional[FileLines], status: s
     return result
 
 
+# Names found in most folders: alone they say nothing about two paths being one file.
+_COMMON_BASENAMES = frozenset({"__init__.py", "__main__.py", "conftest.py", "setup.py"})
+_MAX_PATH_PARTS = 256
+
+
+def _path_suffixes(path: str) -> List[Tuple[str, ...]]:
+    """Every trailing run of whole path components, longest first."""
+    parts = tuple(p for p in re.split(r"[\\/]", path) if p and p != ".")
+    return [parts[i:] for i in range(len(parts))] if len(parts) <= _MAX_PATH_PARTS else []
+
+
+def _possible_path_mismatches(
+    edited: List[str], measured: List[str], paths_match: bool,
+) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+    """Find edited patch files that may be a report file under another root.
+
+    Paths are related when one ends with all components of the other. Returns
+    ({report file: patch files} to withhold, {patch file: report files} to only
+    mention). Nothing is matched or renamed here.
+    """
+    edited_suffixes = {path: _path_suffixes(path) for path in edited}
+    measured_suffixes = {path: _path_suffixes(path) for path in measured}
+    whole_edited: Dict[Tuple[str, ...], List[str]] = {}
+    whole_measured: Dict[Tuple[str, ...], List[str]] = {}
+    for suffixes_of, whole in ((edited_suffixes, whole_edited), (measured_suffixes, whole_measured)):
+        for path, suffixes in suffixes_of.items():
+            if suffixes:
+                whole.setdefault(suffixes[0], []).append(path)
+    pairs = {(name, path) for path, suffixes in edited_suffixes.items()
+             for suffix in suffixes for name in whole_measured.get(suffix, ())}
+    pairs |= {(name, path) for name, suffixes in measured_suffixes.items()
+              for suffix in suffixes for path in whole_edited.get(suffix, ())}
+    names_per_edit: Dict[str, int] = {}
+    edits_per_name: Dict[str, int] = {}
+    for name, path in pairs:
+        names_per_edit[path] = names_per_edit.get(path, 0) + 1
+        edits_per_name[name] = edits_per_name.get(name, 0) + 1
+
+    withhold: Dict[str, List[str]] = {}
+    mention: Dict[str, List[str]] = {}
+    for name, path in sorted(pairs):
+        one, other = measured_suffixes[name], edited_suffixes[path]
+        shared = min(len(one), len(other))
+        if one[0] == other[0]:
+            certain = True  # Only the separators or a leading slash differ.
+        elif paths_match:
+            # Other patch paths match the report, so both use one root and these are
+            # most likely two files (for example src/pkg/a.py and old/src/pkg/a.py).
+            if shared == 1:
+                continue
+            certain = False
+        else:
+            certain = shared > 1 or (names_per_edit[path] == edits_per_name[name] == 1
+                                     and one[-1][0] not in _COMMON_BASENAMES)
+        if certain:
+            withhold.setdefault(name, []).append(path)
+        else:
+            mention.setdefault(path, []).append(name)
+    return withhold, {path: left for path, names in mention.items()
+                      if (left := [name for name in names if name not in withhold])}
+
+
+_PATH_REMEDY = ("make the paths match: run git diff --relative in the folder where coverage ran, "
+                "or write the reports with paths from the repository root (for backslashes, use --normalize-separators)")
+
+
+def _some(names: List[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
 def _file_row(
     path: Optional[str], old_path: Optional[str], status: str,
     base: Optional[FileLines], head: Optional[FileLines], warnings: List[str],
     root: Optional[Path], *, entry: Optional[DiffFile] = None,
     base_covered_count: Optional[int] = None, head_covered_count: Optional[int] = None,
+    withheld: bool = False,
 ) -> Optional[dict]:
     """Use one schema for patched files, mode changes and files outside the patch."""
     hunks = entry.hunks if entry is not None else ()
@@ -1076,7 +1147,7 @@ def _file_row(
     if shifted:
         changed = sorted(n for hunk in hunks for n, _ in hunk.added_lines)
         base_identity = head_identity = None
-    if base_identity is not None and head_identity is not None and status != "copied":
+    if base_identity is not None and head_identity is not None and status != "copied" and not withheld:
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
         existing = _compare_existing_lines(base_identity, head_identity, mapper)
     if status in ("unchanged", "mode-only") and not any(existing):
@@ -1105,20 +1176,24 @@ def _file_row(
     }
 
 
-def _summarize_rows(rows: List[dict]) -> dict:
+_EXISTING_FIELDS = ("existing_newly_covered", "existing_lost_coverage", "newly_excluded", "no_longer_excluded")
+
+
+def _summarize_rows(rows: List[dict], withheld: bool = False) -> dict:
     changed = (
         "changed_covered", "changed_missed", "changed_excluded", "changed_unmapped",
         "changed_skipped_non_code",
     )
-    existing = (
-        "existing_newly_covered", "existing_lost_coverage",
-        "newly_excluded", "no_longer_excluded", "deleted_covered", "deleted_missed", "deleted_excluded",
-    )
-    totals = {field: sum(len(row[field]) for row in rows) for field in changed + existing}
-    measured = totals["changed_covered"] + totals["changed_missed"]
+    existing = _EXISTING_FIELDS + ("deleted_covered", "deleted_missed", "deleted_excluded")
+    totals: Dict[str, Optional[int]] = {field: sum(len(row[field]) for row in rows) for field in changed + existing}
+    covered = sum(len(row["changed_covered"]) for row in rows)
+    measured = covered + sum(len(row["changed_missed"]) for row in rows)
     pct = None
     if measured and not totals["changed_unmapped"]:
-        pct = float(100 * Fraction(totals["changed_covered"], measured))
+        pct = float(100 * Fraction(covered, measured))
+    if withheld:
+        # A total over only some of the files would read as "nothing was lost".
+        totals.update(dict.fromkeys(_EXISTING_FIELDS))
     return {
         **{key: totals[key] for key in changed},
         "changed_line_coverage_pct": pct,
@@ -1215,6 +1290,7 @@ def compare_python_diff(
     handled_head_keys = set()
     renamed_files: List[dict] = []
     unmatched_diff_files: List[str] = []
+    unmatched_edits: List[str] = []
     source_warnings: List[str] = []
     file_rows: List[dict] = []
 
@@ -1230,6 +1306,9 @@ def compare_python_diff(
             handled_base_keys.add(old_key)
         if h_fl is not None and new_key is not None:
             handled_head_keys.add(new_key)
+        # An added, deleted, renamed or copied file cannot be one that both reports measure.
+        if b_fl is None and h_fl is None and new_key is not None and old_key == new_key and df.status in ("modified", "binary"):
+            unmatched_edits.append(new_key)
         if df.status == "binary":
             continue
         if df.status == "mode-only":
@@ -1253,16 +1332,26 @@ def compare_python_diff(
 
     # Check all remaining files NOT in diff (catches unchanged-code swaps even on empty diffs!)
     remaining_keys = sorted((base_files.keys() - handled_base_keys) | (head_files.keys() - handled_head_keys))
+    in_both = [k for k in remaining_keys if k in base_files and k in head_files]
+    withheld, mentioned = _possible_path_mismatches(unmatched_edits, in_both, matched_diff_code_files > 0)
+    for key, edits in withheld.items():
+        source_warnings.append(f"{key}: the patch edits {_some(edits)}, which may be this file under another path, so "
+                               f"existing-line results for {key} are withheld. If it is the same file, {_PATH_REMEDY}.")
+    for path, names in mentioned.items():
+        source_warnings.append(f"{path}: this edited file is in neither report. If it is {_some(names)} under another path, "
+                               f"the existing-line results for that file are wrong; {_PATH_REMEDY}.")
     for key in remaining_keys:
         in_b = key in base_files and key not in handled_base_keys
         in_h = key in head_files and key not in handled_head_keys
         b_fl = base_files[key] if in_b else None
         h_fl = head_files[key] if in_h else None
         status = "unchanged" if in_b and in_h else ("base-only" if in_b else "head-only")
+        if key in withheld:
+            status = "path-mismatch"
         row = _file_row(
             key, key if in_b else None, status, b_fl, h_fl, source_warnings, source_root_path,
             base_covered_count=base_cc.get(key) if in_b else None,
-            head_covered_count=head_cc.get(key) if in_h else None,
+            head_covered_count=head_cc.get(key) if in_h else None, withheld=key in withheld,
         )
         if row is not None:
             file_rows.append(row)
@@ -1280,7 +1369,7 @@ def compare_python_diff(
         "excluded_after": ea,
         "source_aware": source_root_path is not None,
         "disjoint_paths": disjoint_paths,
-        "summary": _summarize_rows(file_rows),
+        "summary": _summarize_rows(file_rows, bool(withheld)),
         "renamed_files": renamed_files,
         "unmatched_diff_files": unmatched_diff_files,
         "source_warnings": source_warnings,
@@ -1303,6 +1392,8 @@ def compare_python_diff(
                   and not (head_files[k].executed or head_files[k].missing)]
     if unmeasured:
         report["unmeasured_in_head"] = unmeasured
+    if withheld:
+        report["identity_withheld"] = sorted(withheld)
     return report
 
 
@@ -1333,6 +1424,14 @@ def _fmt_pair_list(items: List[dict]) -> str:
     return ", ".join(out)
 
 
+def _existing_counts(report: dict) -> Tuple[int, dict]:
+    """Return the number of withheld files and the counts that hold for the other files."""
+    held = len(report.get("identity_withheld", ()))
+    if not held:
+        return 0, report["summary"]
+    return held, {key: sum(len(row[key]) for row in report["files"]) for key in _EXISTING_FIELDS}
+
+
 def render_python_diff(report: dict) -> None:
     x, n = report["before"]
     y, m = report["after"]
@@ -1355,10 +1454,12 @@ def render_python_diff(report: dict) -> None:
         f"{s['changed_excluded']} excluded, {s['changed_unmapped']} unmapped "
         f"({format_pct(s['changed_line_coverage_pct'])})"
     )
+    held, e = _existing_counts(report)
     print(
         "Existing mapped lines: "
-        f"{s['existing_newly_covered']} newly covered, {s['existing_lost_coverage']} lost coverage, "
-        f"{s['newly_excluded']} newly excluded, {s['no_longer_excluded']} no longer excluded"
+        + (f"withheld for {held} file(s) (see source warnings); all other files: " if held else "")
+        + f"{e['existing_newly_covered']} newly covered, {e['existing_lost_coverage']} lost coverage, "
+        f"{e['newly_excluded']} newly excluded, {e['no_longer_excluded']} no longer excluded"
     )
     print(
         "Deleted lines: "
@@ -1411,6 +1512,8 @@ def render_python_diff_html(report: dict) -> str:
     s = report["summary"]
     cls = "neg" if report["delta_pp"] < 0 else "pos"
     changed_pct_str = format_pct(s["changed_line_coverage_pct"])
+    held, e = _existing_counts(report)
+    held_text = f"withheld for {held} file(s) (see source warnings); all other files: " if held else ""
     parts = [
         "<h1>CoverWhy · Source-Aware Python Coverage Diff</h1>",
         "<section>",
@@ -1423,7 +1526,7 @@ def render_python_diff_html(report: dict) -> str:
         "</div>",
         f'<p class="verdict">Changed lines: {s["changed_covered"]} covered, {s["changed_missed"]} missed, '
         f'{s["changed_excluded"]} excluded, {s["changed_unmapped"]} unmapped · '
-        f'Existing mapped: {s["existing_newly_covered"]} newly covered, {s["existing_lost_coverage"]} lost · '
+        f'Existing mapped: {held_text}{e["existing_newly_covered"]} newly covered, {e["existing_lost_coverage"]} lost · '
         f'Deleted: {s["deleted_covered"]} covered, {s["deleted_missed"]} missed, {s["deleted_excluded"]} excluded.</p>',
     ]
     if report.get("branch_data_ignored"):
@@ -1450,7 +1553,8 @@ def render_python_diff_html(report: dict) -> str:
         for row in report["files"]:
             label = f"{row['old_path']} → {row['file']}" if row["status"] == "renamed" and row["old_path"] else row["file"]
             c_txt = f"{len(row['changed_covered'])}/{len(row['changed_missed'])}/{len(row['changed_excluded'])}/{len(row['changed_unmapped'])}"
-            e_txt = f"+{len(row['existing_newly_covered'])}/-{len(row['existing_lost_coverage'])}"
+            e_txt = ("withheld" if row["file"] in report.get("identity_withheld", ())
+                     else f"+{len(row['existing_newly_covered'])}/-{len(row['existing_lost_coverage'])}")
             d_txt = f"{len(row['deleted_covered'])}/{len(row['deleted_missed'])}/{len(row['deleted_excluded'])}"
             parts.append(
                 "<tr>"
