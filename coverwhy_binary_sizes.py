@@ -439,6 +439,7 @@ def _symbol_summary(rows: list[Symbol]) -> dict[str, int]:
 
 def compare_symbols(base: list[Symbol], candidate: list[Symbol], *, confirmed: bool = False,
                     show: bool = False, max_symbol_growth: Optional[int] = None) -> dict[str, Any]:
+    _budget([], max_symbol_growth, confirmed, False)  # Reject an invalid limit before it is compared below.
     left: dict[tuple[str, str], list[Symbol]] = {}
     right: dict[tuple[str, str], list[Symbol]] = {}
     for row in base:
@@ -482,21 +483,25 @@ def compare_symbols(base: list[Symbol], candidate: list[Symbol], *, confirmed: b
         # A one-sided symbol weighs its whole reported size; unknown sizes weigh nothing.
         magnitude = (max(item["base_size_bytes"] or 0, item["candidate_size_bytes"] or 0)
                      if state in ("only_in_base", "only_in_candidate") else abs(delta or 0))
-        rank = (int(state != "same_reported_size"), magnitude, -slot)
+        # Rows over the budget are kept first, so a large one-sided symbol cannot displace them.
+        over = delta is not None and max_symbol_growth is not None and delta > max_symbol_growth
+        rank = (2 if over else int(state != "same_reported_size"), magnitude, -slot)
         record = (rank, item)
         if len(retained) < MAX_DETAILS:
             heapq.heappush(retained, record)
         elif rank > retained[0][0]:
             heapq.heapreplace(retained, record)
-    # Rank by size magnitude, matched or one-sided, then by slot, without
+    # List by size magnitude, matched or one-sided, then by slot, without
     # retaining an output dictionary per input symbol.
-    candidates = [row for _, row in sorted(retained, key=lambda pair: pair[0], reverse=True)]
+    candidates = [row for _, row in sorted(retained, key=lambda pair: (min(pair[0][0], 1), *pair[0][1:]), reverse=True)]
     complete = ("ambiguous_duplicate" not in counts and "size_unavailable" not in counts and
                 "only_in_base" not in counts and "only_in_candidate" not in counts)
+    budget = _budget(deltas, max_symbol_growth, confirmed, complete)
+    listed_over = sum(rank[0] == 2 for rank, _ in retained)
     return dict(_header("symbols", confirmed, show, _SYMBOL_NOTE),
                 base=_symbol_summary(base), candidate=_symbol_summary(candidate), match_counts=dict(counts),
                 symbols=candidates, omitted_symbol_details=sum(counts.values()) - len(candidates),
-                budget=_budget(deltas, max_symbol_growth, confirmed, complete),
+                budget=budget, omitted_budget_exceedances=budget["observed_exceedances"] - listed_over if budget else 0,
                 identity_note="Exact symbol name and type; duplicate records remain ambiguous. No demangling or address matching across exports.")
 
 
@@ -587,7 +592,13 @@ def format_report(report: dict[str, Any]) -> str:
                          f"{group['zero_size_records']} explicit-zero; {group['ambiguous_name_type_pairs']} ambiguous pairs; "
                          f"{group['observed_overlapping_interval_records']} numeric intervals overlap earlier records.")
         lines.extend(f"- {key}: {value}" for key, value in sorted(report["match_counts"].items()))
-        for item in report["symbols"][:20]:
+        # Show up to ten rows over the budget even when larger rows come first.
+        limit = report["budget"]["limit_bytes"] if report["budget"] else None
+        over = [x for x in report["symbols"] if limit is not None and (x["size_delta_bytes"] or 0) > limit][:10]
+        slots = {x["slot"] for x in over}
+        others = [x for x in report["symbols"] if x["slot"] not in slots][:20 - len(over)]
+        slots |= {x["slot"] for x in others}
+        for item in (x for x in report["symbols"] if x["slot"] in slots):
             label = f"symbol {item['slot']}"
             if report["identifiers_included"]:
                 label += " " + json.dumps(item["symbol"], ensure_ascii=True)
@@ -598,6 +609,8 @@ def format_report(report: dict[str, Any]) -> str:
                 lines.append(f"- {label} ({item['type']}): {item['state']}; {known}size delta unavailable.")
             else:
                 lines.append(f"- {label} ({item['type']}): {item['base_size_bytes']} -> {item['candidate_size_bytes']} ({delta:+d}).")
+        if report["omitted_budget_exceedances"]:
+            lines.append(f"{report['omitted_budget_exceedances']} symbols over the budget are not listed in this report.")
         budgets = {"per_matched_symbol_growth": report["budget"]}
     else:
         for group in ("base", "candidate"):

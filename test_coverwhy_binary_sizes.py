@@ -155,6 +155,30 @@ class SymbolTests(unittest.TestCase):
         self.assertEqual([x["symbol"] for x in result["symbols"]], ["zz", "aa", "keep"])
         self.assertIn("(U): only_in_candidate; size delta unavailable", format_report(result))
 
+    def test_rows_over_the_budget_are_not_displaced_by_large_new_symbols(self):
+        def run(hot, new, limit=100):
+            a = "".join(f"hot{i:04d} T {i*8} 100\n" for i in range(hot)) + "calm T 0 1\n"
+            b = "".join(f"hot{i:04d} T {i*8} 900\n" for i in range(hot)) + "calm T 0 1\n"
+            b += "".join(f"n{i:04d} T {i*8} 1000\n" for i in range(new))
+            result = compare_symbols(parse_symbols(a.encode()), parse_symbols(b.encode()), show=True, confirmed=True,
+                                     max_symbol_growth=limit)
+            listed = [x["symbol"] for x in result["symbols"]]
+            self.assertEqual(result["omitted_symbol_details"], hot + new + 1 - len(listed))
+            return result, sum(name.startswith("hot") for name in listed), listed
+        result, hot, listed = run(1, 300)
+        self.assertEqual((hot, listed[0], result["omitted_budget_exceedances"]), (1, "n0000", 0))
+        self.assertIn('"hot0000" (T): 100 -> 900 (+800)', format_report(result))
+        result, hot, _ = run(MAX_DETAILS, 300)
+        self.assertEqual((hot, result["omitted_budget_exceedances"]), (MAX_DETAILS, 0))
+        result, hot, _ = run(MAX_DETAILS + 30, 300)
+        self.assertEqual((hot, result["omitted_budget_exceedances"]), (MAX_DETAILS, 30))
+        self.assertEqual(result["budget"]["observed_exceedances"], MAX_DETAILS + 30)
+        self.assertIn("30 symbols over the budget are not listed", format_report(result))
+        # At the limit is not over it, and without a budget nothing is reserved.
+        for limit in (800, None):
+            result, hot, _ = run(1, 300, limit)
+            self.assertEqual((hot, result["omitted_budget_exceedances"]), (0, 0))
+
     def test_native_gnu_246_negative_computed_boundary_symbol_is_unavailable(self):
         # Exact row emitted by GNU nm 2.46-3ubuntu2 POSIX --size-sort for
         # the synthetic C fixture. No negative byte or fabricated zero delta.
