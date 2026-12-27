@@ -377,6 +377,20 @@ function coverageHeadline(x,n,y,m,unit,afterPct,filesDiffer,countsDiffer){
   return ["unchanged","Coverage did not change ("+afterPct+")."];
 }
 
+// Must match the conservative line-evidence policy in diagnose.py.
+const UNCERTAIN_COVERAGE_NOTES=[
+  "disagrees with line records",
+  "but line records give",
+  "classes were merged by filename, though they could be different files",
+  "records may come from different source versions",
+  "been joined mid-line, so lines can be lost or counted under the wrong file",
+  "report-level counters disagree with recorded source evidence",
+  "grouped modules have unresolved source-root identity",
+];
+const COVERAGE_EVIDENCE_WARNING="Coverage evidence is incomplete or inconsistent; observed counts do not establish a reliable coverage change.";
+const coverageEvidenceUncertain=r=>Object.values(r.incomplete||{}).some(reasons=>reasons.length)||
+  (r.notes||[]).some(note=>UNCERTAIN_COVERAGE_NOTES.some(phrase=>note.includes(phrase)));
+
 function diagnose(report){
   const [x,n]=report.before,[y,m]=report.after,unit=report.unit||"statements",rows=report.files||[];
   const baseOnly=rows.filter(r=>r.scope==="base-only"),headOnly=rows.filter(r=>r.scope==="head-only");
@@ -386,8 +400,9 @@ function diagnose(report){
   const moved=both.some(r=>r.before[1]!==r.after[1]);
   const scopeChanged=filesDiffer||n!==m||moved||eb!==ea;
   const pct=percentages(x,n,y,m);
-  const [code,headline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
-  const facts=["Coverage: "+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
+  const [code,observedHeadline]=coverageHeadline(x,n,y,m,unit,pct[1],filesDiffer,rows.length>0);
+  const uncertain=coverageEvidenceUncertain(report),headline=uncertain?COVERAGE_EVIDENCE_WARNING:observedHeadline;
+  const facts=[(uncertain?"Observed coverage: ":"Coverage: ")+pct[0]+" -> "+pct[1]+".",changeFact("Covered "+unit,x,y),changeFact("Measured "+unit,n,m)];
   const checks=[];
   for(const [group,side,key] of [[baseOnly,"base","before"],[headOnly,"head","after"]]){
     if(!group.length)continue;
@@ -409,6 +424,7 @@ function diagnose(report){
   if(baseOnly.length||headOnly.length)checks.push("Check whether files listed on one side only were added, removed, renamed or left out of a run.");
   if(lower.some(r=>r.after[0]===0))checks.push("Some files had covered code before and have none now. Check that every CI shard and test ran.");
   if(lower.length||y<x)checks.push("Review the files with fewer covered "+unit+" in the list below.");
+  if(uncertain)checks.push("Regenerate complete, comparable coverage reports before relying on the observed changes.");
   if(report.notes&&report.notes.length){
     facts.push("Report consistency notes: "+report.notes.length+".");
     checks.push("Read the Note lines in the coverage output.");
@@ -416,7 +432,7 @@ function diagnose(report){
   let limits="Based only on counts in the two coverage reports. It cannot show which code was added, removed or moved, why the counts differ, or whether the change is safe to merge. Matching file lists do not show that every CI shard or test ran.";
   if(report.branch_data_ignored)limits+=" Branch coverage is not counted.";
   limits+=" Test results were not compared.";
-  const severity=code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
+  const severity=uncertain?"caution":code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
   return {version:1,code,severity,headline:cleanText(headline),facts:facts.map(cleanText),checks:checks.map(cleanText),limits};
 }
 // One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.

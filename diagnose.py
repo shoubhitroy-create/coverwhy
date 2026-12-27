@@ -255,6 +255,30 @@ def _read_tests(test_report: dict):
     return facts, checks, sentences, concern, changed
 
 
+# The parser's typed incomplete reasons are authoritative. Recognise only
+# explicit ambiguity/contradiction notes; benign notes (for example a legacy
+# empty module, or separate same-named paths reconciled to the report totals)
+# do not in themselves invalidate the reported counts.
+_UNCERTAIN_COVERAGE_NOTES = (
+    "disagrees with line records",
+    "but line records give",
+    "classes were merged by filename, though they could be different files",
+    "records may come from different source versions",
+    "been joined mid-line, so lines can be lost or counted under the wrong file",
+    "report-level counters disagree with recorded source evidence",
+    "grouped modules have unresolved source-root identity",
+)
+COVERAGE_EVIDENCE_WARNING = (
+    "Coverage evidence is incomplete or inconsistent; observed counts do not "
+    "establish a reliable coverage change."
+)
+
+
+def coverage_evidence_uncertain(report: dict) -> bool:
+    return bool(any(report.get("incomplete", {}).values()) or
+                any(phrase in note for note in report.get("notes", ()) for phrase in _UNCERTAIN_COVERAGE_NOTES))
+
+
 def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
     """Diagnose a pair report from coverwhy.compare(), optionally with test changes."""
     if report.get("mode") is not None or "before" not in report or "after" not in report:
@@ -273,8 +297,11 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
 
     pct = _percentages(Fraction(100 * x, n), Fraction(100 * y, m))
     code, headline = _coverage_headline(x, n, y, m, unit, pct, files_differ, bool(rows))
+    uncertain = coverage_evidence_uncertain(report)
+    if uncertain:
+        headline = COVERAGE_EVIDENCE_WARNING
     facts = [
-        f"Coverage: {pct[0]} -> {pct[1]}.",
+        f"{'Observed coverage' if uncertain else 'Coverage'}: {pct[0]} -> {pct[1]}.",
         _change(f"Covered {unit}", x, y),
         _change(f"Measured {unit}", n, m),
     ]
@@ -311,6 +338,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
                       "Check that every CI shard and test ran.")
     if lower or y < x:
         checks.append(f"Review the files with fewer covered {unit} in the list below.")
+    if uncertain:
+        checks.append("Regenerate complete, comparable coverage reports before relying on the observed changes.")
     if report.get("notes"):
         facts.append(f"Report consistency notes: {len(report['notes'])}.")
         checks.append("Read the Note lines in the coverage output.")
@@ -328,14 +357,16 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
         test_facts, test_checks, sentences, concern, changed = _read_tests(test_report)
         facts += test_facts
         checks += test_checks
-        if changed and not rows and (x, n) == (y, m) and not scope_changed:
+        if changed and not rows and (x, n) == (y, m) and not scope_changed and not uncertain:
             code, headline = "tests_changed_only", "Coverage did not change, but test results did."
         if sentences:
             headline = " ".join([headline] + sentences)
         limits += (" Test results are shown alongside coverage; they do not show what caused any "
                    "coverage change. A test missing from a report is not proof it was deleted.")
 
-    if code == "coverage_down" and not scope_changed:
+    if uncertain:
+        severity = "caution"
+    elif code == "coverage_down" and not scope_changed:
         severity = "worse"
     elif scope_changed or concern:
         severity = "caution"

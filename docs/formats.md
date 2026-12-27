@@ -41,3 +41,14 @@ Details and hashes: [0.7.1 additions](../tests/fixtures/v071/README.md), [LCOV](
 - The browser page rejects Go statement counts above 9007199254740991, which the CLI accepts.
 - The browser page accepts 10 MiB per file and can freeze for a few seconds near that size.
 - See the [v0.7.0 contract](design/v0.7.0-contract.md) for incomplete reports and what cannot be detected.
+
+### Interpreting an incomplete comparison
+
+When report data is known to be incomplete or has contradictory coverage
+records, the observed counts and delta remain available for diagnosis, but
+the advisory verdict is **Caution**, not an improvement or regression claim.
+Regenerate complete reports with matching coverage settings. Explicit
+thresholds still use the existing fail-closed policy for incomplete
+evidence; an advisory comparison alone is not a gate. Equal aggregate
+counts also cannot establish which lines were covered; the ordinary terminal
+line comparison now states that limitation even when no net counts change.

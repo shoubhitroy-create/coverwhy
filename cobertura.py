@@ -152,6 +152,9 @@ class _Reader:
                 _fail(f"root element is <{local}>: this looks like JUnit test results, not coverage. "
                       "Compare test results with coverwhy-tests BASE.xml HEAD.xml, or add "
                       "--tests BASE.xml HEAD.xml to a comparison of two coverage reports")
+            if local == "CoverageSession":
+                _fail("root element is <CoverageSession>: this looks like OpenCover XML (not supported); "
+                      "if using Coverlet, export Cobertura XML or LCOV instead")
             if local != "coverage":
                 _fail(f"root element is <{local[:40]}>, expected <coverage>")
             self.namespace = namespace

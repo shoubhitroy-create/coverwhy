@@ -88,7 +88,11 @@ class SameAsV063(Helpers):
                     args += flag
             os.chdir(root)
             old, new = run_main(self.old, args), run_main(coverwhy, args)
-            self.assertEqual(old[:2], new[:2], (trial, args, old[2], new[2]))
+            # Permit only the intentionally added exact equal-count line identity caveat.
+            new_stdout = re.sub(
+                r"^No net change in covered \(\d+\) or total measured \(\d+\) executable lines\. "
+                r"Line identity is unknown without source/diff data\.\n", "", new[1], flags=re.M)
+            self.assertEqual(old[:2], (new[0], new_stdout), (trial, args, old[2], new[2]))
             compared += old[0] != 2
         os.chdir(here)
         self.assertGreater(compared, 150)
@@ -179,7 +183,10 @@ class IncompleteGate(Helpers):
                     continue
                 seen += 1
                 with self.subTest(path=str(path)):
-                    self.assertEqual(profile.incomplete, ())
+                    if path.parent == ROOT / "tests/fixtures/diagnosis-integrity" and path.name in ("base.xml", "head.xml"):
+                        self.assertTrue(profile.incomplete)
+                    else:
+                        self.assertEqual(profile.incomplete, ())
         self.assertGreater(seen, 40)
 
     def test_only_gates_use_it_and_only_for_the_checked_side(self):
