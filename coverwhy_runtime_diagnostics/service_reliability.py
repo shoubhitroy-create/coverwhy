@@ -149,7 +149,7 @@ def pool(data:dict[str,Any],ok:bool)->dict[str,Any]:
     p=peak(held) if ok else None
     return {"recorded_requests":len(seen),"configured_capacity":capacity,"completed_acquire_wait_ms":stats(waits) if ok else None,
             "timed_out_wait_ms":stats(timeouts) if ok else None,"observed_timeout_count":len(timeouts),
-            "peak_recorded_borrowed":p,"observed_capacity_reached":p==capacity if p is not None else None,
+            "peak_recorded_borrowed":p,"observed_capacity_reached":p>=capacity if p is not None else None,
             "recorded_peak_exceeds_declared_capacity":p>capacity if p is not None else None,
             "unknown_completion_count":unknown,"inconclusive":bool(unknown or not ok or (p is not None and p>capacity) or not seen)}
 
