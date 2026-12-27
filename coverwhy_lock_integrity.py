@@ -560,21 +560,23 @@ def compare_locks(base: Lock, candidate: Lock) -> dict[str, Any]:
             pairs.append((old_group[0], new_group[0], False))
     paired_base = {a.identity for a, _, _ in pairs}
     paired_head = {b.identity for _, b, _ in pairs}
+    # Names that still have an unmatched record; only those leave the pairing uncertain.
+    open_base = {key[0] for key in base.packages if key not in paired_base}
+    open_head = {key[0] for key in candidate.packages if key not in paired_head}
     for a, b, exact in pairs:
         changes = _pair_changes(base, candidate, a, b)
         status = ("exact_identity_metadata_changed" if any(changes.values()) else "exact_identity_unchanged") if exact else "unique_name_identity_changed"
         counts[status] += 1
         if status != "exact_identity_unchanged":
             rows.append({"status": status, "base": _pkg(a), "candidate": _pkg(b), "changes": changes})
-    for lock, paired, other_index, own_index, is_base in (
-        (base, paired_base, right_by_name, left_by_name, True),
-        (candidate, paired_head, left_by_name, right_by_name, False),
+    for lock, paired, open_names, is_base in (
+        (base, paired_base, open_head, True),
+        (candidate, paired_head, open_base, False),
     ):
         for key, p in lock.packages.items():
             if key in paired:
                 continue
-            name = p.identity[0]
-            ambiguous = name in other_index and (len(other_index[name]) > 1 or len(own_index[name]) > 1)
+            ambiguous = p.identity[0] in open_names
             status = ("ambiguous_base_only" if is_base else "ambiguous_candidate_only") if ambiguous else ("removed" if is_base else "added")
             counts[status] += 1
             rows.append({"status": status, "base": _pkg(p) if is_base else None,
