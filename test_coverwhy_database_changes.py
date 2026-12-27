@@ -316,6 +316,27 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(len(dropped), 1)
         self.assertIn("Default presence", json.dumps(dropped))
 
+    def test_native_sqlite_column_order_change_is_a_review_observation(self):
+        def export(columns):
+            return sqlite_export(f"CREATE TABLE items({columns});", ["items"])
+        base = export("a TEXT DEFAULT 'PRIVATE_ONE', b TEXT")
+        changed = ("column_order_changed", "review")
+        result = schema_report(base, export("b TEXT, a TEXT DEFAULT 'PRIVATE_ONE'"))
+        self.assertEqual(codes(result), {changed})
+        self.assertEqual(result["finding_counts"]["review"], 1)
+        self.assertNotIn("PRIVATE_", json.dumps(result))
+        # The recorded position counts, not the order of the saved rows.
+        shuffled = copy.deepcopy(base)
+        shuffled["tables"][0]["table_xinfo"].reverse()
+        self.assertEqual(schema_report(base, shuffled)["findings"], [])
+        # Adding or dropping a column does not reorder the shared ones.
+        wider = export("c TEXT, a TEXT DEFAULT 'PRIVATE_ONE', d TEXT, b TEXT")
+        for left, right in ((base, wider), (wider, base)):
+            self.assertNotIn(changed, codes(schema_report(left, right)))
+        # The explicit format records no positions, so list order is not evidence.
+        self.assertEqual(schema_report(schema(table(columns=[col("a"), col("b")])),
+                                       schema(table(columns=[col("b"), col("a")])))["findings"], [])
+
     def test_native_sqlite_expression_partial_index_and_generated_metadata(self):
         a = sqlite_export("""
             CREATE TABLE items(id INTEGER PRIMARY KEY, tag TEXT, generated TEXT GENERATED ALWAYS AS (tag) VIRTUAL);

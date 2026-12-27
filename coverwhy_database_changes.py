@@ -524,6 +524,7 @@ class Table:
     columns: dict[str, Column] = field(repr=False)
     indexes: dict[str, Index] = field(repr=False)
     constraints: set[tuple[Any, ...]] = field(repr=False)
+    column_order: tuple[str, ...] = field(default=(), repr=False)  # Only where the producer records positions.
 
 
 @dataclass
@@ -692,7 +693,7 @@ def _sqlite(table: dict[str, Any]) -> Table:
         if entry in constraints:
             raise DatabaseError("ambiguous duplicate foreign-key shape")
         constraints.add(entry)
-    return Table(columns, indexes, constraints)
+    return Table(columns, indexes, constraints, tuple(ids[cid] for cid in sorted(ids)))
 
 
 def parse_schema(data: bytes) -> Schema:
@@ -834,6 +835,10 @@ def compare_schemas(base: Schema, candidate: Schema, *, same_scope: bool = False
             elif x.incomplete or y.incomplete:
                 emit("inconclusive", "index_definition_partial", table_slot, key,
                      "Recorded index definition is incomplete; unchanged metadata does not establish unchanged index.", field_slot, name)
+        shared = {n for n in a.columns.keys() & b.columns.keys() if "hidden" not in (a.columns[n].kind, b.columns[n].kind)}
+        if [n for n in a.column_order if n in shared] != [n for n in b.column_order if n in shared]:
+            emit("review", "column_order_changed", table_slot, key,
+                 "Recorded relative order of shared columns changed; statements that rely on column position may be affected.")
         if any(c[0] in ("check", "unknown") for c in a.constraints | b.constraints):
             emit("inconclusive", "constraint_semantics_unavailable", table_slot, key,
                  "CHECK or unknown constraint expressions are not represented by this inventory.")
