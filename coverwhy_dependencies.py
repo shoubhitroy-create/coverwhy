@@ -8,7 +8,7 @@ import re
 import stat
 import sys
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, NoReturn, Optional, Sequence
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -16,6 +16,7 @@ MAX_ENTRIES = 20_000
 MAX_LINE = 16_384
 MAX_VALUE = 8_192
 MAX_PATH = 2_048
+MAX_LOOKUPS = 1_000_000
 _NAME = re.compile(r"(?:@[a-zA-Z0-9][a-zA-Z0-9_.~-]*/)?[a-zA-Z0-9][a-zA-Z0-9_.~-]*\Z", re.ASCII)
 _PY_PIN = re.compile(r"([a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?)[ \t]*==[ \t]*([^\s#]+)(?:[ \t]+#.*)?\Z", re.ASCII)
 _PY_NAME = re.compile(r"[-_.]+")
@@ -72,6 +73,8 @@ class Snapshot:
     entries: dict[str, Dependency]
     lockfile_version: Optional[int]
     root_declarations: dict[str, tuple[tuple[str, str], ...]]
+    # npm only: recorded dependency names per packages-map location ("" is the root).
+    requirements: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _read(path: str) -> str:
@@ -161,6 +164,14 @@ def _declarations(root: dict[str, Any]) -> dict[str, tuple[tuple[str, str], ...]
     return {key: tuple(sorted(value)) for key, value in collected.items()}
 
 
+def _requirement_names(obj: dict[str, Any], *, development: bool) -> frozenset[str]:
+    # Malformed groups add no edge; a copy without edges is then judged conservatively.
+    groups = ["dependencies", "optionalDependencies", "peerDependencies"]
+    if development:
+        groups.append("devDependencies")
+    return frozenset(name for key in groups if isinstance(obj.get(key), dict) for name in obj[key])
+
+
 def _location(path: str, obj: dict[str, Any], linked_names: Optional[set[str]] = None) -> tuple[str, str, bool]:
     # npm packages-map paths are POSIX-relative install locations. They are
     # opaque identities for matching and never opened, followed or emitted.
@@ -219,6 +230,7 @@ def _npm(text: str) -> Snapshot:
     root = _obj(packages[""])
     declarations = _declarations(root)
     entries: dict[str, Dependency] = {}
+    requirements = {"": _requirement_names(root, development=True)}
     linked_names: dict[str, set[str]] = {}
     locations_seen = set()
     # Only metadata from the same packages map is consulted. Links are never
@@ -271,10 +283,11 @@ def _npm(text: str) -> Snapshot:
             "root_declared" if declared else
             "not_root_declared" if root_install else "nonroot_location"
         )
+        requirements[path] = _requirement_names(obj, development=location == "workspace_entry")
         entries[path] = Dependency(name, actual, recorded_version, location, directness,
                                    tuple(scope for scope, _ in declared), resolved,
                                    _value(obj, "integrity"), linked, declared, flags)
-    return Snapshot("npm", entries, version, declarations)
+    return Snapshot("npm", entries, version, declarations, requirements)
 
 
 def _python(text: str) -> Snapshot:
@@ -413,8 +426,111 @@ def _group_view(g: Optional[dict[str, Any]]) -> dict[str, Any]:
             "scope_counts": g["scope_counts"], "flag_counts": g["flag_counts"]}
 
 
+class _LookupBudget(Exception):
+    pass
+
+
+class _Loader:
+    """Node's upward node_modules lookup over the recorded locations of one npm snapshot."""
+
+    def __init__(self, snapshot: Snapshot, budget: int) -> None:
+        self.snapshot, self.budget = snapshot, budget
+
+    def copies(self, dependent: str, names: frozenset[str]) -> dict[str, str]:
+        found: dict[str, str] = {}
+        parts = dependent.split("/") if dependent else []
+        self.budget -= len(names) * (len(parts) + 1)
+        if self.budget < 0:
+            raise _LookupBudget
+        for n in range(len(parts), -1, -1):
+            if n and parts[n - 1] == "node_modules":
+                continue
+            prefix = "/".join(parts[:n]) + "/node_modules/" if n else "node_modules/"
+            for name in names - found.keys():
+                if prefix + name in self.snapshot.entries:
+                    found[name] = prefix + name
+        return found
+
+    def target(self, path: str) -> str:
+        dep = self.snapshot.entries.get(path)
+        return dep.resolved if dep and dep.linked and dep.resolved in self.snapshot.entries else path
+
+
+def _not_newer(old: Dependency, new: Dependency) -> bool:
+    return (old.actual_name != new.actual_name
+            or _change(old.version, new.version, "npm")[0] in ("downgraded", "uncomparable"))
+
+
+def _dependents_with_older_copy(base: _Loader, candidate: _Loader, names: frozenset[str]) -> int:
+    """Count recorded dependencies whose loaded copy moved to an older or unorderable one.
+
+    Starts from dependents recorded at the same location on both sides and follows only the pairs of
+    copies that such a dependent loads, so an unrelated added or removed package is not a decrease.
+    """
+    left, right = base.snapshot.requirements, candidate.snapshot.requirements
+    pending = [(path, path, names) for path in left.keys() & right.keys()]
+    pending += [(base.target(p), candidate.target(p), None) for p in left.keys() & right.keys()
+                if base.target(p) != candidate.target(p)]
+    seen: set[tuple[str, str]] = set()
+    count = 0
+    while pending:
+        old_path, new_path, only = pending.pop()
+        wanted = left.get(old_path, frozenset()) & right.get(new_path, frozenset())
+        if only is not None:
+            wanted &= only
+        if not wanted:
+            continue
+        before, after = base.copies(old_path, wanted), candidate.copies(new_path, wanted)
+        for name in before.keys() & after.keys():
+            pair = before[name], after[name]
+            if pair[0] == pair[1]:
+                continue  # Already compared as one location.
+            count += _not_newer(base.snapshot.entries[pair[0]], candidate.snapshot.entries[pair[1]])
+            if pair not in seen:
+                seen.add(pair)
+                pending.append((base.target(pair[0]), candidate.target(pair[1]), None))
+    return count
+
+
+def _hidden_decreases(base: Snapshot, candidate: Snapshot) -> tuple[int, int]:
+    """Possible decreases that location matching cannot see, caused by an added or removed npm copy.
+
+    Returns the recorded dependencies that now load an older or unorderable copy, and the unmatched copies
+    that no recorded dependent loads although the other snapshot has an older or unorderable copy.
+    """
+    sides = ((base, candidate), (candidate, base))
+    unmatched = [{path for path, dep in own.entries.items()
+                  if path not in other.entries and dep.location != "workspace_entry"} for own, other in sides]
+    names = frozenset(own.entries[path].name for (own, _), paths in zip(sides, unmatched) for path in paths)
+    loaders = _Loader(base, MAX_LOOKUPS), _Loader(candidate, MAX_LOOKUPS)
+    try:
+        dependents = _dependents_with_older_copy(loaders[0], loaders[1], names)
+        used = [{path for dependent, required in loader.snapshot.requirements.items() if required & names
+                 for path in loader.copies(dependent, required & names).values()} for loader in loaders]
+    except _LookupBudget:
+        dependents, used = 0, [set(), set()]  # Judge every unmatched copy by version alone.
+    unexplained = 0
+    for index, (own, other) in enumerate(sides):
+        ranges: dict[str, list[Any]] = {}  # name -> [oldest key, newest key, any unorderable version]
+        for dep in other.entries.values():
+            if dep.location == "workspace_entry":
+                continue
+            key = _version_key(dep.version, "npm")
+            known = ranges.setdefault(dep.actual_name, [key, key, False])
+            if key is None or known[2]:
+                known[2] = True
+            else:
+                known[0], known[1] = min(known[0], key), max(known[1], key)
+        for path in unmatched[index] - used[index]:
+            key, known = _version_key(own.entries[path].version, "npm"), ranges.get(own.entries[path].actual_name, [])
+            if known:
+                unexplained += bool(key is None or known[2] or (known[0] < key if index == 0 else known[1] > key))
+    return dependents, unexplained
+
+
 def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
-            policy: Optional[dict[str, Any]], possible_move_groups: int) -> Optional[dict[str, Any]]:
+            policy: Optional[dict[str, Any]], possible_move_groups: int,
+            hidden: tuple[int, int] = (0, 0)) -> Optional[dict[str, Any]]:
     if policy is None:
         return None
     if not isinstance(policy, dict) or set(policy) - _POLICY_FIELDS:
@@ -433,7 +549,7 @@ def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
             continue
         if rule == "deny_downgrades":
             status = ("violated" if counts["downgraded"] else
-                      "inconclusive" if counts["uncomparable"] or possible_move_groups else "satisfied")
+                      "inconclusive" if counts["uncomparable"] or possible_move_groups or any(hidden) else "satisfied")
         elif format == "python":
             status = "inconclusive"
         else:
@@ -449,6 +565,8 @@ def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
         check: dict[str, Any] = {"rule": rule, "status": status}
         if rule == "deny_downgrades":
             check["possible_location_move_groups"] = possible_move_groups
+            if format == "npm":
+                check["dependencies_loading_older_or_unordered_copy"], check["unexplained_unmatched_copies"] = hidden
         checks.append(check)
     states = {c["status"] for c in checks}
     status = "violated" if "violated" in states else ("inconclusive" if "inconclusive" in states else "satisfied")
@@ -567,6 +685,8 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
         if show_identifiers:
             move["name"] = name
         possible_moves.append(move)
+    hidden = (_hidden_decreases(base, candidate)
+              if format == "npm" and policy and policy.get("deny_downgrades") is True else (0, 0))
     return {
         "schema_version": 1, "ecosystem": format, "advisory_only": True,
         "identifiers_included": show_identifiers,
@@ -576,7 +696,7 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
         "changes": [r for r in rows if r["status"] != "unchanged" or r["metadata_changed"]],
         "duplicate_installations": duplicates, "root_declaration_changes": declarations,
         "possible_location_move_groups": possible_moves,
-        "policy": _policy(rows, counts, format, policy, len(possible_moves)),
+        "policy": _policy(rows, counts, format, policy, len(possible_moves), hidden),
         "limits": [
             "Recorded locations and workspace definitions, not verified installed packages. A moved location may be added and removed.",
             "Ordering uses a numeric version subset; uncomparable changes are not upgrades or downgrades.",
@@ -614,7 +734,14 @@ def _text(result: dict[str, Any]) -> str:
                    "no move or downgrade correspondence inferred.")
     if result["policy"] is not None:
         out.append("Declared policy (advisory): " + result["policy"]["status"] + ".")
-        out.extend("  " + check["rule"] + ": " + check["status"] for check in result["policy"]["checks"])
+        for check in result["policy"]["checks"]:
+            out.append("  " + check["rule"] + ": " + check["status"])
+            if check.get("dependencies_loading_older_or_unordered_copy"):
+                out.append(f"    {check['dependencies_loading_older_or_unordered_copy']} recorded dependencies now load an "
+                           "older or unorderable copy because a nested copy was added or removed.")
+            if check.get("unexplained_unmatched_copies"):
+                out.append(f"    {check['unexplained_unmatched_copies']} added or removed copies could not be tied to a "
+                           "recorded dependent and could hide a decrease.")
     out.extend(result["limits"])
     return "\n".join(out)
 

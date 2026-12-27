@@ -110,6 +110,83 @@ class DependencyTest(unittest.TestCase):
         self.assertNotIn("actual", json.dumps(move))
         self.assertEqual(report["policy"]["checks"][0]["possible_location_move_groups"], 1)
 
+    DOWN = {"deny_downgrades": True}
+
+    def hoisting(self, root, nested=None, *, dependent="node_modules/debug", edges=True):
+        entries = {dependent: package("4.4.0", **({"dependencies": {"ms": "*"}} if edges else {})),
+                   "node_modules/ms": package(root)}
+        if nested:
+            entries[dependent + "/node_modules/ms"] = package(nested)
+        return npm(entries, root={"dependencies": {"debug": "4.4.0", "ms": root}})
+
+    def test_nested_copy_change_that_lowers_a_dependent_is_not_satisfied(self):
+        for left, right in ((("2.1.3",), ("2.1.3", "2.0.0")), (("2.0.0", "2.1.3"), ("2.0.0",))):
+            with self.subTest(right=right):
+                report = self.compare(self.hoisting(*left), self.hoisting(*right), policy=self.DOWN)
+                check = report["policy"]["checks"][0]
+                self.assertEqual(report["counts"]["downgraded"], 0)
+                self.assertEqual(check["status"], "inconclusive")
+                self.assertEqual(check["dependencies_loading_older_or_unordered_copy"], 1)
+                self.assertEqual(check["unexplained_unmatched_copies"], 0)
+                # The opposite change only raises the version the dependent loads.
+                report = self.compare(self.hoisting(*right), self.hoisting(*left), policy=self.DOWN)
+                self.assertEqual(report["policy"]["status"], "satisfied")
+
+    def test_nested_copy_reason_is_shown_in_text(self):
+        proc = self.command(self.hoisting("2.1.3"), self.hoisting("2.1.3", "2.0.0"), "--deny-downgrades")
+        self.assertIn(b"1 recorded dependencies now load an older or unorderable copy", proc.stdout)
+
+    def test_older_copy_for_an_unrelated_new_dependent_stays_satisfied(self):
+        before = npm({"node_modules/ms": package("2.1.3")})
+        after = npm({"node_modules/ms": package("2.1.3"),
+                     "node_modules/new": package(dependencies={"ms": "2.0.0"}),
+                     "node_modules/new/node_modules/ms": package("2.0.0")})
+        self.assertEqual(self.compare(before, after, policy=self.DOWN)["policy"]["status"], "satisfied")
+
+    def test_new_private_copy_of_a_dependent_is_followed(self):
+        def doc(private):
+            entries = {"node_modules/x": package(dependencies={"debug": "*"}),
+                       "node_modules/debug": package("4.4.0", dependencies={"ms": "*"}), "node_modules/ms": package("2.1.3")}
+            if private:
+                entries["node_modules/x/node_modules/debug"] = package("4.4.0", dependencies={"ms": "*"})
+                entries["node_modules/x/node_modules/debug/node_modules/ms"] = package("2.0.0")
+            return npm(entries)
+        check = self.compare(doc(False), doc(True), policy=self.DOWN)["policy"]["checks"][0]
+        self.assertEqual((check["status"], check["dependencies_loading_older_or_unordered_copy"]), ("inconclusive", 1))
+
+    def test_removed_dependent_with_its_own_newer_copy_stays_satisfied(self):
+        kept = {"node_modules/min": package("9.0.0", dependencies={"brace": "*"}), "node_modules/brace": package("1.0.0")}
+        gone = {"node_modules/jake": package(dependencies={"min": "*"}),
+                "node_modules/jake/node_modules/min": package("9.0.0", dependencies={"brace": "*"}),
+                "node_modules/jake/node_modules/brace": package("2.0.0")}
+        report = self.compare(npm({**kept, **gone}), npm(kept), policy=self.DOWN)
+        self.assertEqual(report["policy"]["status"], "satisfied")
+
+    def test_unmatched_copy_without_recorded_dependent_uses_the_version_rule(self):
+        for nested, status, count in (("2.0.0", "inconclusive", 1), ("2.1.4", "satisfied", 0)):
+            report = self.compare(self.hoisting("2.1.3", edges=False),
+                                  self.hoisting("2.1.3", nested, edges=False), policy=self.DOWN)
+            self.assertEqual(report["policy"]["status"], status)
+            self.assertEqual(report["policy"]["checks"][0]["unexplained_unmatched_copies"], count)
+        with patch.object(dep, "MAX_LOOKUPS", 0):
+            report = self.compare(self.hoisting("2.1.3"), self.hoisting("2.1.3", "2.0.0"), policy=self.DOWN)
+        self.assertEqual(report["policy"]["status"], "inconclusive")
+
+    def test_workspace_dependent_uses_its_own_node_modules(self):
+        def doc(nested):
+            entries = {"node_modules/app": {"resolved": "packages/app", "link": True},
+                       "packages/app": package(name="app", devDependencies={"ms": "*"}),
+                       "node_modules/ms": package("2.1.3")}
+            if nested:
+                entries["packages/app/node_modules/ms"] = package(nested)
+            return npm(entries)
+        self.assertEqual(self.compare(doc(None), doc("2.0.0"), policy=self.DOWN)["policy"]["status"], "inconclusive")
+        self.assertEqual(self.compare(doc(None), doc("3.0.0"), policy=self.DOWN)["policy"]["status"], "satisfied")
+
+    def test_python_downgrade_check_has_no_npm_counts(self):
+        check = self.compare("a==1.0", "a==1.0\nb==1.0", policy=self.DOWN)["policy"]["checks"][0]
+        self.assertEqual(check, {"rule": "deny_downgrades", "status": "satisfied", "possible_location_move_groups": 0})
+
     def test_policy_paired_known_downgrade_wins_and_unrelated_add_remove_stays_observation(self):
         before = npm({"node_modules/sample": package("2.0.0"),
                       "node_modules/paired": package("2.0.0")})
