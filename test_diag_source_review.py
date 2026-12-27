@@ -104,5 +104,38 @@ class ClassMarkers(Review):
         self.counts("test-mock-targets", body, '@mock.patch("pkg.send")\n' + body, status="no_selected_change_observed")
 
 
+
+class UnlistedScopes(Review):
+    def test_nested_function_lambda_and_class_body(self):
+        call = "subprocess.run(c, shell=True)"
+        for text in ("def f(c):\n    def g():\n        return {}\n    return g\n", "def f(c):\n    return lambda: {}\n",
+                     "class C:\n    value = {}\n", "def f(c):\n    class D:\n        def m(self): {}\n    return D\n"):
+            with self.subTest(text):
+                self.counts("subprocess-shell-keyword", text.format("None"), text.format(call),
+                            status="limited_evidence", unresolved_before=0, unresolved_after=1)
+
+    def test_nested_handlers_and_mutable_defaults(self):
+        text = "def deco(fn):\n    def inner(x={}):\n        try: fn()\n        except {}\n    return inner\n"
+        for workflow, before, after in (("empty-exception-handlers", ("None", "ValueError: raise"), ("None", "ValueError: pass")),
+                                        ("broad-exception-handlers", ("None", "ValueError: raise"), ("None", "Exception: raise")),
+                                        ("literal-mutable-defaults", ("None", "ValueError: raise"), ("[]", "ValueError: raise"))):
+            with self.subTest(workflow):
+                self.counts(workflow, text.format(*before), text.format(*after), status="limited_evidence", unresolved_after=1)
+
+    def test_module_level_handler_is_a_module_record(self):
+        text = "try:\n    import fast\nexcept {}:\n    fast = None\n"
+        self.counts("broad-exception-handlers", text.format("ImportError"), text.format("Exception"),
+                    status="changes_observed", after_only=1, unresolved_after=0)
+
+    def test_nested_code_without_a_finding_stays_clean(self):
+        text = "class C:\n    limit = 1\n    def f(self):\n        def g(): return subprocess.run(c, timeout={})\n        return lambda: g()\n"
+        for workflow in ("empty-exception-handlers", "text-file-encoding", "branch-structure", "literal-mutable-defaults"):
+            with self.subTest(workflow):
+                self.counts(workflow, text.format(1), text.format(2), status="no_selected_change_observed")
+
+    def test_module_dictionary_keeps_the_stated_limit(self):
+        self.counts("duplicate-literal-keys", "X = {}\n", "X = {1: 2, 1: 3}\n", status="no_selected_change_observed")
+
+
 if __name__ == "__main__":
     unittest.main()

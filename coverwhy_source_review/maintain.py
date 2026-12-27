@@ -3,10 +3,17 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from typing import Optional
-from .core import Evidence, Source, Decl, definitions, own_nodes
+from .core import Evidence, Source, Decl, Fn, definitions, nested_nodes, own_nodes, unlisted_scopes
 
-def by_callable(s: Source, collector) -> Evidence:
+def by_callable(s: Source, collector, module: bool = True) -> Evidence:
     e, rows = definitions(s)
+    nothing = ast.Module(body=[], type_ignores=[])
+    # A finding outside the listed scopes is unresolved evidence, not a zero.
+    e.unknown += sum(any(collector(nothing, nodes).values()) for nodes in unlisted_scopes(s, rows))
+    if module:
+        counts = collector(s.tree, own_nodes(s.tree))
+        if any(counts.values()):
+            e.add(("<module>",), counts, counts, 1)
     for key, fn in rows:
         counts = collector(fn, own_nodes(fn))
         if counts:
@@ -43,6 +50,9 @@ def mutable_defaults(s: Source) -> Evidence:
     for key, fn in rows:
         values = fn.args.defaults + [d for d in fn.args.kw_defaults if d is not None]
         n = sum(isinstance(x, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)) for x in values)
+        e.unknown += any(isinstance(x, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp))
+                         for inner in nested_nodes(fn) if isinstance(inner, Fn)
+                         for x in inner.args.defaults + inner.args.kw_defaults)
         if n:
             e.add(key, n, {"literal_mutable_or_comprehension_defaults": n}, fn.lineno)
     return e
@@ -105,7 +115,8 @@ def duplicate_dict_keys(s: Source) -> Evidence:
                 repeats += count
                 dictionaries += 1
         return {"duplicate_literal_keys": repeats, "affected_dict_literals": dictionaries} if repeats else {}
-    return by_callable(s, scan)
+    # The stated limit is own callable bodies; module dictionaries stay outside it.
+    return by_callable(s, scan, module=False)
 
 def async_blocking(s: Source) -> Evidence:
     e, rows = definitions(s)

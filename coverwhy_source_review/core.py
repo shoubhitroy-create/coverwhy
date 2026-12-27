@@ -90,6 +90,17 @@ def own_nodes(function: ast.AST) -> list[ast.AST]:
         pending.extend(reversed(list(ast.iter_child_nodes(node))))
     return result
 
+def nested_nodes(node: ast.AST) -> list[ast.AST]:
+    """Everything below a function's body that own_nodes leaves out."""
+    own = {id(n) for n in own_nodes(node)}
+    return [n for statement in getattr(node, "body", []) for n in ast.walk(statement) if id(n) not in own]
+
+def unlisted_scopes(source: Source, rows: list[tuple[tuple[str, ...], Any]]) -> list[list[ast.AST]]:
+    """Nested scopes and class bodies: they have no exact static identity here."""
+    scopes = [nested_nodes(node) for _, node in rows]
+    scopes += [own_nodes(node) for node in source.definitions.values() if isinstance(node, ast.ClassDef)]
+    return [nodes for nodes in scopes if nodes]
+
 def shape(node: Optional[ast.AST]) -> str:
     # Internal exact structural comparison only. No source strings/hashes in output.
     return "" if node is None else ast.dump(node, annotate_fields=True, include_attributes=False)
