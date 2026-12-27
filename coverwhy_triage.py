@@ -374,6 +374,7 @@ class Run:
     timestamps: List[str] = field(default_factory=list)
     digest: str = ""
     identity_chars: int = 0
+    file_paths: Dict[str, str] = field(default_factory=dict, repr=False)
 
 
 _PASS_WORDS = {"passed", "pass", "success", "successful", "ok"}
@@ -514,7 +515,7 @@ class _Collector:
             if len(self.run.cases) >= MAX_CASES:
                 raise ReportError(f"the report has more than {MAX_CASES} tests")
             keep: Dict[str, str] = {str(key): attrs[key] for key in ("name", "classname", "file", "time", "status", "result",
-                                                "failure", "error", "skipped") if key in attrs}
+                                                "failure", "error", "skipped", "class", "assertions") if key in attrs}
             self.stack.append(_Node("case", parent.suites, attrs=keep))
             return
         if parent.kind == "case" and local in ("failure", "error", "skipped"):
@@ -601,10 +602,12 @@ class _Collector:
         run, attrs = self.run, node.attrs
         name, whole = self.name(attrs.get("name", ""))
         classname, whole_class = self.name(attrs.get("classname", ""))
-        file, whole_file = self.name(attrs.get("file", ""))
-        if self.root and file.startswith(self.root + "/"):
-            file = file[len(self.root) + 1:]
-        identifiable = bool(classname.strip() or file.strip()) and all(s.strip() or p.strip() for _, s, p in node.suites)
+        raw_file = attrs.get("file", "")
+        if self.root is not None:
+            file, whole_file = testhealth._map_file_path(raw_file, self.root, run.file_paths), True
+        else:
+            file, whole_file = self.name(raw_file)
+        identifiable = testhealth._identifiable(node.suites, classname, file, attrs)
         if not name.strip():
             run.problems["unnamed"] += 1
             name, identifiable = "(unnamed test)", False
@@ -791,6 +794,8 @@ def _expand(paths: Sequence[Union[str, Path]], run: Run) -> List[Tuple[Path, boo
 
 def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: Optional[str] = None) -> Run:
     """Read one run from a file, several files, or folders of JUnit XML files."""
+    # Root policy is global to a run, including when reports are in folders.
+    file_root = testhealth._root(file_root)
     if isinstance(paths, (str, Path)):
         paths = [paths]
     run = Run()
@@ -813,6 +818,10 @@ def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: 
             run.files += 1
         except OSError as error:
             raise ReportError(f"{shown}: {error.strerror or 'cannot be read'}") from error
+        except testhealth.RootMappingError as error:
+            # Partial results cannot establish unambiguous identities after a
+            # mapping collision, even if the corresponding file is in a folder.
+            raise ReportError(f"{shown}: {error}") from error
         except ReportError as error:
             if named or len(files) == 1 or len(run.cases) >= MAX_CASES or total >= MAX_TOTAL_BYTES:
                 raise ReportError(f"{shown}: {error}") from error

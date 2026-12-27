@@ -1165,6 +1165,10 @@ function parseCobertura(bytes){
     }
     if(off)notes.push("line-rate="+clip(rate)+" disagrees with line records ("+covered+"/"+total+"); using line records");
   }
+  if(sources>1&&notes.length){
+    const alreadyIncomplete=new Set(incomplete.map(([name])=>name));
+    incomplete.push(...[...shared].filter(name=>!alreadyIncomplete.has(name)).sort(byCodePoint).map(name=>[name,name+": classes share a filename under several source roots and the report's totals disagree with the merged line records. Export unambiguous paths or use a single source root before applying coverage thresholds"]));
+  }
   notes.push(...rootNotes);
   return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
 }
@@ -2295,7 +2299,14 @@ function collector(run){
     const attrs=node.attrs;
     let [name,whole]=nameOf(attrs.get("name")||"");
     const [classname,wholeClass]=nameOf(attrs.get("classname")||""),[file,wholeFile]=nameOf(attrs.get("file")||"");
-    let identifiable=Boolean(pyStrip(classname)||pyStrip(file))&&node.suites.every(([,s,p])=>pyStrip(s)||pyStrip(p));
+    // ParaTest preserves the PHPUnit class suite under one anonymous outer suite.
+    // Keep that frame in the identity; do not guess missing or duplicate names.
+    const phpClass=attrs.get("class")||"",rawFile=attrs.get("file")||"";
+    const phpWrapper=node.suites.length>=2&&node.suites[0].every((v,i)=>v===["testsuite","",""][i])&&
+      node.suites[1][1]===phpClass&&node.suites.slice(1).every(([,s,p])=>pyStrip(s)||pyStrip(p))&&
+      phpClass.includes("\\")&&classname===attrs.get("classname")&&classname===phpClass.replaceAll("\\",".")&&
+      !/[\x00-\x1f\x7f-\x9f]/.test(phpClass)&&!/[\x00-\x1f\x7f-\x9f]/.test(rawFile)&&rawFile.toLowerCase().endsWith(".php")&&file.toLowerCase().endsWith(".php")&&/^[0-9]{1,10}(?![\s\S])/.test(attrs.get("assertions")||"");
+    let identifiable=Boolean(pyStrip(classname)||pyStrip(file))&&(phpWrapper||node.suites.every(([,s,p])=>pyStrip(s)||pyStrip(p)));
     if(!pyStrip(name)){problem(run,"unnamed");name="(unnamed test)";identifiable=false;}
     if(!(whole&&wholeClass&&wholeFile)){problem(run,"long_name");identifiable=false;}
     run.identityChars+=cpLength(name)+cpLength(classname)+cpLength(file)+node.suites.reduce((n,[,s,p])=>n+cpLength(s)+cpLength(p),0);

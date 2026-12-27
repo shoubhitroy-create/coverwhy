@@ -347,6 +347,28 @@ with sync_playwright() as w:
         if path.suffix != ".md":
             parity(path)
 
+    # A PHP/type-named class can alias a different file from another root.
+    # The declared denominator exceeding merged records makes that ambiguous.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "php-shared.xml"
+        xml = ('<coverage lines-valid="2" lines-covered="1"><sources><source>/src/a</source><source>/src/b</source></sources>'
+               '<packages><package name="Shop"><classes><class name="Cart" filename="Cart.php"><lines><line number="1" hits="1"/></lines></class>'
+               '<class name="OtherCart" filename="Cart.php"><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>')
+        path.write_text(xml, encoding="utf-8")
+        parity(path)
+        assert cli_parse(path).incomplete
+        equal = xml.replace('lines-valid="2"', 'lines-valid="1"')
+        for variant in (equal.replace('lines-covered="1"', 'lines-covered="0"'),
+                        equal.replace('<coverage ', '<coverage line-rate="0.5" '),
+                        equal.replace('lines-valid="1"', 'lines-valid="bad"')):
+            path.write_text(variant, encoding="utf-8")
+            parity(path)
+            assert cli_parse(path).incomplete
+        for variant in (equal, equal.replace(' lines-valid="1" lines-covered="1"', '')):
+            path.write_text(variant, encoding="utf-8")
+            parity(path)
+            assert not cli_parse(path).incomplete
+
     # LCOV detection: the first line that is neither blank nor a # comment decides
     record = "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
     with tempfile.TemporaryDirectory() as tmp:

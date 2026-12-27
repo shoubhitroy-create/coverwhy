@@ -349,6 +349,19 @@ def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
                 "same-named file is probably missing. Use coverage.py JSON or LCOV, a single source root, "
                 "or coverage.py 7.18+")
         incomplete += [(name, lost) for name in sorted(named - {name for name, _ in incomplete})]
+    # A producer such as PHPUnit can name classes after PHP types rather than
+    # their filenames. A conflicting explicit summary plus an unresolved shared
+    # name is not proof of a coverage gain: the merged count may hide a file.
+    # Keep the observed line union for diagnostics, but fail closed on gates.
+    actual = (sum(c for c, _ in files.values()), sum(n for _, n in files.values()))
+    if shared and _summary_notes(reader.root, *actual):
+        recorded = {name for name, _ in incomplete}
+        incomplete += [
+            (name, f"{name}: classes share a filename under several source roots and the report's "
+                   "totals disagree with the merged line records. Export unambiguous paths or use "
+                   "a single source root before applying coverage thresholds")
+            for name in sorted(shared - recorded)
+        ]
     if shared:
         notes.append(f"{reader.sources} <source> roots and {len(shared)} filename(s) in several classes: "
                      "classes were merged by filename, though they could be different files")

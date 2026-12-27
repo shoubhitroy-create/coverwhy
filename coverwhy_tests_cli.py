@@ -306,6 +306,8 @@ def _parser() -> argparse.ArgumentParser:
                    "Example: coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json")
     both.add_argument("--tests", nargs=2, metavar=("OLD", "NEW"), help="JUnit XML file or folder of each run")
     both.add_argument("--coverage", nargs=2, metavar=("OLD", "NEW"), help="Go, coverage.py JSON, LCOV or Cobertura report of each run")
+    both.add_argument("--base-file-root", help="folder prefix to remove from JUnit test file paths in the older run")
+    both.add_argument("--head-file-root", help="folder prefix to remove from JUnit test file paths in the newer run")
     demo = command("demo", "Show a result for invented example reports.", "Example: coverwhy-tests demo")
     demo.add_argument("example", nargs="?", default="diagnose", choices=("diagnose", "compare", "history", "changes"))
     return parser
@@ -357,8 +359,12 @@ def _result(args: argparse.Namespace) -> dict:
         return _demo(args.example)
     if not args.tests and not args.coverage:
         raise ReportError("give --tests OLD NEW, --coverage OLD NEW, or both")
+    if not args.tests and (args.base_file_root is not None or args.head_file_root is not None):
+        raise ReportError("--base-file-root and --head-file-root apply only with --tests OLD NEW")
     coverage = _coverage(*args.coverage) if args.coverage else None
-    tests = triage.compare_runs(*map(triage.read_run, args.tests)) if args.tests else None
+    tests = (triage.compare_runs(triage.read_run(args.tests[0], file_root=args.base_file_root),
+                                 triage.read_run(args.tests[1], file_root=args.head_file_root))
+             if args.tests else None)
     return triage.combine(coverage, tests)
 
 

@@ -82,6 +82,8 @@ Aggregate coverage deltas hide real causes:
 
 Open the [live browser UI](https://shoubhitroy-create.github.io/coverwhy/) or open `docs/index.html` locally.
 
+For PHP projects, see [the PHPUnit report workflow](docs/phpunit-diagnostics.md) for saving and comparing JUnit and Cobertura reports.
+
 The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura reports. The page also reads JUnit test reports: one run, two runs, or tests and coverage together. Choose **Coverage** for the steps below.
 
 - Press **Try the demo**, or pick an example: less code measured (40% to 80%), more code measured (80% to 40%), same percentage with changed counts, or a real regression. Python examples are under **More examples**.
