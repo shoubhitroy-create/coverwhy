@@ -1,5 +1,6 @@
 """Bounded lexical hints only. Never import, expand or execute configuration."""
 
+import json
 import re
 from pathlib import PurePosixPath
 
@@ -13,6 +14,10 @@ _PROJECT_FILES = {
     "setup.cfg",
     ".coveragerc",
     "package.json",
+    "composer.json",
+    "phpunit.xml",
+    "phpunit.xml.dist",
+    "phpunit.dist.xml",
     "pom.xml",
     "build.gradle",
     "build.gradle.kts",
@@ -36,6 +41,7 @@ _EXAMPLES = {
     "go test": "Add -coverprofile=coverage.out to your go test invocation.",
     "jest": "For Jest, add --coverage --coverageReporters=lcov.",
     "vitest": "For Vitest, enable coverage with --coverage --coverage.reporter=lcov.",
+    "PHPUnit": "With a configured coverage driver, add --log-junit and --coverage-cobertura to your usual PHPUnit invocation.",
     "dotnet test": 'If Coverlet collector is installed, add --collect:"XPlat Code Coverage" to dotnet test.',
 }
 
@@ -72,15 +78,16 @@ _RUNNERS = {
     "vitest": r"\bvitest\b(?![-.])",
     "npm test": r"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b",
     "Maven": r"maven-surefire-plugin",
+    "PHPUnit": r"(?<![\w-])phpunit(?:\.phar|\.bat)?(?:\s|$|['\"])",
     "Gradle": r"usejunitplatform\s*\(",
 }
 _REPORT_FLAGS = {
     "coverage-py": r"\bcoverage3?\s+json\b|--cov-report[=\s]+json\b",
-    "cobertura": r"\bcoverage3?\s+xml\b|--cov-report[=\s]+xml\b|\bcobertura\b",
+    "cobertura": r"\bcoverage3?\s+xml\b|--cov-report[=\s]+xml\b|--coverage-cobertura(?:[=\s]|$)|\bcobertura\b",
     "lcov": r"\bcoverage3?\s+lcov\b|--cov-report[=\s]+lcov\b|['\"]lcov(?:only)?['\"]"
     r"|(?:reporters?|reporter)\s*[=:]\s*lcov\b",
     "go": r"(?<!\w)-coverprofile[=\s]+[^\s]",
-    "junit": r"--junit-?xml(?:[=\s]|$)|\bjest-junit\b|\bjunitxml\b|"
+    "junit": r"--junit-?xml(?:[=\s]|$)|--log-junit(?:[=\s]|$)|\bjest-junit\b|\bjunitxml\b|"
     r"(?:reporters?|logger)\s*[=:]\s*['\"]?junit\b|['\"]junit['\"]",
 }
 _SCOPE = re.compile(
@@ -127,6 +134,39 @@ def analyze(path: str, data: bytes) -> dict:
     except UnicodeError:
         guidance.append("Configuration is not UTF-8. Inspect it manually.")
         return result()
+
+    name = PurePosixPath(path.lower().replace("\\", "/")).name
+    is_phpunit_xml = name in {"phpunit.xml", "phpunit.xml.dist", "phpunit.dist.xml"}
+    if name == "composer.json":
+        # Dependency declarations and prose are not executable script evidence.
+        # Parse the bounded JSON, then inspect top-level script strings only.
+        try:
+            config = json.loads(text, parse_int=lambda _: 0, parse_float=lambda _: 0)
+            scripts = config.get("scripts", {}) if isinstance(config, dict) else {}
+            lines: list[str] = []
+            if isinstance(scripts, dict):
+                for value in scripts.values():
+                    values = value if isinstance(value, list) else [value]
+                    lines.extend(v for v in values if isinstance(v, str))
+            text = "\n".join(lines)
+        except (ValueError, RecursionError):
+            guidance.append("Composer configuration is not valid JSON. Inspect it manually.")
+            return result()
+    if is_phpunit_xml:
+        # Only a lexical hint: do not parse entities, resolve schemas, or read
+        # any outputFile path. Strip comments, including unfinished comments.
+        text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
+        if re.search(r"<phpunit(?:\s|>)", text):
+            commands.add("PHPUnit")
+        if re.search(r"<junit\b[^<>]{0,4096}\boutputfile\s*=", text):
+            outputs.add("junit")
+        if re.search(r"<cobertura\b[^<>]{0,4096}\boutputfile\s*=", text):
+            outputs.add("cobertura")
+        if re.search(r"<(?:clover|openclover)\b", text):
+            guidance.append("Clover is not Cobertura XML. Export Cobertura instead.")
+        # Do not infer exports from arbitrary attributes, schema names, prose,
+        # or the generic 'cobertura' marker used for CI commands.
+        text = ""
 
     artifact, xplat, unsupported, skipped, transient = False, False, False, False, False
     # Package descriptions, keywords and dependencies do not configure
@@ -205,6 +245,14 @@ def analyze(path: str, data: bytes) -> dict:
         guidance.append(
             "Check build/test-results/test/TEST-*.xml for each Gradle project."
         )
+    if "PHPUnit" in commands:
+        guidance.append(
+            "Keep PHPUnit selection, PHP and coverage-driver versions, source filters and includeUncoveredFiles equivalent."
+        )
+        if "junit" not in outputs:
+            guidance.append("Use --log-junit for a saved JUnit report.")
+        if "cobertura" not in outputs:
+            guidance.append("Use --coverage-cobertura with a configured compatible coverage driver.")
     if unsupported:
         guidance.append(
             "Check for unsupported OpenCover, JaCoCo or TRX output. Verify the actual XML format."

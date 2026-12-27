@@ -226,6 +226,37 @@ def main():
                              ("opposed outcomes", suite(case("a", "<skipped/>", attrs='classname="c" status="failed"'))),
                              ("malformed skip", suite(case("a"), ' skipped="bad"'))):
             check_two("outcome integrity: " + label, good, other.encode())
+        # Representative PHPUnit/ParaTest reports. The leading anonymous frame
+        # stays in the key, while the class suite and case attrs prove identity.
+        def php_run(outcome="", *, wrapper="", cls=r"Shop\CartTest", classname="Shop.CartTest",
+                    file="/app/tests/CartTest.php", assertions="1", duplicate=False,
+                    child=None, inner_wrapper=""):
+            attrs = f'class={quoteattr(cls)} classname={quoteattr(classname)} file={quoteattr(file)} assertions={quoteattr(assertions)}'
+            body = case("testTotal with data set #0", outcome, attrs)
+            if duplicate:
+                body += body
+            if inner_wrapper:
+                body = '<testsuite>' + body + '</testsuite>'
+            return (f'<testsuites><testsuite name={quoteattr(wrapper)}><testsuite name={quoteattr(cls if child is None else child)}>'
+                    + body + '</testsuite></testsuite></testsuites>').encode()
+
+        base = php_run()
+        valid = check_two("PHPUnit anonymous outer: new skip", base, php_run("<skipped/>"))
+        assert valid["ok"]["counts"]["newly_skipped"] == 1
+        assert valid["ok"]["counts"]["ambiguous"] == 0
+        for label, kwargs in (("bad class", {"classname": "Elsewhere.CartTest"}),
+                              ("mismatched class suite", {"child": "Different"}),
+                              ("non-PHP file", {"file": "/app/tests/CartTest.txt"}),
+                              ("missing assertions", {"assertions": ""}),
+                              ("newline assertions", {"assertions": "1\n"}),
+                              ("control in filename", {"file": "/app/tests/Cart\tTest.php"}),
+                              ("duplicate", {"duplicate": True}),
+                              ("nested anonymous", {"inner_wrapper": "yes"})):
+            old = php_run(**kwargs)
+            new = php_run("<skipped/>", **kwargs)
+            uncertain = check_two("PHPUnit negative control: " + label, old, new)
+            assert uncertain["ok"]["counts"]["newly_skipped"] == 0
+            assert uncertain["ok"]["counts"]["ambiguous"] > 0
         for encoding in ("utf-16", "iso-8859-1", "utf-8-sig"):
             text = f'<?xml version="1.0" encoding="{encoding.replace("-sig", "")}"?>' + suite(case("caf\u00e9", failure("na\u00efve")))
             check_one(encoding, text.encode(encoding))
