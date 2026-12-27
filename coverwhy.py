@@ -254,6 +254,30 @@ def _resolve_coverage_py_entry(file_path, entry, legacy):
     return eff_exec, miss_lines, excl_lines, has_excl, cov, miss, tot, excl_count
 
 
+def _unsupported_coverage_json_hint(data):
+    """Recognize unsupported coverage reports, without accepting their metrics."""
+    if data.get("type") == "llvm.coverage.json.export" and isinstance(data.get("data"), list):
+        return ("this looks like LLVM coverage JSON (not supported); "
+                "export LCOV using llvm-cov export --format=lcov with the same binary and profile")
+    # Coverlet JSON is modules -> source documents -> classes -> methods. Require
+    # a real method-shaped leaf and an assembly filename, not just a generic
+    # Lines field or a coverage.json filename. Empty/ambiguous objects are not named.
+    for module_name, documents in data.items():
+        if not module_name.lower().endswith((".dll", ".exe")) or not isinstance(documents, dict):
+            continue
+        for classes in documents.values():
+            if not isinstance(classes, dict):
+                continue
+            for methods in classes.values():
+                if not isinstance(methods, dict):
+                    continue
+                if any(isinstance(method, dict) and isinstance(method.get("Lines"), dict)
+                       and isinstance(method.get("Branches"), list) for method in methods.values()):
+                    return ("this looks like Coverlet JSON (not supported); "
+                            "configure Coverlet to emit Cobertura XML or LCOV and compare those reports")
+    return None
+
+
 def _other_json_hint(data):
     """Name another tool's JSON report, only where its structure is unmistakable."""
     entries = list(data.values())
@@ -277,6 +301,9 @@ def _parse_python_data(data):
 
     meta = data.get("meta")
     if not isinstance(meta, dict):
+        unsupported = _unsupported_coverage_json_hint(data)
+        if unsupported:
+            raise ValueError(unsupported)
         hint = _other_json_hint(data)
         raise ValueError("missing or invalid 'meta' object in coverage.py JSON" + (f": {hint}" if hint else ""))
     if "format" in meta:
@@ -1237,7 +1264,14 @@ def render_pair(report, *, by_package=False):
     print(f"{_format_score(report['before'])} -> {_format_score(report['after'])} {unit}  {report['delta_pp']:+.3f} pp")
     eb = report.get("excluded_before", 0)
     ea = report.get("excluded_after", 0)
-    if report["before"] != report["after"] or eb != ea:
+    import diagnose
+
+    if diagnose.coverage_evidence_uncertain(report):
+        print(f"Warning: {diagnose.COVERAGE_EVIDENCE_WARNING}")
+    # Preserve historical Go output; equal-count line comparisons must still
+    # disclose that an aggregate ratio cannot prove equal covered identities.
+    if (report["before"] != report["after"] or eb != ea or
+            report.get("format") in ("coverage-py", "lcov", "cobertura", "jacoco", "clover")):
         print(explain_delta(report))
     if ("excluded_before" in report or "excluded_after" in report) and (eb or ea):
         print(f"Excluded lines: {eb} -> {ea}")
@@ -1480,6 +1514,8 @@ def _html_pair_section(report, heading=None):
         "</div>"
     )
     verdict = _html_escape(explain_delta(report))
+    if "diagnosis" not in report and diagnose.coverage_evidence_uncertain(report):
+        parts.append(f'<p class="notice">{_html_escape(diagnose.COVERAGE_EVIDENCE_WARNING)}</p>')
     if "diagnosis" in report:
         parts.append(f'<p class="verdict {cls}" style="background:{bg}"><strong>{label}:</strong> {verdict}</p>')
     else:

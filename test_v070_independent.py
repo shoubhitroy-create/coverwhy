@@ -333,7 +333,14 @@ class Compatibility(Base):
                     lambda m: m[1] + (b"neg" if m[3] == b"-" else b"pos") + m[2] + m[3],
                     html,
                 )
-            results.append((done.returncode, done.stdout, html,
+            stdout = done.stdout
+            if script == ROOT / "coverwhy.py":
+                # Permit only the new exact equal-count line identity caveat. All other
+                # stdout bytes, HTML, stderr and exit codes must still match the old CLI.
+                stdout = re.sub(
+                    rb"^No net change in covered \(\d+\) or total measured \(\d+\) executable lines\. "
+                    rb"Line identity is unknown without source/diff data\.\n", b"", stdout, flags=re.M)
+            results.append((done.returncode, stdout, html,
                             kept if stderr and done.returncode < 2 else None))
         self.assertEqual(results[0], results[1], args)
 
