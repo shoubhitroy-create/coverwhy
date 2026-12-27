@@ -188,5 +188,21 @@ class DataclassOrder(Review):
         self.counts("dataclass-fields", text, text, status="limited_evidence", unresolved_before=1)
 
 
+class OtherAssertSpellings(Review):
+    TEXT = "class TestX(TestCase):\n    def test_a(self):\n        self.{}(f(), int)\n        assert f()\n"
+
+    def test_removed_or_added_call_is_a_change(self):
+        for name in ("assertIsInstance", "assertAlmostEqual", "assertContains", "assert_shape"):
+            with self.subTest(name):
+                result = self.counts("test-assertion-sites", self.TEXT.format(name), self.TEXT.format("call"), changed=1)
+                self.assertEqual(result["rows"][0]["before"]["other_self_assert_spelling"], 1)
+                self.assertNotIn("known_self_assertion_spelling", result["rows"][0]["before"])
+
+    def test_helper_names_are_not_assertions(self):
+        for name in ("assertion_helper", "asserts", "assert_", "reassertAll"):
+            with self.subTest(name):
+                self.counts("test-assertion-sites", self.TEXT.format(name), self.TEXT.format("call"), same=1)
+
+
 if __name__ == "__main__":
     unittest.main()

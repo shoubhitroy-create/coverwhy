@@ -2,6 +2,7 @@
 from __future__ import annotations
 import ast
 from collections import Counter
+import re
 from .core import Source, Evidence, Fn, definitions, own_nodes, qualified, shape
 
 def collected_classes(s: Source) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
@@ -221,6 +222,7 @@ def fixture_usage(s: Source) -> Evidence:
                 if identity not in e.records:e.add(identity,True,{"explicit_fixture_marker":True},fn.lineno)
     return e
 
+_OTHER_ASSERT=re.compile(r"assert(?:[A-Z]|_[A-Za-z0-9])\w*")
 def assertion_shapes(s: Source) -> Evidence:
     e,rows=test_members(s)
     known={"assertEqual","assertNotEqual","assertTrue","assertFalse","assertIs","assertIsNone","assertIn","assertNotIn","assertGreater","assertLess"}
@@ -228,8 +230,10 @@ def assertion_shapes(s: Source) -> Evidence:
         counts: Counter[str]=Counter()
         for n in own_nodes(fn):
             if isinstance(n,ast.Assert):counts["bare_assert"]+=1
-            elif isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name) and n.func.value.id=="self" and n.func.attr in known:
-                counts["known_self_assertion_spelling"]+=1
+            elif isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name) and n.func.value.id=="self":
+                if n.func.attr in known:counts["known_self_assertion_spelling"]+=1
+                # assertIsInstance, assertContains, assert_ok: visible, not vouched for.
+                elif _OTHER_ASSERT.fullmatch(n.func.attr):counts["other_self_assert_spelling"]+=1
         if counts:e.add(key,dict(counts),dict(counts),fn.lineno)
     return e
 
