@@ -151,3 +151,4 @@ Wave check at 10:38 UTC on 26 December 2026. Five qualified among 50 screened. T
 
 - [matthew-dresden/devbench #33](https://github.com/matthew-dresden/devbench/issues/33) · matthew-dresden · Codex Python · Reserved for manual draft. Controlled coverage.py shard-inventory check. No submission recorded.
 - [TolgaUyanik/PandasTa #592](https://github.com/TolgaUyanik/PandasTa/issues/592) · TolgaUyanik · Codex Python · Reserved for manual draft. Native pytest collection-skip control. No submission recorded.
+- [s3ntin3l8/runway-ai-usage-tracker #1719](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1719) · s3ntin3l8 · Codex Python · Reserved for manual draft. Native coverage.py scope-control check. No submission recorded.
