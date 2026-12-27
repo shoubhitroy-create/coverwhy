@@ -58,6 +58,8 @@ class ServiceReliability(unittest.TestCase):
         self.assertEqual(o["listed_over_budget_windows"],1)
         self.assertEqual(o["windows"][0]["rate_limited"],7)
         d=fixture("rate-limit-window-accounting");d["data"]["windows"][0]["unknown"]=1
+        self.assertTrue(analyze(d)["observations"]["windows"][0]["admissions_exceed_limit"])
+        d["data"]["windows"][0]["admitted"]=10
         self.assertIsNone(analyze(d)["observations"]["windows"][0]["admissions_exceed_limit"])
 
     def test_deadlines(self):
