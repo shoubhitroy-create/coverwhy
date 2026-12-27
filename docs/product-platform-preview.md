@@ -234,3 +234,8 @@ operation and is not routed through this offline preview.
 
 The integration preserves original source branches and their tests. It
 is a review candidate, not an authorization to merge or publish.
+
+The separately developed additional diagnostic family preview is documented in
+[experimental local diagnostics](first-wave-local-preview.md). It does not
+change the existing released coverage or test interfaces, and requires
+verified candidate packaging and native platform evidence before any release.

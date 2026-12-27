@@ -1,0 +1,5 @@
+101 openat(AT_FDCWD, "/PRIVATE_CANARY_REPORT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+101 openat(AT_FDCWD, "/PRIVATE_CANARY_REPORT", O_RDONLY|O_CLOEXEC) = 3
+101 openat(AT_FDCWD, "PRIVATE_CANARY_RELATIVE", O_RDONLY) = -1 EACCES (Permission denied)
+101 openat(12, "PRIVATE_CANARY_RELATIVE", O_RDONLY) = 4
+101 +++ exited with 0 +++

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "workflow": "omitted-defaults",
+  "complete": true,
+  "evidence": {
+    "client_assumptions": [
+      {
+        "operation": "PRIVATE_INTEROP_CANARY",
+        "parameter": "limit",
+        "fallback_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "server_defaults": [
+      {
+        "operation": "PRIVATE_INTEROP_CANARY",
+        "parameter": "limit",
+        "fallback_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "omitted_parameters": [
+      {
+        "operation": "PRIVATE_INTEROP_CANARY",
+        "parameter": "limit"
+      }
+    ]
+  }
+}

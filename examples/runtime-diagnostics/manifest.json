@@ -1,0 +1,808 @@
+{
+  "schema": "coverwhy-runtime-workflow-manifest-v1",
+  "base_tree": "f9ee6749fbe9339d46df66a76650ed67fbfde432",
+  "batch": "audit_replacements_after_10",
+  "count": 100,
+  "workflows": [
+    {
+      "workflow": "accelerator-activity-overlap",
+      "question": "Did the selected accelerator's recorded compute and copy intervals overlap or leave time uncovered in the capture?",
+      "limit": "Explicit same-device clock intervals. Union of recorded activities is not hardware utilization or missing activity proof; compute/copy can overlap, different devices are not summed into wall time.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "accelerator-activity-overlap.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "accelerator-launch-fence-delay",
+      "question": "Where is observed elapsed time between explicit accelerator submission, kernel start/end and fence observation?",
+      "limit": "Saved timestamps in a single caller-attested clock and operation association. Pre-start and post-end gaps are not proven driver work or actual exclusive waiting; no synchronization inferred.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "accelerator-launch-fence-delay.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "alert-pending-timer-evidence",
+      "question": "Did recorded alert firing events occur before, during, or after an explicitly known sustained breach and pending interval?",
+      "limit": "Explicit condition-breach and evaluator firing records on a shared clock. Continuous [start,end) breach and configured pending delay only; no sampling inference, alert rules or live notifications.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "alert-pending-timer-evidence.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "async-task-lifecycle",
+      "question": "Which explicitly tracked asynchronous tasks were still unfinished when their parent completed or when the observation ended?",
+      "limit": "Only saved task identities and explicit parent/creation/completion records. A child continuing after parent may be intentional detached work; no cancellation or leak is inferred, missing links stay unknown.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "async-task-lifecycle.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "availability-intervals",
+      "question": "How much of a declared incident window has recorded up, down or unknown availability?",
+      "limit": "Only explicitly observed statuses in nonoverlapping segments count. Gaps are unknown, not uptime. Objective comparison is not an SLA or externally verified availability.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "availability-intervals.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "batch-formation-filling",
+      "question": "Are recorded batch dispatches under-filled or waiting for the configured size/timeout trigger?",
+      "limit": "Explicit batch membership, arrival and dispatch timestamps plus declared trigger and maximum size. This examines observed formation wait, not processing latency, queue capacity or inferred batching policy.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "batch-formation-filling.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "buddy-high-order-availability",
+      "question": "Do saved free-page block counts contain enough blocks at or above a caller-selected allocation order despite high total free pages?",
+      "limit": "Linux /proc/buddyinfo free blocks by order, explicit page size. A listed higher-order block may be split; zone policies, reclaim and actual allocation success remain unknown.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "buddy-high-order-availability.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "cache-miss-overlap",
+      "question": "Were multiple recorded backend fetch intervals for the same opaque cache key overlapping, an observed stampede candidate?",
+      "limit": "Only explicit cache miss fetches with matching opaque identities. Half-open interval overlap is not causal proof of duplicate upstream work or a cache implementation defect.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "cache-miss-overlap.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "cacheline-ownership-transfer-observations",
+      "question": "Which explicitly captured cacheline identity groups had recorded coherence/ownership-transfer samples across multiple distinct declared objects?",
+      "limit": "Opaque cacheline and object IDs plus normalized recorded local/remote HITM sample counts. These are selected profiler observations, not proven false sharing, physical addresses, memory controller traffic or causal slowdown.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "cacheline-ownership-transfer-observations.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "cgroup-ancestor-memory-headroom",
+      "question": "Is a cgroup's effective memory headroom bounded by an ancestor's recorded finite limit rather than its own?",
+      "limit": "Explicit ordered root-to-leaf hierarchy, current gauge and finite/unbounded limits. Parent accounting already includes descendants; never sum hierarchy gauges or guarantee allocation.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "cgroup-ancestor-memory-headroom.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "cgroup-cpu-throttling",
+      "question": "Did a cgroup spend more recorded periods CPU-throttled than expected?",
+      "limit": "cpu.stat counters are elapsed-window observations, throttled_usec can aggregate concurrent throttles; never a percent of wall time. Quota is entitlement, not actual available CPU.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "cgroup-cpu-throttling.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "cgroup-io-limit-observations",
+      "question": "Did recorded cgroup device I/O rates exceed their explicitly saved, unchanged finite io.max limits over the selected window?",
+      "limit": "Cgroup v2 io.stat counters and fully supplied io.max records. Rates may exceed configured limits in short windows or with changing/leaky scope; this is not enforcement or throttling proof.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "cgroup-io-limit-observations.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "cgroup-memory-events",
+      "question": "Did cgroup memory pressure escalate to limit/OOM events despite a similar current gauge?",
+      "limit": "memory.events counts events (not process/task identity); memory.current is a point-in-time gauge; one recorded OOM kill does not establish application root cause.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "cgroup-memory-events.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "cgroup-task-limit-events",
+      "question": "Did cgroup PIDs accounting record denied task creation while the current task gauge remained within the configured limit?",
+      "limit": "pids.current counts tasks, pids.events max counts limit hits. A max event is not an identified failed application fork or thread; a gauge snapshot misses transient saturation.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "cgroup-task-limit-events.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "circuit-breaker-dwell",
+      "question": "How long was the observed circuit breaker open, half-open or closed, and how often did it transition?",
+      "limit": "Explicit ordered state transitions within one clock and one breaker identity. An initial unknown state stays unknown. Reopenings are state observations, not proof of service outage or flapping cause.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "circuit-breaker-dwell.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "classloader-runtime-retention",
+      "question": "Did saved distinct runtime class-loader identities continue to retain class definitions or disappear between captures?",
+      "limit": "Class-loader identity and loaded-class count explicitly supplied from same runtime epoch; disappeared records are unobserved loaders, not proof of unloading or leak.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "classloader-runtime-retention.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "clock-offset-bound-review",
+      "question": "Can saved clock-offset uncertainty bounds establish that two recorded hosts differ beyond a caller-specified tolerance?",
+      "limit": "Offsets and error bounds are supplied measurements, not inferred or probed. Pairwise intervals are conservative arithmetic; measurement assumptions and real synchronization cannot be certified.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "clock-offset-bound-review.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "connection-pool-acquire",
+      "question": "Did saved connection-pool requests wait, time out or overlap at the configured pool capacity?",
+      "limit": "Explicit request/checkout/release times and configured pool size. Borrowed intervals are only observed occupancy, not measured complete resource usage; a timeout does not prove capacity was its cause.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "connection-pool-acquire.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "conntrack-insertion-pressure",
+      "question": "Did saved connection tracking table capacity appear tight while insertion failures or early evictions accumulated?",
+      "limit": "Explicit same-scope aggregate nf_conntrack table gauges and event counts. Counters may overlap; a failure is recorded state-table evidence, not an attack, dropped connection cause or safe configuration change.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "conntrack-insertion-pressure.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "consumer-offset-lag",
+      "question": "Which saved consumer partitions are behind the exclusive log end, between paired snapshots?",
+      "limit": "Offsets are producer-supplied exclusive next positions, not message counts or time lag. Exact partition and epoch matching; compaction/gaps and consumer completion are not inferred.",
+      "evidence": "synthetic explicit saved distributed-runtime fixture",
+      "example": "consumer-offset-lag.json",
+      "tests": "test_runtime_overnight_04"
+    },
+    {
+      "workflow": "cpu-frequency-residency",
+      "question": "In which saved CPU frequency bins did observed residency-counter time accumulate, rather than relying on a single current frequency?",
+      "limit": "Explicit per stable CPU/policy frequency residency counts in matching producer time units. Weighted frequency is over listed residency counts, not measured actual CPU cycles, CPU utilization or throttling cause.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "cpu-frequency-residency.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "cpu-placement-entitlement",
+      "question": "Which explicitly saved requested CPU affinity entries are outside the recorded effective online placement, and is finite cgroup quota narrower still?",
+      "limit": "Explicit CPU lists and cpu.max entitlement; intersection arithmetic does not measure scheduler policy, CPU speed, latency or actual entitlement guarantees.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "cpu-placement-entitlement.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "cpu-work-unit-efficiency",
+      "question": "Did measured CPU resource consumption per explicitly completed work unit change despite different total workloads?",
+      "limit": "Explicit CPU microseconds (not wall time) and business-work unit counts. Same work-unit definition, measurement scope and instrumentation are asserted; scope changes/zero completions cannot establish a regression.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "cpu-work-unit-efficiency.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "deadline-propagation",
+      "question": "Did a saved child operation carry a later deadline than its parent or finish after its own explicit deadline?",
+      "limit": "Only exact explicitly linked operation IDs sharing a declared clock. Deadline ordering and finish overrun are observations; unknown deadlines/finishes, missing parents and cycles are inconclusive, not a causal latency trace.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "deadline-propagation.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "descriptor-lifetime-kind-retention",
+      "question": "Which explicitly stable descriptor lifetime identities remain listed, disappear or change target kind across two saved process inventories?",
+      "limit": "Caller supplies descriptor lifetime identity, not a reusable fd number. Continued listing is not a leaked file; absent identities not proven closed. Kind counts refer to selected inventory only.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "descriptor-lifetime-kind-retention.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "dirty-writeback-accounting",
+      "question": "Are saved dirty/writeback gauges accumulating while the kernel's dirtied/written-page counters show different observed volumes?",
+      "limit": "Gauge values and page counters measure different concepts; no assuming every dirty page was flushed, filesystem durability or causal relation. Page size explicit.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "dirty-writeback-accounting.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "energy-counter-wrap",
+      "question": "What observed energy and mean power follow from one same-domain saved energy counter with explicit wrap allowance?",
+      "limit": "RAPL-like microjoule counter range is exclusive modulus. A decrease is unknown unless same-domain continuity and an increment strictly smaller than the modulus are explicitly attested; no wall-meter or energy attribution.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "energy-counter-wrap.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "ephemeral-port-observed-occupancy",
+      "question": "How many distinct observed local port numbers fall in the explicitly selected ephemeral range, separating the explicitly reserved port set?",
+      "limit": "A selected namespace/address/protocol socket snapshot, not a port scan. Ports can be reused across remote tuples and reservation/binding rules; unobserved port numbers are not guaranteed allocatable.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "ephemeral-port-observed-occupancy.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "event-loop-referenced-handles",
+      "question": "Which saved active handle categories remain referenced after the caller says logical work completed?",
+      "limit": "Explicit caller-provided normalized handle inventory with reference state. Referenced handles may keep an event loop alive but observation is not a browser/Node process exit or guaranteed cause.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "event-loop-referenced-handles.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "event-loop-utilization",
+      "question": "How much of the saved event-loop active/idle accounting interval was observed active?",
+      "limit": "Explicit cumulative active and idle microseconds (e.g. normalized Node ELU values without invented precision). Active loop time is not CPU time or latency; resets and measurement gaps remain unknown.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "event-loop-utilization.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "event-watermark-lateness",
+      "question": "Which observed events arrived after their explicitly recorded event-time watermark or with clock-inconsistent timestamps?",
+      "limit": "Event, ingest and watermark times must be supplied in shared units/clock semantics. A late observation does not imply it was dropped; no watermark computation, clock synchronization or inferred source lag.",
+      "evidence": "synthetic explicit saved distributed-runtime fixture",
+      "example": "event-watermark-lateness.json",
+      "tests": "test_runtime_overnight_04"
+    },
+    {
+      "workflow": "execution-device-fallback",
+      "question": "Which explicitly expected accelerated operations recorded execution on a different device class or an unknown fallback?",
+      "limit": "Saved per-operation expected/actual device categories and reason category; not inferred from hardware name or measured speed. A CPU execution may be intentional; no model or code execution.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "execution-device-fallback.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "explicit-cold-start-cost",
+      "question": "How do explicitly marked cold versus warm completed invocation latency and included startup time differ in the saved receipts?",
+      "limit": "No inference of cold start from first invocation; caller marks regime and included startup duration. Distributions are observed selected requests, not evidence warm/cold cause or statistical significance.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "explicit-cold-start-cost.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "explicit-veth-peer-accounting",
+      "question": "Do explicitly mapped virtual link peer counters show different recorded transmit versus peer receive byte deltas?",
+      "limit": "Exact caller-paired veth endpoints and counters; direction differs per side and overhead/capture windows can diverge. Difference is accounting evidence, not packet loss or proof of peer identity.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "explicit-veth-peer-accounting.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "filesystem-block-inode-pressure",
+      "question": "Is a saved filesystem running out of inodes before usable blocks, or vice versa?",
+      "limit": "Explicit statvfs-like values distinguish free and caller-available blocks/inodes; reserved space is not used space. A snapshot is not a quota guarantee, and no filesystem scan is performed.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "filesystem-block-inode-pressure.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "gc-pause-observed-time",
+      "question": "How much of a selected runtime window intersects recorded stop-the-world GC pause intervals?",
+      "limit": "Only explicitly stop-the-world intervals count; concurrent GC work is separate, overlapping pauses not added to wall time. No inferred pause cause or impact on user requests.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "gc-pause-observed-time.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "go-heap-release-accounting",
+      "question": "Is saved Go runtime heap reservation mostly in-use, idle retained by the runtime, or released to the operating system?",
+      "limit": "Explicit runtime.MemStats HeapSys/HeapIdle/HeapInuse/HeapReleased/HeapAlloc at matching interpretation. Idle minus released is runtime-retained idle, not process RSS or guaranteed reusable physical pages.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "go-heap-release-accounting.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "hardware-counter-event-ratios",
+      "question": "Do compatible fully running hardware-counter receipts show a different instructions-per-cycle, branch miss or cache miss ratio?",
+      "limit": "Explicit unscaled event counts and time_enabled/time_running. Do not divide multiplexed/partial hardware counts, infer CPU frequency, compare differently scoped counters, or claim statistical significance.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "hardware-counter-event-ratios.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "host-device-transfer-accounting",
+      "question": "How many bytes and measured transfer-duration units were recorded moving host-to-device versus device-to-host?",
+      "limit": "Byte sums and individual copy durations from explicit saved receipts. Sum-duration-normalized rate is not aggregate link bandwidth if transfers overlap; no device memory read or inferred hardware limit.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "host-device-transfer-accounting.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "hugetlb-pool-availability",
+      "question": "Does the explicitly saved hugetlb page pool have enough unreserved free hugepages for a stated number of pages?",
+      "limit": "Explicit pool size/free/reserved/surplus/page size gauges for a single hugepage size. Reserved pages are not freely available to new requests; arithmetic is not an allocation or NUMA/permission guarantee.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "hugetlb-pool-availability.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "inflight-time-area-reconciliation",
+      "question": "Does independently saved in-flight occupancy time area reconcile with listed completed request residence durations in a closed observation window?",
+      "limit": "Exact occupancy segments and per-completion durations with declared zero active boundary counts. Not a steady-state Little's law prediction; partial/gapped windows cannot establish equality or service throughput.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "inflight-time-area-reconciliation.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "interrupt-cpu-concentration",
+      "question": "Did recorded interrupt work concentrate on a listed CPU despite an unchanged aggregate interrupt count?",
+      "limit": "Linux /proc/interrupts per-CPU counters; IRQ number+descriptor identity must agree. Counts are interrupts, not CPU time or reason. Scalar ERR/MIS rows omitted.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "interrupt-cpu-concentration.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "ip-fragment-reassembly-events",
+      "question": "Did saved IP protocol counters record fragmentation creation/failure or datagram reassembly activity/failure?",
+      "limit": "Linux /proc/net/snmp Ip counters. Fragment pieces, reassembly requests and completed datagrams are different units; no fabricated reassembly percentage or inferred MTU cause.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "ip-fragment-reassembly-events.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "jit-code-cache-pressure",
+      "question": "Did saved JIT code-cache segments approach their reserved limit while compiler-disable/exhaustion events increased?",
+      "limit": "Explicit code-cache used/committed/reserved gauges and cumulative compiler-disable events. No inference about compilation cause or future capacity, not process heap metrics.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "jit-code-cache-pressure.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "jit-deoptimization-observations",
+      "question": "Which explicitly observed compiled method identities were deoptimized repeatedly, and which recorded reason categories changed?",
+      "limit": "Saved normalized compilation/deoptimization event identities, not native JIT log parser. Deoptimization may be expected optimization behavior; counts do not establish latency or correctness.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "jit-deoptimization-observations.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "jvm-safepoint-phase-cost",
+      "question": "How did saved JVM safepoint synchronization time compare with the VM-operation phase within explicitly measured safepoints?",
+      "limit": "Normalized externally recorded safepoint phase durations, not GC pause union or exact JVM native parser. Durations within one event must reconcile; no inferred thread-specific synchronization cause.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "jvm-safepoint-phase-cost.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "kernel-slab-object-capacity",
+      "question": "Which saved kernel slab caches have allocated object capacity materially different from active object count?",
+      "limit": "/proc/slabinfo v2.1 fields and explicit page size. Object payload bytes and slab backing pages are different; inactive slots are not proven reclaimable memory or leak.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "kernel-slab-object-capacity.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "ksm-page-sharing-accounting",
+      "question": "How did saved kernel samepage-merging shared-page accounting and approximate additional nominal page bytes coalesced change?",
+      "limit": "Explicit Linux KSM pages_shared, pages_sharing, pages_unshared, pages_volatile gauges and full_scans counter. pages_sharing represents additional pages sharing shared pages; nominal bytes exclude metadata overhead, not measured RSS savings or guarantee.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "ksm-page-sharing-accounting.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "link-carrier-transition-events",
+      "question": "Did a saved link accrue carrier up/down transitions or report changed link speed/duplex gauges?",
+      "limit": "Carrier transition counters and link settings are explicit same-interface observations. Up/down events are not measured outage duration; no inference of cabling, switch or driver fault.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "link-carrier-transition-events.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "linux-cpu-tick-mix",
+      "question": "Did recorded execution mix shift to system, iowait or stolen CPU, or differ across listed cores?",
+      "limit": "Guest and guest_nice are already included in user/nice; never add them to total. iowait may decrease or be unreliable on multicore Linux. Tick shares are not workload latency or CPU entitlement.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-cpu-tick-mix.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "linux-disk-activity",
+      "question": "Is the observed disk activity dominated by I/O wait, transfer volume or increased operation counts?",
+      "limit": "Linux diskstats reports completed requests, 512-byte sectors and accumulated ticks. Mean read/write tick per operation is not a latency distribution; I/O ticks and weighted time are not exclusive wall time. Device aliases are exact major/minor/name.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-disk-activity.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "linux-load-pressure-interpretation",
+      "question": "How do saved Linux load averages, runnable/blocked task gauges and explicit eligible CPU count coexist?",
+      "limit": "loadavg combines runnable and uninterruptible scheduling states and rolling averaging. Normalized load per eligible CPU is descriptive, not CPU utilization or proof CPU rather than I/O is saturated.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "linux-load-pressure-interpretation.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "linux-memory-headroom",
+      "question": "Did kernel-estimated available memory and swap occupancy move even if cached memory looked large?",
+      "limit": "MemAvailable is the Linux kernel estimate, not guaranteed allocatable bytes. Swap occupancy is not swap traffic, and host memory differs from cgroup limits.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-memory-headroom.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "linux-network-interface-errors",
+      "question": "Which recorded interfaces accumulated dropped or errored receives/transmits, and did packet accounting change?",
+      "limit": "Linux /proc/net/dev counters are interface observations, including possible local drops. Drops/errors can overlap and are not proven packet-loss rates; no destination, request or cause is inferred.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-network-interface-errors.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "linux-pressure-stall",
+      "question": "Which CPU, memory or I/O resource recorded time with tasks stalled?",
+      "limit": "Linux PSI total is cumulative microseconds of 'some' or 'full' pressure. They overlap; neither totals nor resource families may be summed as exclusive wall time. avg10/60/300 rolling averages are not comparable intervals.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-pressure-stall.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "linux-vm-reclaim-paging",
+      "question": "Did the kernel record swap-in/out, major faults or page reclaim work in the selected interval?",
+      "limit": "vmstat counters are kernel events/pages; major faults need not be swap. Scan/steal counters cover selected kswapd/direct reclaim only; page size must be explicitly supplied, no storage latency inferred.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "linux-vm-reclaim-paging.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "listener-accept-queue-headroom",
+      "question": "Which saved listening socket's current accept queue is close to its own recorded configured backlog?",
+      "limit": "Explicit listener identity and pending completed-connection queue vs configured backlog (not SYN queue, pool capacity or aggregate ListenDrops). Point samples miss transient pressure.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "listener-accept-queue-headroom.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "load-schedule-latency-bias",
+      "question": "Do saved load-generator receipts show schedule-to-completion latency exceeding actual-start latency, or scheduled work missing?",
+      "limit": "Only explicitly scheduled workload receipts; compare the two intervals without inventing latency for unstarted/unfinished work. This surfaces possible coordinated omission/schedule bias, not a corrected latency distribution.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "load-schedule-latency-bias.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "lock-wait-contention",
+      "question": "Which observed lock identities had waiting acquisitions, timed-out waiters or overlapping exclusive holders?",
+      "limit": "Exact lock identity, explicit read of acquisition/finish intervals, declared exclusive lock semantics only. Waits do not identify the lock owner or deadlock root; missing intervals stay unverified.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "lock-wait-contention.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "managed-gc-fragmentation",
+      "question": "Do saved managed-heap measurements show unused fragmented space and pinned-object observations despite stable heap size?",
+      "limit": "Explicit GCMemoryInfo-like bytes at matching collection points, not allocation trace or process RSS. Fragmented bytes and pinned count do not identify the pin's cause, reclaimability or future OOM.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "managed-gc-fragmentation.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "metric-exemplar-linkage",
+      "question": "Do saved metric exemplars point to listed trace-span identities, and does their timestamp lie within the linked span evidence?",
+      "limit": "Only exact explicit exemplar/trace/span records in one attested clock. Missing sampled traces are not broken instrumentation, and links are not causal proof.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "metric-exemplar-linkage.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "metric-label-cardinality",
+      "question": "Which selected metric families gained unique label combinations or values in one declared label dimension?",
+      "limit": "Saved metric/label inventories, not a scrape or cost estimate. Missing inventories and differing scopes prevent growth conclusions; no metric or label values emitted.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "metric-label-cardinality.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "numa-allocation-locality",
+      "question": "Did saved per-node NUMA counters shift toward allocation on a node other than the requesting CPU's node?",
+      "limit": "Explicit node numastat counters local_node/other_node and hit/miss/foreign separate; these families may overlap. They measure allocation events/pages, not remote access latency or CPU topology.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "numa-allocation-locality.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "oom-victim-record-linkage",
+      "question": "Do explicitly saved kernel OOM victim records link to the caller-selected process lifetime receipt and its stated termination evidence?",
+      "limit": "Kernel victim record and process receipt identities supplied by caller, no global process discovery. Exact linkage does not prove the OOM cause or validate exit-code folklore; unknown or contrary records remain explicit.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "oom-victim-record-linkage.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "open-deleted-file-backing",
+      "question": "How much recorded storage is still attributed to open unlinked file identities, without double-counting descriptors for one inode?",
+      "limit": "Explicit same-filesystem inode lifetime identities, link count and allocated 512-byte blocks. Open unlinked records can explain discrepancies but do not prove disk-space reclamation, actual blocks of sparse/shared files, or deletion safety.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "open-deleted-file-backing.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "post-gc-retention-trend",
+      "question": "Are comparable explicitly completed full-collection heap gauges retaining more bytes at successive captures?",
+      "limit": "Post-GC live/used bytes are producer-reported gauges, not process RSS or leak proof. Compare only full completed cycles with matching declared capacity; no arbitrary allocation attribution.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "post-gc-retention-trend.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "priority-inversion-observation",
+      "question": "Did an explicitly observed higher-priority waiter overlap a lower-effective-priority holder for the same recorded lock?",
+      "limit": "Caller supplies exact recorded holder association, priority order (larger value means higher) and effective priority during the full interval. Overlap is a priority-inversion candidate, not scheduling causality or proof inheritance is disabled.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "priority-inversion-observation.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "process-context-switch-mix",
+      "question": "How did one observed process's voluntary versus involuntary context-switch counts change?",
+      "limit": "Saved process /proc/PID/status fields only; caller must attest stable process identity (not PID alone). Counters are switches, not wait time or scheduler causes.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "process-context-switch-mix.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "process-fd-pressure",
+      "question": "Is a saved process file-descriptor count near its own recorded open-file soft limit, not the system limit?",
+      "limit": "Open descriptors must be explicitly counted; /proc/PID/status FDSize is allocated slots and not accepted as open count. Point snapshots do not measure churn or descriptor leak.",
+      "evidence": "synthetic documented accounting fixture",
+      "example": "process-fd-pressure.json",
+      "tests": "test_runtime_overnight_01"
+    },
+    {
+      "workflow": "process-logical-storage-io",
+      "question": "Did an explicit process's logical read/write traffic differ from recorded backing-storage byte accounting?",
+      "limit": "Linux /proc/PID/io fields: rchar/wchar are logical syscall bytes, read_bytes/write_bytes are storage accounting; cancelled_write_bytes may reflect removed dirty data. Ratios are not cache-hit rates or durable bytes.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "process-logical-storage-io.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "process-memory-accounting",
+      "question": "Did one stable process's private resident bytes or proportional shared memory diverge from its total RSS?",
+      "limit": "Saved Linux smaps_rollup selected kB counters. PSS is proportional accounting, private clean/dirty are observed private bytes; RSS includes shared pages. Shared resident bytes are not unique across processes, and a snapshot is not a leak.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "process-memory-accounting.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "process-numa-resident-placement",
+      "question": "How much explicitly saved resident mapping evidence lies on nodes outside a caller-declared preferred NUMA node set?",
+      "limit": "Caller provides per-mapping page-size and exact node resident page counts from selected normalized evidence. These are observed mapped pages, not unique physical bytes, allocation counters, remote access latency or topology discovery.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "process-numa-resident-placement.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "process-runqueue-wait-accounting",
+      "question": "Did a same-task saved schedstat receipt accumulate time waiting to run rather than time actually running?",
+      "limit": "Linux /proc/PID/schedstat running ns, runqueue waiting ns and timeslice count; stable task identity asserted. Per-task sums may not exhaust observed wall intervals; not I/O wait or application latency.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "process-runqueue-wait-accounting.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "process-self-child-cpu",
+      "question": "Did saved same-process CPU ticks accumulate in the process itself or its waited-for children?",
+      "limit": "Linux /proc/PID/stat fields and explicit clock ticks per second. CPU times can exceed wall interval on multicore and waited children accumulate on wait; never infer active concurrency or PID stability from ID alone.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "process-self-child-cpu.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "python-gc-collection-yield",
+      "question": "Did selected Python garbage-collector generations record collections with uncollectable objects or changed collected-object yield?",
+      "limit": "Saved gc.get_stats-like cumulative generations with explicit generation IDs. Counts do not establish bytes, pauses, retained object identity or reference-cycle cause; interpreter/collector versions must match.",
+      "evidence": "synthetic normalized runtime mechanism evidence",
+      "example": "python-gc-collection-yield.json",
+      "tests": "test_runtime_overnight_07"
+    },
+    {
+      "workflow": "quorum-observation",
+      "question": "Do explicitly configured voter sets have enough observed eligible members for a majority in each required configuration?",
+      "limit": "This checks arithmetic only, including both sides of explicitly supplied joint membership. Reachability/eligibility observations do not establish agreement, liveness, consensus or a safe reconfiguration.",
+      "evidence": "synthetic explicit saved distributed-runtime fixture",
+      "example": "quorum-observation.json",
+      "tests": "test_runtime_overnight_04"
+    },
+    {
+      "workflow": "rate-limit-window-accounting",
+      "question": "Did recorded allow/limit decisions exceed or approach the declared per-window admission budget?",
+      "limit": "Only explicit nonoverlapping fixed windows and per-window admissions; token-bucket/sliding/distributed algorithms are not inferred. Over-budget observation requires comparable declared fixed-window semantics.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "rate-limit-window-accounting.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "replication-stage-distance",
+      "question": "Where is a matching follower behind the recorded leader log position: receive, durable flush or applied stage?",
+      "limit": "Explicit nonnegative positions in a single caller-attested timeline/epoch. Position differences are bytes or logical units as declared, not time; other epochs or unknown stages cannot be matched.",
+      "evidence": "synthetic explicit saved distributed-runtime fixture",
+      "example": "replication-stage-distance.json",
+      "tests": "test_runtime_overnight_04"
+    },
+    {
+      "workflow": "request-error-budget",
+      "question": "How much declared request-based SLO error budget did the observed attempts consume, including unknown outcomes?",
+      "limit": "Objective in millionths, exact disjoint windows, known successful/failed request observations only. No inferred SLI, forecast, rolling-window independence or SLA claim.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "request-error-budget.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "request-retry-amplification",
+      "question": "How many logical operations produced repeated attempts, and which eventually reported a success versus an unresolved outcome?",
+      "limit": "Attempt ordinals and terminal state are explicitly supplied. Retries are observations, not duplicate traffic inferred from URLs or total duration; identities and error text are withheld.",
+      "evidence": "synthetic explicit saved event fixture",
+      "example": "request-retry-amplification.json",
+      "tests": "test_runtime_overnight_02"
+    },
+    {
+      "workflow": "runtime-wait-for-cycles",
+      "question": "Do explicitly observed actual runtime waiter\u2192holder relationships contain a cycle in one saved wait-for snapshot?",
+      "limit": "Only caller-attested simultaneously observed blocked dependency edges, not static source/dependency architecture, inferred lock ownership or events from different times. A graph cycle is a deadlock candidate, not confirmed progress impossibility.",
+      "evidence": "synthetic explicit saved replacement runtime fixture",
+      "example": "runtime-wait-for-cycles.json",
+      "tests": "test_runtime_overnight_11"
+    },
+    {
+      "workflow": "sample-cadence-gaps",
+      "question": "Which planned telemetry sample slots lack a saved observation, and which arrivals are off-grid or repeated within a slot?",
+      "limit": "An explicitly declared periodic schedule, bounded jitter less than half period. Expected slots are arithmetic; missed observations are not proven exporter failures.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "sample-cadence-gaps.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "sampling-stage-accounting",
+      "question": "Did telemetry capture sample selection versus export-stage drops change across explicitly paired populations?",
+      "limit": "Counts must describe the same explicitly selected population definition and nonoverlapping pipeline stages. Offered, selected, exported and reported dropped counts are not inferred from sampled traces.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "sampling-stage-accounting.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "scrape-target-coverage",
+      "question": "Which explicitly expected telemetry scrape targets lack a current successful receipt or report zero samples?",
+      "limit": "Saved expectations and per-target scrape receipts only. A successful empty scrape is not healthy instrumentation; a missing receipt is not a proven failed scrape.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "scrape-target-coverage.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "softnet-receive-budget",
+      "question": "Which saved CPU softnet rows accumulated network receive-processing drops or time-squeeze events?",
+      "limit": "Linux /proc/net/softnet_stat first three hexadecimal counters, explicit same row/CPU correspondence. Time-squeeze is a budget event, not measured stall duration; no interface attribution or wrap inference.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "softnet-receive-budget.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "syscall-error-accounting",
+      "question": "Which recorded syscall families account for changed call/error proportions across comparable aggregate syscall reports?",
+      "limit": "Explicit issuer-normalized syscall counts (not strace command execution). Error counts are reported returns, not application failures; equal syscall names and scope are caller assertions.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "syscall-error-accounting.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "tcp-flow-congestion-gauges",
+      "question": "Which explicitly matched saved TCP flow changed smoothed RTT, RTO, congestion window or cumulative retransmission events?",
+      "limit": "Caller supplies stable transport-flow identity, not endpoint address guesses. RTT/RTO and congestion window are stack estimates/gauges, not application latency, throughput or causal network diagnosis.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "tcp-flow-congestion-gauges.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "tcp-listen-queue-events",
+      "question": "Did the kernel's saved TCP listener counters record overflows or drops during connection admission?",
+      "limit": "/proc/net/netstat TcpExt ListenOverflows/ListenDrops may overlap and are not summed as failed clients. Aggregate counters cannot name a listener or prove application backlog cause.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "tcp-listen-queue-events.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "tcp-retransmission-observations",
+      "question": "Did the saved TCP stack accumulate retransmitted segments, receive errors or output resets in a comparable interval?",
+      "limit": "/proc/net/snmp TCP counter subset. RetransSegs relative to recorded outbound segments is descriptive, not packet-loss probability, flow attribution or network root cause.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "tcp-retransmission-observations.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "tcp-socket-state-accounting",
+      "question": "Did saved TCP socket allocation, orphan and TIME_WAIT gauges drift, separately from socket memory pages?",
+      "limit": "/proc/net/sockstat TCP fields are gauges with kernel-specific accounting; alloc/inuse/orphan/tw are not disjoint and must not be summed as total sockets. No connection attribution or exhaustion verdict.",
+      "evidence": "synthetic saved native Linux text subset fixture",
+      "example": "tcp-socket-state-accounting.json",
+      "tests": "test_runtime_overnight_05"
+    },
+    {
+      "workflow": "telemetry-resource-identity-collision",
+      "question": "Do distinct explicitly known telemetry resources collapse into the same declared exported identity-key tuple?",
+      "limit": "Caller chooses the identity keys and supplies known distinct resources; this detects exact projected-label collisions/missing identity, not actual exporter aggregation or label semantics.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "telemetry-resource-identity-collision.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "thermal-frequency-events",
+      "question": "Did saved CPU thermal-throttling event counters increase alongside a changed observed frequency/temperature gauge?",
+      "limit": "Explicit same sensor/CPU identities and cumulative throttle counters. Frequency and temperature are point gauges; co-occurrence is not proof of the frequency decision or physical cooling behavior.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "thermal-frequency-events.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "thread-wait-state-drift",
+      "question": "Did recorded thread states shift between explicitly paired runtime snapshots, and which thread identities remain unmatched?",
+      "limit": "Point samples of explicit producer-normalized states are not dwell time or CPU profiling. Threads must be exact stable IDs, not recycled PID assumptions; no causal attribution.",
+      "evidence": "synthetic controlled saved execution fixture",
+      "example": "thread-wait-state-drift.json",
+      "tests": "test_runtime_overnight_03"
+    },
+    {
+      "workflow": "tls-resumption-observations",
+      "question": "Did saved TLS handshake attempts request session resumption, and which observed successful handshakes actually resumed?",
+      "limit": "Explicit saved handshake outcomes, protocol category and measured duration; no session ID, key, certificate, hostname or handshake traffic. Duration distributions describe listed samples, not causality or security validity.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "tls-resumption-observations.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "trace-context-hop-continuity",
+      "question": "Did explicitly correlated send and receive receipts preserve the transmitted trace context across service hops?",
+      "limit": "Connections are matched only by explicitly shared caller correlation ID. Expected direct-parent trace/span propagation is an asserted policy; missing or mismatched contexts are not reconstructed from timestamps.",
+      "evidence": "synthetic explicit saved telemetry-integrity fixture",
+      "example": "trace-context-hop-continuity.json",
+      "tests": "test_runtime_overnight_06"
+    },
+    {
+      "workflow": "transparent-hugepage-fallbacks",
+      "question": "Did saved Linux THP counters record more fault fallback or collapse-allocation failure events than successful attempts?",
+      "limit": "Explicit vmstat THP counter subset. Fault/collapse/split groups have independent event denominators; no claim about memory latency, configuration or allocation cause.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "transparent-hugepage-fallbacks.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "udp-buffer-error-observations",
+      "question": "Did UDP's saved protocol counters record receive/send buffer errors, no-port datagrams or input errors?",
+      "limit": "Linux /proc/net/snmp Udp counter subset. Buffer errors may be included in input errors; these fields overlap and are not summed as packet loss. No socket or destination attribution.",
+      "evidence": "synthetic saved transport/network accounting fixture",
+      "example": "udp-buffer-error-observations.json",
+      "tests": "test_runtime_overnight_09"
+    },
+    {
+      "workflow": "worker-barrier-straggler-evidence",
+      "question": "Which explicitly expected worker assignments finished early or late relative to the recorded synchronization barrier?",
+      "limit": "Caller-supplied workers and barrier release, not a critical path or inferred scheduler cause. Work units and elapsed per worker are observations; missing worker receipts prevent a complete barrier conclusion.",
+      "evidence": "synthetic explicit saved workload evidence",
+      "example": "worker-barrier-straggler-evidence.json",
+      "tests": "test_runtime_overnight_10"
+    },
+    {
+      "workflow": "zombie-process-parent-observations",
+      "question": "Which explicitly saved parent process identities have zombie child records, and did the observed zombie inventory change?",
+      "limit": "Exact caller-provided process lifetime identity (PID plus start identity or equivalent). Zombie state is reported by the selected snapshot; absence is not reaping proof and no process is signaled.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "zombie-process-parent-observations.json",
+      "tests": "test_runtime_overnight_08"
+    },
+    {
+      "workflow": "zram-compression-backing",
+      "question": "How does saved zram's compressed payload compare with actual allocator backing and original data size?",
+      "limit": "Linux zram mm_stat first seven required fields, optional huge-page fields. Payload compression and actual backing memory differ; no swap performance, device access or reclaim guarantee.",
+      "evidence": "synthetic saved advanced kernel resource evidence",
+      "example": "zram-compression-backing.json",
+      "tests": "test_runtime_overnight_08"
+    }
+  ]
+}

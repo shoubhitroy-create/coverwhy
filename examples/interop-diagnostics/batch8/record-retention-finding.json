@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "workflow": "record-retention",
+  "complete": true,
+  "evidence": {
+    "as_of": 10,
+    "records": [
+      {
+        "id": "PRIVATE_INTEROP_CANARY",
+        "expires_at": 10,
+        "hold": false,
+        "state": "present"
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "kernel-slab-object-capacity",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "slabinfo": "slabinfo - version: 2.1\n# name\nprivate-cache 64 64 64 64 1 : tunables 0 0 0 : slabdata 1 1 0\n"
+    },
+    "after": {
+      "slabinfo": "slabinfo - version: 2.1\n# name\nprivate-cache 64 256 64 64 1 : tunables 0 0 0 : slabdata 4 4 0\n"
+    },
+    "elapsed_ms": 1000,
+    "page_size_bytes": 4096
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "cancellation-effects",
+  "cancel_receipts": [
+    {
+      "operation": "PRIVATE_TEMPORAL",
+      "cancelled_ms": 5
+    }
+  ],
+  "effect_receipts": [
+    {
+      "operation": "PRIVATE_TEMPORAL",
+      "effect": "callback",
+      "observed_ms": 6,
+      "cleanup": false
+    },
+    {
+      "operation": "PRIVATE_TEMPORAL",
+      "effect": "cleanup",
+      "observed_ms": 7,
+      "cleanup": true
+    }
+  ],
+  "permitted_cleanup_kinds": [
+    "cleanup"
+  ],
+  "same_clock": true,
+  "complete": true
+}

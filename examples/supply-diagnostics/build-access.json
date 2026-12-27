@@ -1,0 +1,145 @@
+{
+  "schema": "coverwhy-build-access-receipt-v1",
+  "complete": true,
+  "files": [
+    {
+      "id": "protected",
+      "root": "src",
+      "fresh_generated": false,
+      "read_only": true,
+      "exclusive_writer": false
+    },
+    {
+      "id": "hidden-read",
+      "root": "outside",
+      "fresh_generated": false,
+      "read_only": false,
+      "exclusive_writer": false
+    },
+    {
+      "id": "hidden-write",
+      "root": "outside",
+      "fresh_generated": false,
+      "read_only": false,
+      "exclusive_writer": false
+    },
+    {
+      "id": "missing-read",
+      "root": "src",
+      "fresh_generated": false,
+      "read_only": false,
+      "exclusive_writer": false
+    },
+    {
+      "id": "missing-write",
+      "root": "out",
+      "fresh_generated": true,
+      "read_only": false,
+      "exclusive_writer": false
+    },
+    {
+      "id": "shared",
+      "root": "out",
+      "fresh_generated": true,
+      "read_only": false,
+      "exclusive_writer": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "compile",
+      "completed": true,
+      "inputs": [
+        "protected",
+        "missing-read",
+        "shared"
+      ],
+      "outputs": [
+        "missing-write",
+        "shared"
+      ],
+      "must_read": [
+        "missing-read"
+      ],
+      "must_write": [
+        "missing-write"
+      ],
+      "allowed_read_roots": [
+        "src",
+        "out"
+      ],
+      "allowed_write_roots": [
+        "out"
+      ]
+    },
+    {
+      "id": "other",
+      "completed": true,
+      "inputs": [
+        "shared"
+      ],
+      "outputs": [
+        "shared"
+      ],
+      "must_read": [],
+      "must_write": [],
+      "allowed_read_roots": [
+        "out"
+      ],
+      "allowed_write_roots": [
+        "out"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "sequence": 1,
+      "action": "compile",
+      "file": "hidden-read",
+      "operation": "read",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "sequence": 2,
+      "action": "compile",
+      "file": "hidden-write",
+      "operation": "write",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "sequence": 3,
+      "action": "compile",
+      "file": "protected",
+      "operation": "write",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "sequence": 4,
+      "action": "compile",
+      "file": "shared",
+      "operation": "read",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "sequence": 5,
+      "action": "compile",
+      "file": "shared",
+      "operation": "write",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "sequence": 6,
+      "action": "other",
+      "file": "shared",
+      "operation": "read",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "sequence": 7,
+      "action": "other",
+      "file": "shared",
+      "operation": "write",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

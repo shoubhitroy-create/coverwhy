@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "workflow": "header-cardinality",
+  "complete": true,
+  "evidence": {
+    "singleton_headers": [
+      "content-type"
+    ],
+    "required_headers": [
+      "content-type"
+    ],
+    "observed": [
+      {
+        "name": "Content-Type",
+        "value_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  }
+}

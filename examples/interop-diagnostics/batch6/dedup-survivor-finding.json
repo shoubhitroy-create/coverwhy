@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "workflow": "dedup-survivor",
+  "complete": true,
+  "evidence": {
+    "groups": [
+      {
+        "records": [
+          {
+            "id": "PRIVATE_INTEROP_CANARY",
+            "order": 1
+          },
+          {
+            "id": "two",
+            "order": 2
+          }
+        ],
+        "chosen": "PRIVATE_INTEROP_CANARY"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "workflow": "positional-columns",
+  "complete": true,
+  "evidence": {
+    "producer_columns": [
+      {
+        "name": "PRIVATE_INTEROP_CANARY",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "integer"
+      }
+    ],
+    "consumer_parameters": [
+      {
+        "name": "PRIVATE_INTEROP_CANARY",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "integer"
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "cache-validator",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "if_none_match_tags": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "response_tag": "different",
+        "status": 304
+      },
+      {
+        "if_none_match_tags": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "response_tag": "PRIVATE_INTEROP_CANARY",
+        "status": 200
+      }
+    ]
+  }
+}

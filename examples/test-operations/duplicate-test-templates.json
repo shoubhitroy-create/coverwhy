@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "duplicate-test-templates",
+  "test_templates": [
+    {
+      "test": "PRIVATE_TEST_DATA",
+      "template_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "test": "other",
+      "template_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "same_fingerprint_definition": true
+}

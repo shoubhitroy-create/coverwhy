@@ -1,0 +1,1 @@
+{"normal_libs": "-L/fixture/lib -ldemo \n", "package": "demo", "private_requires": "helper >= 1.0\n", "public_requires": "", "schema": "pkg-config-link-receipt-v1", "static_libs": "-L/fixture/lib -ldemo -lprivate -L/fixture/lib -lhelper \n"}

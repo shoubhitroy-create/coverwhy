@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "null-translation",
+  "complete": true,
+  "evidence": {
+    "state_mappings": [
+      {
+        "source_state": "unset",
+        "target_state": "unset"
+      },
+      {
+        "source_state": "explicit-null",
+        "target_state": "explicit-null"
+      }
+    ],
+    "pairs": [
+      {
+        "source_state": "explicit-null",
+        "target_state": "explicit-null"
+      }
+    ]
+  }
+}

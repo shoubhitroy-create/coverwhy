@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "workflow": "redirect-method",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "status": 307,
+        "request_method": "POST",
+        "followed_method": "POST",
+        "policy": "preserve"
+      }
+    ]
+  }
+}

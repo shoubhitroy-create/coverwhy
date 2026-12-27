@@ -1,0 +1,12 @@
+{
+  "schema": "coverwhy-ops-declared-cost-budget-v1",
+  "currency": "USD",
+  "budget_microunits": 1000000,
+  "items": [
+    {
+      "currency": "USD",
+      "quantity": 10,
+      "rate_microunits_per_unit": 50000
+    }
+  ]
+}

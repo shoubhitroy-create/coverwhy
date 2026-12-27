@@ -1,0 +1,23 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "known-failure-disposition",
+  "known_failure_bindings": [
+    {
+      "test": "PRIVATE_ASSURANCE",
+      "issue": "bug"
+    }
+  ],
+  "issue_status_receipts": [
+    {
+      "issue": "bug",
+      "state": "closed"
+    }
+  ],
+  "test_results": [
+    {
+      "test": "PRIVATE_ASSURANCE",
+      "outcome": "failed"
+    }
+  ],
+  "same_revision_scope": true
+}

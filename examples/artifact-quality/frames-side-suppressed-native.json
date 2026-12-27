@@ -1,0 +1,72 @@
+{
+    "frames": [
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 0,
+            "duration": 2048,
+            "side_data_list": [
+                {
+
+                }
+            ]
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 2048,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 4096,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 6144,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 8192,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 10240,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 12288,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 14336,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 16384,
+            "duration": 2048
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 18432,
+            "duration": 2048
+        }
+    ],
+    "programs": [
+
+    ],
+    "stream_groups": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_type": "video",
+            "time_base": "1/10240"
+        }
+    ]
+}

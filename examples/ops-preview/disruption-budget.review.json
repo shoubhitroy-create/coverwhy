@@ -1,0 +1,8 @@
+{
+  "schema": "coverwhy-ops-disruption-budget-v1",
+  "observed_ready": 5,
+  "planned_removals": 2,
+  "required_ready": 4,
+  "max_unavailable": 2,
+  "already_unavailable": 1
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-ops-mounted-volume-identity-v1",
+  "expected": [
+    {
+      "path": "work/data",
+      "volume": "PrivateFixture-volume"
+    }
+  ],
+  "observed": [
+    {
+      "path": "work/data",
+      "volume": "PrivateFixture-volume"
+    }
+  ]
+}

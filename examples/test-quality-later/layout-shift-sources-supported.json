@@ -1,0 +1,32 @@
+{
+  "schema": "coverwhy-test-quality-evidence-v1",
+  "workflow": "layout-shift-sources",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "entries": [
+      {
+        "start_ms": 20,
+        "value_millionths": 0,
+        "had_recent_input": false,
+        "sources": [
+          {
+            "id": "private-shifted",
+            "previous_rect": [
+              0,
+              0,
+              20,
+              10
+            ],
+            "current_rect": [
+              0,
+              0,
+              20,
+              10
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

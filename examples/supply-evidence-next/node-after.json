@@ -1,0 +1,8 @@
+{
+  "name": "cw-native-fixture",
+  "version": "1.0.1",
+  "exports": {
+    ".": {"development":{"import":"./debug.mjs"},"default":"./new-common.cjs","import":"./esm.mjs"},
+    "./feature": null
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "shard-selection",
+  "plan": [
+    {
+      "id": "s1",
+      "tests": [
+        "PRIVATE_TEST_CANARY_01",
+        "test_b"
+      ]
+    },
+    {
+      "id": "s2",
+      "tests": [
+        "test_c"
+      ]
+    }
+  ],
+  "receipts": [
+    {
+      "id": "s1",
+      "complete": true,
+      "tests": [
+        "PRIVATE_TEST_CANARY_01",
+        "test_c"
+      ]
+    }
+  ],
+  "same_invocation_scope": true
+}

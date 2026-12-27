@@ -1,0 +1,10 @@
+{
+  "schema": "coverwhy-ops-sparse-source-selection-v1",
+  "included_prefixes": [
+    "src"
+  ],
+  "required_paths": [
+    "src/file.py",
+    "config/settings.json"
+  ]
+}

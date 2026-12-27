@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "seed-schedule",
+  "required_seeds": [
+    {
+      "seed": "PRIVATE_GENERATION",
+      "minimum_attempts": 2
+    }
+  ],
+  "observed_seed_receipts": [
+    {
+      "seed": "PRIVATE_GENERATION",
+      "attempt_id": "a",
+      "completed": true
+    }
+  ]
+}

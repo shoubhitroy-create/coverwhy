@@ -1,0 +1,77 @@
+{
+  "schema": "coverwhy-license-notice-review-v1",
+  "notices_complete": true,
+  "allowed_terms": [
+    "MIT",
+    "BSD-3-Clause"
+  ],
+  "blocked_terms": [
+    "GPL-2.0-only"
+  ],
+  "components": [
+    {
+      "id": "all-denied",
+      "declared": "GPL-2.0-only",
+      "concluded": "GPL-2.0-only",
+      "selected_terms": null,
+      "required_notices": [],
+      "source_offer_required": false,
+      "source_offer_observed": true,
+      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewed_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "unknown-policy",
+      "declared": "LicenseRef-Mystery",
+      "concluded": "LicenseRef-Mystery",
+      "selected_terms": null,
+      "required_notices": [],
+      "source_offer_required": false,
+      "source_offer_observed": true,
+      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewed_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "invalid-choice",
+      "declared": "MIT OR BSD-3-Clause",
+      "concluded": "MIT OR BSD-3-Clause",
+      "selected_terms": [
+        "Apache-2.0"
+      ],
+      "required_notices": [],
+      "source_offer_required": false,
+      "source_offer_observed": true,
+      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewed_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "selected-denied",
+      "declared": "MIT OR GPL-2.0-only",
+      "concluded": "Apache-2.0",
+      "selected_terms": [
+        "GPL-2.0-only"
+      ],
+      "required_notices": [
+        {
+          "id": "missing",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "id": "present",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "source_offer_required": true,
+      "source_offer_observed": false,
+      "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reviewed_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "notices": [
+    {
+      "id": "present",
+      "component": "different",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "parameter-matrix",
+  "axes": [
+    {
+      "axis": "platform",
+      "values": [
+        "win",
+        "linux"
+      ]
+    },
+    {
+      "axis": "python",
+      "values": [
+        "39",
+        "312"
+      ]
+    },
+    {
+      "axis": "mode",
+      "values": [
+        "debug",
+        "release"
+      ]
+    }
+  ],
+  "observed_cells": [
+    [
+      "win",
+      "39",
+      "debug"
+    ]
+  ],
+  "complete": true
+}

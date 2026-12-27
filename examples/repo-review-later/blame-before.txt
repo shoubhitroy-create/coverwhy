@@ -1,0 +1,26 @@
+e34e0fc74251523edbdecf4cf83f079bf55622fc 1 1 1
+author Synthetic Fixture
+author-mail <fixture@example.invalid>
+author-time 1577836800
+author-tz +0000
+committer Synthetic Fixture
+committer-mail <fixture@example.invalid>
+committer-time 1577836800
+committer-tz +0000
+summary old patch
+previous 8ee994df9d15ac6e3918544d7f8b90add706ccec a.txt
+filename a.txt
+	new alpha
+8ee994df9d15ac6e3918544d7f8b90add706ccec 2 2 1
+author Synthetic Fixture
+author-mail <fixture@example.invalid>
+author-time 1577836800
+author-tz +0000
+committer Synthetic Fixture
+committer-mail <fixture@example.invalid>
+committer-time 1577836800
+committer-tz +0000
+summary base
+boundary
+filename a.txt
+	base beta

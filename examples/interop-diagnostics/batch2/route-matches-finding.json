@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "workflow": "route-matches",
+  "complete": true,
+  "evidence": {
+    "routes": [
+      {
+        "id": "PRIVATE_INTEROP_CANARY",
+        "method": "GET",
+        "segments": [
+          "a",
+          null
+        ]
+      },
+      {
+        "id": "two",
+        "method": "GET",
+        "segments": [
+          "a",
+          "b"
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "segments": [
+          "a",
+          "b"
+        ]
+      },
+      {
+        "method": "PUT",
+        "segments": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  }
+}

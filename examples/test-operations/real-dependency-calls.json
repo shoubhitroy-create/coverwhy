@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "real-dependency-calls",
+  "isolated_tests": [
+    "PRIVATE_ASSERTION"
+  ],
+  "allowed_real_dependencies": [],
+  "call_receipts": [
+    {
+      "test": "PRIVATE_ASSERTION",
+      "dependency": "service",
+      "kind": "real"
+    }
+  ],
+  "complete": true
+}

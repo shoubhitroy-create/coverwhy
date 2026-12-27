@@ -1,0 +1,21 @@
+{
+  "schema": "coverwhy-ops-scheduled-run-slot-coverage-v1",
+  "expected_slots": [
+    100,
+    200
+  ],
+  "observed": [
+    {
+      "slot": 100,
+      "started": 100,
+      "status": "succeeded"
+    },
+    {
+      "slot": 200,
+      "started": 202,
+      "status": "succeeded"
+    }
+  ],
+  "tolerance_seconds": 3,
+  "as_of": 300
+}

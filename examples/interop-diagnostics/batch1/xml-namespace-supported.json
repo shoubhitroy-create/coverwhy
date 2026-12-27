@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "workflow": "xml-namespace",
+  "complete": true,
+  "evidence": {
+    "xml": "<a xmlns=\"urn:expected\"><b/></a>",
+    "expected_path": [
+      "{urn:expected}a",
+      "{urn:expected}b"
+    ]
+  }
+}

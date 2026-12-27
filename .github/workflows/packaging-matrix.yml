@@ -19,7 +19,7 @@ jobs:
   wheel-sdist:
     name: ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -167,6 +167,13 @@ jobs:
           "$BIN/coverwhy-platform" workbench --path | grep -F 'product-diagnostics-workbench.html'
           "$BIN/coverwhy-platform" editor --help | grep -F 'source-only'
           "$PY" -I -B "$REPO_DIR/test_platform_additional_workflows.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_overnight_workflows.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_second_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_third_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_fourth_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_fifth_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_first_use_guide.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_first_use_guide.py" -q
 
           # Genuine pytest-generated JUnit XML comparison in a separate producer venv
           PVENV="$RUNNER_TEMP/pytest-prod"
@@ -217,4 +224,11 @@ jobs:
           "$BIN/coverwhy-tests" diagnose "$RUNNER_TEMP/jh-head/head.xml" | grep -F "1 of 2 tests failed"
           "$BIN/coverwhy-platform" demo | grep -F "Found 2 usable report(s)."
           "$PY" -I -B "$REPO_DIR/test_platform_additional_workflows.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_overnight_workflows.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_second_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_third_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_fourth_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_fifth_wave.py" -q
+          "$PY" -I -B "$REPO_DIR/test_first_use_guide.py" -q
+          "$PY" -I -B "$REPO_DIR/test_platform_first_use_guide.py" -q
           echo "ALL PACKAGING CHECKS PASSED"

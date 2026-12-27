@@ -1,0 +1,26 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "polling-stability",
+  "poll_receipts": [
+    {
+      "observed_ms": 1,
+      "state": "satisfied"
+    },
+    {
+      "observed_ms": 2,
+      "state": "unsatisfied"
+    },
+    {
+      "observed_ms": 3,
+      "state": "satisfied"
+    }
+  ],
+  "deadline_ms": 10,
+  "required_consecutive_satisfied": 2,
+  "declared_completion": {
+    "state": "success",
+    "completed_ms": 3
+  },
+  "same_clock": true,
+  "complete": true
+}

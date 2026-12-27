@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "seed-replay",
+  "planned_seed": "PRIVATE_GENERATION",
+  "attempt_receipts": [
+    {
+      "attempt_id": "a",
+      "seed": "PRIVATE_GENERATION",
+      "outcome": "failure",
+      "failure_fingerprint": "f"
+    },
+    {
+      "attempt_id": "b",
+      "seed": "PRIVATE_GENERATION",
+      "outcome": "pass",
+      "failure_fingerprint": null
+    }
+  ],
+  "same_oracle_context": true
+}

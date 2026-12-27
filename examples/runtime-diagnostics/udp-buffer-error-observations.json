@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "udp-buffer-error-observations",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "snmp": "Udp: InDatagrams OutDatagrams NoPorts InErrors RcvbufErrors SndbufErrors\nUdp: 100 100 10 5 3 0\n"
+    },
+    "after": {
+      "snmp": "Udp: InDatagrams OutDatagrams NoPorts InErrors RcvbufErrors SndbufErrors\nUdp: 200 200 12 9 6 2\n"
+    },
+    "elapsed_ms": 1000
+  }
+}

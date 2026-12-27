@@ -1,0 +1,42 @@
+{
+  "schema": "coverwhy-test-quality-evidence-v1",
+  "workflow": "decision-influence",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "condition_ids": [
+      "private-left",
+      "private-right"
+    ],
+    "observations": [
+      {
+        "conditions": [
+          false,
+          false
+        ],
+        "decision": false
+      },
+      {
+        "conditions": [
+          false,
+          true
+        ],
+        "decision": false
+      },
+      {
+        "conditions": [
+          true,
+          false
+        ],
+        "decision": false
+      },
+      {
+        "conditions": [
+          true,
+          true
+        ],
+        "decision": true
+      }
+    ]
+  }
+}

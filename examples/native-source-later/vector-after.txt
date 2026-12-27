@@ -1,0 +1,9 @@
+sample.c:4:55: missed: not vectorized: volatile type: buf[0] ={v} _1;
+sample.c:4:75: missed: not vectorized: volatile type: _2 ={v} buf[0];
+sample.c:4:75: note: ***** Analysis failed with vector mode VOID
+sample.c:7:19: missed: couldn't vectorize loop
+sample.c:8:14: missed: statement clobbers memory: _6 = external (_4);
+sample.c:6:6: note: vectorized 0 loops in function.
+sample.c:8:14: missed: statement clobbers memory: _6 = external (_4);
+sample.c:10:1: note: ***** Analysis failed with vector mode V4SF
+sample.c:10:1: note: ***** Skipping vector mode V16QI, which would repeat the analysis for V4SF

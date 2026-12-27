@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "workflow": "cursor-lifetime",
+  "complete": true,
+  "evidence": {
+    "issued": [
+      {
+        "cursor": "PRIVATE_INTEROP_CANARY",
+        "issued_at": 1,
+        "expires_at": 10
+      }
+    ],
+    "uses": [
+      {
+        "cursor": "PRIVATE_INTEROP_CANARY",
+        "used_at": 9
+      }
+    ]
+  }
+}

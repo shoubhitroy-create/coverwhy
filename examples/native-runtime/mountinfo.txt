@@ -1,0 +1,3 @@
+10 9 0:42 / / rw - overlay overlay rw
+11 10 8:1 / /PRIVATE_CANARY_MOUNT rw - ext4 /dev/PRIVATE_CANARY_DISK rw
+12 11 0:43 / /PRIVATE_CANARY_MOUNT rw - tmpfs tmpfs rw

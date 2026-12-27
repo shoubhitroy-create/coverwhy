@@ -1,0 +1,29 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mutation-reproducibility",
+  "campaigns": [
+    {
+      "complete": true,
+      "mutants": [
+        {
+          "id": "PRIVATE_MUTANT_ID",
+          "file": "source",
+          "operator": "arithmetic",
+          "status": "killed"
+        }
+      ]
+    },
+    {
+      "complete": true,
+      "mutants": [
+        {
+          "id": "PRIVATE_MUTANT_ID",
+          "file": "source",
+          "operator": "arithmetic",
+          "status": "survived"
+        }
+      ]
+    }
+  ],
+  "same_execution_context": true
+}

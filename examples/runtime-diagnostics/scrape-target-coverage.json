@@ -1,0 +1,36 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "scrape-target-coverage",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "expected": [
+      {
+        "target": "private-1",
+        "maximum_age_ms": 100
+      },
+      {
+        "target": "private-2",
+        "maximum_age_ms": 100
+      }
+    ],
+    "receipts": [
+      {
+        "target": "private-1",
+        "at_ms": 950,
+        "state": "success",
+        "samples": 0
+      },
+      {
+        "target": "private-2",
+        "at_ms": 980,
+        "state": "failure",
+        "samples": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "multipart-parts": [
+    "multipart_part_cardinality_exceeds_contract",
+    "multipart_part_kind_differs_from_contract",
+    "multipart_part_media_type_not_recorded_allowed"
+  ],
+  "query-multimap": [
+    "parsed_query_pair_order_differs_from_expected_binding"
+  ],
+  "header-cardinality": [
+    "singleton_header_conflicting_recorded_values",
+    "singleton_header_multiple_occurrences"
+  ],
+  "coding-stack": [
+    "recorded_decode_order_differs_from_reverse_declared_encoding_stack",
+    "recorded_decoded_content_fingerprint_differs_from_preencoding_source"
+  ],
+  "uri-reference": [
+    "resolved_reference_differs_from_expected_absolute_uri"
+  ],
+  "html-form-presence": [
+    "saved_form_entry_count_differs_from_declared_control_state"
+  ],
+  "canonical-receipts": [
+    "canonical_input_required_component_unlisted",
+    "sender_receiver_canonical_component_order_or_membership_differs",
+    "sender_receiver_canonical_input_fingerprints_differ"
+  ],
+  "recurrence-calendar": [
+    "saved_recurrence_dates_differ_from_declared_simple_schedule"
+  ],
+  "bit-flag-contract": [
+    "decoded_flag_set_differs_from_declared_bit_mask",
+    "recorded_mask_has_bits_outside_declared_flag_catalog"
+  ],
+  "tlv-frames": [
+    "declared_tlv_payload_length_exceeds_available_bytes",
+    "required_tlv_tag_not_observed",
+    "unique_tlv_tag_repeated"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "property-trial-budget",
+  "properties": [
+    {
+      "id": "PRIVATE_GENERATION",
+      "minimum_valid_trials": 100
+    }
+  ],
+  "receipts": [
+    {
+      "property": "PRIVATE_GENERATION",
+      "complete": true,
+      "valid_trials": 20,
+      "discarded_trials": 80,
+      "failed_trials": 1
+    }
+  ]
+}

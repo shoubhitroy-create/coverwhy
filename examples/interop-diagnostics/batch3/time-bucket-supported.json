@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "workflow": "time-bucket",
+  "complete": true,
+  "evidence": {
+    "buckets": [
+      {
+        "id": "PRIVATE_INTEROP_CANARY",
+        "start": 0,
+        "end_exclusive": 10
+      }
+    ],
+    "assigned": [
+      {
+        "bucket": "PRIVATE_INTEROP_CANARY",
+        "timestamp": 9
+      }
+    ]
+  }
+}

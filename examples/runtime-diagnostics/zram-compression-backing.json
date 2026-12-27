@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "zram-compression-backing",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "mm_stat": "1000 250 500 0 500 0 0"
+    },
+    "after": {
+      "mm_stat": "2000 500 1000 0 1000 10 20"
+    },
+    "elapsed_ms": 1000
+  }
+}

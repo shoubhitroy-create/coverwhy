@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-severity-alert-routing-v1",
+  "required": [
+    {
+      "severity": "critical",
+      "role": "PrivateFixture-role"
+    }
+  ],
+  "routes": [
+    {
+      "severity": "critical",
+      "role": "PrivateFixture-role",
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "coding-stack",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "declared_encoding_order": [
+          "first",
+          "second"
+        ],
+        "recorded_decoding_order": [
+          "first",
+          "second"
+        ],
+        "source_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "decoded_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
+  }
+}

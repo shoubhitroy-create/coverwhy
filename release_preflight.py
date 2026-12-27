@@ -381,6 +381,13 @@ def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, envir
         raise PreflightError("installed local workbench unavailable")
     invoke("coverwhy-platform", "editor", "--path", expected=2)
     _command([python, "-I", "-B", str(root / "test_platform_additional_workflows.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_overnight_workflows.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_second_wave.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_third_wave.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_fourth_wave.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_fifth_wave.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_first_use_guide.py"), "-q"], neutral)
+    _command([python, "-I", "-B", str(root / "test_platform_first_use_guide.py"), "-q"], neutral)
 
 
 def check_artifacts(root: Path, version: str) -> dict[str, Any]:

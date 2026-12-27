@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "workflow": "key-crosswalk",
+  "complete": true,
+  "evidence": {
+    "source_ids": [
+      "PRIVATE_INTEROP_CANARY"
+    ],
+    "target_ids": [
+      "target"
+    ],
+    "mappings": [
+      {
+        "source": "PRIVATE_INTEROP_CANARY",
+        "target": "target"
+      }
+    ]
+  }
+}

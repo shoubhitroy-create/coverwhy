@@ -1,0 +1,2 @@
+sample.c:4:5:stack_work	8	static
+sample.c:6:6:vec	8	static

@@ -1,0 +1,8 @@
+{
+  "schema": "coverwhy-ops-replica-throughput-scenario-v1",
+  "required_rate": 100,
+  "observed_per_replica_rate": 30,
+  "max_replicas": 5,
+  "headroom_bp": 2000,
+  "same_workload": true
+}

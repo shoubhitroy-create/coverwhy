@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "workflow": "bit-flag-contract",
+  "complete": true,
+  "evidence": {
+    "flags": [
+      {
+        "name": "PRIVATE_INTEROP_CANARY",
+        "bit": 1
+      },
+      {
+        "name": "other",
+        "bit": 2
+      }
+    ],
+    "receipts": [
+      {
+        "mask": 5,
+        "decoded_flags": [
+          "other"
+        ]
+      }
+    ]
+  }
+}

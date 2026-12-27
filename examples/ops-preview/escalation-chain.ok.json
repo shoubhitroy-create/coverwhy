@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-ops-escalation-chain-v1",
+  "entrypoints": [
+    "PrivateFixture-primary"
+  ],
+  "routes": [
+    {
+      "id": "PrivateFixture-primary",
+      "next": "PrivateFixture-human",
+      "human_ack_route": false
+    },
+    {
+      "id": "PrivateFixture-human",
+      "next": null,
+      "human_ack_route": true
+    }
+  ]
+}

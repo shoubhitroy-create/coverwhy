@@ -1,0 +1,37 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "cacheline-ownership-transfer-observations",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "lines": [
+        {
+          "line_identity": "private-line",
+          "object_identities": [
+            "private-a",
+            "private-b"
+          ],
+          "local_hitm_samples": 10,
+          "remote_hitm_samples": 5,
+          "samples": 100
+        }
+      ]
+    },
+    "after": {
+      "lines": [
+        {
+          "line_identity": "private-line",
+          "object_identities": [
+            "private-a",
+            "private-b"
+          ],
+          "local_hitm_samples": 10,
+          "remote_hitm_samples": 20,
+          "samples": 100
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

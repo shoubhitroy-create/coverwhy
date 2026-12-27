@@ -1,0 +1,35 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "telemetry-resource-identity-collision",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "identity_keys": [
+      "service",
+      "environment"
+    ],
+    "resources": [
+      {
+        "id": "private-resource1",
+        "attributes": {
+          "service": "private-s",
+          "environment": "private-e"
+        }
+      },
+      {
+        "id": "private-resource2",
+        "attributes": {
+          "service": "private-s",
+          "environment": "private-e"
+        }
+      },
+      {
+        "id": "private-resource3",
+        "attributes": {
+          "service": "private-s",
+          "environment": "private-x"
+        }
+      }
+    ]
+  }
+}

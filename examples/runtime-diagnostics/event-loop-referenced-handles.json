@@ -1,0 +1,26 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "event-loop-referenced-handles",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "logical_work_completed": true,
+    "handles": [
+      {
+        "id": "private-a",
+        "kind": "timer",
+        "reference": "referenced"
+      },
+      {
+        "id": "private-b",
+        "kind": "socket",
+        "reference": "referenced"
+      },
+      {
+        "id": "private-c",
+        "kind": "timer",
+        "reference": "unreferenced"
+      }
+    ]
+  }
+}

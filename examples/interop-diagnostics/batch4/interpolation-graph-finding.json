@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "interpolation-graph",
+  "complete": true,
+  "evidence": {
+    "variables": [
+      {
+        "name": "PRIVATE_INTEROP_CANARY",
+        "references": [
+          "b",
+          "missing"
+        ]
+      },
+      {
+        "name": "b",
+        "references": [
+          "PRIVATE_INTEROP_CANARY"
+        ]
+      }
+    ],
+    "external_names": []
+  }
+}

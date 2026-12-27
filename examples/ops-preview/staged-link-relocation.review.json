@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-ops-staged-link-relocation-v1",
+  "entries": [
+    {
+      "path": "bin/link",
+      "kind": "symlink",
+      "link_target": "../../outside"
+    },
+    {
+      "path": "lib/tool",
+      "kind": "file",
+      "link_target": null
+    }
+  ]
+}

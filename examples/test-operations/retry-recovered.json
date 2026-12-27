@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "retry-recovered",
+  "attempts": [
+    {
+      "test": "PRIVATE_RETRY_TEST",
+      "attempt": 1,
+      "outcome": "failed",
+      "elapsed_ms": 10
+    },
+    {
+      "test": "PRIVATE_RETRY_TEST",
+      "attempt": 2,
+      "outcome": "passed",
+      "elapsed_ms": 10
+    }
+  ],
+  "complete_invocation": true,
+  "same_test_scope": true
+}

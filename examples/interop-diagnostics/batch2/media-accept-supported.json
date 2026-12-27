@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "workflow": "media-accept",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "selected": "application/json",
+        "accept": [
+          {
+            "range": "*/*",
+            "quality_milli": 1000
+          }
+        ]
+      }
+    ]
+  }
+}

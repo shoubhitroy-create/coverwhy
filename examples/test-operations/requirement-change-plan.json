@@ -1,0 +1,21 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "requirement-change-plan",
+  "changed_requirements": [
+    "PRIVATE_REQ_CANARY"
+  ],
+  "links": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test1"
+    },
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test2"
+    }
+  ],
+  "planned_tests": [
+    "test1"
+  ],
+  "same_revision": true
+}

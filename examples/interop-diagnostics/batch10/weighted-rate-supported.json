@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "weighted-rate",
+  "complete": true,
+  "evidence": {
+    "group_counts": [
+      {
+        "group": "small",
+        "numerator": 1,
+        "denominator": 1
+      },
+      {
+        "group": "large",
+        "numerator": 1,
+        "denominator": 9
+      }
+    ],
+    "reported_numerator": 2,
+    "reported_denominator": 10
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "tcp-socket-state-accounting",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "sockstat": "sockets: used 50\nTCP: inuse 10 orphan 1 tw 5 alloc 20 mem 10\n"
+    },
+    "after": {
+      "sockstat": "sockets: used 100\nTCP: inuse 12 orphan 2 tw 30 alloc 40 mem 30\n"
+    },
+    "elapsed_ms": 1000,
+    "page_size_bytes": 4096
+  }
+}

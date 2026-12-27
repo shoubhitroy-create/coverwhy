@@ -1,0 +1,35 @@
+{
+  "layer-precedence": [
+    "effective_assignment_differs_from_declared_precedence"
+  ],
+  "interpolation-graph": [
+    "configuration_reference_cycle_or_dependency_on_cycle",
+    "configuration_reference_has_no_declared_definition"
+  ],
+  "overlay-membership": [
+    "expected_leaf_unobserved_after_declared_overlay"
+  ],
+  "flag-rule-overlap": [
+    "equal_priority_rules_can_match_same_declared_conditions_with_different_results"
+  ],
+  "rollout-buckets": [
+    "declared_rollout_intervals_overlap",
+    "required_rollout_buckets_unallocated"
+  ],
+  "quantity-contract": [
+    "declared_unit_normalized_quantities_disagree"
+  ],
+  "switch-constraints": [
+    "mutually_exclusive_switches_enabled_together"
+  ],
+  "activation-expectation": [
+    "recorded_activation_below_declared_requirement"
+  ],
+  "null-translation": [
+    "translated_setting_state_differs_from_declared_mapping"
+  ],
+  "broadcast-shape": [
+    "declared_array_shapes_not_broadcast_compatible",
+    "recorded_result_shape_differs_from_declared_broadcast_contract"
+  ]
+}

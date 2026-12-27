@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "workflow": "quarantine-partition",
+  "complete": true,
+  "evidence": {
+    "source_ids": [
+      "PRIVATE_INTEROP_CANARY",
+      "two"
+    ],
+    "accepted_ids": [
+      "PRIVATE_INTEROP_CANARY",
+      "unexpected"
+    ],
+    "quarantined_ids": [
+      "PRIVATE_INTEROP_CANARY"
+    ]
+  }
+}

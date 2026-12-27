@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-consumer-checkpoint-receipts-v1",
+  "epoch": "e",
+  "checkpoint_epoch": "e",
+  "committed_through": 10,
+  "processed_ranges": [
+    {
+      "start": 0,
+      "end": 4
+    },
+    {
+      "start": 6,
+      "end": 10
+    }
+  ]
+}

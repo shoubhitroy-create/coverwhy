@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-fanout-acknowledgement-coverage-v1",
+  "expected": [
+    {
+      "message": "PrivateFixture-msg",
+      "subscriber": "sub"
+    }
+  ],
+  "acknowledgements": [
+    {
+      "message": "PrivateFixture-msg",
+      "subscriber": "sub",
+      "state": "failed"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "coverwhy-ops-incident-acknowledgement-v1",
+  "objective_seconds": 60,
+  "as_of": 1000,
+  "incidents": [
+    {
+      "id": "PrivateFixture-incident",
+      "opened": 100,
+      "acknowledged": 190
+    }
+  ]
+}

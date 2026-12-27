@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "requirement-revision-receipts",
+  "required_versions": [
+    {
+      "id": "PRIVATE_REQ_CANARY",
+      "revision": "r2"
+    }
+  ],
+  "verification_receipts": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "revision": "r1",
+      "receipt_id": "receipt1"
+    }
+  ]
+}

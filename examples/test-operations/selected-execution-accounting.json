@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "selected-execution-accounting",
+  "selected_tests": [
+    "PRIVATE_ORCHESTRATION",
+    "test2"
+  ],
+  "test_outcomes": [
+    {
+      "test": "PRIVATE_ORCHESTRATION",
+      "outcome": "passed"
+    }
+  ],
+  "complete_execution_receipt": true
+}

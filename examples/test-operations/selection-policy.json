@@ -1,0 +1,28 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "selection-policy",
+  "test_inventory": [
+    {
+      "id": "PRIVATE_TEST_CANARY_01",
+      "labels": [
+        "critical"
+      ]
+    },
+    {
+      "id": "test_b",
+      "labels": [
+        "slow"
+      ]
+    }
+  ],
+  "selected": [
+    "test_b"
+  ],
+  "required_labels": [
+    "critical"
+  ],
+  "excluded_labels": [
+    "slow"
+  ],
+  "complete": true
+}

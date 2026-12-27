@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "tcp-retransmission-observations",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "snmp": "Tcp: OutSegs RetransSegs InSegs InErrs OutRsts MaxConn\nTcp: 1000 10 1000 5 1 -1\n"
+    },
+    "after": {
+      "snmp": "Tcp: OutSegs RetransSegs InSegs InErrs OutRsts MaxConn\nTcp: 1100 20 1100 7 3 -1\n"
+    },
+    "elapsed_ms": 1000
+  }
+}

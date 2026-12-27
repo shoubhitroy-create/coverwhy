@@ -1,0 +1,11 @@
+{
+  "schema": "coverwhy-ops-rollout-stage-dwell-v1",
+  "stages": [
+    {
+      "id": "canary",
+      "traffic_effective_at": 100,
+      "advanced_at": 300,
+      "minimum_dwell_seconds": 100
+    }
+  ]
+}

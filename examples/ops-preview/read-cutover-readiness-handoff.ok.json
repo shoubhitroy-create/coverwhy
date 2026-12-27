@@ -1,0 +1,23 @@
+{
+  "schema": "coverwhy-ops-read-cutover-readiness-handoff-v1",
+  "start": 10,
+  "end": 50,
+  "accepted_endpoints": [
+    "a",
+    "b"
+  ],
+  "readiness_intervals": [
+    {
+      "endpoint": "a",
+      "start": 0,
+      "end": 30,
+      "ready": true
+    },
+    {
+      "endpoint": "b",
+      "start": 30,
+      "end": 60,
+      "ready": true
+    }
+  ]
+}
