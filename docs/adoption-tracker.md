@@ -150,3 +150,4 @@ Wave check at 10:38 UTC on 26 December 2026. Five qualified among 50 screened. T
 ### CoverWhy 0.7.1 · Codex acquisition research · 27 December 2026 UTC
 
 - [matthew-dresden/devbench #33](https://github.com/matthew-dresden/devbench/issues/33) · matthew-dresden · Codex Python · Reserved for manual draft. Controlled coverage.py shard-inventory check. No submission recorded.
+- [TolgaUyanik/PandasTa #592](https://github.com/TolgaUyanik/PandasTa/issues/592) · TolgaUyanik · Codex Python · Reserved for manual draft. Native pytest collection-skip control. No submission recorded.
