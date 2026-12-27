@@ -182,6 +182,13 @@ def safe_print(data):
     return emit_stdout(json.dumps(data, ensure_ascii=True, sort_keys=True))
 
 
+def _lists(value):
+    if type(value) is list:
+        yield value
+    for item in value.values() if type(value) is dict else value if type(value) is list else ():
+        yield from _lists(item)
+
+
 def check_workflow(registry, key, value):
     question, fn = registry[key]
     require(type(value) is dict and value.get("schema") == f"coverwhy-ops-{key}-v1",
@@ -190,4 +197,8 @@ def check_workflow(registry, key, value):
     del fields["schema"]
     report = Report(key, question)
     fn(fields, report)
+    records = list(_lists(fields))
+    if records and not any(records) and not any(report.counts.values()):
+        # Nothing was examined, so an empty receipt cannot be a clean result.
+        report.unknown("no-records-supplied")
     return report.finish()
