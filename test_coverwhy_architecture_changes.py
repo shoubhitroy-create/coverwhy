@@ -379,5 +379,19 @@ class ArchitectureChangesTests(unittest.TestCase):
             quarantine.assert_called_once()
 
 
+class UnknownReferenceTextTests(unittest.TestCase):
+    def text(self, before, after):
+        docs = [cw.parse_graph(graph({CANARY: None}, unknown=[(CANARY, "outside-scope", n)])) for n in (before, after)]
+        return cw._render(cw.compare(*docs))
+
+    def test_changed_count_is_visible_without_identifiers(self):
+        text = self.text(1, 50)
+        self.assertIn("Changed counts of unknown or outside-scope references: 1.", text)
+        self.assertNotIn(CANARY, text)
+
+    def test_equal_count_is_zero(self):
+        self.assertIn("Changed counts of unknown or outside-scope references: 0.", self.text(7, 7))
+
+
 if __name__ == "__main__":
     unittest.main()
