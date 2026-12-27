@@ -3,9 +3,10 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from typing import Optional
-from .core import Evidence, Source, Decl, Fn, definitions, nested_nodes, own_nodes, unlisted_scopes
+from .core import Evidence, Source, Decl, Fn, definitions, nested_nodes, own_nodes, shape, unlisted_scopes
 
-def by_callable(s: Source, collector, module: bool = True) -> Evidence:
+def by_callable(s: Source, collector, module: bool = True, identify=None) -> Evidence:
+    """identify adds private site identity, so equal counts of different findings differ."""
     e, rows = definitions(s)
     nothing = ast.Module(body=[], type_ignores=[])
     # A finding outside the listed scopes is unresolved evidence, not a zero.
@@ -17,7 +18,7 @@ def by_callable(s: Source, collector, module: bool = True) -> Evidence:
     for key, fn in rows:
         counts = collector(fn, own_nodes(fn))
         if counts:
-            e.add(key, counts, counts, fn.lineno)
+            e.add(key, counts if identify is None else (counts, identify(own_nodes(fn))), counts, fn.lineno)
     return e
 
 def complexity(s: Source) -> Evidence:
@@ -45,16 +46,22 @@ def duplicate_declarations(s: Source) -> Evidence:
                 pending.append((key, nodes[0].body))
     return e
 
+MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+
 def mutable_defaults(s: Source) -> Evidence:
     e, rows = definitions(s)
     for key, fn in rows:
         values = fn.args.defaults + [d for d in fn.args.kw_defaults if d is not None]
-        n = sum(isinstance(x, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)) for x in values)
-        e.unknown += any(isinstance(x, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp))
+        n = sum(isinstance(x, MUTABLE) for x in values)
+        a = fn.args
+        positional = a.posonlyargs + a.args
+        named = list(zip(positional[len(positional) - len(a.defaults):], a.defaults)) + list(zip(a.kwonlyargs, a.kw_defaults))
+        owners = tuple(sorted(arg.arg for arg, value in named if isinstance(value, MUTABLE)))
+        e.unknown += any(isinstance(x, MUTABLE)
                          for inner in nested_nodes(fn) if isinstance(inner, Fn)
                          for x in inner.args.defaults + inner.args.kw_defaults)
         if n:
-            e.add(key, n, {"literal_mutable_or_comprehension_defaults": n}, fn.lineno)
+            e.add(key, (n, owners), {"literal_mutable_or_comprehension_defaults": n}, fn.lineno)
     return e
 
 def broad_handlers(s: Source) -> Evidence:
@@ -99,24 +106,27 @@ def finally_exits(s: Source) -> Evidence:
     return by_callable(s, scan)
 
 def duplicate_dict_keys(s: Source) -> Evidence:
-    def scan(fn, nodes):
-        repeats = dictionaries = 0
+    def repeated(nodes) -> tuple[tuple[str, ...], ...]:
+        found = []
         for n in nodes:
             if not isinstance(n, ast.Dict):
                 continue
-            seen = set()
-            count = 0
+            seen: dict[object, str] = {}
+            again = []
             for key in n.keys:
                 if isinstance(key, ast.Constant) and isinstance(key.value, (str, bytes, int, float, complex, bool, type(None))):
                     if key.value in seen:
-                        count += 1
-                    seen.add(key.value)
-            if count:
-                repeats += count
-                dictionaries += 1
-        return {"duplicate_literal_keys": repeats, "affected_dict_literals": dictionaries} if repeats else {}
+                        again.append(seen[key.value])
+                    else:
+                        seen[key.value] = shape(key)
+            if again:
+                found.append(tuple(sorted(again)))
+        return tuple(sorted(found))
+    def scan(fn, nodes):
+        found = repeated(nodes)
+        return {"duplicate_literal_keys": sum(map(len, found)), "affected_dict_literals": len(found)} if found else {}
     # The stated limit is own callable bodies; module dictionaries stay outside it.
-    return by_callable(s, scan, module=False)
+    return by_callable(s, scan, module=False, identify=repeated)
 
 def async_blocking(s: Source) -> Evidence:
     e, rows = definitions(s)
@@ -166,6 +176,7 @@ def import_time_calls(s: Source) -> Evidence:
     e = Evidence()
     # Only direct executable expressions/assignments in module body.
     sites = []
+    statements = []
     for node in s.tree.body:
         value: Optional[ast.expr]
         if isinstance(node, ast.Expr):
@@ -176,9 +187,10 @@ def import_time_calls(s: Source) -> Evidence:
             continue
         if isinstance(value, ast.Call):
             sites.append(type(node).__name__)
+            statements.append(shape(node))
     counts = dict(Counter(sites))
     if sites:
-        e.add(("module",), counts, {"direct_top_level_call_sites": len(sites), "expression_or_assignment": counts})
+        e.add(("module",), (counts, tuple(statements)), {"direct_top_level_call_sites": len(sites), "expression_or_assignment": counts})
     return e
 
 def after_terminal(s: Source) -> Evidence:

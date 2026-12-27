@@ -137,5 +137,27 @@ class UnlistedScopes(Review):
         self.counts("duplicate-literal-keys", "X = {}\n", "X = {1: 2, 1: 3}\n", status="no_selected_change_observed")
 
 
+class SwappedFindings(Review):
+    def test_equal_counts_of_different_findings_differ(self):
+        for workflow, before, after in (
+                ("duplicate-literal-keys", "def f():\n    return {'a': 1, 'a': 2, 'b': 3}\n", "def f():\n    return {'a': 1, 'b': 2, 'b': 3}\n"),
+                ("literal-mutable-defaults", "def f(a=[], b=None): pass\n", "def f(a=None, b=[]): pass\n"),
+                ("literal-mutable-defaults", "def f(a, *, b={}, c=1): pass\n", "def f(a, *, b=1, c={}): pass\n"),
+                ("module-executable-calls", "app.configure()\n", "app.drop_all_tables()\n"),
+                ("module-executable-calls", "x = f()\ng()\n", "x = f()\ng(1)\n")):
+            with self.subTest(before):
+                result = self.counts(workflow, before, after, status="changes_observed", changed=1, same=0)
+                self.assertNotIn("drop_all", json.dumps(result))
+
+    def test_formatting_position_and_values_stay_the_same(self):
+        for workflow, before, after in (
+                ("duplicate-literal-keys", "def f():\n    return {'a': 1, 'a': 2, 1: 3, True: 4}\n",
+                 "# note\n\ndef f():\n    x = 1\n    return {\n        \"a\": 5,\n        \"a\": 6, 1: 3, True: 9,\n    }\n"),
+                ("literal-mutable-defaults", "def f(a=[], *, b={}): pass\n", "\n\ndef f(\n    z=0, a = [1],\n    *, b={},\n):\n    return 1\n"),
+                ("module-executable-calls", "app.configure('x')\n", "import os\n\napp.configure(\n    \"x\",  # why\n)\n")):
+            with self.subTest(workflow):
+                self.counts(workflow, before, after, status="no_selected_change_observed", same=1)
+
+
 if __name__ == "__main__":
     unittest.main()
