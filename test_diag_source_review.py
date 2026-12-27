@@ -69,5 +69,40 @@ class CollectedTests(Review):
         self.counts("test-assertion-sites", text, text.replace("assert ", ""), status="no_selected_change_observed", same=0)
 
 
+
+class ClassMarkers(Review):
+    BODY = "class {}:\n    def test_a(self): assert 1\n"
+
+    def test_class_decorators_are_visible(self):
+        for workflow, line in (("test-selection-markers", '@pytest.mark.skip(reason="x")'),
+                               ("test-selection-markers", "@unittest.expectedFailure"),
+                               ("test-parametrized-inputs", '@pytest.mark.parametrize("n", [1, 2])'),
+                               ("test-fixture-markers", '@pytest.mark.usefixtures("db")'),
+                               ("test-warning-filters", '@pytest.mark.filterwarnings("ignore")'),
+                               ("test-mock-targets", '@unittest.mock.patch("pkg.send")')):
+            for header in ("TestPay", "PayCase(unittest.TestCase)"):
+                with self.subTest(line=line, header=header):
+                    body = self.BODY.format(header)
+                    self.counts(workflow, body, line + "\n" + body, status="changes_observed", after_only=1)
+
+    def test_adding_a_test_does_not_alter_the_class_record(self):
+        before = "@pytest.mark.skip\n" + self.BODY.format("TestPay")
+        after = "\n# moved\n" + before + "    def test_b(self): assert 2\n"
+        self.counts("test-selection-markers", before, after, status="no_selected_change_observed", same=1)
+
+    def test_marker_moved_from_test_to_class_is_a_change(self):
+        before = "class TestPay:\n    @pytest.mark.skip\n    def test_a(self): pass\n    def test_b(self): pass\n"
+        after = "@pytest.mark.skip\nclass TestPay:\n    def test_a(self): pass\n    def test_b(self): pass\n"
+        self.counts("test-selection-markers", before, after, before_only=1, after_only=1)
+
+    def test_duplicate_class_is_ambiguous(self):
+        body = "@pytest.mark.skip\nclass TestPay:\n    pass\n"
+        self.counts("test-selection-markers", body * 2, body * 2, status="limited_evidence")
+
+    def test_decorated_ordinary_class_is_not_a_test(self):
+        body = "class Pay:\n    def pay(self): pass\n"
+        self.counts("test-mock-targets", body, '@mock.patch("pkg.send")\n' + body, status="no_selected_change_observed")
+
+
 if __name__ == "__main__":
     unittest.main()

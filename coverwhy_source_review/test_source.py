@@ -53,6 +53,17 @@ def test_members(s: Source):
                     and len(key)>1 and key[-1].startswith("test") and key[:-1] not in collected})
     return e,[(key,node) for key,node in rows if candidate(key)]
 
+def marked_tests(s: Source):
+    """Collected tests plus their classes: a class decorator applies to each test.
+
+    A class keeps its own identity, so adding or removing one test changes no class record.
+    """
+    e,rows=test_members(s)
+    collected,_=collected_classes(s)
+    dropped,classes=definitions(s,True)
+    e.ambiguous.update((*key,"<class>") for key in dropped.ambiguous & collected)
+    return e,rows+[((*key,"<class>"),node) for key,node in classes if key in collected]
+
 def marker(node):
     return qualified(node.func if isinstance(node,ast.Call) else node)
 
@@ -130,7 +141,7 @@ def fixture_cycles(s: Source) -> Evidence:
     return e
 
 def selection_markers(s: Source) -> Evidence:
-    e,rows=test_members(s)
+    e,rows=marked_tests(s)
     known={"pytest.mark.skip":"skip","pytest.mark.skipif":"skip_if","pytest.mark.xfail":"expected_failure",
            "unittest.skip":"skip","unittest.skipIf":"skip_if","unittest.skipUnless":"skip_unless","unittest.expectedFailure":"expected_failure"}
     for key,fn in rows:
@@ -144,7 +155,7 @@ def selection_markers(s: Source) -> Evidence:
     return e
 
 def parameter_cases(s: Source) -> Evidence:
-    e,rows=test_members(s)
+    e,rows=marked_tests(s)
     for key,fn in rows:
         ordinal=0
         for d in fn.decorator_list:
@@ -196,7 +207,7 @@ def fixture_lifetime(s: Source) -> Evidence:
     return e
 
 def fixture_usage(s: Source) -> Evidence:
-    e,rows=test_members(s)
+    e,rows=marked_tests(s)
     for key,fn in rows:
         for d in fn.decorator_list:
             if marker(d)!="pytest.mark.usefixtures":
@@ -251,11 +262,11 @@ def warning_expectations(s: Source) -> Evidence:
     return expectations(s,True)
 
 def mock_targets(s: Source) -> Evidence:
-    e,rows=test_members(s)
+    e,rows=marked_tests(s)
     known={"unittest.mock.patch","mock.patch","unittest.mock.patch.object","mock.patch.object"}
     for key,fn in rows:
         counts: Counter[tuple[str, ...]] = Counter()
-        nodes=[*fn.decorator_list,*own_nodes(fn)]
+        nodes=[*fn.decorator_list,*(own_nodes(fn) if isinstance(fn,Fn) else [])]
         for n in nodes:
             if isinstance(n,ast.Call) and qualified(n.func) in known:
                 if not n.args:
@@ -279,7 +290,7 @@ def mock_targets(s: Source) -> Evidence:
     return e
 
 def warning_filters(s: Source) -> Evidence:
-    e,rows=test_members(s)
+    e,rows=marked_tests(s)
     for key,fn in rows:
         counts: Counter[str] = Counter()
         for d in fn.decorator_list:
