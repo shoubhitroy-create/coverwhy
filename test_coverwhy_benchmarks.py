@@ -327,6 +327,54 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("classification inconclusive", text)
         self.assertIn("16.057000%", text)
 
+    def test_clock_reading_is_disclosed_but_is_not_a_machine_change(self):
+        from coverwhy_benchmarks import render_comparison
+        def machine(hz, **cpu):
+            return {"cpu": {"brand_raw": "CPU A", "count": 4, "hz_actual": [hz, 0], "hz_advertised": [hz, 0],
+                            "hz_actual_friendly": f"{hz} Hz", **cpu}, "machine": "x86_64"}
+        def run(before, after):
+            return compare(py(pyrow(median=1), machine=before), py(pyrow(median=2), machine=after), Decimal(10))
+        r = run(machine(3100000001), machine(2400000002))
+        self.assertEqual((r["regression_candidates"], r["environment_drift_inconclusive"]), (1, 0))
+        context = r["machine_context"]
+        self.assertEqual((context["status"], context["clock_readings"]), ("no_change_in_shared_metadata", "different"))
+        text = render_comparison(r)
+        self.assertIn("throttling", text)
+        for value in ("3100000001", "2400000002"):
+            self.assertNotIn(value, text + json.dumps(r))
+        same = run(machine(3100000001), machine(3100000001))
+        self.assertEqual(same["machine_context"]["clock_readings"], "same")
+        self.assertNotIn("throttling", render_comparison(same))
+        # Real processor differences stay inconclusive, whatever the clock says.
+        for changed in ({"brand_raw": "CPU B"}, {"count": 8}, {"flags": ["avx2"]}):
+            with self.subTest(changed=changed):
+                r = run(machine(3100000001), machine(3100000001, **changed))
+                self.assertEqual(r["machine_context"]["changed_fields"], ["cpu"])
+                self.assertEqual((r["regression_candidates"], r["environment_drift_inconclusive"]), (0, 1))
+
+    def test_clock_reading_alone_leaves_the_hardware_unknown(self):
+        from coverwhy_benchmarks import render_comparison
+        for extra in ({}, {"python_version": "3.12", "cpuinfo_version": [9, 0, 0]}):
+            for second in (3100000001, 2400000002):
+                with self.subTest(extra=extra, second=second):
+                    a, b = ({"cpu": {"hz_actual": [hz, 0], **extra}, "machine": "x86_64"} for hz in (3100000001, second))
+                    r = compare(py(pyrow(), machine=a), py(pyrow(), machine=b), Decimal(10))
+                    self.assertEqual(r["machine_context"]["status"], "partial")
+                    self.assertIn("same hardware is unknown", render_comparison(r))
+
+    def test_google_clock_reading_is_not_a_machine_change(self):
+        def run(**context):
+            before = parse_snapshot({"benchmarks": [grow(val=100)], "context": {"num_cpus": 4, "mhz_per_cpu": 3100}},
+                                    "google-benchmark")
+            after = parse_snapshot({"benchmarks": [grow(val=200)], "context": context}, "google-benchmark")
+            return compare(before, after, Decimal(10))
+        r = run(num_cpus=4, mhz_per_cpu=2400)
+        self.assertEqual(r["regression_candidates"], 1)
+        self.assertEqual(r["machine_context"]["clock_readings"], "different")
+        r = run(num_cpus=4)
+        self.assertEqual((r["regression_candidates"], r["machine_context"]["clock_readings"]), (1, "recorded_fields_differ"))
+        self.assertEqual(run(num_cpus=8, mhz_per_cpu=3100)["environment_drift_inconclusive"], 1)
+
     def test_google_context_drift_also_downgraded(self):
         before = parse_snapshot({"benchmarks":[grow(val=100)], "context":{"num_cpus":4}}, "google-benchmark")
         after = parse_snapshot({"benchmarks":[grow(val=125)], "context":{"num_cpus":8}}, "google-benchmark")
