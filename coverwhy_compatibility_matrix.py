@@ -659,6 +659,12 @@ def _safe_label(value: str) -> str:
     return json.dumps(value,ensure_ascii=True)
 
 
+def _unverified_failures(checks: list[dict[str,Any]], kind: Optional[str]=None) -> int:
+    """Saved 'failed' results that lack the evidence to count as a verified failure."""
+    return sum(ev["recorded_status"]=="failed" and ev["evidence_state"] not in _FAILURE
+               and kind in (None,ev["kind"]) for ev in checks)
+
+
 def _text(report: dict[str,Any]) -> str:
     current=report["after"] if report["kind"]=="coverwhy-compatibility-matrix-comparison" else report
     lines=["Release compatibility matrix (saved evidence, advisory only)",
@@ -673,18 +679,23 @@ def _text(report: dict[str,Any]) -> str:
         lines.append("Local identifiers included; do not share without review. Candidate commit "+current["candidate_identity"]["commit"])
         if current["candidate_identity"]["tree"] is not None:
             lines.append("Declared candidate tree "+current["candidate_identity"]["tree"])
+    all_checks=[ev for cell in current["cells"] for ev in cell["checks"]]
     for kind,counts in current["required_check_kinds"].items():
         if counts["expected"]:
+            unverified_failed=_unverified_failures(all_checks,kind)
             lines.append(f"{kind}: {counts['satisfied']}/{counts['expected']} required checks satisfied; "
-                         f"{counts['missing']} missing; {counts['recorded_failure']} recorded failures; "
-                         f"{counts['unverified']} unverified (including missing).")
+                         f"{counts['missing']} missing; {counts['recorded_failure']} verified failures; "
+                         f"{counts['unverified']} unverified (including missing"
+                         +(f"; {unverified_failed} of them recorded as failed" if unverified_failed else "")+").")
     lines.append("Platform cells (saved required-check evidence):")
     for cell in current["cells"][:TOP]:
         name=f"cell {cell['cell_position']} {cell['os']}/{cell['architecture']}"
         if current["local_identifiers_included"]:
             name+=" "+_safe_label(cell["cell_id"])
+        unverified_failed=_unverified_failures(cell["checks"])
         lines.append(f"- {name}: {cell['satisfied_checks']}/{cell['required_checks']} satisfied; "
-                     f"native pass {cell['native_pass_checks']}, native failure {cell['native_failure_checks']}.")
+                     f"native pass {cell['native_pass_checks']}, native failure {cell['native_failure_checks']}"
+                     +(f", unverified results recorded as failed {unverified_failed}" if unverified_failed else "")+".")
     if len(current["cells"])>TOP:
         lines.append("More platform cells in --json.")
     if report["kind"]=="coverwhy-compatibility-matrix-comparison":
@@ -699,7 +710,8 @@ def _text(report: dict[str,Any]) -> str:
             if current["local_identifiers_included"]:
                 cell+=" "+_safe_label(item["cell_id"])
                 check+=" "+_safe_label(item["check_id"])
-            lines.append(f"- {cell}, {check}: {item['evidence_state'].replace('_',' ')}. {item['action']}")
+            failed=" (result recorded as failed)" if item["recorded_status"]=="failed" and item["evidence_state"] not in _FAILURE else ""
+            lines.append(f"- {cell}, {check}: {item['evidence_state'].replace('_',' ')}{failed}. {item['action']}")
         if len(current["verification_checklist"])>TOP:
             lines.append("More required checks in --json.")
     else:
