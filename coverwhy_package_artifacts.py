@@ -496,6 +496,13 @@ def _literal_target(target: Any, prefix: str, members: dict[str, Member]) -> str
     return "present" if prefix + path in members else "literal_target_not_found"
 
 
+# Files that packaging tools put in dist-info themselves; none of them is a license.
+_DIST_INFO_NAMES = frozenset({
+    "METADATA", "WHEEL", "RECORD", "RECORD.jws", "RECORD.p7s", "INSTALLER", "REQUESTED", "direct_url.json",
+    "entry_points.txt", "top_level.txt", "namespace_packages.txt", "zip-safe",
+})
+
+
 def _license_targets(declared: list[str], metadata_version: Optional[str], prefix: str,
                      members: dict[str, Member]) -> dict[str, int]:
     """Locate declared license files.
@@ -513,7 +520,7 @@ def _license_targets(declared: list[str], metadata_version: Optional[str], prefi
         if flat and status == "literal_target_not_found":
             name = value.rsplit("/", 1)[-1]
             # A base name shared by two declarations, or used by the format itself, proves nothing.
-            by_name = base_names[name] == 1 and name not in ("METADATA", "WHEEL", "RECORD", "entry_points.txt")
+            by_name = base_names[name] == 1 and name not in _DIST_INFO_NAMES
             if by_name and prefix + name in members or "/" in value and _literal_target(value, prefix, members) == "present":
                 status = "present"
         result[status] += 1

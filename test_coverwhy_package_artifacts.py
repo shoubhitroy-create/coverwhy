@@ -255,6 +255,8 @@ class PackageArtifactTest(unittest.TestCase):
             ("2.1", ["LICENSE"], ["LICENSE.txt"], absent),
             ("2.1", ["docs/RECORD"], [], absent),
             ("2.1", ["docs/METADATA"], [], absent),
+            ("2.1", ["x/INSTALLER"], ["INSTALLER"], absent),
+            ("2.1", ["x/top_level.txt"], ["top_level.txt"], absent),
             ("2.1", ["a/LICENSE", "b/LICENSE"], ["LICENSE"], {"literal_target_not_found": 2}),
             ("2.4", ["LICENSE"], ["LICENSE"], absent),
             ("2.10", ["LICENSE"], ["LICENSE"], absent),
