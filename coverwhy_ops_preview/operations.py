@@ -94,9 +94,11 @@ def freeze_transactions(d,r):
         opened=integer(row["opened"]);closed=nullable(row["closed"],integer)
         require(closed is None or opened<=closed,"Transaction close precedes open.")
         writes=nullable(row["write_capable"],boolean)
-        if opened>=end or closed is not None and closed<=start:continue
+        # A nonempty [opened,closed) that ends at the freeze start is outside.
+        # Equal whole-second stamps are an instant, which can lie at the start.
+        if opened>=end or closed is not None and (closed<start or opened<closed==start):continue
         if writes is None or closed is None:r.unknown("transaction-overlap-or-write-capability-unverified",pos)
-        elif writes and opened<closed and overlap((opened,closed),(start,end)):
+        elif writes:
             r.review("recorded-write-capable-transaction-overlaps-freeze",pos)
 
 
