@@ -185,12 +185,13 @@ def switch_constraints(e:dict[str,Any],r:Review)->None:
         missing=keys-values.keys()
         if kind=="at-most-one" and known>1:
             r.add("mutually_exclusive_switches_enabled_together",slot)
+        elif kind=="all-or-none" and 0<known<len(keys)-len(missing):
+            # One known on and one known off break the group for any missing state.
+            r.add("linked_switch_group_partially_enabled",slot)
         elif missing:
             r.add("constraint_switch_evidence_missing",slot,absent=True)
         elif kind=="at-least-one" and known==0:
             r.add("required_switch_group_has_none_enabled",slot)
-        elif kind=="all-or-none" and 0<known<len(keys):
-            r.add("linked_switch_group_partially_enabled",slot)
 
 
 def activation_expectation(e:dict[str,Any],r:Review)->None:
