@@ -1340,8 +1340,11 @@ def compare_python_diff(
         display_path = new_key if new_key is not None else old_key
         b_fl = base_files.get(old_key) if old_key is not None else None
         h_fl = head_files.get(new_key) if new_key is not None else None
-        # A copy introduces a destination. The source keeps its own history.
-        if b_fl is not None and old_key is not None and df.status != "copied":
+        # A copy introduces a destination. The source keeps its own history and counts.
+        # A binary entry does not say "copied", but a renamed source would be gone from head.
+        if df.status == "copied" or (df.status == "binary" and old_key != new_key and old_key in head_files):
+            b_fl = None
+        elif b_fl is not None and old_key is not None:
             handled_base_keys.add(old_key)
         if h_fl is not None and new_key is not None:
             handled_head_keys.add(new_key)
@@ -1374,7 +1377,7 @@ def compare_python_diff(
             diff_code_files += 1
             if df.status == "renamed" and old_key is not None and new_key is not None:
                 renamed_files.append({"old_path": old_key, "new_path": new_key})
-            if b_fl is not None or h_fl is not None:
+            if b_fl is not None or h_fl is not None or (df.status == "copied" and old_key in base_files):
                 matched_diff_code_files += 1
             elif display_path is not None:
                 unmatched_diff_files.append(display_path)
@@ -1385,6 +1388,14 @@ def compare_python_diff(
         )
         if row is not None:
             file_rows.append(row)
+            if df.status == "copied" and h_fl is not None:
+                missed = h_fl.missing - {ln for hunk in df.hunks for ln, _ in hunk.added_lines}
+                if missed:
+                    source_warnings.append(
+                        f"{display_path}: this file is a copy of {old_key}. {len(missed)} missed line(s) copied without edits are "
+                        "new to the totals but are not counted as changed lines. To count the whole file as new, "
+                        "regenerate the patch with git diff -M instead of -C"
+                    )
 
     # Check all remaining files NOT in diff (catches unchanged-code swaps even on empty diffs!)
     remaining_keys = sorted((base_files.keys() - handled_base_keys) | (head_files.keys() - handled_head_keys))
