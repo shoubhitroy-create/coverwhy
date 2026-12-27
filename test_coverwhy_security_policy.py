@@ -366,5 +366,28 @@ class TestSecurityPolicy(unittest.TestCase):
         self.assertEqual((proc.returncode, proc.stderr), (0, b""))
 
 
+class TestBaselineAliasBridge(unittest.TestCase):
+    """A baseline alias must not carry an exception to a different candidate advisory."""
+
+    BASE = osv([{"id": "GHSA-1", "aliases": ["CVE-1", "CVE-2"], "database_specific": {"severity": "CRITICAL"}}])
+
+    def result(self, *vulns: dict[str, Any]) -> dict[str, Any]:
+        rows = [{"database_specific": {"severity": "CRITICAL"}, **row} for row in vulns]
+        return review(self.BASE, osv(rows), policy.Selection(observations="all"), manifest(osv_entry("CVE-1")))
+
+    def test_unlinked_candidate_records_leave_the_exception_unapplied(self) -> None:
+        report = self.result({"id": "CVE-1"}, {"id": "CVE-2"})
+        self.assertEqual(report["review_result"], "matching_observations_to_review")
+        self.assertEqual(report["suppression_entries"][0]["match_status"], "ambiguous")
+        self.assertEqual(report["suppression_entries"][0]["application_status"], "not_applied_ambiguous")
+
+    def test_records_linked_by_candidate_aliases_are_still_suppressed(self) -> None:
+        for vulns in (({"id": "CVE-1"},), ({"id": "CVE-1", "aliases": ["CVE-2"]}, {"id": "CVE-2"})):
+            with self.subTest(records=len(vulns)):
+                report = self.result(*vulns)
+                self.assertEqual(report["review_result"], "no_unsuppressed_matching_observations")
+                self.assertEqual(report["review_counts"]["suppressed_by_local_manifest"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
