@@ -237,6 +237,32 @@ class PackageArtifactTest(unittest.TestCase):
         artifact = self.read(zip_bytes(list(files.items())))
         self.assertEqual(artifact.checklist["declared_license_targets"]["literal_target_not_found"], 1)
 
+    def test_license_location_follows_the_metadata_version(self):
+        def targets(version, declared, present):
+            files = wheel(record=False)
+            files[DIST+"METADATA"] = (f"Metadata-Version: {version}\nName: fixture\nVersion: 1\n" +
+                                      "".join(f"License-File: {name}\n" for name in declared) + "\n").encode()
+            files.update({DIST+name: b"text" for name in present})
+            return self.read(zip_bytes(list(files.items()))).checklist["declared_license_targets"]
+        found, absent = {"present": 1}, {"literal_target_not_found": 1}
+        for version, declared, present, expected in (
+            ("2.1", ["LICENSE"], ["LICENSE"], found),               # setuptools with wheel 0.42
+            ("2.1", ["legal/NOTICE"], ["NOTICE"], found),           # the same, base name only
+            ("2.1", ["legal/NOTICE"], ["legal/NOTICE"], found),
+            ("2.3", ["LICENSE"], ["licenses/LICENSE"], found),      # hatchling
+            ("2.4", ["LICENSE"], ["licenses/LICENSE"], found),
+            ("2.1", ["LICENSE"], [], absent),
+            ("2.1", ["LICENSE"], ["LICENSE.txt"], absent),
+            ("2.1", ["docs/RECORD"], [], absent),
+            ("2.1", ["docs/METADATA"], [], absent),
+            ("2.1", ["a/LICENSE", "b/LICENSE"], ["LICENSE"], {"literal_target_not_found": 2}),
+            ("2.4", ["LICENSE"], ["LICENSE"], absent),
+            ("2.10", ["LICENSE"], ["LICENSE"], absent),
+            ("3.0", ["LICENSE"], ["LICENSE"], absent),
+        ):
+            with self.subTest(version=version, declared=declared, present=present):
+                self.assertEqual(targets(version, declared, present), expected)
+
     def test_sensitive_filename_payload_withheld_and_exact_inventory_inconclusive(self):
         data = zip_bytes(list(wheel({"safe.py": b"ok", ".env": b"TEST_SECRET_DATA"}).items()))
         original = pa._zip_payload

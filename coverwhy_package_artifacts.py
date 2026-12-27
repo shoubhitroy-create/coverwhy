@@ -496,6 +496,30 @@ def _literal_target(target: Any, prefix: str, members: dict[str, Member]) -> str
     return "present" if prefix + path in members else "literal_target_not_found"
 
 
+def _license_targets(declared: list[str], metadata_version: Optional[str], prefix: str,
+                     members: dict[str, Member]) -> dict[str, int]:
+    """Locate declared license files.
+
+    PEP 639 (Metadata-Version 2.4) fixes them under dist-info/licenses/. Earlier
+    versions leave the place open: bdist_wheel copied each file by its base name
+    directly into dist-info, other tools kept the relative path.
+    """
+    version = re.fullmatch(r"([0-9]{1,3})\.([0-9]{1,3})", metadata_version or "")
+    flat = version is not None and (int(version[1]), int(version[2])) < (2, 4)
+    base_names = Counter(path.rsplit("/", 1)[-1] for path in set(declared))
+    result: Counter[str] = Counter()
+    for value in declared:
+        status = _literal_target(value, prefix + "licenses/", members)
+        if flat and status == "literal_target_not_found":
+            name = value.rsplit("/", 1)[-1]
+            # A base name shared by two declarations, or used by the format itself, proves nothing.
+            by_name = base_names[name] == 1 and name not in ("METADATA", "WHEEL", "RECORD", "entry_points.txt")
+            if by_name and prefix + name in members or "/" in value and _literal_target(value, prefix, members) == "present":
+                status = "present"
+        result[status] += 1
+    return dict(result)
+
+
 def _wheel_metadata(members: dict[str, Member], captured: dict[str, bytes]) -> tuple[Optional[dict[str, Any]], dict[str, Any], Optional[dict[str, Any]]]:
     roots = {p.split("/", 1)[0] for p in members if "/" in p and p.split("/", 1)[0].endswith(".dist-info")}
     checklist: dict[str, Any] = {"dist_info_roots": len(roots), "essential_metadata_files": {}, "declared_license_targets": {}}
@@ -512,8 +536,8 @@ def _wheel_metadata(members: dict[str, Member], captured: dict[str, bytes]) -> t
                                 ("Name", "Version", "Metadata-Version", "Requires-Python", "Requires-Dist", "Provides-Extra", "License-File"))
         names = {key: _singleton(values, key) for key in ("Name", "Version", "Metadata-Version", "Requires-Python")}
         checklist["metadata_required_headers_present"] = all(names[k] is not None for k in ("Name", "Version", "Metadata-Version"))
-        licenses = Counter(_literal_target(value, prefix + "licenses/", members) for value in values["License-File"])
-        checklist["declared_license_targets"] = dict(licenses)
+        checklist["declared_license_targets"] = _license_targets(values["License-File"], names["Metadata-Version"],
+                                                                 prefix, members)
         compatibility = {
             "identity": (names["Name"], names["Version"]), "metadata_version": names["Metadata-Version"],
             "requires_python": names["Requires-Python"], "dependency_records": Counter(values["Requires-Dist"]),
