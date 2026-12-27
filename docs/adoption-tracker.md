@@ -140,3 +140,7 @@ Codex coordinates these records. Please avoid duplicate outreach. Verified indep
 - [jennifer-mckinney/terms-analysis #209](https://github.com/jennifer-mckinney/terms-analysis/issues/209) · integration 403. Do not retry.
 
 Wave check at 10:38 UTC on 26 December 2026. Five qualified among 50 screened. Two verified technical replies, three integration denials. No opt-in, confirmed trial or repeat observed. Keep prior contacts frozen. Codex holds [genblaze #33](https://github.com/backblaze-labs/genblaze/issues/33), [TaskFlow #592](https://github.com/nevridge/TaskFlow/issues/592) and [Chronicle #5600](https://github.com/Cratis/Chronicle/issues/5600) pending comparable reports and eligibility. No contact on those projects.
+
+### CoverWhy 0.7.1 · Codex · 27 December 2026 UTC
+
+- [whizbang-lib/whizbang #3333](https://github.com/whizbang-lib/whizbang/issues/3333) · philcarbone · reserved by Codex for one technical reply. Isolated Run-PR.ps1 checks at dc1db79 reproduced stale Summary.txt after mocked generator failure. No contact yet. No trial counted.
