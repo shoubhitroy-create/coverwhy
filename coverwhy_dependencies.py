@@ -436,12 +436,15 @@ class _Loader:
     def __init__(self, snapshot: Snapshot, budget: int) -> None:
         self.snapshot, self.budget = snapshot, budget
 
+    def spend(self, steps: int) -> None:
+        self.budget -= steps
+        if self.budget < 0:
+            raise _LookupBudget
+
     def copies(self, dependent: str, names: frozenset[str]) -> dict[str, str]:
         found: dict[str, str] = {}
         parts = dependent.split("/") if dependent else []
-        self.budget -= len(names) * (len(parts) + 1)
-        if self.budget < 0:
-            raise _LookupBudget
+        self.spend(len(names) * (len(parts) + 1))
         for n in range(len(parts), -1, -1):
             if n and parts[n - 1] == "node_modules":
                 continue
@@ -475,7 +478,18 @@ def _dependents_with_older_copy(base: _Loader, candidate: _Loader, names: frozen
     count = 0
     while pending:
         old_path, new_path, only = pending.pop()
-        wanted = left.get(old_path, frozenset()) & right.get(new_path, frozenset())
+        old_names, new_names = left.get(old_path, frozenset()), right.get(new_path, frozenset())
+        dropped, gained = old_names - new_names, new_names - old_names
+        if dropped and gained and (only is None or (dropped | gained) & only):
+            # An npm alias can rename a dependency; the recorded package identity still pairs it.
+            renamed: dict[str, list[str]] = {}
+            for path in base.copies(old_path, dropped).values():
+                renamed.setdefault(base.snapshot.entries[path].actual_name, []).append(path)
+            for path in candidate.copies(new_path, gained).values():
+                same = renamed.get(candidate.snapshot.entries[path].actual_name, [])
+                base.spend(len(same))
+                count += any(_not_newer(base.snapshot.entries[p], candidate.snapshot.entries[path]) for p in same)
+        wanted = old_names & new_names
         if only is not None:
             wanted &= only
         if not wanted:
@@ -496,7 +510,8 @@ def _hidden_decreases(base: Snapshot, candidate: Snapshot) -> tuple[int, int]:
     """Possible decreases that location matching cannot see, caused by an added or removed npm copy.
 
     Returns the recorded dependencies that now load an older or unorderable copy, and the unmatched copies
-    that no recorded dependent loads although the other snapshot has an older or unorderable copy.
+    that no recorded dependent loads although the other snapshot has an older or unorderable copy. If the
+    lookup budget runs out, every unmatched copy counts.
     """
     sides = ((base, candidate), (candidate, base))
     unmatched = [{path for path, dep in own.entries.items()
@@ -508,7 +523,7 @@ def _hidden_decreases(base: Snapshot, candidate: Snapshot) -> tuple[int, int]:
         used = [{path for dependent, required in loader.snapshot.requirements.items() if required & names
                  for path in loader.copies(dependent, required & names).values()} for loader in loaders]
     except _LookupBudget:
-        dependents, used = 0, [set(), set()]  # Judge every unmatched copy by version alone.
+        return 0, sum(map(len, unmatched))  # Not evaluated, so nothing excludes a hidden decrease.
     unexplained = 0
     for index, (own, other) in enumerate(sides):
         ranges: dict[str, list[Any]] = {}  # name -> [oldest key, newest key, any unorderable version]
@@ -738,7 +753,7 @@ def _text(result: dict[str, Any]) -> str:
             out.append("  " + check["rule"] + ": " + check["status"])
             if check.get("dependencies_loading_older_or_unordered_copy"):
                 out.append(f"    {check['dependencies_loading_older_or_unordered_copy']} recorded dependencies now load an "
-                           "older or unorderable copy because a nested copy was added or removed.")
+                           "older or unorderable copy because a copy was added or removed.")
             if check.get("unexplained_unmatched_copies"):
                 out.append(f"    {check['unexplained_unmatched_copies']} added or removed copies could not be tied to a "
                            "recorded dependent and could hide a decrease.")

@@ -162,6 +162,32 @@ class DependencyTest(unittest.TestCase):
         report = self.compare(npm({**kept, **gone}), npm(kept), policy=self.DOWN)
         self.assertEqual(report["policy"]["status"], "satisfied")
 
+    def test_exhausted_lookup_budget_is_not_satisfied(self):
+        base = {"node_modules/a": package(dependencies={"b": "*", "new": "*"}), "node_modules/b": package("2.0.0")}
+        added = {**base, "node_modules/new": package("1.0.0")}
+        self.assertEqual(self.compare(npm(base), npm(added), policy=self.DOWN)["policy"]["status"], "satisfied")
+        with patch.object(dep, "MAX_LOOKUPS", 0):
+            check = self.compare(npm(base), npm(added), policy=self.DOWN)["policy"]["checks"][0]
+            same = self.compare(npm(base), npm(base), policy=self.DOWN)["policy"]["status"]
+        self.assertEqual((check["status"], check["unexplained_unmatched_copies"]), ("inconclusive", 1))
+        self.assertEqual(same, "satisfied")
+
+    def test_renamed_dependency_on_an_older_package_is_not_satisfied(self):
+        debug = {"node_modules/debug": package("4.4.0", dependencies={"ms": "*"})}
+        def doc(own, version):
+            entries = {**debug, "node_modules/ms": package("2.1.3")}
+            if own != "ms":
+                entries["node_modules/" + own] = package(version, name="ms")
+            return npm(entries, root={"dependencies": {"debug": "*", own: "*"}})
+        for new, status in (("2.0.0", "inconclusive"), ("2.1.3", "satisfied"), ("3.0.0", "satisfied")):
+            with self.subTest(new=new):
+                check = self.compare(doc("ms", ""), doc("ms2", new), policy=self.DOWN)["policy"]["checks"][0]
+                self.assertEqual(check["status"], status)
+                self.assertEqual(check["dependencies_loading_older_or_unordered_copy"], int(new == "2.0.0"))
+        # The reverse rename lowers the package too.
+        check = self.compare(doc("ms2", "3.0.0"), doc("ms", ""), policy=self.DOWN)["policy"]["checks"][0]
+        self.assertEqual(check["status"], "inconclusive")
+
     def test_unmatched_copy_without_recorded_dependent_uses_the_version_rule(self):
         for nested, status, count in (("2.0.0", "inconclusive", 1), ("2.1.4", "satisfied", 0)):
             report = self.compare(self.hoisting("2.1.3", edges=False),
