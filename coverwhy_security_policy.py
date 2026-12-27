@@ -249,7 +249,8 @@ def _manifest_state(groups: list[_Group], entries: tuple[Suppression, ...], as_o
             # or conflict with a second exception that matches via alias.
             # Groups join aliases from both reports, so the candidate's own records must
             # also form one alias group: a baseline alias alone links nothing here.
-            ambiguous = len(observations._clusters([], group.candidate)) != 1 or len(reverse[key]) > 1 or len({row.version for row in group.candidate}) != 1
+            ambiguous = (len(reverse[key]) > 1 or len({row.version for row in group.candidate}) != 1
+                         or len(observations._clusters([], group.candidate)) != 1)  # Slowest check last.
             match_status = "ambiguous" if ambiguous else "matched"
             if not expired and not ambiguous:
                 active[key] = entry.position
