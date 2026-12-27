@@ -436,15 +436,12 @@ class _Loader:
     def __init__(self, snapshot: Snapshot, budget: int) -> None:
         self.snapshot, self.budget = snapshot, budget
 
-    def spend(self, steps: int) -> None:
-        self.budget -= steps
-        if self.budget < 0:
-            raise _LookupBudget
-
     def copies(self, dependent: str, names: frozenset[str]) -> dict[str, str]:
         found: dict[str, str] = {}
         parts = dependent.split("/") if dependent else []
-        self.spend(len(names) * (len(parts) + 1))
+        self.budget -= len(names) * (len(parts) + 1)
+        if self.budget < 0:
+            raise _LookupBudget
         for n in range(len(parts), -1, -1):
             if n and parts[n - 1] == "node_modules":
                 continue
@@ -462,6 +459,17 @@ class _Loader:
 def _not_newer(old: Dependency, new: Dependency) -> bool:
     return (old.actual_name != new.actual_name
             or _change(old.version, new.version, "npm")[0] in ("downgraded", "uncomparable"))
+
+
+def _lowered(old: list[Any], new: list[Any]) -> bool:
+    """Whether renamed copies of one package can include a decrease; None is an unorderable version."""
+    if not old or not new:
+        return False
+    if None in old or None in new:
+        return True
+    if len(old) == len(new):  # Several majors side by side: compare them in version order.
+        return any(b < a for a, b in zip(sorted(old), sorted(new)))
+    return min(new) < max(old)
 
 
 def _dependents_with_older_copy(base: _Loader, candidate: _Loader, names: frozenset[str]) -> int:
@@ -482,13 +490,12 @@ def _dependents_with_older_copy(base: _Loader, candidate: _Loader, names: frozen
         dropped, gained = old_names - new_names, new_names - old_names
         if dropped and gained and (only is None or (dropped | gained) & only):
             # An npm alias can rename a dependency; the recorded package identity still pairs it.
-            renamed: dict[str, list[str]] = {}
-            for path in base.copies(old_path, dropped).values():
-                renamed.setdefault(base.snapshot.entries[path].actual_name, []).append(path)
-            for path in candidate.copies(new_path, gained).values():
-                same = renamed.get(candidate.snapshot.entries[path].actual_name, [])
-                base.spend(len(same))
-                count += any(_not_newer(base.snapshot.entries[p], candidate.snapshot.entries[path]) for p in same)
+            renamed: dict[str, tuple[list[Any], list[Any]]] = {}
+            for index, (side, path, own) in enumerate(((base, old_path, dropped), (candidate, new_path, gained))):
+                for copy in side.copies(path, own).values():
+                    dep = side.snapshot.entries[copy]
+                    renamed.setdefault(dep.actual_name, ([], []))[index].append(_version_key(dep.version, "npm"))
+            count += sum(_lowered(old, new) for old, new in renamed.values())
         wanted = old_names & new_names
         if only is not None:
             wanted &= only

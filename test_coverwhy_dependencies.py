@@ -184,6 +184,19 @@ class DependencyTest(unittest.TestCase):
                 check = self.compare(doc("ms", ""), doc("ms2", new), policy=self.DOWN)["policy"]["checks"][0]
                 self.assertEqual(check["status"], status)
                 self.assertEqual(check["dependencies_loading_older_or_unordered_copy"], int(new == "2.0.0"))
+        # Two majors renamed together: 18 stays and 19 rises, as in pretty-format 30.5.
+        # Another package keeps the old copies installed.
+        old = {f"node_modules/r{v[:2]}": package(v, name="react-is") for v in ("18.3.1", "19.2.7")}
+        old["node_modules/keep"] = package(dependencies={"r18": "*", "r19": "*"})
+        def majors(prefix, *versions):
+            names = [f"{prefix}{v.split('.')[0]}" for v in versions]
+            entries = {f"node_modules/{n}": package(v, name="react-is") for n, v in zip(names, versions)}
+            return npm({**old, **entries}, root={"dependencies": dict.fromkeys(names, "*")})
+        for new, status in ((("18.3.1", "19.3.0"), "satisfied"), (("18.3.1", "19.1.0"), "inconclusive"),
+                            (("18.3.1",), "inconclusive"), (("18.3.1", "19.x"), "inconclusive")):
+            with self.subTest(new=new):
+                report = self.compare(majors("r", "18.3.1", "19.2.7"), majors("s", *new), policy=self.DOWN)
+                self.assertEqual(report["policy"]["status"], status)
         # The reverse rename lowers the package too.
         check = self.compare(doc("ms2", "3.0.0"), doc("ms", ""), policy=self.DOWN)["policy"]["checks"][0]
         self.assertEqual(check["status"], "inconclusive")
