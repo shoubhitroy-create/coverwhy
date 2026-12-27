@@ -184,6 +184,20 @@ def allowed_implies(a: Auth, b: Auth) -> bool:
     return all(any(other <= term for other in b.terms) for term in a.terms)
 
 
+def _anonymous_change(r: Report, a: Auth, b: Auth, oi: int, ni: int) -> None:
+    # An alternative with no requirement always succeeds, so gaining or losing
+    # it decides the direction whatever the named schemes mean.
+    before, after = (any(not term for term in auth.terms) for auth in (a, b))
+    if before != after:
+        r.add(
+            "declared_auth_alternatives_widened_in_literal_presence_model"
+            if after
+            else "declared_auth_alternatives_narrowed_in_literal_presence_model",
+            oi,
+            ni,
+        )
+
+
 def analyze(old_raw: bytes, new_raw: bytes, same: bool) -> dict[str, Any]:
     old, old_schemes, old_unknown = parse(old_raw)
     new, new_schemes, new_unknown = parse(new_raw)
@@ -220,11 +234,13 @@ def analyze(old_raw: bytes, new_raw: bytes, same: bool) -> dict[str, Any]:
                 continue
             ni, b = new[key]
             if a.unknown or b.unknown:
+                _anonymous_change(r, a, b, oi, ni)
                 r.add(
                     "paired_operation_declared_auth_unreviewed", oi, ni, uncertain=True
                 )
                 continue
             if a.schemes & b.schemes & changed_schemes:
+                _anonymous_change(r, a, b, oi, ni)
                 r.add(
                     "shared_security_scheme_definition_changed_comparability_unknown",
                     oi,

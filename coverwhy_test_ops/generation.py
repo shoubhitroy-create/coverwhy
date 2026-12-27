@@ -69,9 +69,12 @@ def seed_replay(body:dict[str,Any])->dict[str,Any]:
         matching+=1;outcomes.add(state)
         if key is not None and state=="failure":fingerprints.add(key)
         if state in ("unknown","timeout"):unknown+=1
-    conflict=context and matching>=2 and len(outcomes-{"unknown","timeout"})>1
+    mixed=len(outcomes-{"unknown","timeout"})>1
+    conflict=context and mixed
+    # Recorded pass and failure stay visible; "none mixed" needs comparable, repeated replays.
+    observed=mixed if mixed or (context and matching>=2 and not unknown) else None
     return result(w,{"matching_seed_replays":matching,"wrong_seed_receipts":wrong,
-                     "mixed_pass_failure_observed":conflict,"distinct_failure_fingerprints":len(fingerprints) if context else None},
+                     "mixed_pass_failure_observed":observed,"distinct_failure_fingerprints":len(fingerprints) if context else None},
                   ["same_seed_replay_outcome_disagrees"] if conflict or context and len(fingerprints)>1 else [],
                   ["seed_replay_scope_or_receipts_unverified"] if not context or matching<2 or unknown or wrong else [])
 
@@ -89,7 +92,7 @@ def label_coverage(body:dict[str,Any])->dict[str,Any]:
     complete=boolean(x["complete"]);usable=complete and total>0
     gaps={n for n in names if n in counts and counts[n]*10**6<thresholds[n]*total} if usable else set()
     missing=set(names)-set(counts)
-    return result(w,{"required_labels":len(names),"labels_with_threshold_shortfall":len(gaps),"labels_without_observed_count":len(missing)},
+    return result(w,{"required_labels":len(names),"labels_with_threshold_shortfall":len(gaps) if usable else None,"labels_without_observed_count":len(missing)},
                   ["generated_trial_label_fraction_below_contract"] if gaps else [],["label_observation_scope_incomplete"] if not usable or missing else [],
                   {"shortfall_label_slots":detail(names,gaps)})
 

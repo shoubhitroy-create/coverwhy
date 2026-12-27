@@ -2,7 +2,7 @@
 from __future__ import annotations
 import ast
 from typing import Any
-from .core import Evidence, Source, definitions, own_nodes, qualified, shape
+from .core import Evidence, Source, definitions, own_nodes, qualified, shape, unlisted_scopes
 
 # Local lexical spellings only; the actual binding can lie elsewhere.
 _PROC = {"subprocess.run","subprocess.call","subprocess.check_call","subprocess.check_output","subprocess.Popen"}
@@ -11,6 +11,11 @@ _OPEN = {"open","io.open"}
 
 def collect(s: Source, selector) -> Evidence:
     e,rows=definitions(s)
+    # A finding outside the listed scopes is unresolved evidence, not a zero.
+    # Selectors may themselves add uncertainty; preserve it while tallying
+    # observations without a listed owner.
+    unlisted=sum(1 for nodes in unlisted_scopes(s,rows) for node in nodes for _ in selector(node,e))
+    e.unknown+=unlisted
     for owner,decl in [((),s.tree),*rows]:
         groups: dict[tuple[str, ...], tuple[dict[str, Any], int]] = {}
         for node in own_nodes(decl):

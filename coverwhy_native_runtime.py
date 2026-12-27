@@ -567,10 +567,12 @@ def absolute_trace_path(path: str) -> bool:
 def durability(raw: bytes, complete: bool) -> dict[str, Any]:
     import bisect
     rows = trace_rows(raw)
-    syncs: dict[tuple[Optional[int], str], list[int]] = defaultdict(list)
-    full_syncs: dict[tuple[Optional[int], str], list[int]] = defaultdict(list)
-    renames: list[tuple[int, Optional[int], str, str, Optional[bool]]] = []
-    last_rename: dict[tuple[Optional[int], str], int] = {}
+    # Any process's rename ends what is known about a name. The processes that
+    # synced it since then are kept, because another process's sync may concern
+    # an earlier file of the same name and cannot be credited to the renamer.
+    syncs: dict[str, set[Optional[int]]] = defaultdict(set)
+    full_syncs: dict[str, list[int]] = defaultdict(list)
+    renames: list[tuple[int, str, str, Optional[bool]]] = []
     failed_syncs = failed_renames = unsupported = matched = 0
     for index, (pid, row) in enumerate(rows):
         sync = SYNC.fullmatch(row)
@@ -584,9 +586,9 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_syncs += 1
             elif returned == "0":
-                syncs[(pid, path)].append(index)
+                syncs[path].add(pid)
                 if kind == "fsync":
-                    full_syncs[(pid, path)].append(index)
+                    full_syncs[path].append(index)
             else:
                 raise bad()
             continue
@@ -600,12 +602,9 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_renames += 1
             elif returned == "0":
-                source_key, target_key = (pid, source), (pid, target)
-                earlier = syncs.get(source_key, [])
-                after = last_rename.get(source_key, -1)
-                observed = bool(earlier and earlier[-1] > after)
-                renames.append((index, pid, source, target, observed))
-                last_rename[source_key] = last_rename[target_key] = index
+                callers = syncs.pop(source, set())
+                syncs.pop(target, None)
+                renames.append((index, source, target, True if pid in callers else None if callers else False))
             else:
                 raise bad()
             continue
@@ -617,11 +616,11 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
     comparable = complete and not unsupported and not mixed
     # Positives are literal observed associations; absences are unknown when
     # capture is partial and even complete trace does not establish file identity.
-    for slot, (index, pid, source, target, before) in enumerate(renames, 1):
+    for slot, (index, source, target, before) in enumerate(renames, 1):
         dirs = sorted({posixpath.dirname(source), posixpath.dirname(target)})
         after_dir = []
         for directory in dirs:
-            observed_positions = full_syncs.get((pid, directory), [])
+            observed_positions = full_syncs.get(directory, [])
             after_dir.append(bisect.bisect_right(observed_positions, index) < len(observed_positions))
         all_after = all(after_dir)
         before_count += int(bool(before))
@@ -630,7 +629,7 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
         if len(rename_rows) < 200:
             rename_rows.append({"rename_record_slot": slot,
                                 "distinct_literal_parent_directories": len(dirs),
-                                "earlier_successful_sync_with_source_annotation": (None if mixed else True if before else False if comparable else None),
+                                "earlier_successful_sync_with_source_annotation": (None if mixed or before is None else True if before else False if comparable else None),
                                 "later_successful_fsync_parent_annotation_count": None if mixed else sum(after_dir),
                                 "all_literal_parents_have_later_fsync": None if mixed else True if all_after else False if comparable else None})
     report = trace_base("rename-sync-order-evidence", rows, matched, unsupported, complete,

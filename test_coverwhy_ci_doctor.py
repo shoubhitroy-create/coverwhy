@@ -13,7 +13,7 @@ import zipfile
 
 from coverwhy_ci_doctor import (
     DoctorError, MAX_TOTAL_BYTES, MAX_TOTAL_LINES, MAX_UNITS,
-    compare_runs, diagnose_file, diagnose_manifest, support_report,
+    _text, compare_runs, diagnose_file, diagnose_manifest, support_report,
 )
 from log_input import LogInputError,MAX_BYTES
 
@@ -390,6 +390,78 @@ class LimitsTests(Fixture):
             with self.assertRaises(DoctorError): diagnose_manifest(str(m))
         self.assertEqual(MAX_TOTAL_BYTES,32*1024*1024)
         self.assertEqual(MAX_TOTAL_LINES,250_000)
+
+
+class CounterpartTests(Fixture):
+    def compared(self,old,new,old_labels,new_labels):
+        self.write("old.json",json.dumps({"total_count":len(old),"jobs":old}))
+        self.write("new.json",json.dumps({"total_count":len(new),"jobs":new}))
+        runs=[]
+        for name,labels in (("old",old_labels),("new",new_labels)):
+            path=self.write(name+"-m.json",json.dumps({"version":1,"logs":[],"metadata":{
+                "format":"github","path":name+".json","job_labels":labels}}))
+            runs.append(diagnose_manifest(str(path)))
+        report=compare_runs(*runs)
+        return report["comparison"],support_report(report)["comparison"],_text(report)
+
+    def test_vanished_failing_job_is_visible(self):
+        old=[gh(1,"linux","success"),gh(2,"windows","failure"),gh(3,"unlabelled","timed_out")]
+        full,support,text=self.compared(old,[gh(4,"linux","success",run=100)],{"l":1,"w":2},{"l":1})
+        for row in (full,support):
+            self.assertEqual((row["unmatched_before_jobs"],row["unmatched_before_failure_jobs"],row["unmatched_after_jobs"]),(2,2,0))
+            self.assertEqual(row["reported_failure_to_success"],0)
+        self.assertIn("2 earlier job(s), 2 with failure evidence",text)
+
+    def test_complete_pairing_adds_no_gap_line(self):
+        old=[gh(1,"linux","failure")]
+        full,_,text=self.compared(old,[gh(2,"linux","success",attempt=2)],{"l":1},{"l":1})
+        self.assertEqual((full["unmatched_before_jobs"],full["unmatched_after_jobs"],full["reported_failure_to_success"]),(0,0,1))
+        self.assertNotIn("Unmatched between",text)
+
+
+class BoundedTextTests(Fixture):
+    def shown(self,log):
+        return _text(diagnose_file(str(self.write("log.txt",log))).report)
+
+    def test_adverse_outcomes_lead_and_omissions_are_counted(self):
+        text=self.shown("Exit status: 0\n"*4+"Command terminated by signal 9\n")
+        self.assertIn("(not job verdict): unit 1 line 5: signal_termination;",text)
+        self.assertIn("2 more record(s) not shown (1 of 5 not zero/success)",text)
+
+    def test_exhausted_retry_leads(self):
+        ok=("##[group]Attempt 1\nCommand completed after 1 attempt(s).\n##[endgroup]\n")
+        bad="##[group]Attempt 1\nboom\n##[endgroup]\nFinal attempt failed. PRIVATE\n"
+        text=self.shown(ok*3+bad)
+        self.assertIn("flakiness claim): unit 1 line 10: initial failure_marker, final failure_marker;",text)
+        self.assertIn("1 more record(s) not shown",text)
+        self.assertNotIn("PRIVATE",text)
+
+    def test_each_unit_keeps_its_worst_record(self):
+        retry="##[group]Attempt 1\nboom\n##[endgroup]\nFinal attempt failed. PRIVATE\n"
+        first=("Command terminated by signal 9\n"*3+"MemoryError\n"*3+retry*3)
+        second="ERROR: Job failed: execution took longer than 1h0m0s\nOOMKilled\n"+retry
+        self.write("a.txt",first); self.write("b.txt",second)
+        path=self.manifest("two.json",[{"label":"a","path":"a.txt"},{"label":"b","path":"b.txt"}])
+        text=_text(diagnose_manifest(str(path)).report)
+        self.assertIn("unit 2 line 1: timeout;",text)
+        self.assertIn("unit 2 line 2: oom_kill_marker;",text)
+        self.assertIn("unit 2 line 3: initial failure_marker, final failure_marker;",text)
+        self.assertEqual(text.count("; 1 more record(s) not shown"),3)
+
+    def test_late_failure_is_not_displaced_by_other_units(self):
+        # Unit 2 fails only after a zero exit; units 3-4 fail immediately.
+        bad="Command terminated by signal 9\n"
+        for name,log in (("a",bad*2),("b","Exit status: 0\n"+bad),("c",bad),("d",bad)):
+            self.write(name+".txt",log)
+        path=self.manifest("four.json",[{"label":n,"path":n+".txt"} for n in "abcd"])
+        text=_text(diagnose_manifest(str(path)).report)
+        self.assertIn("unit 1 line 1: signal_termination; unit 2 line 2: signal_termination; unit 3 line 1: signal_termination; "
+                      "3 more record(s) not shown (5 of 6 not zero/success)",text)
+
+    def test_short_lists_keep_log_order_without_notice(self):
+        text=self.shown("Exit status: 0\nExit status: 0\n")
+        self.assertIn("unit 1 line 1: zero_exit code 0; unit 1 line 2: zero_exit code 0.",text)
+        self.assertNotIn("not shown",text)
 
 
 if __name__=="__main__":

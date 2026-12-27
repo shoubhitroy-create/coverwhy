@@ -651,9 +651,17 @@ def compare_runs(before: Run, after: Run, *, show_labels: bool = False) -> dict[
             row["job_relation"] = job_relation
             row["step_relation"] = step_relation
         paired.append(row)
+    # Agreeing pairs alone would silently drop a job seen in only one run.
+    agreed = [row for row in jobs if row["relation"] == "caller_pair_recorded_identity_agrees"]
+    matched_before = {row["before_position"] for row in agreed}
     comparison = {"attempt_relation": relation,
                   "paired_log_units": sum(row["relation"] == "caller_paired_saved_log_units" for row in paired),
-                  "comparable_metadata_jobs": sum(row["relation"] == "caller_pair_recorded_identity_agrees" for row in jobs),
+                  "comparable_metadata_jobs": len(agreed),
+                  "unmatched_before_jobs": len(a.snapshot.jobs) - len(agreed) if a is not None else None,
+                  "unmatched_before_failure_jobs": sum(
+                      _failure_job(job) and job.ordinal not in matched_before for job in a.snapshot.jobs) if a is not None else None,
+                  "unmatched_after_jobs": len(b.snapshot.jobs) - len(agreed) if b is not None else None,
+                  "unmatched_log_unit_pairs": sum(row["relation"] != "caller_paired_saved_log_units" for row in paired),
                   **transitions, "metadata_job_pairs": jobs, "log_unit_pairs": paired,
                   "note": "Caller labels select pairs; matching provider names/steps are not proof of identical work. Observed statuses or absent markers do not establish a bug fix or flakiness."}
     return {"schema_version": 1, "kind": "coverwhy-ci-doctor", "mode": "compare", "advisory_only": True,
@@ -667,8 +675,9 @@ def support_report(report: dict[str, Any]) -> dict[str, Any]:
     comparison = None
     if report["mode"] == "compare":
         comparison = {key: report["comparison"][key] for key in (
-            "paired_log_units", "comparable_metadata_jobs", "reported_failure_to_success",
-            "reported_success_to_failure", "attempt_relation")}
+            "paired_log_units", "comparable_metadata_jobs", "unmatched_before_jobs",
+            "unmatched_before_failure_jobs", "unmatched_after_jobs", "unmatched_log_unit_pairs",
+            "reported_failure_to_success", "reported_success_to_failure", "attempt_relation")}
     return {"schema_version": 1, "kind": "coverwhy-ci-doctor-support", "advisory_only": True,
             **{key: overview[key] for key in ("verdict", "metadata_status_counts", "metadata_listed_jobs",
                                               "metadata_failure_jobs", "paired_failure_jobs_with_logs",
@@ -681,6 +690,27 @@ def support_report(report: dict[str, Any]) -> dict[str, Any]:
 
 def _first_ref(rows: list[dict[str, Any]]) -> str:
     return ", ".join(f"unit {item['unit']} line {item['line_numbers'][0]}" for item in rows[:3])
+
+
+def _shown(rows: list[tuple[int, int, str]], total: int, limit: int = 3) -> str:
+    """Show (rank, unit, text) rows worst rank first, always counting omissions.
+
+    Within a rank, log units take turns: one repetitive log cannot push out
+    another unit's only timeout or out-of-memory record.
+    """
+    turn: Counter[tuple[int, int]] = Counter()
+    order = []
+    for rank, unit, item in rows:
+        order.append((rank, turn[rank, unit], unit, item))
+        turn[rank, unit] += 1
+    order.sort(key=lambda row: row[:3])
+    text = "; ".join(row[3] for row in order[:limit])
+    omitted = total - min(len(rows), limit)
+    return text + (f"; {omitted} more record(s) not shown" if omitted else "")
+
+
+_OUTCOME_ORDER = {"cancellation": 1, "zero_exit": 2, "job_success_marker": 2}
+_RETRY_ORDER = {"failure_marker": 0, "success_marker": 2}
 
 
 def _text(report: dict[str, Any]) -> str:
@@ -715,17 +745,26 @@ def _text(report: dict[str, Any]) -> str:
     term = []
     resources = []
     retries = []
+    term_total = resource_total = retry_total = adverse = 0
     loc = []
     timing = []
     for unit in current["logs"]:
         number = unit["unit"]
-        for record in unit["termination"]["outcome_records"][:2]:
-            term.append(f"unit {number} line {record['line']}: {record['kind']}" +
-                        (f" code {record['code']}" if "code" in record else ""))
-        for record in unit["termination"]["resource_records"][:2]:
-            resources.append(f"unit {number} line {record['line']}: {record['kind']}")
-        for record in unit["termination"]["retry_sequences"][:1]:
-            retries.append(f"unit {number} line {record['start_line']}: initial {record['initial_observed']}, final {record['final_observed']}")
+        ending = unit["termination"]
+        term_total += sum(ending["outcome_counts"].values())
+        adverse += sum(n for kind, n in ending["outcome_counts"].items() if _OUTCOME_ORDER.get(kind, 0) < 2)
+        resource_total += sum(ending["resource_counts"].values())
+        retry_total += len(ending["retry_sequences"]) + ending["omitted_retry_sequences"]
+        for record in ending["outcome_records"]:
+            term.append((_OUTCOME_ORDER.get(record["kind"], 0), number,
+                         f"unit {number} line {record['line']}: {record['kind']}" +
+                         (f" code {record['code']}" if "code" in record else "")))
+        for record in ending["resource_records"]:
+            resources.append((0, number, f"unit {number} line {record['line']}: {record['kind']}"))
+        for record in ending["retry_sequences"]:
+            retries.append((_RETRY_ORDER.get(record["final_observed"], 1), number,
+                            f"unit {number} line {record['start_line']}: initial {record['initial_observed']}, "
+                            f"final {record['final_observed']}"))
         for record in unit["locations"]["diagnostics"][:1]:
             loc.append(f"unit {number} log line {record['log_refs'][0]['location_line']}: "
                        f"{record['description']} source {record['source_id']}:{record['source_line']}")
@@ -742,9 +781,11 @@ def _text(report: dict[str, Any]) -> str:
                           f"{seconds} s ({item['source']})")
     if any(u["input"]["partial"] for u in current["logs"]):
         output.append("Tail evidence line references are relative to the retained window, not original file lines.")
-    if term: output.append("Printed outcome evidence (not job verdict): " + "; ".join(term[:3]) + ".")
-    if resources: output.append("Explicit resource markers: " + "; ".join(resources[:3]) + ".")
-    if retries: output.append("Printed retry evidence (not a flakiness claim): " + "; ".join(retries[:3]) + ".")
+    if term:
+        output.append("Printed outcome evidence (not job verdict): " + _shown(term, term_total) +
+                      (f" ({adverse} of {term_total} not zero/success)" if term_total > 3 else "") + ".")
+    if resources: output.append("Explicit resource markers: " + _shown(resources, resource_total) + ".")
+    if retries: output.append("Printed retry evidence (not a flakiness claim): " + _shown(retries, retry_total) + ".")
     if loc: output.append("Source references (private aliases): " + "; ".join(loc[:3]) + ".")
     if timing: output.append("Recorded interval/producer timing (may overlap): " + "; ".join(timing[:3]) + ".")
     metadata = current["metadata"]
@@ -764,6 +805,16 @@ def _text(report: dict[str, Any]) -> str:
                       f"{compared['comparable_metadata_jobs']} metadata job pair(s) with agreeing recorded identities; "
                       f"{compared['reported_failure_to_success']} report failure-to-success, "
                       f"{compared['reported_success_to_failure']} success-to-failure. Attempt relation: {compared['attempt_relation']}.")
+        gaps = []
+        if compared["unmatched_before_jobs"]:
+            gaps.append(f"{compared['unmatched_before_jobs']} earlier job(s), "
+                        f"{compared['unmatched_before_failure_jobs']} with failure evidence")
+        if compared["unmatched_after_jobs"]:
+            gaps.append(f"{compared['unmatched_after_jobs']} later job(s)")
+        if compared["unmatched_log_unit_pairs"]:
+            gaps.append(f"{compared['unmatched_log_unit_pairs']} log unit label(s)")
+        if gaps:
+            output.append("Unmatched between the two runs (not compared, not evidence of a fix): " + "; ".join(gaps) + ".")
     output.append("Next checks:")
     output.extend("- " + action for action in current["next_checks"][:4])
     output.append("Full positional evidence: --json. Compact private-by-default report: --support.")

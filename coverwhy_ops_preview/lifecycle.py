@@ -108,6 +108,7 @@ def flag_expiry(d,r):
         due=integer(row["review_due"])
         if now>due and key in active:r.review("active-flag-past-declared-review-date",pos)
         if key in removals and key in active:r.review("flag-removal-conflicts-with-active-reference",pos)
+    if active-flags.keys():r.unknown("active-flag-reference-not-in-inventory",count=len(active-flags.keys()))
     if removals-flags.keys():r.unknown("planned-flag-removal-identity-not-in-inventory",count=len(removals-flags.keys()))
 
 

@@ -306,6 +306,12 @@ def _term_compare(old: Termination, new: Termination) -> dict[str, Any]:
     }
 
 
+def _exit_zero_moves(rows: list[dict[str, Any]]) -> tuple[int, int]:
+    """Paired cases that left / reached exit zero, by any known termination including a signal."""
+    moves = [((row["termination_comparison"] or {}).get("outcome_transition")) or "" for row in rows]
+    return sum(m.startswith("exit_zero_to_") for m in moves), sum(m.endswith("_to_exit_zero") for m in moves)
+
+
 def _lf_records(text: str) -> list[str]:
     parts = text.split("\n")
     return [part+"\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
@@ -512,7 +518,7 @@ def compare(before: Receipt, after: Receipt, contract: Optional[Contract] = None
             "before": a_summary, "after": b_summary, "counts": dict(counts),
             "equal_exit_zero_totals_with_opposite_paired_transitions": bool(
                 comparable_scope and a_summary["exit_zero_cases"] == b_summary["exit_zero_cases"] and
-                counts["exit_zero_to_nonzero"] and counts["exit_nonzero_to_zero"]),
+                all(_exit_zero_moves(rows))),
             "equal_contract_satisfied_totals_with_opposite_paired_transitions": bool(
                 before_eval is not None and after_eval is not None and
                 a_summary["contract"]["states"]["satisfied"] == b_summary["contract"]["states"]["satisfied"] and
@@ -578,8 +584,11 @@ def _text(report: dict[str, Any]) -> str:
     if not report["command_identity_equal"] or not report["scope_identity_equal"]:
         lines.append("Command/scope identity differs; no paired behavior claim.")
     if report["equal_exit_zero_totals_with_opposite_paired_transitions"]:
+        lost, gained = _exit_zero_moves(report["cases"])
         lines.append(f"Same exit-zero total hides {counts['exit_zero_to_nonzero']} zero-to-nonzero and "
                      f"{counts['exit_nonzero_to_zero']} nonzero-to-zero paired transitions.")
+        if (lost, gained) != (counts["exit_zero_to_nonzero"], counts["exit_nonzero_to_zero"]):
+            lines.append(f"Including signals, timeouts and other known terminations: {lost} left exit zero, {gained} reached it.")
     lines.append(f"Complete stream changes: stdout {counts['stdout_exact_changed_cases']}, stderr "
                  f"{counts['stderr_exact_changed_cases']}; new stderr output {counts['new_stderr_output_cases']}; "
                  f"stderr warning-prefix increases {counts['stderr_warning_prefix_increased_cases']}.")

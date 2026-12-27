@@ -198,11 +198,11 @@ def tasks(data:dict[str,Any],ok:bool)->dict[str,Any]:
         detached+=v["detached"]
         missing+=p is not None and parent is None
         unknown+=v["outcome"]=="unknown"
-        remained=parent is not None and parent["end"] is not None and (end is None or end>parent["end"])
+        remained=parent is not None and parent["end"] is not None and (v["outcome"]=="unfinished" if end is None else end>parent["end"])
         observed=bool(remained and not v["detached"] and k not in cycles)
         parent_done+=observed
         if observed or end is None or p is not None and parent is None or k in cycles:
-            details.append({"task_slot":slot,"outcome":v["outcome"],"detached":v["detached"],"parent_finished_before_child":observed if ok else None,
+            details.append({"task_slot":slot,"outcome":v["outcome"],"detached":v["detached"],"parent_finished_before_child":observed if ok and v["outcome"]!="unknown" else None,
                             "missing_parent":p is not None and parent is None,"cycle_member":k in cycles})
     return {"listed_tasks":len(rs),"explicit_unfinished_at_capture_end":ongoing if ok else None,
             "non_detached_child_outliving_parent":parent_done if ok else None,"explicit_detached":detached,"missing_parent_links":missing,

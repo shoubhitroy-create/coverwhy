@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -682,6 +683,66 @@ def _summary(snapshot: Snapshot) -> dict[str, Any]:
             "unpinned_or_unrecognized_image_records": warnings}
 
 
+def _drop_empty(obj: dict[str, Any], key: str) -> None:
+    if not obj.get(key):
+        obj.pop(key, None)
+
+
+def _strip_resources(owner: dict[str, Any]) -> None:
+    # Only the named quantities are itemised; extended resources and claims are not.
+    resources = owner.get("resources") or {}
+    for key in ("requests", "limits"):
+        for name in _RESOURCES:
+            (resources.get(key) or {}).pop(name, None)
+        _drop_empty(resources, key)
+    _drop_empty(owner, "resources")
+
+
+def _untargeted(resource: Resource, other: Resource, immutability: list[dict[str, str]],
+                containers: list[dict[str, Any]]) -> dict[str, Any]:
+    """Private copy without the fields that this row already itemises."""
+    obj = copy.deepcopy(resource.obj)
+    pair = resource.identity[:2]
+    reported = {item["field"] for item in immutability}
+    spec = obj.get("spec")
+    if isinstance(spec, dict):
+        for name in _IMMUTABLE.get(pair, ()):
+            if "spec." + name in reported:
+                spec.pop(name, None)
+        # Only the primary address/family is itemised; secondary entries stay.
+        if "spec.primaryClusterIP" in reported:
+            spec.pop("clusterIP", None)
+            spec["clusterIPs"] = (spec.get("clusterIPs") or [])[1:]
+            _drop_empty(spec, "clusterIPs")
+        if "spec.primaryIPFamily" in reported:
+            spec["ipFamilies"] = (spec.get("ipFamilies") or [])[1:]
+            _drop_empty(spec, "ipFamilies")
+    if pair in {("v1", "Secret"), ("v1", "ConfigMap")}:
+        for key in ("metadata", "immutable", "data", "stringData" if resource.kind == "Secret" else "binaryData"):
+            obj.pop(key, None)
+    if resource.containers is None or other.containers is None:
+        return obj
+    pod = _path(obj, _WORKLOADS[pair])
+    _strip_resources(pod)
+    inherited = any("explicit_pod_inheritance" in (side["security_flag_sources"]["runAsNonRoot"]
+                                                   for side in (row["base"], row["candidate"]))
+                    for row in containers if "runAsNonRoot" in (row["security_fields_changed"] or ()))
+    if inherited:
+        (pod.get("securityContext") or {}).pop("runAsNonRoot", None)
+        _drop_empty(pod, "securityContext")
+    for key, role in _ROLES:
+        # Added and removed containers have rows of their own.
+        pod[key] = [item for item in pod.get(key) or [] if (role, item["name"]) in other.containers]
+        _drop_empty(pod, key)
+        for item in pod.get(key, []):
+            item.pop("image", None)
+            _strip_resources(item)
+            for flag in _SCOPE_KEYS:
+                (item.get("securityContext") or {}).pop(flag, None)
+            _drop_empty(item, "securityContext")
+    return obj
+
+
 def compare_snapshots(base: Snapshot, candidate: Snapshot) -> dict[str, Any]:
     ambiguous_groups = _ambiguities(base, candidate)
     overlap_groups = _namespace_overlaps(base, candidate)
@@ -723,6 +784,8 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot) -> dict[str, Any]:
         rows.append({"status": status, "base": _view(a), "candidate": _view(b),
                      "immutable_field_candidates": immutability, "container_changes": containers,
                      "pod_resource_changes": pod, "private_configuration": private,
+                     "other_rendered_difference": bool(a and b and not _same(
+                         _untargeted(a, b, immutability, containers), _untargeted(b, a, immutability, containers))),
                      "no_targeted_difference_observed": (
                          status == "changed" and not immutability and not containers and pod is None and not private_changed
                      )})
@@ -783,7 +846,7 @@ def _text(report: dict[str, Any]) -> str:
                            if v not in ("same", "not_recorded")]
                 if changes:
                     lines.append(f"  Pod {key}: " + ", ".join(f"{k} {v}" for k, v in changes) + ".")
-        if row["no_targeted_difference_observed"]:
+        if row["no_targeted_difference_observed"] or row["other_rendered_difference"]:
             lines.append("  Other rendered difference outside targeted checks.")
         if row["private_configuration"] is not None:
             lines.append("  Private configuration metadata/payload representation changed: "

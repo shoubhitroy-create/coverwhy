@@ -71,6 +71,42 @@ class ApiTest(unittest.TestCase):
         self.assertIn("/gone", shown)
         self.assertNotIn("https://old.private.example", shown)
 
+    def test_operations_are_compared_across_a_placeholder_rename(self):
+        def item(names, *, methods=("get", "delete"), **kwargs):
+            path = [param(n, required=True, where="path", schema={"type": t}) for n, t in names]
+            return {"parameters": path, **{m: operation(**kwargs) for m in methods}}
+        old = {"/o/{org}/u/{id}": item([("org", "string"), ("id", "integer")])}
+        renamed = ("path_template_changed", "inconclusive")
+        fallback = codes(compare(doc(old), doc(old)))
+        same = {"/o/{id}/u/{user}": item([("id", "string"), ("user", "integer")])}
+        self.assertEqual(codes(compare(doc(old), doc(same))), {renamed} | fallback)
+        less = {"/o/{id}/u/{user}": item([("id", "string"), ("user", "integer")], methods=("get", "patch"))}
+        result = compare(doc(old), doc(less), show=True)
+        self.assertEqual(codes(result), {renamed, ("operation_removed", "breaking_candidate"),
+                                         ("operation_added", "additive")} | fallback)
+        removed = next(r for r in result["findings"] if r["code"] == "operation_removed")
+        self.assertEqual(removed["identifiers"]["path"], "/o/{org}/u/{id}")
+        # Same names in swapped positions carry swapped types: a real change at both positions.
+        swapped = {"/o/{id}/u/{org}": item([("org", "string"), ("id", "integer")])}
+        self.assertGreater(compare(doc(old), doc(swapped))["finding_counts"]["breaking_candidate"], 0)
+        required = {"/o/{id}/u/{user}": item([("id", "string"), ("user", "integer")], params=[param("q", required=True)])}
+        self.assertIn(("request_parameter_added", "breaking_candidate"), codes(compare(doc(old), doc(required))))
+        # A repeated placeholder has no position to follow; keep only the inconclusive rename.
+        self.assertEqual(codes(compare(doc({"/a/{x}/{x}": {"get": operation()}}), doc({"/a/{y}/{z}": {}}))), {renamed})
+
+    def test_ambiguous_template_rename_does_not_pair_arbitrary_operations(self):
+        old = doc({"/a/{x}": {"get": operation()}, "/a/{y}": {"delete": operation()}})
+        new = doc({"/a/{z}": {"get": operation()}})
+        with self.assertRaisesRegex(api.ApiError, "ambiguous equivalent templated paths"):
+            compare(old, new)
+
+    def test_template_rename_cannot_silently_collapse_parameter_identity(self):
+        old = doc({"/a/{x}": {"get": operation(params=[
+            param("x", required=True, where="path"),
+            param("z", required=True, where="path")])}})
+        new = doc({"/a/{z}": {"get": operation(params=[param("z", required=True, where="path")])}})
+        self.assertIn(("parameters_unknown", "inconclusive"), codes(compare(old, new)))
+
     def test_path_operation_override_and_removed_query(self):
         old = doc({"/a": {"parameters": [param("override"), param("gone")],
                           "get": operation(params=[param("override", required=True)])}})

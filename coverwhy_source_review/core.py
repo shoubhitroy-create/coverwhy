@@ -90,6 +90,36 @@ def own_nodes(function: ast.AST) -> list[ast.AST]:
         pending.extend(reversed(list(ast.iter_child_nodes(node))))
     return result
 
+def nested_nodes(node: ast.AST) -> list[ast.AST]:
+    """Everything below a function's body that own_nodes leaves out."""
+    own = {id(n) for n in own_nodes(node)}
+    return [n for statement in getattr(node, "body", []) for n in ast.walk(statement) if id(n) not in own]
+
+def lambda_nodes(container: ast.AST) -> list[ast.AST]:
+    """Lambdas written directly in a module or class body, outside any declaration."""
+    pending: list[ast.AST] = [n for n in getattr(container, "body", []) if not isinstance(n, Decl)]
+    result: list[ast.AST] = []
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.Lambda):
+            result.extend(ast.walk(node))
+        elif not isinstance(node, Decl):
+            pending.extend(ast.iter_child_nodes(node))
+    return result
+
+def header_nodes(node: ast.AST) -> list[ast.AST]:
+    """Decorators, defaults, annotations and bases: evaluated outside the declaration's body."""
+    body = {id(n) for n in getattr(node, "body", [])}
+    return [n for child in ast.iter_child_nodes(node) if id(child) not in body for n in ast.walk(child)]
+
+def unlisted_scopes(source: Source, rows: list[tuple[tuple[str, ...], Any]]) -> list[list[ast.AST]]:
+    """Nested scopes, class bodies, lambdas and declaration headers: no exact static identity here."""
+    scopes = [nested_nodes(node) for _, node in rows]
+    scopes += [own_nodes(node) for node in source.definitions.values() if isinstance(node, ast.ClassDef)]
+    scopes += [lambda_nodes(node) for node in (source.tree, *source.definitions.values()) if not isinstance(node, Fn)]
+    scopes += [header_nodes(node) for node in source.definitions.values()]
+    return [nodes for nodes in scopes if nodes]
+
 def shape(node: Optional[ast.AST]) -> str:
     # Internal exact structural comparison only. No source strings/hashes in output.
     return "" if node is None else ast.dump(node, annotate_fields=True, include_attributes=False)

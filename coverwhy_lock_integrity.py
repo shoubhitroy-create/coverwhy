@@ -420,18 +420,22 @@ def _resolve(packages: dict[Identity, Package]) -> dict[Identity, tuple[Resolved
     by_name: dict[str, list[Identity]] = {}
     by_name_version: dict[tuple[str, str], list[Identity]] = {}
     by_name_source: dict[tuple[str, Frozen], list[Identity]] = {}
+    # Cargo omits the locked #commit from git sources in dependency edges.
+    by_git_source: dict[tuple[str, str, Frozen], list[Identity]] = {}
     for key in packages:
         name, version, source = key
         by_name.setdefault(name, []).append(key)
         by_name_version.setdefault((name, version), []).append(key)
         by_name_source.setdefault((name, source), []).append(key)
+        if packages[key].source_kind == "git" and source[0] == "string":
+            by_git_source.setdefault((name, version, ("string", source[1].partition("#")[0])), []).append(key)
     resolved = {}
     for key, package in packages.items():
         edges = []
         for edge in package.edges:
             if edge.version is not None and edge.source is not None:
                 ident = (edge.name, edge.version, edge.source)
-                candidates = [ident] if ident in packages else []
+                candidates = [ident] if ident in packages else by_git_source.get(ident, [])
             elif edge.version is not None:
                 candidates = by_name_version.get((edge.name, edge.version), [])
             elif edge.source is not None:
@@ -560,21 +564,23 @@ def compare_locks(base: Lock, candidate: Lock) -> dict[str, Any]:
             pairs.append((old_group[0], new_group[0], False))
     paired_base = {a.identity for a, _, _ in pairs}
     paired_head = {b.identity for _, b, _ in pairs}
+    # Names that still have an unmatched record; only those leave the pairing uncertain.
+    open_base = {key[0] for key in base.packages if key not in paired_base}
+    open_head = {key[0] for key in candidate.packages if key not in paired_head}
     for a, b, exact in pairs:
         changes = _pair_changes(base, candidate, a, b)
         status = ("exact_identity_metadata_changed" if any(changes.values()) else "exact_identity_unchanged") if exact else "unique_name_identity_changed"
         counts[status] += 1
         if status != "exact_identity_unchanged":
             rows.append({"status": status, "base": _pkg(a), "candidate": _pkg(b), "changes": changes})
-    for lock, paired, other_index, own_index, is_base in (
-        (base, paired_base, right_by_name, left_by_name, True),
-        (candidate, paired_head, left_by_name, right_by_name, False),
+    for lock, paired, open_names, is_base in (
+        (base, paired_base, open_head, True),
+        (candidate, paired_head, open_base, False),
     ):
         for key, p in lock.packages.items():
             if key in paired:
                 continue
-            name = p.identity[0]
-            ambiguous = name in other_index and (len(other_index[name]) > 1 or len(own_index[name]) > 1)
+            ambiguous = p.identity[0] in open_names
             status = ("ambiguous_base_only" if is_base else "ambiguous_candidate_only") if ambiguous else ("removed" if is_base else "added")
             counts[status] += 1
             rows.append({"status": status, "base": _pkg(p) if is_base else None,

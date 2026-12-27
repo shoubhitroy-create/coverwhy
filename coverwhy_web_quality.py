@@ -759,7 +759,8 @@ def compare_lighthouse(
             }
             if show_identifiers:
                 row["audit"] = key
-            rank = 4 if is_a11y and bst == "failed" else 3 if status == "availability_changed" else 1
+            rank = (5 if is_a11y and bst == "failed" else 4 if ast == "passed" and bst == "failed" else
+                    3 if status == "availability_changed" else 1)
             retained = (rank, -i, row)
             if len(rows) < MAX_ROWS:
                 heapq.heappush(rows, retained)
@@ -810,6 +811,9 @@ def _render(report: dict[str, Any]) -> str:
         for row in report["category_changes"]:
             lines.append(f"{row['category']} recorded score: {row['base']} -> {row['candidate']}.")
         lines.append(f"New reported accessibility binary failures: {report['new_reported_binary_a11y_failures']}.")
+        total_changes = len(report["audit_changes"]) + report["omitted_audit_change_rows"]
+        if total_changes > 8:
+            lines.append(f"Showing 8 of {total_changes} audit changes.")
         for row in report["audit_changes"][:8]:
             label = json.dumps(row["audit"], ensure_ascii=True) if "audit" in row else row["audit_id"]
             lines.append(f"- {label}: {row['base_state']} -> {row['candidate_state']}.")

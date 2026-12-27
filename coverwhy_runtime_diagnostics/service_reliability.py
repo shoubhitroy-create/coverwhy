@@ -149,7 +149,7 @@ def pool(data:dict[str,Any],ok:bool)->dict[str,Any]:
     p=peak(held) if ok else None
     return {"recorded_requests":len(seen),"configured_capacity":capacity,"completed_acquire_wait_ms":stats(waits) if ok else None,
             "timed_out_wait_ms":stats(timeouts) if ok else None,"observed_timeout_count":len(timeouts),
-            "peak_recorded_borrowed":p,"observed_capacity_reached":p==capacity if p is not None else None,
+            "peak_recorded_borrowed":p,"observed_capacity_reached":p>=capacity if p is not None else None,
             "recorded_peak_exceeds_declared_capacity":p>capacity if p is not None else None,
             "unknown_completion_count":unknown,"inconclusive":bool(unknown or not ok or (p is not None and p>capacity) or not seen)}
 
@@ -161,7 +161,7 @@ def rate_limit(data:dict[str,Any],ok:bool)->dict[str,Any]:
         d=obj(raw,("start_ms","end_ms","limit","admitted","limited","other_rejected","unknown"))
         a,b=span(d["start_ms"],d["end_ms"],w);segments.append((a,b));limit=integer(d["limit"])
         allow,limited,other,u=(integer(d[k]) for k in ("admitted","limited","other_rejected","unknown"))
-        unknown+=u;v=allow>limit if ok and not u else None;over+=bool(v)
+        unknown+=u;v=allow>limit if ok and (not u or allow>limit) else None;over+=bool(v)
         rows.append({"window_slot":i,"window_ms":b-a,"declared_limit":limit,"admitted":allow,"rate_limited":limited,
                      "other_rejected":other,"unknown":u,"admissions_exceed_limit":v})
     need(disjoint(segments),"Admission windows overlap.")

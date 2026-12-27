@@ -12,7 +12,7 @@ from unittest.mock import Mock,patch
 
 from coverwhy_compatibility_matrix import (
     InputError,MAX_CELLS,
-    compare_candidates,evaluate,parse_contract,parse_results,
+    _text,compare_candidates,evaluate,parse_contract,parse_results,
 )
 from job_health import InputError as JsonInputError,parse_json
 
@@ -415,6 +415,43 @@ class CliTests(unittest.TestCase):
             ):
                 self.assertEqual(main([str(c),str(rs)]),2)
             self.assertNotIn("PRIVATE",err.getvalue())
+
+
+class UnverifiedFailureTextTests(unittest.TestCase):
+    def test_unverified_failed_results_are_named_as_failed(self):
+        c=contract(cell(checks=[check("probe"),check("job")]))
+        report=r(c,results(record(check_="probe",status="failed",axes_=axes(version=None)),
+                           github=gh([gh_job(conclusion="failure")],[{"name":"PRIVATE-macos-arm64","cell_id":"PRIVATE-cell","check_id":"job"}])))
+        self.assertEqual(report["required_check_kinds"]["test"]["recorded_failure"],0)
+        self.assertEqual(report["required_check_kinds"]["test"]["unverified"],2)
+        text=_text(report)
+        self.assertNotIn("0 recorded failures",text)
+        self.assertIn("0 verified failures; 2 unverified (including missing; 2 of them recorded as failed).",text)
+        self.assertIn("unverified results recorded as failed 2.",text)
+        self.assertEqual(text.count("(result recorded as failed)"),2)
+
+    def test_verified_failure_and_missing_check_are_unchanged(self):
+        c=contract(cell(checks=[check("a"),check("b")]))
+        text=_text(r(c,results(record(check_="a",status="failed"))))
+        self.assertIn("1 missing; 1 verified failures; 1 unverified (including missing).",text)
+        self.assertNotIn("recorded as failed",text)
+
+
+class UnlistedResultTextTests(unittest.TestCase):
+    def test_unlisted_failure_is_mentioned_beside_a_satisfied_contract(self):
+        text=_text(r(contract(cell()),results(record(),record(cell_="PRIVATE-unmapped",status="failed"))))
+        self.assertIn("All declared requirements report satisfied",text)
+        self.assertIn("Supplied results outside the contract, not assessed: 1.",text)
+        self.assertNotIn("PRIVATE",text)
+
+    def test_unlisted_results_in_the_earlier_file_are_mentioned_separately(self):
+        listed,extra=results(record()),results(record(),record(cell_="PRIVATE-unmapped",status="failed"))
+        text=_text(compare_candidates(parse_contract(contract(cell())),parse_results(extra),parse_results(listed)))
+        self.assertIn("Earlier supplied results outside the contract, not assessed: 1.",text)
+        self.assertNotIn("\nSupplied results outside",text)
+
+    def test_no_line_without_unlisted_results(self):
+        self.assertNotIn("outside the contract",_text(r(contract(cell()),results(record()))))
 
 
 if __name__=="__main__":

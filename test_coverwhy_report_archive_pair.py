@@ -13,6 +13,7 @@ from unittest.mock import patch
 import zipfile
 
 from coverwhy_doctor import _comparison
+from coverwhy_report_archive.__main__ import render_pair
 from coverwhy_report_archive import ReportArchiveError, inspect_archive
 from coverwhy_report_archive.pair import (
     ArchivePlanError, CONFIRMATION_REQUIRED, PLAN_CHANGED, PAIR_LIMIT_ERROR,
@@ -260,6 +261,24 @@ class ArchivePairTests(unittest.TestCase):
         self.assertEqual(row["diagnostic"]["metrics"]["files_only_baseline"], 1)
         self.assertEqual(row["diagnostic"]["metrics"]["files_only_candidate"], 1)
         self.assertTrue(any("scope" in reason for reason in row["diagnostic"]["review_reasons"]))
+
+    def test_equal_totals_disclose_offsetting_file_changes(self):
+        def report(first, second):
+            return (f"mode: set\nm/a.go:1.1,2.1 8 {first}\nm/a.go:3.1,4.1 2 0\n"
+                    f"m/b.go:1.1,2.1 8 {second}\nm/b.go:3.1,4.1 2 0\n").encode()
+
+        self.save([("go.out", report(1, 0))], [("go.out", report(0, 1))])
+        result = self.compare(self.plan()["plan_digest"])
+        row = result["rows"][0]
+        self.assertEqual(row["diagnostic"]["metrics"]["baseline"], row["diagnostic"]["metrics"]["candidate"])
+        self.assertEqual((row["state"], result["status"]),
+                         ("compared_with_notes", "compared_selected_pairs_with_notes"))
+        self.assertTrue(any(reason.startswith("2 file(s) in both reports") for reason in row["diagnostic"]["review_reasons"]))
+        self.assertIn("a gain in one file can hide a loss", render_pair(result))
+        # Different bytes with equal per-file counts stay free of notes.
+        self.save([("go.out", report(1, 0))], [("go.out", report(5, 0))])
+        result = self.compare(self.plan()["plan_digest"])
+        self.assertEqual((result["rows"][0]["state"], result["rows"][0]["diagnostic"]["review_reasons"]), ("compared", []))
 
     def test_large_go_pair_counts_exact_without_forwarded_percentage_rounding(self):
         old = b"mode: set\nmodule/a.go:1.1,2.1 9007199254740992 1\nmodule/a.go:3.1,4.1 1 0\n"

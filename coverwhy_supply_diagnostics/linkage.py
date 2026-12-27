@@ -155,6 +155,20 @@ def analyze(data: Any) -> dict[str, Any]:
                     report.add(
                         "common_visible_export_abi_fingerprint_changed", oi, si, ni
                     )
+                if sym["version"] != other["version"]:
+                    # A null version may be unversioned or simply not recorded.
+                    if sym["version"] is None or other["version"] is None:
+                        report.add(
+                            "public_symbol_version_comparison_unknown",
+                            oi,
+                            si,
+                            ni,
+                            unknown=True,
+                        )
+                    else:
+                        report.add(
+                            "common_visible_export_recorded_version_changed", oi, si, ni
+                        )
     work = 0
     for gi, raw_group in enumerate(c.array(d["exclusive_groups"], 128), 1):
         group = c.unique(c.array(c.obj(raw_group, {"libraries"})["libraries"], 64))

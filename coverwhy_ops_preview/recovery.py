@@ -170,6 +170,8 @@ def restored_inventory(d,r):
         missing=set(row["partitions"])-set(got["partitions"])
         extra=set(got["partitions"])-set(row["partitions"])
         if missing or extra:r.review("restored-partition-inventory-differs",pos,missing=len(missing),extra=len(extra))
+    unexpected=obs.keys()-need.keys()
+    if unexpected:r.unknown("restored-dataset-outside-expected-inventory",count=len(unexpected))
 
 
 WORKFLOWS={

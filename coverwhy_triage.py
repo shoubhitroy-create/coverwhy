@@ -1556,12 +1556,17 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     stopped: List[dict] = []
     always: List[dict] = []
     gone: List[dict] = []
-    ambiguous = ambiguous_failing = ambiguous_gone = once = unknown = 0
+    between: list[dict] = []  # listed before and after a run that does not list them
+    ambiguous = ambiguous_failing = ambiguous_gone = ambiguous_between = once = unknown = later = 0
     failing_names = [{case.identity for case in run.cases if case.status in FAILING} for run in runs]
     unknown_names = {case.identity for run in runs for case in run.cases if case.status == "unknown"}
     for key, row in outcomes.items():
+        seen_in = [i for i, c in enumerate(row) if c != "."]
+        later += seen_in[0] > 0
+        interrupted = len(seen_in) <= seen_in[-1] - seen_in[0]
         if "?" in row:
             ambiguous += 1
+            ambiguous_between += interrupted
             has_failed = any(key in names_ for names_ in failing_names)
             ambiguous_failing += has_failed
             ambiguous_gone += row[-1] == "."
@@ -1577,6 +1582,8 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         if text[-1] == ".":
             last = max(i for i, c in enumerate(row) if c != ".")
             gone.append({**item, "last_seen": last + 1})
+        if interrupted:
+            between.append({**item, "missing_from_runs": [i + 1 for i in range(seen_in[0], seen_in[-1]) if row[i] == "."]})
         if not failed:
             unknown += "U" in row
             continue
@@ -1639,10 +1646,22 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         parts.append(f"{_n(empty, 'run')} {'contains' if empty == 1 else 'contain'} no tests.")
     if gone:
         parts.append(f"{_n(len(gone), 'test')} {_is(len(gone))} missing from the last run.")
+    if between:
+        parts.append(f"{_n(len(between), 'test')} {_is(len(between))} missing from a run in between, but listed before and after it.")
+    if ambiguous_between:
+        parts.append(f"{_n(ambiguous_between, 'test name')} used more than once, or incomplete, {_is(ambiguous_between)} missing from a run in between.")
     if slower:
         parts.append(f"{_n(len(slower), 'test')} became slower.")
     if not parts:
-        parts.append(f"No repeated failures or missing tests in {total} runs.")
+        parts.append(f"No repeated failures or missing tests in {total} runs"
+                     + (f"; {_n(later, 'test')} first {'appears' if later == 1 else 'appear'} after run 1." if later else "."))
+    absent: dict[int, list[str]] = {}
+    for row_ in between:
+        for number in row_["missing_from_runs"]:
+            absent.setdefault(number, []).append(row_["test"])
+    for number, tests in sorted(absent.items()):
+        notes.append({"code": "missing_in_between", "text": f"Run {number} does not list {_n(len(tests), 'test')} that "
+                      f"{_is(len(tests))} listed before and after it, for example {tests[0]}."})
     if any(note["code"] == "not_comparable" for note in notes):
         parts.insert(0, "Some runs share few test names, so this history is not reliable.")
     return {
@@ -1650,7 +1669,7 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         "runs": [{"label": name, **_counts(run.cases)} for name, run in zip(names, runs)],
         "tests": len(outcomes), "notes": notes,
         "mixed": mixed, "started_failing": started, "stopped_failing": stopped, "always_failing": always,
-        "failed_in_only_observation": once, "missing_from_last_run": gone, "ambiguous_tests": ambiguous, "ambiguous_with_failures": ambiguous_failing, "with_unknown_outcome": unknown,
+        "failed_in_only_observation": once, "missing_from_last_run": gone, "missing_in_between": between, "ambiguous_tests": ambiguous, "ambiguous_with_failures": ambiguous_failing, "with_unknown_outcome": unknown,
         "timing": {"method": "median of passing times in the earlier and later half of the runs; listed only when no times overlap, "
                              "with at least 50% and 0.1 s difference",
                    "minimum_samples_per_half": MIN_TREND, "tests_with_enough_samples": enough, "tests_with_too_few_samples": few,
