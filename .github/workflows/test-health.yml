@@ -1,6 +1,8 @@
 name: JUnit test health
 on:
   push:
+    branches-ignore:
+      - audit/macos26-native-do-not-merge-b5a14bba
     paths:
       - testhealth.py
       - test_testhealth.py

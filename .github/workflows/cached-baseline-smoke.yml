@@ -1,6 +1,8 @@
 name: Cached baseline smoke
 on:
   push:
+    branches-ignore:
+      - audit/macos26-native-do-not-merge-b5a14bba
     paths:
       - '.github/workflows/cached-baseline-smoke.yml'
       - 'examples/cached-baseline-*.yml'

@@ -1,16 +1,11 @@
-# Preserve the existing workflow/check identity; the matrix also covers native macOS.
-name: Packaging Matrix (Linux & Windows)
+# TEMPORARY NON-MERGE AUDIT BRANCH: preserve reviewed product bytes.
+# Only the six Mac26 native/packaging cells run; never merge this workflow.
+name: TEMPORARY Mac26 packaging — DO NOT MERGE
 
 on:
   push:
     branches:
-      - qa/release-scale-candidate-*
-      - qa/final-gate-*
-      - qa/final-engineering-release-*
-      - release/v0.6.4-*
-      - qa/first-run-integration-v070-*
-  pull_request:
-  workflow_dispatch:
+      - audit/macos26-native-do-not-merge-b5a14bba
 
 permissions:
   contents: read
@@ -23,24 +18,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.9", "3.12", "3.13"]
-        exclude:
-          # Match tests.yml: ubuntu-24.04 carries Python 3.9 cleanly.
-          - os: ubuntu-latest
-            python-version: "3.9"
         include:
-          - os: ubuntu-24.04
-            python-version: "3.9"
-          # Match the native full-suite coverage rather than implying every
-          # Python/OS combination is natively verified.
-          - os: macos-15-intel
+          - os: macos-26-intel
             python-version: "3.12"
             expected_arch: x86_64
-          - os: macos-15-intel
+          - os: macos-26-intel
             python-version: "3.13"
             expected_arch: x86_64
-          - os: macos-15
+          - os: macos-26
             python-version: "3.12"
             expected_arch: arm64
     steps:
@@ -52,6 +37,24 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Verify untranslated native Mac26 audit cell and record exact tree
+        shell: bash
+        env:
+          AUDIT_OS: ${{ matrix.os }}
+          AUDIT_PYTHON: ${{ matrix.python-version }}
+        run: |
+          git rev-parse HEAD
+          git rev-parse HEAD^{tree}
+          python -B - <<'PYHOST'
+          import json, os, platform
+          from release_preflight import check_host
+          kind = {"macos-26-intel": "mac-intel", "macos-26": "mac-arm"}[os.environ["AUDIT_OS"]]
+          minor = {"3.12": "12", "3.13": "13"}[os.environ["AUDIT_PYTHON"]]
+          evidence = check_host(kind + "-py" + minor)
+          macos = platform.mac_ver()[0]
+          assert macos.split(".")[0] == "26", "alternate macOS26 image required"
+          print(json.dumps({**evidence, "macos_version": macos}, sort_keys=True))
+          PYHOST
       - name: Record exact candidate and interpreter architecture
         shell: bash
         env:

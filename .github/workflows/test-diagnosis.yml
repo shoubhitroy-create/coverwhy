@@ -1,6 +1,8 @@
 name: Test diagnosis with real tools
 on:
   push:
+    branches-ignore:
+      - audit/macos26-native-do-not-merge-b5a14bba
     paths: &paths
       - coverwhy_triage.py
       - coverwhy_tests_cli.py
