@@ -182,6 +182,11 @@ def safe_print(data):
     return emit_stdout(json.dumps(data, ensure_ascii=True, sort_keys=True))
 
 
+# These judge facts outside their lists, so an empty list can be a full answer:
+# no schema transition is needed, or a zero total has nothing to allocate.
+EMPTY_LISTS_ALLOWED = frozenset({"rollback-evidence", "cost-allocation-reconciliation"})
+
+
 def _lists(value):
     if type(value) is list:
         yield value
@@ -198,7 +203,8 @@ def check_workflow(registry, key, value):
     report = Report(key, question)
     fn(fields, report)
     records = list(_lists(fields))
-    if records and not any(records) and not any(report.counts.values()):
+    if (key not in EMPTY_LISTS_ALLOWED and records and not any(records)
+            and not any(report.counts.values())):
         # Nothing was examined, so an empty receipt cannot be a clean result.
         report.unknown("no-records-supplied")
     return report.finish()
