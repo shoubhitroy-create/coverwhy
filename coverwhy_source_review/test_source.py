@@ -251,7 +251,9 @@ def expectations(s: Source, warnings: bool) -> Evidence:
             if expected is None:
                 e.unknown+=1
                 continue
-            pattern=next((k.value for k in n.keywords if k.arg=="match"), None)
+            # pytest calls it match, unittest's *Regex methods expected_regex.
+            keyword="expected_regex" if name and name.endswith("Regex") else "match"
+            pattern=next((k.value for k in n.keywords if k.arg==keyword), None)
             if name and name.endswith("Regex") and len(n.args)>1:
                 pattern=n.args[1]
             counts[(shape(expected),shape(pattern),pattern is not None)]+=1

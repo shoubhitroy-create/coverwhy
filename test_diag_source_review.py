@@ -204,5 +204,25 @@ class OtherAssertSpellings(Review):
                 self.counts("test-assertion-sites", self.TEXT.format(name), self.TEXT.format("call"), same=1)
 
 
+class NewerSyntax(Review):
+    @unittest.skipUnless(sys.version_info >= (3, 10), "match needs Python 3.10")
+    def test_match_counts_like_the_equal_if_chain(self):
+        before = "def f(x):\n    if x == 1: return 1\n    elif x == 2: return 2\n    else: return 3\n"
+        after = "def f(x):\n    match x:\n        case 1: return 1\n        case 2: return 2\n        case _: return 3\n"
+        self.counts("branch-structure", before, after, status="no_selected_change_observed", same=1)
+        result = self.counts("branch-structure", after, after.replace("case _:", "case _ if g():"), changed=1)
+        self.assertEqual(result["rows"][0]["after"]["branch_constructs"], 3)
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "except* needs Python 3.11")
+    def test_exit_in_finally_after_except_star(self):
+        text = "def f():\n    try: g()\n    except* ValueError: pass\n    finally: {}\n"
+        self.counts("finally-control-exits", text.format("h()"), text.format("return 1"), after_only=1)
+
+    def test_expected_regex_keyword(self):
+        text = "class TestX(TestCase):\n    def test_a(self):\n        with self.assertRaisesRegex(ValueError, expected_regex={}): f()\n"
+        self.counts("test-exception-expectations", text.format("'bad id'"), text.format("''"), before_only=1, after_only=1)
+        self.counts("test-exception-expectations", text.format("'bad id'"), text.format('"bad id"'), same=1)
+
+
 if __name__ == "__main__":
     unittest.main()

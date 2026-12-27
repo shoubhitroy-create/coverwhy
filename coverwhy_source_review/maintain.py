@@ -21,9 +21,21 @@ def by_callable(s: Source, collector, module: bool = True, identify=None) -> Evi
             e.add(key, counts if identify is None else (counts, identify(own_nodes(fn))), counts, fn.lineno)
     return e
 
+# Absent before Python 3.10 and 3.11, where such source does not parse either.
+MATCH_CASE = getattr(ast, "match_case", None)
+MATCH_AS = getattr(ast, "MatchAs", None)
+TRY = tuple(kind for kind in (ast.Try, getattr(ast, "TryStar", None)) if kind is not None)
+
+def tested_case(n: ast.AST) -> bool:
+    """A match case that can fail to match; a bare `case _` or `case name` is the else."""
+    if MATCH_CASE is None or MATCH_AS is None or not isinstance(n, MATCH_CASE):
+        return False
+    guard, pattern = getattr(n, "guard", None), getattr(n, "pattern", None)
+    return guard is not None or not (isinstance(pattern, MATCH_AS) and getattr(pattern, "pattern", None) is None)
+
 def complexity(s: Source) -> Evidence:
     def scan(fn, nodes):
-        branch = sum(isinstance(n, (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler)) for n in nodes)
+        branch = sum(isinstance(n, (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler)) or tested_case(n) for n in nodes)
         boolean = sum(len(n.values) - 1 for n in nodes if isinstance(n, ast.BoolOp))
         comprehensions = sum(len(n.ifs) + 1 for n in nodes if isinstance(n, ast.comprehension))
         return {"branch_constructs": branch, "boolean_alternatives": boolean, "comprehension_paths": comprehensions}
@@ -97,7 +109,7 @@ def finally_exits(s: Source) -> Evidence:
         # Unique AST sites: nested finally blocks can contain the same exit.
         found: dict[int, str] = {}
         for n in nodes:
-            if not isinstance(n, ast.Try):
+            if not isinstance(n, TRY):
                 continue
             for x in own_subtree(n.finalbody):
                 if isinstance(x, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
