@@ -509,6 +509,7 @@ class Column:
     default_present: Optional[bool]
     kind: str
     pk: int
+    default_text: Optional[str] = field(default=None, repr=False)  # Private: compared, never reported.
 
 
 @dataclass(frozen=True)
@@ -616,7 +617,8 @@ def _sqlite(table: dict[str, Any]) -> Table:
             raise DatabaseError("invalid SQLite default metadata")
         hidden = _int(item["hidden"], 0, 3)
         columns[name] = Column(_label(item["type"], empty=True), _bit(item["notnull"]),
-                               item["dflt_value"] is not None, ("regular", "hidden", "generated_virtual", "generated_stored")[hidden], position)
+                               item["dflt_value"] is not None, ("regular", "hidden", "generated_virtual", "generated_stored")[hidden], position,
+                               item["dflt_value"])
     if not columns:
         raise DatabaseError("SQLite table_xinfo has no supplied columns")
     if pk:
@@ -811,6 +813,8 @@ def compare_schemas(base: Schema, candidate: Schema, *, same_scope: bool = False
                             "Recorded primary-key position changed; runtime integrity and compatibility unverified.")
             if old.default_present != new.default_present or old.kind != new.kind:
                 column_note("review", "column_metadata_changed", "Default presence or generated/hidden declaration changed; expression semantics unknown.")
+            elif old.default_text != new.default_text:
+                column_note("review", "column_metadata_changed", "Recorded default declaration changed; its meaning is not evaluated and may be equivalent.")
         a_index_case = {n.casefold() for n in a.indexes}
         b_index_case = {n.casefold() for n in b.indexes}
         for field_slot, name in enumerate(sorted(a.indexes.keys() | b.indexes.keys()), 1):

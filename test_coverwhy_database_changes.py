@@ -297,6 +297,25 @@ class DatabaseTest(unittest.TestCase):
         self.assertNotIn("idx_items_tag", json.dumps(result))
         self.assertIn("idx_items_tag", json.dumps(schema_report(a, b, show=True)))
 
+    def test_native_sqlite_default_text_change_is_reported_without_the_text(self):
+        def export(default):
+            return sqlite_export(f"CREATE TABLE items(id INTEGER, state TEXT{default});", ["items"])
+        a, b = export(" DEFAULT 'PRIVATE_ONE'"), export(" DEFAULT 'PRIVATE_TWO'")
+        result = schema_report(a, b)
+        self.assertEqual(codes(result), {("column_metadata_changed", "review")})
+        shown = schema_report(a, b, show=True)
+        for text in (json.dumps(result), json.dumps(shown), repr(db.parse_schema(json.dumps(a).encode()))):
+            self.assertNotIn("PRIVATE_", text)
+        self.assertEqual(schema_report(a, a)["findings"], [])
+        # Spelling differences are changes of the declaration, not of its meaning.
+        spaced = schema_report(export(" DEFAULT (1+1)"), export(" DEFAULT (1 + 1)"))
+        self.assertEqual(codes(spaced), {("column_metadata_changed", "review")})
+        self.assertIn("may be equivalent", json.dumps(spaced))
+        # Adding or dropping a default stays one finding with its original wording.
+        dropped = schema_report(a, export(""))["findings"]
+        self.assertEqual(len(dropped), 1)
+        self.assertIn("Default presence", json.dumps(dropped))
+
     def test_native_sqlite_expression_partial_index_and_generated_metadata(self):
         a = sqlite_export("""
             CREATE TABLE items(id INTEGER PRIMARY KEY, tag TEXT, generated TEXT GENERATED ALWAYS AS (tag) VIRTUAL);
