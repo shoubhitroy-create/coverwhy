@@ -1,6 +1,8 @@
 name: JUnit test health
 on:
   push:
+    branches-ignore:
+      - audit/mac26-intel-xcode27-arm-do-not-merge-d5e18765
     paths:
       - testhealth.py
       - test_testhealth.py

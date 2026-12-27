@@ -1,6 +1,8 @@
 name: Test diagnosis with real tools
 on:
   push:
+    branches-ignore:
+      - audit/mac26-intel-xcode27-arm-do-not-merge-d5e18765
     paths: &paths
       - coverwhy_triage.py
       - coverwhy_tests_cli.py
