@@ -188,6 +188,13 @@ class DataclassOrder(Review):
         self.swapped("@dataclass\nclass P:\n    lat: float = field(kw_only=True)\n    lon: float\n",
                      status="no_selected_change_observed")
 
+    def test_field_outside_init_does_not_bind_positionally(self):
+        self.swapped("@dataclass\nclass P:\n    lat: float = field(init=False)\n    lon: float\n",
+                     status="no_selected_change_observed")
+        self.swapped(self.TEXT.format("(init=False, match_args=False)", ""), status="no_selected_change_observed")
+        # Without a generated __init__ the order still decides `case P(1, 2)`.
+        self.swapped(self.TEXT.format("(init=False)", ""), status="changes_observed", changed=1)
+
     def test_field_becoming_keyword_only_changes_the_order_record(self):
         text = self.TEXT.format("", "")
         self.counts("dataclass-fields", text, self.TEXT.format("(kw_only=True)", ""), status="changes_observed", changed=1)

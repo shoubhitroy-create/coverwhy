@@ -108,12 +108,12 @@ def bases(s: Source) -> Evidence:
     return e
 
 def positional_fields(cls: ast.ClassDef, marker: ast.expr) -> Optional[tuple[str, ...]]:
-    """Written field names in positional order; None when a kw_only setting is not literal."""
-    def written(node: Optional[ast.expr], default: bool) -> Optional[bool]:
+    """Written field names in positional order; None when a deciding setting is not literal."""
+    def written(node: Optional[ast.expr], default: bool, name: str = "kw_only") -> Optional[bool]:
         calls = node.keywords if isinstance(node, ast.Call) else []
         if any(k.arg is None for k in calls):
             return None
-        values = [k.value for k in calls if k.arg == "kw_only"]
+        values = [k.value for k in calls if k.arg == name]
         if not values:
             return default
         return values[0].value if isinstance(values[0], ast.Constant) and isinstance(values[0].value, bool) else None
@@ -122,6 +122,9 @@ def positional_fields(cls: ast.ClassDef, marker: ast.expr) -> Optional[tuple[str
             return node.value.split("[")[0].strip().rsplit(".", 1)[-1]
         return (qualified(node.value if isinstance(node, ast.Subscript) else node) or "").rsplit(".", 1)[-1]
     keyword_only = written(marker, False)
+    # With init=False alone the order still binds through __match_args__.
+    if written(marker, True, "init") is False and written(marker, True, "match_args") is False:
+        return ()
     names: dict[str, None] = {}
     for node in cls.body:
         if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
@@ -132,9 +135,10 @@ def positional_fields(cls: ast.ClassDef, marker: ast.expr) -> Optional[tuple[str
         elif kind != "ClassVar":
             is_field = isinstance(node.value, ast.Call) and qualified(node.value.func) in ("field", "dataclasses.field")
             own = keyword_only if keyword_only is None or not is_field else written(node.value, keyword_only)
-            if own is None:
+            in_init = written(node.value, True, "init") if is_field else True
+            if own is None or in_init is None:
                 return None
-            if not own:
+            if in_init and not own:
                 names.setdefault(node.target.id)
     return tuple(names)
 
