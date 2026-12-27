@@ -1,0 +1,89 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "hardware-counter-event-ratios",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "events": [
+        {
+          "event": "cycles",
+          "count": 100,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "instructions",
+          "count": 200,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "branches",
+          "count": 40,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "branch_misses",
+          "count": 4,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "cache_references",
+          "count": 20,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "cache_misses",
+          "count": 2,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        }
+      ]
+    },
+    "after": {
+      "events": [
+        {
+          "event": "cycles",
+          "count": 100,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "instructions",
+          "count": 100,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "branches",
+          "count": 40,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "branch_misses",
+          "count": 8,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "cache_references",
+          "count": 20,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        },
+        {
+          "event": "cache_misses",
+          "count": 5,
+          "enabled_ns": 1000,
+          "running_ns": 1000
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

@@ -1,0 +1,10 @@
+=================================================================
+==123==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x1 bp 0x1 sp 0x1
+READ of size 4 at 0x1 thread T0
+    #0 0x1 in private_sample_frame /private/sample.c:1
+freed by thread T0 here:
+    #0 0x1 in private_sample_frame /private/sample.c:1
+previously allocated by thread T0 here:
+    #0 0x1 in private_sample_frame /private/sample.c:1
+SUMMARY: AddressSanitizer: heap-use-after-free (private_sample_binary)
+==123==ABORTING

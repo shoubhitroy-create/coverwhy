@@ -1,0 +1,21 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "unlinked-tests",
+  "tests": [
+    "test1",
+    "test2",
+    "test3"
+  ],
+  "requirements": [
+    "PRIVATE_REQ_CANARY"
+  ],
+  "links": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test1"
+    }
+  ],
+  "explicit_unlinked_allowance": [
+    "test2"
+  ]
+}

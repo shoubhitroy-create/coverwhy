@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-deployed-references-v1",
+  "required": [
+    {
+      "id": "PrivateFixture-reference",
+      "version": "v2"
+    }
+  ],
+  "observed": [
+    {
+      "id": "PrivateFixture-reference",
+      "version": "v2",
+      "available": true
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "process-numa-resident-placement",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "mappings": [
+        {
+          "id": "private-map",
+          "page_size_bytes": 4096,
+          "resident_pages_by_node": {
+            "private-n0": 100,
+            "private-n1": 20
+          }
+        }
+      ]
+    },
+    "after": {
+      "mappings": [
+        {
+          "id": "private-map",
+          "page_size_bytes": 4096,
+          "resident_pages_by_node": {
+            "private-n0": 80,
+            "private-n1": 40
+          }
+        }
+      ]
+    },
+    "elapsed_ms": 1000,
+    "preferred_nodes": [
+      "private-n0"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mock-call-sequence",
+  "required_order": [
+    "PRIVATE_ASSERTION",
+    "commit"
+  ],
+  "observed_order": [
+    "commit",
+    "PRIVATE_ASSERTION"
+  ],
+  "complete": true
+}

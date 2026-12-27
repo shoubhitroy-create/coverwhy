@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "workflow": "vary-cache-key",
+  "complete": true,
+  "evidence": {
+    "observations": [
+      {
+        "cache_key_alias": "PRIVATE_INTEROP_CANARY",
+        "resource_alias": "resource",
+        "variation_dimensions": [
+          {
+            "name": "locale",
+            "value_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "representation_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "cache_key_alias": "another",
+        "resource_alias": "resource",
+        "variation_dimensions": [
+          {
+            "name": "locale",
+            "value_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "representation_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  }
+}

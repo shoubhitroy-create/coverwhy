@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "workflow": "api-version-window",
+  "complete": true,
+  "evidence": {
+    "versions": [
+      {
+        "version": "PRIVATE_INTEROP_CANARY",
+        "available_from": 5,
+        "sunset_at": 10
+      }
+    ],
+    "planned_calls": [
+      {
+        "version": "PRIVATE_INTEROP_CANARY",
+        "planned_at": 9
+      }
+    ]
+  }
+}

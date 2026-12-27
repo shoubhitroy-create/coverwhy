@@ -1,0 +1,108 @@
+{
+  "columns": [
+    {
+      "logical_scope": "signed-integer",
+      "name": "metric",
+      "physical_type": "INT64"
+    },
+    {
+      "logical_scope": "other",
+      "name": "label",
+      "physical_type": "BYTE_ARRAY"
+    }
+  ],
+  "flat_nonrepeated_columns": true,
+  "num_row_groups": 3,
+  "num_rows": 12,
+  "producer": "PyArrow 25.0.1",
+  "row_groups": [
+    {
+      "chunks": [
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "metric",
+          "compressed_bytes": 119,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": 3,
+            "minimum_signed_integer": 0,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 119
+        },
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "label",
+          "compressed_bytes": 81,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 4
+    },
+    {
+      "chunks": [
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "metric",
+          "compressed_bytes": 119,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": 7,
+            "minimum_signed_integer": 4,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 119
+        },
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "label",
+          "compressed_bytes": 81,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 4
+    },
+    {
+      "chunks": [
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "metric",
+          "compressed_bytes": 119,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": 11,
+            "minimum_signed_integer": 8,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 119
+        },
+        {
+          "codec": "UNCOMPRESSED",
+          "column": "label",
+          "compressed_bytes": 81,
+          "num_values": 4,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 4
+    }
+  ],
+  "schema": "pyarrow-parquet-metadata-v1"
+}

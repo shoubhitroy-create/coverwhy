@@ -1,0 +1,27 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "changed-symbol-selection-gaps",
+  "changed_symbols": [
+    "PRIVATE_IMPACT",
+    "s2"
+  ],
+  "test_bindings": [
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t1"
+    },
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t2"
+    },
+    {
+      "symbol": "s2",
+      "test": "t2"
+    }
+  ],
+  "selected_tests": [
+    "t1"
+  ],
+  "same_mapping_revision": true,
+  "selection_complete": true
+}

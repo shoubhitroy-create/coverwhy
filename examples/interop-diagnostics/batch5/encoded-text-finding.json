@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "workflow": "encoded-text",
+  "complete": true,
+  "evidence": {
+    "pairs": [
+      {
+        "encoding": "latin-1",
+        "base64_bytes": "Y2Fmw6k=",
+        "expected_text": "caf\u00e9"
+      }
+    ]
+  }
+}

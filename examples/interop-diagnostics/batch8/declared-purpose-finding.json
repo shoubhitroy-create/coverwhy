@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "declared-purpose",
+  "complete": true,
+  "evidence": {
+    "policies": [
+      {
+        "data_class": "PRIVATE_INTEROP_CANARY",
+        "allowed_purposes": [
+          "aggregate"
+        ]
+      }
+    ],
+    "use_receipts": [
+      {
+        "data_class": "PRIVATE_INTEROP_CANARY",
+        "purpose": "individual"
+      }
+    ]
+  }
+}

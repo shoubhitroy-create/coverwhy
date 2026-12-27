@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-ops-active-version-support-window-v1",
+  "as_of": 200,
+  "support_calendar": [
+    {
+      "id": "v1",
+      "support_until": 200
+    }
+  ],
+  "active_deployments": [
+    {
+      "version": "v1"
+    }
+  ]
+}

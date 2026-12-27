@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "workflow": "decimal-roundtrip",
+  "complete": true,
+  "evidence": {
+    "max_integer_digits": 5,
+    "max_fractional_digits": 2,
+    "pairs": [
+      {
+        "sent": "25.10",
+        "received": "25.1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "coverwhy-ops-longest-prefix-route-review-v1",
+  "routes": [
+    {
+      "realm": "realm",
+      "cidr": "192.0.2.0/24",
+      "next_hop": "a"
+    },
+    {
+      "realm": "realm",
+      "cidr": "192.0.2.0/25",
+      "next_hop": "b"
+    }
+  ],
+  "expectations": [
+    {
+      "realm": "realm",
+      "address": "192.0.2.10",
+      "expected_next_hop": "a"
+    }
+  ]
+}

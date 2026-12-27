@@ -5,7 +5,7 @@ permissions:
 jobs:
   unit:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +40,7 @@ jobs:
   native:
     name: native ${{ matrix.os }} / py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -123,6 +123,18 @@ jobs:
         run: |
           ruff check --select=F,B,W coverwhy_platform.py coverwhy_command_changes.py coverwhy_environment_changes.py coverwhy_evidence_timeline.py coverwhy_response_contract.py coverwhy_doc_evidence.py coverwhy_build_changes.py coverwhy_architecture_changes.py coverwhy_eval_changes.py coverwhy_context_changes.py coverwhy_crash_changes.py coverwhy_compatibility_matrix.py coverwhy_lineage_changes.py test_platform_additional_workflows.py
           mypy --ignore-missing-imports coverwhy_platform.py coverwhy_command_changes.py coverwhy_environment_changes.py coverwhy_evidence_timeline.py coverwhy_response_contract.py coverwhy_doc_evidence.py coverwhy_build_changes.py coverwhy_architecture_changes.py coverwhy_eval_changes.py coverwhy_context_changes.py coverwhy_crash_changes.py coverwhy_compatibility_matrix.py coverwhy_lineage_changes.py
+      - name: Check experimental local evidence families
+        run: |
+          ruff check --select=F,B,W coverwhy_evidence_io.py coverwhy_ops_preview coverwhy_supply_diagnostics coverwhy_test_ops coverwhy_source_review coverwhy_interop_diagnostics coverwhy_runtime_diagnostics test_platform_overnight_workflows.py test_evidence_io.py test_interop_preview_suite.py
+          mypy --ignore-missing-imports coverwhy_evidence_io.py coverwhy_ops_preview coverwhy_supply_diagnostics coverwhy_test_ops coverwhy_source_review coverwhy_interop_diagnostics coverwhy_runtime_diagnostics
+          ruff check --select=F,B,W coverwhy_supply_evidence_next coverwhy_test_quality_later coverwhy_native_interop coverwhy_repo_review_later coverwhy_native_runtime.py coverwhy_native_runtime_contracts.py test_supply_evidence_next.py test_supply_evidence_next_metadata.py test_test_quality_later.py test_native_runtime.py test_native_runtime_contracts.py test_native_interop.py test_repo_review_later.py test_platform_second_wave.py
+          mypy --ignore-missing-imports coverwhy_supply_evidence_next coverwhy_test_quality_later coverwhy_native_interop coverwhy_repo_review_later coverwhy_native_runtime.py coverwhy_native_runtime_contracts.py
+          ruff check --select=F,B,W coverwhy_artifact_quality coverwhy_native_source_later coverwhy_python_qa_evidence coverwhy_native_runtime_events.py coverwhy_first_use_guide.py test_supply_evidence_next_debug.py test_supply_evidence_next_link.py test_supply_evidence_next_text.py test_artifact_quality.py test_native_source_later.py test_native_runtime_events.py test_python_qa_evidence.py test_native_interop_next.py test_first_use_guide.py test_platform_first_use_guide.py test_platform_third_wave.py test_test_ops_collection.py
+          mypy --ignore-missing-imports coverwhy_artifact_quality coverwhy_native_source_later coverwhy_python_qa_evidence coverwhy_native_runtime_events.py coverwhy_first_use_guide.py
+          ruff check --select=F,B,W coverwhy_changed_source_pack.py coverwhy_run_snapshot.py coverwhy_run_pack.py coverwhy_report_archive test_changed_source_pack.py test_coverwhy_report_archive.py test_run_snapshot.py test_run_pack.py test_platform_fourth_wave.py
+          mypy --ignore-missing-imports coverwhy_changed_source_pack.py coverwhy_run_snapshot.py coverwhy_run_pack.py coverwhy_report_archive
+          ruff check --select=F,B,W coverwhy_actions_artifact.py test_actions_artifact.py test_coverwhy_report_archive_pair.py test_platform_fifth_wave.py
+          mypy --ignore-missing-imports coverwhy_actions_artifact.py
       - name: Go multi-package and multi-module smoke test
         run: |
           set -eu

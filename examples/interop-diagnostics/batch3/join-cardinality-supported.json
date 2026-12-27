@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "join-cardinality",
+  "complete": true,
+  "evidence": {
+    "left": [
+      {
+        "key": "PRIVATE_INTEROP_CANARY",
+        "rows": 1
+      }
+    ],
+    "right": [
+      {
+        "key": "PRIVATE_INTEROP_CANARY",
+        "rows": 3
+      }
+    ],
+    "constraint": "one_to_many",
+    "observed_inner_join_rows": 3
+  }
+}

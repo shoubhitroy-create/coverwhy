@@ -1,0 +1,29 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "consumer-offset-lag",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "partitions": [
+        {
+          "id": "private-p",
+          "epoch": "private-epoch",
+          "end_exclusive": 100,
+          "committed_next": 90
+        }
+      ]
+    },
+    "after": {
+      "partitions": [
+        {
+          "id": "private-p",
+          "epoch": "private-epoch",
+          "end_exclusive": 150,
+          "committed_next": 100
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

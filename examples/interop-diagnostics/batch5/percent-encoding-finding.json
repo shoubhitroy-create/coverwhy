@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "workflow": "percent-encoding",
+  "complete": true,
+  "evidence": {
+    "pairs": [
+      {
+        "encoding_mode": "uri-component",
+        "encoded": "caf%C3%A9+shop",
+        "expected_decoded": "caf\u00e9 shop"
+      },
+      {
+        "encoding_mode": "uri-component",
+        "encoded": "%ZZ",
+        "expected_decoded": "z"
+      }
+    ]
+  }
+}

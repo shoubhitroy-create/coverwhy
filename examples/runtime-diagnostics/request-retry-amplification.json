@@ -1,0 +1,52 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "request-retry-amplification",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "operations": [
+      {
+        "id": "private-operation-A",
+        "terminal": "completed",
+        "attempts": [
+          {
+            "ordinal": 1,
+            "outcome": "timeout"
+          },
+          {
+            "ordinal": 2,
+            "outcome": "success"
+          }
+        ]
+      },
+      {
+        "id": "private-operation-B",
+        "terminal": "completed",
+        "attempts": [
+          {
+            "ordinal": 1,
+            "outcome": "failure"
+          },
+          {
+            "ordinal": 2,
+            "outcome": "failure"
+          },
+          {
+            "ordinal": 3,
+            "outcome": "failure"
+          }
+        ]
+      },
+      {
+        "id": "private-operation-C",
+        "terminal": "completed",
+        "attempts": [
+          {
+            "ordinal": 1,
+            "outcome": "success"
+          }
+        ]
+      }
+    ]
+  }
+}

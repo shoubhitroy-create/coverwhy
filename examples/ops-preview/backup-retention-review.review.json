@@ -1,0 +1,13 @@
+{
+  "schema": "coverwhy-ops-backup-retention-review-v1",
+  "as_of": 1000,
+  "minimum_age_seconds": 100,
+  "records": [
+    {
+      "id": "PrivateFixture-db",
+      "created": 800,
+      "deletion_planned": true,
+      "hold": "active"
+    }
+  ]
+}

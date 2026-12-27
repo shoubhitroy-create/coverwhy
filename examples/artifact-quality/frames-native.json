@@ -1,0 +1,42 @@
+{
+    "frames": [
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 0,
+            "duration": 200
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 200,
+            "duration": 200
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 400,
+            "duration": 200
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 600,
+            "duration": 200
+        },
+        {
+            "stream_index": 0,
+            "best_effort_timestamp": 800,
+            "duration": 200
+        }
+    ],
+    "programs": [
+
+    ],
+    "stream_groups": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_type": "video",
+            "time_base": "1/1000"
+        }
+    ]
+}

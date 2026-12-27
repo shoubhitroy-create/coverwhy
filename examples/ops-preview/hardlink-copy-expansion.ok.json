@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-hardlink-copy-expansion-v1",
+  "preserve_hardlink_groups": true,
+  "files": [
+    {
+      "path": "a",
+      "group": "PrivateFixture-group",
+      "data_bytes": 1000
+    },
+    {
+      "path": "b",
+      "group": "PrivateFixture-group",
+      "data_bytes": 1000
+    }
+  ]
+}

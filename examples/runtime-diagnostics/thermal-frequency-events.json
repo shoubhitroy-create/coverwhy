@@ -1,0 +1,29 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "thermal-frequency-events",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "cpus": [
+        {
+          "id": "private-cpu",
+          "frequency_khz": 3000000,
+          "temperature_millicelsius": 70000,
+          "throttle_count": 1
+        }
+      ]
+    },
+    "after": {
+      "cpus": [
+        {
+          "id": "private-cpu",
+          "frequency_khz": 1500000,
+          "temperature_millicelsius": 90000,
+          "throttle_count": 4
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

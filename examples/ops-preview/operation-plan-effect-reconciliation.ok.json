@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-operation-plan-effect-reconciliation-v1",
+  "same_change_scope": true,
+  "planned": [
+    {
+      "resource": "PrivateFixture-resource",
+      "effect": "attach"
+    }
+  ],
+  "observed": [
+    {
+      "resource": "PrivateFixture-resource",
+      "effect": "attach",
+      "outcome": "applied"
+    }
+  ]
+}

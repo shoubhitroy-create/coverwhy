@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "workflow": "tenant-identity-scope",
+  "complete": true,
+  "evidence": {
+    "records": [
+      {
+        "tenant": "PRIVATE_INTEROP_CANARY",
+        "entity": "item",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "tenant": "other",
+        "entity": "item",
+        "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "observed_index": [
+      {
+        "lookup_tenant": "PRIVATE_INTEROP_CANARY",
+        "lookup_entity": "item",
+        "resolved_tenant": "other",
+        "resolved_entity": "item",
+        "resolved_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
+  }
+}

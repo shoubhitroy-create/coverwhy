@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "workflow": "message-channels",
+  "complete": true,
+  "evidence": {
+    "publishers": [
+      {
+        "channel": "PRIVATE_INTEROP_CANARY",
+        "schema": "event-v1"
+      }
+    ],
+    "subscriptions": [
+      {
+        "channel": "PRIVATE_INTEROP_CANARY",
+        "schema": "event-v1"
+      }
+    ]
+  }
+}

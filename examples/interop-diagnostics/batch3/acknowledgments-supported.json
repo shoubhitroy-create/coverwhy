@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "workflow": "acknowledgments",
+  "complete": true,
+  "evidence": {
+    "sent": [
+      "PRIVATE_INTEROP_CANARY"
+    ],
+    "acknowledged": [
+      "PRIVATE_INTEROP_CANARY"
+    ]
+  }
+}

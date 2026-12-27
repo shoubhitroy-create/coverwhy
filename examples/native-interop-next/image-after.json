@@ -1,0 +1,15 @@
+{
+  "alpha_channel_present": false,
+  "exif_orientation": 6,
+  "format": "JPEG",
+  "frame_count": 1,
+  "icc_profile_present": false,
+  "mode": "RGB",
+  "producer": "Pillow 13.0.0",
+  "schema": "pillow-image-header-v1",
+  "size": [
+    32,
+    16
+  ],
+  "transparency_metadata_present": false
+}

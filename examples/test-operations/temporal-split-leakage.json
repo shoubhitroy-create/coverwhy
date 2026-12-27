@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "temporal-split-leakage",
+  "boundary_date": "2026-01-01",
+  "records": [
+    {
+      "partition": "training",
+      "event_date": "2026-01-02"
+    },
+    {
+      "partition": "held_out",
+      "event_date": "2025-12-30"
+    }
+  ],
+  "date_semantics_comparable": true
+}

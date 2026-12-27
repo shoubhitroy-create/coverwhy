@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "linux-disk-activity",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "diskstats": "8 0 private-device-canary 10 0 100 50 20 0 100 80 1 10 20\n"
+    },
+    "after": {
+      "diskstats": "8 0 private-device-canary 15 0 140 70 23 0 120 110 2 60 200\n"
+    },
+    "elapsed_ms": 1000
+  }
+}

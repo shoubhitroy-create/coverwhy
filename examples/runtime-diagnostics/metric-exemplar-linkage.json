@@ -1,0 +1,30 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "metric-exemplar-linkage",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "spans": [
+      {
+        "trace": "private-t",
+        "span": "private-s",
+        "start_ms": 10,
+        "end_ms": 50
+      }
+    ],
+    "exemplars": [
+      {
+        "id": "private-e1",
+        "trace": "private-t",
+        "span": "private-s",
+        "at_ms": 20
+      },
+      {
+        "id": "private-e2",
+        "trace": "private-t",
+        "span": "private-s",
+        "at_ms": 30
+      }
+    ]
+  }
+}

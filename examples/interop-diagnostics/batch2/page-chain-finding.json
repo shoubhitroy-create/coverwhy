@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "workflow": "page-chain",
+  "complete": true,
+  "evidence": {
+    "pages": [
+      {
+        "input_cursor": null,
+        "next_cursor": "PRIVATE_INTEROP_CANARY",
+        "snapshot": "revision"
+      },
+      {
+        "input_cursor": "PRIVATE_INTEROP_CANARY",
+        "next_cursor": "PRIVATE_INTEROP_CANARY",
+        "snapshot": "other"
+      },
+      {
+        "input_cursor": "PRIVATE_INTEROP_CANARY",
+        "next_cursor": "unfollowed",
+        "snapshot": "other"
+      }
+    ]
+  }
+}

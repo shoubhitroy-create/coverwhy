@@ -1,0 +1,28 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "accelerator-activity-overlap",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "activities": [
+      {
+        "id": "private-c",
+        "device": "private-gpu",
+        "kind": "compute",
+        "start_ms": 100,
+        "end_ms": 500
+      },
+      {
+        "id": "private-t",
+        "device": "private-gpu",
+        "kind": "copy",
+        "start_ms": 300,
+        "end_ms": 600
+      }
+    ]
+  }
+}

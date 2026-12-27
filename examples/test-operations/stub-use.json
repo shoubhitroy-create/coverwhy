@@ -1,0 +1,14 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "stub-use",
+  "declared_stubs": [
+    "PRIVATE_ASSERTION"
+  ],
+  "response_receipts": [
+    {
+      "stub": "PRIVATE_ASSERTION",
+      "source": "fallback"
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,14 @@
+{
+  "schema": "coverwhy-ops-canary-failure-fraction-policy-v1",
+  "same_scope": true,
+  "minimum_events_per_arm": 100,
+  "allowed_increase_bp": 100,
+  "baseline": {
+    "events": 100,
+    "failures": 1
+  },
+  "candidate": {
+    "events": 200,
+    "failures": 4
+  }
+}

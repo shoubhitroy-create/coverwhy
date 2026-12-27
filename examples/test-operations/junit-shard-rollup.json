@@ -1,0 +1,40 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "junit-shard-rollup",
+  "expected_shards": [
+    "one",
+    "two"
+  ],
+  "shard_totals": [
+    {
+      "shard": "one",
+      "complete": true,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "error": 0,
+        "skipped": 0,
+        "unknown": 0
+      }
+    },
+    {
+      "shard": "two",
+      "complete": true,
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "error": 0,
+        "skipped": 0,
+        "unknown": 0
+      }
+    }
+  ],
+  "aggregate_totals": {
+    "passed": 3,
+    "failed": 0,
+    "error": 0,
+    "skipped": 0,
+    "unknown": 0
+  },
+  "nonoverlap_attested": true
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "traceability-drift",
+  "baseline_links": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test1"
+    }
+  ],
+  "candidate_links": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test2"
+    }
+  ],
+  "same_traceability_scope": true
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-ops-partition-delivery-order-v1",
+  "records": [
+    {
+      "partition": "p",
+      "epoch": "e",
+      "sequence": 1
+    },
+    {
+      "partition": "p",
+      "epoch": "e",
+      "sequence": 2
+    }
+  ]
+}

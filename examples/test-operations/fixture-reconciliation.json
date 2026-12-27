@@ -1,0 +1,23 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "fixture-reconciliation",
+  "group_totals": [
+    {
+      "group": "PRIVATE_TEST_DATA",
+      "expected_minor_units": 100
+    }
+  ],
+  "component_rows": [
+    {
+      "row": "r1",
+      "group": "PRIVATE_TEST_DATA",
+      "minor_units": 20
+    },
+    {
+      "row": "r2",
+      "group": "PRIVATE_TEST_DATA",
+      "minor_units": 70
+    }
+  ],
+  "complete": true
+}

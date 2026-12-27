@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "workflow": "range-assembly",
+  "complete": true,
+  "evidence": {
+    "expected_total_bytes": 10,
+    "segments": [
+      {
+        "start": 0,
+        "end_exclusive": 4,
+        "body_bytes": 4,
+        "representation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "start": 2,
+        "end_exclusive": 5,
+        "body_bytes": 4,
+        "representation": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "start": 8,
+        "end_exclusive": 11,
+        "body_bytes": 3,
+        "representation": null
+      }
+    ]
+  }
+}

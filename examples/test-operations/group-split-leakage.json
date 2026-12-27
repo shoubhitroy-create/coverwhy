@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "group-split-leakage",
+  "partition_records": [
+    {
+      "partition": "train",
+      "group": "PRIVATE_TEST_DATA"
+    },
+    {
+      "partition": "holdout",
+      "group": "PRIVATE_TEST_DATA"
+    }
+  ],
+  "group_identity_scope_confirmed": true
+}

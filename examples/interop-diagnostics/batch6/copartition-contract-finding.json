@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "workflow": "copartition-contract",
+  "complete": true,
+  "evidence": {
+    "pairs": [
+      {
+        "producer": {
+          "key_schema": "id",
+          "key_order": [
+            "account",
+            "item"
+          ],
+          "partition_count": 16,
+          "partitioner": "documented-v1"
+        },
+        "consumer": {
+          "key_schema": "id",
+          "key_order": [
+            "item",
+            "account"
+          ],
+          "partition_count": 8,
+          "partitioner": "other-v1"
+        }
+      }
+    ]
+  }
+}

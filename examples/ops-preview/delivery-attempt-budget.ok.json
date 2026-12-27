@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-delivery-attempt-budget-v1",
+  "maximum_attempts": 2,
+  "records": [
+    {
+      "message": "PrivateFixture-msg",
+      "attempt": 1,
+      "outcome": "failed"
+    },
+    {
+      "message": "PrivateFixture-msg",
+      "attempt": 2,
+      "outcome": "success"
+    }
+  ]
+}

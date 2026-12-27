@@ -1,0 +1,22 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "explicit-cold-start-cost",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "invocations": [
+      {
+        "id": "private-c",
+        "regime": "cold",
+        "elapsed_usec": 5000,
+        "startup_included_usec": 4000
+      },
+      {
+        "id": "private-w",
+        "regime": "warm",
+        "elapsed_usec": 1000,
+        "startup_included_usec": 0
+      }
+    ]
+  }
+}

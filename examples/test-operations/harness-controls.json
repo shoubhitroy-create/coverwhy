@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "harness-controls",
+  "controls": [
+    {
+      "id": "PRIVATE_ASSURANCE",
+      "expected": "fail"
+    }
+  ],
+  "receipts": [
+    {
+      "id": "PRIVATE_ASSURANCE",
+      "observed": "pass"
+    }
+  ],
+  "same_harness_context": true
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "feature-handshake",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "client_offered": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "server_supported": [
+          "other"
+        ],
+        "required_features": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "negotiated_features": [
+          "other"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "process-memory-accounting",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "smaps_rollup": "Rss: 200 kB\nPss: 100 kB\nPrivate_Clean: 20 kB\nPrivate_Dirty: 50 kB\nSwap: 0 kB\n"
+    },
+    "after": {
+      "smaps_rollup": "Rss: 300 kB\nPss: 120 kB\nPrivate_Clean: 20 kB\nPrivate_Dirty: 60 kB\nSwap: 5 kB\n"
+    },
+    "elapsed_ms": 1000
+  }
+}

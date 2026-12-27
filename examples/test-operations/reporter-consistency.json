@@ -1,0 +1,31 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "reporter-consistency",
+  "expected_reporters": [
+    "one",
+    "two"
+  ],
+  "reporter_receipts": [
+    {
+      "reporter": "one",
+      "complete": true,
+      "outcomes": [
+        {
+          "test": "PRIVATE_ASSURANCE",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "reporter": "two",
+      "complete": true,
+      "outcomes": [
+        {
+          "test": "PRIVATE_ASSURANCE",
+          "outcome": "failed"
+        }
+      ]
+    }
+  ],
+  "same_invocation_scope": true
+}

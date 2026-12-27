@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "label-coverage",
+  "minimum_label_fraction_ppm": [
+    {
+      "label": "PRIVATE_GENERATION",
+      "fraction_ppm": 100000
+    }
+  ],
+  "total_valid_trials": 100,
+  "label_counts": [
+    {
+      "label": "PRIVATE_GENERATION",
+      "count": 2
+    }
+  ],
+  "complete": true
+}

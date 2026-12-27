@@ -1,0 +1,11 @@
+{
+  "schema": "coverwhy-ops-checkout-newline-contract-v1",
+  "files": [
+    {
+      "path": "src/file.py",
+      "declared_eol": "lf",
+      "observed_eol": "lf",
+      "text": true
+    }
+  ]
+}

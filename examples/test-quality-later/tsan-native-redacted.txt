@@ -1,0 +1,10 @@
+==================
+WARNING: ThreadSanitizer: data race (pid=123)
+  Write of size 4 at 0x1 by thread T2:
+    #0 0x1 in private_sample_frame /private/sample.c:1
+  Previous write of size 4 at 0x1 by thread T1:
+    #0 0x1 in private_sample_frame /private/sample.c:1
+    #0 0x1 in private_sample_frame /private/sample.c:1
+    #0 0x1 in private_sample_frame /private/sample.c:1
+SUMMARY: ThreadSanitizer: data race (private_sample_binary)
+==================

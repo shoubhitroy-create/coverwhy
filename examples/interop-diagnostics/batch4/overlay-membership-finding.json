@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "workflow": "overlay-membership",
+  "complete": true,
+  "evidence": {
+    "base_paths": [
+      [
+        "PRIVATE_INTEROP_CANARY",
+        "left"
+      ],
+      [
+        "PRIVATE_INTEROP_CANARY",
+        "right"
+      ]
+    ],
+    "overlay_paths": [
+      [
+        "PRIVATE_INTEROP_CANARY",
+        "left"
+      ]
+    ],
+    "observed_paths": [
+      [
+        "PRIVATE_INTEROP_CANARY",
+        "left"
+      ]
+    ],
+    "mode": "merge"
+  }
+}

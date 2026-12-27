@@ -1,0 +1,10 @@
+{
+  "schema": "coverwhy-ops-release-artifact-eviction-review-v1",
+  "live_references": [
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "rollback_references": [],
+  "planned_evictions": [
+    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  ]
+}

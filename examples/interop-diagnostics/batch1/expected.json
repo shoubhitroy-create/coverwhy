@@ -1,0 +1,47 @@
+{
+  "avro-reader": [
+    "primitive_type_not_promotable",
+    "reader_field_missing_without_default"
+  ],
+  "protobuf-tags": [
+    "previously_reserved_number_reused",
+    "removed_tag_not_recorded_reserved",
+    "same_field_name_different_tag_number",
+    "same_tag_different_recorded_name_review_rename_or_reuse",
+    "same_tag_type_or_cardinality_changed"
+  ],
+  "grpc-client": [
+    "client_rpc_unlisted_on_server",
+    "rpc_message_identity_or_streaming_differs"
+  ],
+  "graphql-selections": [
+    "required_argument_not_supplied",
+    "selected_field_unlisted",
+    "selected_return_type_changed",
+    "supplied_argument_unlisted"
+  ],
+  "xml-namespace": [
+    "expected_expanded_xml_path_unlisted",
+    "local_name_path_with_different_namespace"
+  ],
+  "message-channels": [
+    "published_schema_set_not_exact_subscription_schema",
+    "subscription_channel_no_declared_publisher"
+  ],
+  "registry-identity": [
+    "copied_schema_id_unlisted_in_selected_registry",
+    "same_schema_id_different_recorded_fingerprint"
+  ],
+  "enum-consumers": [
+    "producer_values_not_recognized_by_rejecting_decoder",
+    "producer_values_use_fallback_or_unknown_behavior"
+  ],
+  "event-router": [
+    "event_discriminator_multiple_declarations",
+    "event_discriminator_no_declared_handler"
+  ],
+  "fixed-layout": [
+    "declared_field_byte_range_overlaps_another_field",
+    "declared_field_extends_beyond_frame"
+  ]
+}

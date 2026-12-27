@@ -1,0 +1,49 @@
+{
+  "schema": "coverwhy-test-quality-evidence-v1",
+  "workflow": "geometry-constraints",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "boxes": [
+      {
+        "id": "private-container",
+        "rect": [
+          0,
+          0,
+          100,
+          100
+        ]
+      },
+      {
+        "id": "private-child",
+        "rect": [
+          10,
+          10,
+          20,
+          20
+        ]
+      },
+      {
+        "id": "private-other",
+        "rect": [
+          40,
+          10,
+          10,
+          10
+        ]
+      }
+    ],
+    "inside_constraints": [
+      [
+        "private-child",
+        "private-container"
+      ]
+    ],
+    "nonoverlap_constraints": [
+      [
+        "private-child",
+        "private-other"
+      ]
+    ]
+  }
+}

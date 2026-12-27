@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "workflow": "enum-consumers",
+  "complete": true,
+  "evidence": {
+    "producer_values": [
+      "ok"
+    ],
+    "consumer_decoders": [
+      {
+        "id": "PRIVATE_INTEROP_CANARY",
+        "recognized_values": [
+          "ok"
+        ],
+        "unknown_behavior": "reject"
+      }
+    ]
+  }
+}

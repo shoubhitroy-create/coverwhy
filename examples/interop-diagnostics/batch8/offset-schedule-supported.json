@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "workflow": "offset-schedule",
+  "complete": true,
+  "evidence": {
+    "utc_intervals": [
+      {
+        "utc_start": 0,
+        "utc_end_exclusive": 100,
+        "offset_seconds": 0
+      },
+      {
+        "utc_start": 100,
+        "utc_end_exclusive": 200,
+        "offset_seconds": 60
+      }
+    ],
+    "wall_time_receipts": [
+      {
+        "wall_seconds": 170,
+        "chosen_utc_seconds": 110
+      }
+    ]
+  }
+}

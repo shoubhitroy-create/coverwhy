@@ -92,6 +92,69 @@ WORKFLOWS = {
     "lineage": Workflow("coverwhy_lineage_changes", "Review recorded pipeline execution and artifact lineage",
                          "Explicit saved pipeline receipt, required stage/output/partition declarations and metadata",
                          "Advisory; no artifact access, transformation replay or stale-output claim"),
+    "operations-preview": Workflow("coverwhy_ops_preview.__main__", "Review recorded deployment, recovery and operations contracts",
+                         "Explicit saved normalized operation receipts; see family catalog",
+                         "Advisory; no deployment, provisioning or live-state claim", "experimental source and local preview wheel"),
+    "supply-review": Workflow("coverwhy_supply_diagnostics.__main__", "Review saved supply, build and artifact evidence",
+                         "Explicit normalized dependency, build, distribution and provenance receipts",
+                         "Advisory; no dependency resolution, install or trust guarantee", "experimental source and local preview wheel"),
+    "test-ops": Workflow("coverwhy_test_ops.__main__", "Review saved test operation and assurance observations",
+                         "Explicit versioned collection, selection, execution and assurance receipts",
+                         "Advisory; no test execution or gate", "experimental source and local preview wheel"),
+    "runtime-diagnostics": Workflow("coverwhy_runtime_diagnostics.__main__", "Inspect saved runtime and system diagnostic evidence",
+                         "Explicit bounded normalized runtime observations; see family catalog",
+                         "Advisory; no active probing or root-cause claim", "experimental source and local preview wheel"),
+    "source-review": Workflow("coverwhy_source_review.__main__", "Review selected saved source and Git evidence pairs",
+                         "Two explicit selected Python source, patch or Git metadata files",
+                         "Advisory; no source execution, scanning or runtime compatibility claim", "experimental source and local preview wheel"),
+    "interop-diagnostics": Workflow("coverwhy_interop_diagnostics.__main__", "Review selected saved interoperability contracts",
+                         "Explicit versioned saved normalized interoperability records",
+                         "Advisory; no network, conversion execution or compatibility guarantee", "experimental source and local preview wheel"),
+    "native-supply": Workflow("coverwhy_supply_evidence_next.__main__", "Review saved supply-chain producer evidence",
+                         "Explicit saved checksums, Git/LFS, compiler, ELF/linker, pip, Node, OCI, source-map, Java and pkg-config receipts",
+                         "Advisory; no package resolution, artifact installation or loader trust guarantee", "experimental source and local preview wheel"),
+    "test-quality": Workflow("coverwhy_test_quality_later.__main__", "Review saved visual and test quality evidence",
+                         "Explicit static PNG, supported sanitizer records and normalized test-model receipts",
+                         "Advisory; no test, application, browser or detector execution", "experimental source and local preview wheel"),
+    "native-runtime": Workflow("coverwhy_native_runtime", "Inspect saved native runtime witnesses",
+                         "Explicit narrow Linux proc, SQLite and supported strace report shapes",
+                         "Advisory; no process attachment, system probe or durability proof", "experimental source and local preview wheel"),
+    "native-runtime-contracts": Workflow("coverwhy_native_runtime_contracts", "Review saved native runtime contracts",
+                         "Explicit narrow Linux fd/namespace, SQLite and OpenSSL output receipts",
+                         "Advisory; no active validation, live state or trust decision", "experimental source and local preview wheel"),
+    "native-interop": Workflow("coverwhy_native_interop.__main__", "Review selected saved data and API export evidence",
+                         "Explicit supported OpenAPI, synthetic cookie headers, CSV, MIME, XLSX, SQLite, image, PDF and Parquet metadata receipts",
+                         "Advisory; no live session, formula execution, mail delivery or database access", "experimental source and local preview wheel"),
+    "repository-review": Workflow("coverwhy_repo_review_later.__main__", "Review saved repository history and source evidence",
+                         "Explicit selected Git producer outputs and Python sources",
+                         "Advisory; no Git invocation, source execution, repository scan or compatibility assurance", "experimental source and local preview wheel"),
+    "artifact-quality": Workflow("coverwhy_artifact_quality.__main__", "Review recorded generated media and document evidence",
+                         "Explicit saved PCM WAV, supported FFprobe, WebVTT and Poppler output",
+                         "Advisory; no media playback, rendering, producer execution or perceptual quality claim", "experimental source and local preview wheel"),
+    "native-source": Workflow("coverwhy_native_source_later.__main__", "Review recorded compiler and Git source-management evidence",
+                         "Explicit selected saved Git, Python source and bounded native compiler receipts",
+                         "Advisory; no Git or compiler invocation, source execution or build guarantee", "experimental source and local preview wheel"),
+    "native-runtime-events": Workflow("coverwhy_native_runtime_events", "Inspect recorded native event and process boundaries",
+                         "Explicit selected saved Linux inotify, task and argv receipts",
+                         "Advisory; no active monitoring, process execution or complete state claim", "experimental source and local preview wheel"),
+    "python-qa": Workflow("coverwhy_python_qa_evidence.__main__", "Compare saved Python import timing and warning evidence",
+                         "Explicit narrow importtime output and caller-saved normalized WarningMessage records",
+                         "Advisory; no import, warning capture, project execution or regression cause claim", "experimental source and local preview wheel"),
+    "report-archive": Workflow("coverwhy_report_archive.__main__", "Inspect a saved CI report ZIP or review exact pairs of saved ZIP reports",
+                         "One or two bounded ordinary report-only local ZIPs; reviewed private plan and scope confirmation for comparison",
+                         "Advisory; no extraction, aggregation, inferred provenance or complete-run claim", "experimental source and local preview wheel"),
+    "actions-artifact": Workflow("coverwhy_actions_artifact", "Review saved GitHub Actions artifact identity and independently expected download bytes",
+                         "Explicit native saved artifact/list JSON and independent expectation, optional run receipt and confirmed exact-file digest",
+                         "Advisory; no fetching/deserializing archive contents, authenticated provenance or release gate", "experimental source and local preview wheel"),
+    "run-snapshot": Workflow("coverwhy_run_snapshot", "Preserve selected saved reports before rerunning tests",
+                         "Explicit report paths, new destination in trusted owned POSIX parent, reviewed plan digest for create",
+                         "Explicit local private copy only on supported POSIX; no overwrite, inferred provenance or automatic cleanup", "experimental source and local preview wheel"),
+    "run-pack": Workflow("coverwhy_run_pack", "Inspect saved test/coverage directories or review exact report pairs together",
+                         "Selected ordinary directories, optional explicit relative reports and reviewed local plan plus comparable scope confirmation",
+                         "Advisory per-report observations only; no aggregation, mutation or merge approval", "experimental source and local preview wheel"),
+    "changed-source-pack": Workflow("coverwhy_changed_source_pack", "Review selected changed Python source files together",
+                         "Two explicit existing roots, exact relative source path selection, reviewed plan token and scope for run",
+                         "Advisory fixed source checks only; no discovery, source execution or compatibility assurance", "experimental source and local preview wheel"),
 }
 
 _PRIVACY = (
@@ -138,11 +201,13 @@ def _help() -> str:
         "CoverWhy local platform preview (not a published release)\n\n"
         "  coverwhy-platform catalog [--json]\n"
         "  coverwhy-platform demo\n"
+        "  coverwhy-platform guide list | show FAMILY WORKFLOW\n"
         "  coverwhy-platform WORKFLOW --help\n\n"
         f"{entries}\n\n"
         "All existing coverwhy, coverwhy-tests and coverwhy-baseline commands are preserved.\n"
         "Select one workflow and explicit inputs. Use route help for supported formats.\n"
         "The launcher does not run discovered shell commands, project tests, applications or deployments.\n"
+        "Run-snapshot create deliberately preserves a new local copy only after a reviewed plan; see its help.\n"
     )
 
 
@@ -246,6 +311,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         return _error()
     if command == "demo":
         return _demo() if not rest else _error()
+    if command == "guide":
+        # First-use help is an interface, not a new diagnostic selector.
+        from coverwhy_first_use_guide import main as guide_main
+        return int(guide_main(rest or ["list"]))
     if command in ("workbench", "editor"):
         return _local_interface(command, rest)
     workflow = WORKFLOWS.get(command)

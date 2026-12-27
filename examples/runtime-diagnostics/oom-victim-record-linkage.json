@@ -1,0 +1,30 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "oom-victim-record-linkage",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "oom_events": [
+      {
+        "event_id": "private-oom1",
+        "victim_lifetime_id": "private-v1",
+        "recorded_kill": true
+      },
+      {
+        "event_id": "private-oom2",
+        "victim_lifetime_id": "private-v2",
+        "recorded_kill": true
+      }
+    ],
+    "process_receipts": [
+      {
+        "process_lifetime_id": "private-v1",
+        "terminal_evidence": "reported_oom_killed"
+      },
+      {
+        "process_lifetime_id": "private-v2",
+        "terminal_evidence": "reported_oom_killed"
+      }
+    ]
+  }
+}

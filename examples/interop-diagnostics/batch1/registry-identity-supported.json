@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "registry-identity",
+  "complete": true,
+  "evidence": {
+    "source_registry": [
+      {
+        "id": 1,
+        "fingerprint": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    ],
+    "destination_registry": [
+      {
+        "id": 1,
+        "fingerprint": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    ],
+    "copied_messages": [
+      1,
+      1
+    ]
+  }
+}

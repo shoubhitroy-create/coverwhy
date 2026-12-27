@@ -1,0 +1,37 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "syscall-error-accounting",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "syscalls": [
+        {
+          "name": "private-call-a",
+          "calls": 100,
+          "errors": 2
+        },
+        {
+          "name": "private-call-b",
+          "calls": 100,
+          "errors": 8
+        }
+      ]
+    },
+    "after": {
+      "syscalls": [
+        {
+          "name": "private-call-a",
+          "calls": 100,
+          "errors": 8
+        },
+        {
+          "name": "private-call-b",
+          "calls": 100,
+          "errors": 2
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

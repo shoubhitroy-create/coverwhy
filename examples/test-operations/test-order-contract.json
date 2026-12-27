@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "test-order-contract",
+  "precedence": [
+    {
+      "before": "PRIVATE_IMPACT",
+      "after": "t2"
+    }
+  ],
+  "observed_order": [
+    "t2",
+    "PRIVATE_IMPACT"
+  ],
+  "complete": true
+}

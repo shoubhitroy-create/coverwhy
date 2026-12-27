@@ -1,0 +1,8 @@
+{
+  "schema": "coverwhy-ops-rollout-convergence-v1",
+  "desired_generation": 4,
+  "observed_generation": 3,
+  "desired_replicas": 3,
+  "observed_replicas": 3,
+  "ready_replicas": 3
+}

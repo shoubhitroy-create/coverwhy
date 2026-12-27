@@ -1,0 +1,14 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "runner-exit-contract",
+  "runner_exit_code": 0,
+  "test_outcomes": {
+    "passed": 1,
+    "failed": 1,
+    "error": 0,
+    "skipped": 0,
+    "unknown": 0
+  },
+  "report_complete": true,
+  "zero_exit_requires_no_adverse": true
+}

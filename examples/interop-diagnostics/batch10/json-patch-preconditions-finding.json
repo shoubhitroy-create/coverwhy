@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "workflow": "json-patch-preconditions",
+  "complete": true,
+  "evidence": {
+    "document": {
+      "a": 1
+    },
+    "operations": [
+      {
+        "op": "replace",
+        "path": "/a",
+        "value": 2
+      },
+      {
+        "op": "test",
+        "path": "/a",
+        "value": 1
+      }
+    ]
+  }
+}

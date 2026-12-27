@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "workflow": "graphql-selections",
+  "complete": true,
+  "evidence": {
+    "server_fields": [
+      {
+        "parent": "PRIVATE_INTEROP_CANARY",
+        "field": "node",
+        "return_type": "String",
+        "arguments": [
+          "x"
+        ],
+        "required_arguments": [
+          "x"
+        ]
+      }
+    ],
+    "client_selections": [
+      {
+        "parent": "PRIVATE_INTEROP_CANARY",
+        "field": "node",
+        "expected_return_type": "Int!",
+        "supplied_arguments": [
+          "y"
+        ]
+      },
+      {
+        "parent": "PRIVATE_INTEROP_CANARY",
+        "field": "removed",
+        "expected_return_type": "Int!",
+        "supplied_arguments": [
+          "x"
+        ]
+      }
+    ]
+  }
+}

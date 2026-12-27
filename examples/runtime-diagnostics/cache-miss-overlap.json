@@ -1,0 +1,35 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "cache-miss-overlap",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "fetches": [
+      {
+        "key": "private-cache-key",
+        "fetch_id": "private-id1",
+        "start_ms": 10,
+        "end_ms": 100,
+        "outcome": "success"
+      },
+      {
+        "key": "private-cache-key",
+        "fetch_id": "private-id2",
+        "start_ms": 20,
+        "end_ms": 110,
+        "outcome": "success"
+      },
+      {
+        "key": "private-cache-key",
+        "fetch_id": "private-id3",
+        "start_ms": 110,
+        "end_ms": 150,
+        "outcome": "success"
+      }
+    ]
+  }
+}

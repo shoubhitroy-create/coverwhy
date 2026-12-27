@@ -1,0 +1,3 @@
+mnt	mnt:[123456789]
+net	net:[223456790]
+pid_for_children	pid:[123456791]

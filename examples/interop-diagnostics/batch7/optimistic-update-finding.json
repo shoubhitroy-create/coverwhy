@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "workflow": "optimistic-update",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "expected_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_revision_before": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "recorded_disposition": "accepted"
+      }
+    ]
+  }
+}

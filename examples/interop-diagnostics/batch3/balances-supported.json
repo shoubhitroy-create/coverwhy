@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "workflow": "balances",
+  "complete": true,
+  "evidence": {
+    "ledgers": [
+      {
+        "identity": "PRIVATE_INTEROP_CANARY",
+        "unit": "minor-units",
+        "opening": 100,
+        "movements": [
+          10,
+          -30,
+          20
+        ],
+        "closing": 100
+      }
+    ]
+  }
+}

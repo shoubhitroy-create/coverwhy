@@ -1,0 +1,120 @@
+{
+  "schema": "coverwhy-index-mirror-v1",
+  "same_scope": true,
+  "primary_complete": true,
+  "mirror_complete": true,
+  "primary": {
+    "meta": {
+      "api-version": "1.4"
+    },
+    "name": "privatepkg",
+    "project-status": {
+      "status": "active"
+    },
+    "files": [
+      {
+        "filename": "privatepkg-1.0-py3-none-any.whl",
+        "url": "https://example.invalid/files/privatepkg-1.0-py3-none-any.whl",
+        "hashes": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "requires-python": ">=3.9",
+        "size": 100,
+        "yanked": false,
+        "core-metadata": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": "https://example.invalid/att"
+      },
+      {
+        "filename": "privatepkg-1.1-py3-none-any.whl",
+        "url": "https://example.invalid/files/privatepkg-1.1-py3-none-any.whl",
+        "hashes": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "requires-python": ">=3.9",
+        "size": 100,
+        "yanked": false,
+        "core-metadata": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": null
+      },
+      {
+        "filename": "privatepkg-0.9.tar.gz",
+        "url": "https://example.invalid/files/privatepkg-0.9.tar.gz",
+        "hashes": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "requires-python": ">=3.9",
+        "size": 100,
+        "yanked": false,
+        "core-metadata": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": null
+      }
+    ],
+    "versions": [
+      "0.9",
+      "1.0",
+      "1.1"
+    ]
+  },
+  "mirror": {
+    "meta": {
+      "api-version": "1.4"
+    },
+    "name": "privatepkg",
+    "project-status": {
+      "status": "archived"
+    },
+    "files": [
+      {
+        "filename": "privatepkg-1.0-py3-none-any.whl",
+        "url": "https://example.invalid/files/privatepkg-1.0-py3-none-any.whl",
+        "hashes": {
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "requires-python": ">=3.11",
+        "size": 120,
+        "yanked": true,
+        "core-metadata": {
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "provenance": null
+      },
+      {
+        "filename": "privatepkg-1.1-py3-none-any.whl",
+        "url": "https://example.invalid/files/privatepkg-1.1-py3-none-any.whl",
+        "hashes": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "requires-python": ">=3.9",
+        "size": 100,
+        "yanked": false,
+        "core-metadata": false,
+        "provenance": null
+      },
+      {
+        "filename": "privatepkg-1.2.tar.gz",
+        "url": "https://example.invalid/files/privatepkg-1.2.tar.gz",
+        "hashes": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "requires-python": ">=3.9",
+        "size": 100,
+        "yanked": false,
+        "core-metadata": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": null
+      }
+    ],
+    "versions": [
+      "1.0",
+      "1.1",
+      "1.2"
+    ]
+  }
+}

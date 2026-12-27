@@ -1,0 +1,51 @@
+{
+  "route-matches": [
+    "requested_path_matches_multiple_route_declarations",
+    "requested_path_no_matching_declared_route"
+  ],
+  "media-accept": [
+    "selected_representation_not_accepted_by_recorded_preference"
+  ],
+  "cors-preflight": [
+    "credentials_mode_without_explicit_allow_credentials",
+    "non_safelisted_method_not_listed",
+    "preflight_status_not_successful",
+    "recorded_origin_not_allowed_for_credentials_mode",
+    "requested_non_safelisted_header_not_listed"
+  ],
+  "page-chain": [
+    "continuation_cursor_repeated",
+    "next_cursor_points_to_previously_observed_page",
+    "reported_snapshot_identity_changed_during_pagination",
+    "unfollowed_continuation_cursor"
+  ],
+  "retry-window": [
+    "planned_retry_before_declared_retry_window",
+    "retry_schedule_or_policy_unrecorded"
+  ],
+  "cache-validator": [
+    "full_response_despite_recorded_matching_validator_review",
+    "not_modified_tag_not_in_recorded_if_none_match"
+  ],
+  "cursor-lifetime": [
+    "cursor_issue_record_unavailable",
+    "cursor_use_at_or_after_declared_expiry",
+    "cursor_use_precedes_recorded_issue"
+  ],
+  "api-version-window": [
+    "call_at_or_after_declared_version_sunset",
+    "call_before_declared_version_availability",
+    "client_version_unlisted_in_declared_version_windows"
+  ],
+  "range-assembly": [
+    "expected_representation_range_not_fully_observed",
+    "recorded_ranges_overlap",
+    "saved_segment_body_size_differs_from_range",
+    "segment_extends_beyond_expected_representation_size",
+    "segment_representation_identity_unrecorded",
+    "segments_reference_different_recorded_representations"
+  ],
+  "coordinate-axis-contract": [
+    "same_coordinate_system_axis_reordering_does_not_preserve_recorded_components"
+  ]
+}

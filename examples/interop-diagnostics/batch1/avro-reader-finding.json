@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "workflow": "avro-reader",
+  "complete": true,
+  "evidence": {
+    "writer": {
+      "type": "record",
+      "name": "PRIVATE_INTEROP_CANARY",
+      "fields": [
+        {
+          "name": "a",
+          "type": "long"
+        }
+      ]
+    },
+    "reader": {
+      "type": "record",
+      "name": "PRIVATE_INTEROP_CANARY",
+      "fields": [
+        {
+          "name": "a",
+          "type": "int"
+        },
+        {
+          "name": "extra",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "fixture-cleanup",
+  "events": [
+    {
+      "resource": "PRIVATE_ORCHESTRATION",
+      "event": "acquire"
+    },
+    {
+      "resource": "b",
+      "event": "acquire"
+    },
+    {
+      "resource": "b",
+      "event": "release"
+    }
+  ],
+  "complete": true
+}

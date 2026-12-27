@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-ops-workspace-mount-write-contract-v1",
+  "mounts": [
+    {
+      "path": "work",
+      "mode": "ro"
+    },
+    {
+      "path": "work/out",
+      "mode": "rw"
+    }
+  ],
+  "write_requirements": [
+    {
+      "path": "work/src/result"
+    }
+  ]
+}

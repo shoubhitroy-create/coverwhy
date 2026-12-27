@@ -1,0 +1,5 @@
+pos:	0
+flags:	02000002
+mnt_id:	14
+ino:	13
+tfd:        7 events: 80000019 data:     7f2800000007  pos:0 ino:5d91 sdev:c

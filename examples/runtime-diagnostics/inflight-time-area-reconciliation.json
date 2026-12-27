@@ -1,0 +1,35 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "inflight-time-area-reconciliation",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "active_at_start": 0,
+    "active_at_end": 0,
+    "occupancy": [
+      {
+        "start_ms": 0,
+        "end_ms": 200,
+        "active": 2
+      },
+      {
+        "start_ms": 200,
+        "end_ms": 500,
+        "active": 1
+      },
+      {
+        "start_ms": 500,
+        "end_ms": 1000,
+        "active": 0
+      }
+    ],
+    "completion_durations_ms": [
+      200,
+      500
+    ]
+  }
+}

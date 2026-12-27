@@ -1,0 +1,39 @@
+{
+  "encoded-text": [
+    "decoded_text_differs_from_expected_codepoints"
+  ],
+  "endian-field": [
+    "declared_endianness_or_signedness_decodes_different_integer"
+  ],
+  "csv-dialect": [
+    "parsed_cell_matrix_differs_under_declared_csv_dialects"
+  ],
+  "date-dialect": [
+    "date_token_not_supported_by_both_declared_formats",
+    "same_date_token_resolves_to_different_date"
+  ],
+  "base64-integrity": [
+    "decoded_binary_fingerprint_differs_from_declared_source",
+    "saved_base64_not_canonical_for_declared_alphabet"
+  ],
+  "field-capacity": [
+    "text_value_exceeds_declared_consumer_length_unit_capacity"
+  ],
+  "json-integer-transport": [
+    "received_integer_differs_from_sent_exact_lexeme",
+    "sent_integer_outside_declared_consumer_exact_domain"
+  ],
+  "json-pointer-mapping": [
+    "json_pointer_does_not_resolve_in_selected_document",
+    "json_pointer_resolves_to_different_typed_scalar"
+  ],
+  "line-framing": [
+    "final_required_record_delimiter_missing",
+    "record_frame_count_differs_under_declared_line_separator",
+    "unexpected_line_break_bytes_under_declared_framing"
+  ],
+  "percent-encoding": [
+    "component_decodes_differently_under_declared_percent_encoding_mode",
+    "malformed_percent_escape_in_saved_component"
+  ]
+}

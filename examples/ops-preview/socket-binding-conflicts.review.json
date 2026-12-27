@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-ops-socket-binding-conflicts-v1",
+  "bindings": [
+    {
+      "host": "PrivateFixture-host",
+      "address": "0.0.0.0",
+      "port": 8080,
+      "protocol": "tcp",
+      "dual_stack_wildcard": false
+    },
+    {
+      "host": "PrivateFixture-host",
+      "address": "127.0.0.2",
+      "port": 8080,
+      "protocol": "tcp",
+      "dual_stack_wildcard": false
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "coverwhy-ops-queue-depth-accounting-v1",
+  "same_scope": true,
+  "begin": 10,
+  "enqueued": 20,
+  "acknowledged": 15,
+  "expired": 2,
+  "dead_lettered": 1,
+  "end": 12
+}

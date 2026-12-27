@@ -1,0 +1,24 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "trace-context-hop-continuity",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "hops": [
+      {
+        "id": "private-hop1",
+        "sent_trace": "private-ta",
+        "sent_span": "private-sa",
+        "received_trace": "private-tb",
+        "received_parent": "private-sa"
+      },
+      {
+        "id": "private-hop2",
+        "sent_trace": "private-ta",
+        "sent_span": "private-sa",
+        "received_trace": "private-ta",
+        "received_parent": "private-sa"
+      }
+    ]
+  }
+}

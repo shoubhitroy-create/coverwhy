@@ -1,0 +1,13 @@
+{
+  "schema": "coverwhy-ops-transaction-freeze-window-review-v1",
+  "start": 100,
+  "end": 150,
+  "transactions": [
+    {
+      "id": "PrivateFixture-txn",
+      "opened": 90,
+      "closed": 100,
+      "write_capable": true
+    }
+  ]
+}

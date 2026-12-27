@@ -1,0 +1,29 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "unmapped-changed-symbols",
+  "changed_symbols": [
+    "PRIVATE_IMPACT",
+    "s3",
+    "s4"
+  ],
+  "mapping_scope_symbols": [
+    "PRIVATE_IMPACT",
+    "s2",
+    "s3"
+  ],
+  "test_bindings": [
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t1"
+    },
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t2"
+    },
+    {
+      "symbol": "s2",
+      "test": "t2"
+    }
+  ],
+  "mapping_complete": true
+}

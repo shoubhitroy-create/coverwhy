@@ -1,0 +1,9 @@
+{
+  "schema": "coverwhy-ops-paused-operation-resume-checkpoint-v1",
+  "paused_operation": "PrivateFixture-op",
+  "resumed_operation": "PrivateFixture-op",
+  "saved_position": 10,
+  "resumed_position": 12,
+  "saved_checkpoint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "loaded_checkpoint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

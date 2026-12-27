@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "workflow": "tlv-frames",
+  "complete": true,
+  "evidence": {
+    "base64_bytes": "AQACYWIBAAJhYgIAA2E=",
+    "required_tags": [
+      1,
+      2
+    ],
+    "unique_tags": [
+      1
+    ]
+  }
+}

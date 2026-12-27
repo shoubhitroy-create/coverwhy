@@ -1,0 +1,14 @@
+{
+  "schema": "coverwhy-ops-incremental-backup-chain-v1",
+  "target": "PrivateFixture-inc",
+  "members": [
+    {
+      "id": "PrivateFixture-inc",
+      "parent": "PrivateFixture-full",
+      "kind": "incremental",
+      "dataset": "data",
+      "position": 20,
+      "verified": true
+    }
+  ]
+}

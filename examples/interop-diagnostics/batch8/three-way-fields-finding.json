@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "workflow": "three-way-fields",
+  "complete": true,
+  "evidence": {
+    "base": [
+      {
+        "key": "PRIVATE_INTEROP_CANARY",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "left": [
+      {
+        "key": "PRIVATE_INTEROP_CANARY",
+        "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "right": [
+      {
+        "key": "PRIVATE_INTEROP_CANARY",
+        "fingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    ]
+  }
+}

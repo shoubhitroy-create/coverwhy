@@ -1,0 +1,34 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "tls-resumption-observations",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "handshakes": [
+      {
+        "id": "private-h1",
+        "protocol": "tls1_3",
+        "resumption_attempted": true,
+        "resumed": true,
+        "outcome": "success",
+        "duration_usec": 500
+      },
+      {
+        "id": "private-h2",
+        "protocol": "tls1_3",
+        "resumption_attempted": true,
+        "resumed": false,
+        "outcome": "success",
+        "duration_usec": 1000
+      },
+      {
+        "id": "private-h3",
+        "protocol": "tls1_3",
+        "resumption_attempted": false,
+        "resumed": false,
+        "outcome": "success",
+        "duration_usec": 1100
+      }
+    ]
+  }
+}

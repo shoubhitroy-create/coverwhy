@@ -1,0 +1,28 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "impact-witness-plan",
+  "changed_symbols": [
+    "PRIVATE_IMPACT",
+    "s2"
+  ],
+  "test_inventory": [
+    "t1",
+    "t2"
+  ],
+  "test_bindings": [
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t1"
+    },
+    {
+      "symbol": "PRIVATE_IMPACT",
+      "test": "t2"
+    },
+    {
+      "symbol": "s2",
+      "test": "t2"
+    }
+  ],
+  "maximum_tests": 1,
+  "same_mapping_revision": true
+}

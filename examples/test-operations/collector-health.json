@@ -1,0 +1,21 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "collector-health",
+  "expected_collectors": [
+    "one",
+    "two",
+    "three"
+  ],
+  "receipts": [
+    {
+      "id": "one",
+      "status": "error",
+      "collected": 5
+    },
+    {
+      "id": "two",
+      "status": "completed",
+      "collected": 0
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "schema": "coverwhy-native-source-later-catalog-v1",
+  "base_commit": "9dbcc9e0c03b809b410b272b6f3b43b00fedcb03",
+  "base_tree": "db32491987740584f1718710ef9babecab2b8fc3",
+  "public_route_count": 7,
+  "problem_group_count_proposed": 7,
+  "status": "isolated source preview, not integrated or released",
+  "workflows": [
+    {
+      "workflow": "stash-layer-inventory",
+      "distinct_problem": "Existing stash layer inspection, distinct from current staging/index and reflog.",
+      "examples": [
+        "stash-meta.bin",
+        "stash-index.bin",
+        "stash-working.bin",
+        "stash-untracked.bin"
+      ],
+      "producer": "actual local Git",
+      "limits": "Saved stash commit/parents and separate base\u2192index, index\u2192stash and untracked tree name receipts; no stash operation, file-content proof or actual recovery guarantee.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "remerge-resolution-review",
+      "distinct_problem": "Final merge versus reconstructed merge difference, not current unmerged state/patch overlap.",
+      "examples": [
+        "merge-meta.bin",
+        "merge-remerge.bin"
+      ],
+      "producer": "actual local Git",
+      "limits": "Saved exact two-parent merge metadata and native git show --remerge-diff --numstat; reconstructed merge difference observations only, not which changes were manual or correct.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "local-import-contracts",
+      "distinct_problem": "Explicit selected source local module/direct symbol existence, not module graph/installed provider or local import-name collision.",
+      "examples": [
+        "demo-init.py",
+        "demo-core.py",
+        "demo-client.py"
+      ],
+      "producer": "curated actual selected Python source",
+      "limits": "Explicit selected Python modules/packages and local roots, exact written import sites and direct lexical binding inventory only; not a Python import resolver, runtime missing-name proof or actual import execution.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "effective-macro-drift",
+      "distinct_problem": "Compiler-reported effective preprocessing declarations, not recorded compile command macro operations.",
+      "examples": [
+        "macros-before.txt",
+        "macros-after.txt"
+      ],
+      "producer": "actual local GCC",
+      "limits": "Saved GCC-style -dM -E macro inventory, exact macro declarations/parameter/replacement text privately compared only with scope attestation; no macro expansion, compiler invocation or source interpretation.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "compiler-record-layout",
+      "distinct_problem": "Compiler-reported struct size/direct member offsets and alignment, distinct from generic data models/linker ABI fingerprints.",
+      "examples": [
+        "layout-before.txt",
+        "layout-after.txt"
+      ],
+      "producer": "actual local GCC+GNU readelf",
+      "limits": "Saved GNU readelf --debug-dump=info --wide simple named C struct byte size, direct member byte offsets and explicit alignment only; explicit DIE closure required, scope attestation for pairing, bitfields/complex/nested/ambiguous records inconclusive, not type identity or ABI proof.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "compiler-stack-usage",
+      "distinct_problem": "Compiler per-function stack estimates and dynamic category, not runtime memory/profile.",
+      "examples": [
+        "stack-before.txt",
+        "stack-after.txt"
+      ],
+      "producer": "actual local GCC",
+      "limits": "Saved GCC .su source-location/function estimate and static/dynamic kinds; scope-attested comparison of reported per-function estimates, not actual runtime maximum, stack call-chain, recursion or execution.",
+      "tests": "test_native_source_later.py"
+    },
+    {
+      "workflow": "compiler-vectorization-outcomes",
+      "distinct_problem": "Actual compiler vectorization categories per caller-attested location, not runtime performance or compiler flags.",
+      "examples": [
+        "vector-before.txt",
+        "vector-after.txt"
+      ],
+      "producer": "actual local GCC",
+      "limits": "Saved GCC -fopt-info-vec-all selected optimized/missed vectorization record categories, exact caller-attested location mapping only; not unique loop count, execution or performance causation.",
+      "tests": "test_native_source_later.py"
+    }
+  ]
+}

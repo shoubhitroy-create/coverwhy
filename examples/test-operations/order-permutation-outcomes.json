@@ -1,0 +1,25 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "order-permutation-outcomes",
+  "baseline": [
+    {
+      "test": "PRIVATE_IMPACT",
+      "outcome": "passed"
+    },
+    {
+      "test": "t2",
+      "outcome": "passed"
+    }
+  ],
+  "candidate": [
+    {
+      "test": "t2",
+      "outcome": "passed"
+    },
+    {
+      "test": "PRIVATE_IMPACT",
+      "outcome": "failed"
+    }
+  ],
+  "same_execution_context": true
+}
