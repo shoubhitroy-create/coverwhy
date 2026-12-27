@@ -13,7 +13,7 @@ from unittest.mock import Mock,patch
 
 from coverwhy_command_changes import (
     InputError,MAX_CASES,MAX_STREAM_BYTES,MAX_STREAM_LINES,
-    compare,parse_contract,parse_receipt,
+    _text,compare,parse_contract,parse_receipt,
 )
 from job_health import InputError as JsonInputError,parse_json
 
@@ -111,6 +111,25 @@ class BehaviorTests(unittest.TestCase):
         self.assertFalse(r["cases"][0]["termination_comparison"]["exact_termination_equal"])
         self.assertTrue(r["cases"][0]["stdout_comparison"]["complete_sha256_equal"])
         self.assertEqual(r["cases"][0]["after"]["position"],2)
+
+    def test_equal_exit_zero_total_hides_a_crash_or_timeout(self):
+        for term in ({"kind":"signal","signal":11},{"kind":"timeout"},{"kind":"cancelled"}):
+            with self.subTest(term=term):
+                failed,passed=case("one",termination=term),case("one")
+                r=c(receipt(passed,case("two",code=1)),receipt(failed,case("two")))
+                self.assertTrue(r["equal_exit_zero_totals_with_opposite_paired_transitions"])
+                self.assertEqual((r["counts"]["exit_zero_to_nonzero"],r["counts"]["exit_nonzero_to_zero"]),(0,1))
+                self.assertIn("1 left exit zero, 1 reached it",_text(r))
+                r=c(receipt(failed,case("two")),receipt(passed,case("two",code=1)))
+                self.assertTrue(r["equal_exit_zero_totals_with_opposite_paired_transitions"])
+
+    def test_no_opposite_exit_zero_claim_without_two_known_moves(self):
+        unknown=case("one",termination={"kind":"unknown"})
+        for before,after in (((case("one"),case("two",code=1)),(unknown,case("two"))),
+                             ((case("one"),case("two",code=1)),(case("one",code=1),case("two",termination={"kind":"timeout"}))),
+                             ((case("one"),case("two",code=1)),(case("one"),case("two",termination={"kind":"timeout"})))):
+            r=c(receipt(*before),receipt(*after))
+            self.assertFalse(r["equal_exit_zero_totals_with_opposite_paired_transitions"])
 
     def test_distinguish_exit_signal_timeout_and_cancellation_same_output(self):
         a=receipt(case("one",code=137),case("two",termination={"kind":"signal","signal":9}),
