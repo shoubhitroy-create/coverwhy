@@ -146,3 +146,7 @@ Wave check at 10:38 UTC on 26 December 2026. Five qualified among 50 screened. T
 - [whizbang-lib/whizbang #3333](https://github.com/whizbang-lib/whizbang/issues/3333) · philcarbone · Codex · GitHub integration returned 403. No retry. Isolated Run-PR.ps1 checks at dc1db79 reproduced stale Summary.txt after mocked generator failure. No comment published. No trial counted.
 - [division-labs/edu-oss #310](https://github.com/division-labs/edu-oss/issues/310) · nathan-lindstedt · Codex · GitHub integration returned 403. No retry or publication. Focused pytest split reproduction at f5aed3d. No trial counted.
 - [serapeum-org/pyramids-core #2026](https://github.com/serapeum-org/pyramids-core/issues/2026) · MAfarrag · Codex · GitHub integration returned 403. No retry or publication. Three isolated NumPy tests at fed10bc. No trial counted.
+
+### CoverWhy 0.7.1 · Codex acquisition research · 27 December 2026 UTC
+
+- [matthew-dresden/devbench #33](https://github.com/matthew-dresden/devbench/issues/33) · matthew-dresden · Codex Python · Reserved for manual draft. Controlled coverage.py shard-inventory check. No submission recorded.
