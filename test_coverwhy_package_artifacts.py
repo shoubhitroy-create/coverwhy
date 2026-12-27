@@ -175,6 +175,24 @@ class PackageArtifactTest(unittest.TestCase):
         record = self.read(zip_bytes(list(files.items()))).record_check
         self.assertEqual(record["missing_declared_files"], 1)
 
+    def test_exempt_signature_files_are_neither_a_mismatch_nor_verified(self):
+        files = wheel()
+        files[DIST+"RECORD.jws"] = b"{}"
+        files[DIST+"RECORD.p7s"] = b"signature"
+        record = self.read(zip_bytes(list(files.items()))).record_check
+        self.assertEqual((record["status"], record["unlisted_archive_files"], record["mismatched_files"]),
+                         ("inconclusive", 0, 0))
+        self.assertEqual((record["verified_nonself_files"], record["unverified_signature_files"]), (4, 2))
+        self.assertEqual({f["status"] for f in record["findings"]}, {"signature_file_not_verified"})
+        # The exemption covers only the exact neighbours of RECORD and hides no other problem.
+        for path in ("RECORD.jws", "other/RECORD.jws", DIST+"sub/RECORD.p7s", DIST+"record.JWS", DIST+"METADATA.jws"):
+            with self.subTest(path=path):
+                record = self.read(zip_bytes([*wheel().items(), (path, b"{}")])).record_check
+                self.assertEqual((record["status"], record["unlisted_archive_files"]), ("mismatch", 1))
+        files["fixture.py"] = b"tampered"
+        record = self.read(zip_bytes(list(files.items()))).record_check
+        self.assertEqual((record["status"], record["mismatched_files"]), ("mismatch", 1))
+
     def test_record_other_algorithm_inconclusive(self):
         files = wheel()
         files[DIST+"RECORD"] = files[DIST+"RECORD"].replace(b"sha256=", b"sha512=", 1)

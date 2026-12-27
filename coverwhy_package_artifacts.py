@@ -608,12 +608,18 @@ def _verify_record(raw: bytes, own_path: str, members: dict[str, Member]) -> dic
         expected[path] = (digest, int(size))
     missing = expected.keys() - members.keys()
     unexpected = members.keys() - expected.keys()
+    # The wheel format exempts exactly these two files from being listed. They
+    # are never checked here, so a complete match cannot be claimed either.
+    signatures = unexpected & {own_path + ".jws", own_path + ".p7s"}
+    unexpected -= signatures
     mismatch = verified = skipped = 0
     row_number = {path: n for n, path in enumerate(expected, 1)}
     findings = [{"status": "missing_declared", "record_row": row_number[path], "archive_record": None}
                 for path in expected if path in missing]
     findings.extend({"status": "unlisted_file", "record_row": None, "archive_record": members[path].record}
                     for path in members if path in unexpected)
+    findings.extend({"status": "signature_file_not_verified", "record_row": None, "archive_record": members[path].record}
+                    for path in members if path in signatures)
     for path in expected.keys() & members.keys():
         if path == own_path:
             continue
@@ -627,9 +633,11 @@ def _verify_record(raw: bytes, own_path: str, members: dict[str, Member]) -> dic
             findings.append({"status": "mismatched", "record_row": row_number[path], "archive_record": member.record})
         else:
             verified += 1
-    status = "inconclusive" if unsupported or skipped else ("mismatch" if missing or unexpected or mismatch or own_path not in expected else "matched_nonself_members")
+    status = "inconclusive" if unsupported or skipped else ("mismatch" if missing or unexpected or mismatch or own_path not in expected else
+                                                             "inconclusive" if signatures else "matched_nonself_members")
     return {"status": status, "verified_nonself_files": verified,
             "missing_declared_files": len(missing), "unlisted_archive_files": len(unexpected),
+            "unverified_signature_files": len(signatures),
             "mismatched_files": mismatch, "withheld_or_unsupported_files": skipped,
             "unsupported_hash_rows": unsupported, "self_row_present": own_path in expected,
             "self_hash_not_possible": True, "findings": sorted(findings, key=lambda item: (
