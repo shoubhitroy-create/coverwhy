@@ -577,12 +577,14 @@ def absolute_trace_path(path: str) -> bool:
 def durability(raw: bytes, complete: bool) -> dict[str, Any]:
     import bisect
     rows = trace_rows(raw)
-    syncs: dict[tuple[Optional[int], str], list[int]] = defaultdict(list)
-    full_syncs: dict[tuple[Optional[int], str], list[int]] = defaultdict(list)
-    renames: list[tuple[int, Optional[int], str, str, Optional[bool]]] = []
-    last_rename: dict[tuple[Optional[int], str], int] = {}
+    # A sync acts on a file and a rename replaces a name, whichever process
+    # made the call, so associations use the literal absolute path only.
+    syncs: dict[str, list[int]] = defaultdict(list)
+    full_syncs: dict[str, list[int]] = defaultdict(list)
+    renames: list[tuple[int, str, str, Optional[bool]]] = []
+    last_rename: dict[str, int] = {}
     failed_syncs = failed_renames = unsupported = matched = 0
-    for index, (pid, row) in enumerate(rows):
+    for index, (_pid, row) in enumerate(rows):
         sync = SYNC.fullmatch(row)
         if sync:
             kind, fd, path, returned, error = sync.groups()
@@ -594,9 +596,9 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_syncs += 1
             elif returned == "0":
-                syncs[(pid, path)].append(index)
+                syncs[path].append(index)
                 if kind == "fsync":
-                    full_syncs[(pid, path)].append(index)
+                    full_syncs[path].append(index)
             else:
                 raise bad()
             continue
@@ -610,12 +612,11 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_renames += 1
             elif returned == "0":
-                source_key, target_key = (pid, source), (pid, target)
-                earlier = syncs.get(source_key, [])
-                after = last_rename.get(source_key, -1)
+                earlier = syncs.get(source, [])
+                after = last_rename.get(source, -1)
                 observed = bool(earlier and earlier[-1] > after)
-                renames.append((index, pid, source, target, observed))
-                last_rename[source_key] = last_rename[target_key] = index
+                renames.append((index, source, target, observed))
+                last_rename[source] = last_rename[target] = index
             else:
                 raise bad()
             continue
@@ -627,11 +628,11 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
     comparable = complete and not unsupported and not mixed
     # Positives are literal observed associations; absences are unknown when
     # capture is partial and even complete trace does not establish file identity.
-    for slot, (index, pid, source, target, before) in enumerate(renames, 1):
+    for slot, (index, source, target, before) in enumerate(renames, 1):
         dirs = sorted({posixpath.dirname(source), posixpath.dirname(target)})
         after_dir = []
         for directory in dirs:
-            observed_positions = full_syncs.get((pid, directory), [])
+            observed_positions = full_syncs.get(directory, [])
             after_dir.append(bisect.bisect_right(observed_positions, index) < len(observed_positions))
         all_after = all(after_dir)
         before_count += int(bool(before))
