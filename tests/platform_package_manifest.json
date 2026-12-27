@@ -8,7 +8,9 @@
     "coverwhy": "coverwhy:main",
     "coverwhy-baseline": "baseline:main",
     "coverwhy-tests": "testhealth:main",
-    "coverwhy-platform": "coverwhy_platform:main"
+    "coverwhy-platform": "coverwhy_platform:main",
+    "coverwhy-merge-lines": "coverwhy_multi_report:main",
+    "coverwhy-diff": "coverwhy_candidate_diff:main"
   },
   "files": {
     "baseline.py": "baseline.py",
@@ -43,6 +45,8 @@
     "coverwhy_i18n_changes.py": "coverwhy_i18n_changes.py",
     "coverwhy_json_contract.py": "coverwhy_json_contract.py",
     "coverwhy_kube_changes.py": "coverwhy_kube_changes.py",
+    "coverwhy_line_diff.py": "coverwhy_line_diff.py",
+    "coverwhy_diff_review_summary.py": "coverwhy_diff_review_summary.py",
     "coverwhy_lineage_changes.py": "coverwhy_lineage_changes.py",
     "coverwhy_lock_integrity.py": "coverwhy_lock_integrity.py",
     "coverwhy_logs.py": "coverwhy_logs.py",
@@ -315,6 +319,11 @@
     "coverwhy_product_preview.py": "coverwhy_product_preview.py",
     "coverwhy_profile_changes.py": "coverwhy_profile_changes.py",
     "coverwhy_quality.py": "coverwhy_quality.py",
+    "coverwhy_changed_quality.py": "coverwhy_changed_quality.py",
+    "coverwhy_quality_adapters.py": "coverwhy_quality_adapters.py",
+    "coverwhy_quality_runner.py": "coverwhy_quality_runner.py",
+    "coverwhy_quality_merge.py": "coverwhy_quality_merge.py",
+    "coverwhy_annotations.py": "coverwhy_annotations.py",
     "coverwhy_response_contract.py": "coverwhy_response_contract.py",
     "coverwhy_safe_output.py": "coverwhy_safe_output.py",
     "coverwhy_samples.py": "coverwhy_samples.py",
@@ -539,6 +548,15 @@
     "coverwhy_run_pack.py": "coverwhy_run_pack.py",
     "coverwhy_run_snapshot.py": "coverwhy_run_snapshot.py",
     "coverwhy_actions_artifact.py": "coverwhy_actions_artifact.py",
-    "coverwhy_report_archive/pair.py": "coverwhy_report_archive/pair.py"
+    "coverwhy_report_archive/pair.py": "coverwhy_report_archive/pair.py",
+    "coverwhy_branch_diff.py": "coverwhy_branch_diff.py",
+    "coverwhy_python_branch.py": "coverwhy_python_branch.py",
+    "coverwhy_branch_merge.py": "coverwhy_branch_merge.py",
+    "coverwhy_candidate_diff.py": "coverwhy_candidate_diff.py",
+    "coverwhy_git_diff.py": "coverwhy_git_diff.py",
+    "coverwhy_diff_scope.py": "coverwhy_diff_scope.py",
+    "coverwhy_java_line_profiles.py": "coverwhy_java_line_profiles.py",
+    "coverwhy_multi_report.py": "coverwhy_multi_report.py",
+    "coverwhy_cobertura_branch.py": "coverwhy_cobertura_branch.py"
   }
 }

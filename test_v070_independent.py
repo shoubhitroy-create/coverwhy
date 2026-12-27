@@ -298,6 +298,13 @@ class DirectoryMode(Base):
         self.report(base, head)
 
 
+def _without_new_identity_notice(stdout: bytes) -> bytes:
+    """Only the new exact line identity sentence, with native LF or CRLF."""
+    return re.sub(
+        rb"^No net change in covered \(\d+\) or total measured \(\d+\) executable lines\. "
+        rb"Line identity is unknown without source/diff data\.\r?\n", b"", stdout, flags=re.M)
+
+
 class Compatibility(Base):
     """Go and coverage.py output must be byte-identical to tag v0.6.4 except the two explicitly documented presentation changes."""
 
@@ -333,9 +340,24 @@ class Compatibility(Base):
                     lambda m: m[1] + (b"neg" if m[3] == b"-" else b"pos") + m[2] + m[3],
                     html,
                 )
-            results.append((done.returncode, done.stdout, html,
+            stdout = done.stdout
+            if script == ROOT / "coverwhy.py":
+                # Permit only the new exact equal-count line identity caveat. All other
+                # stdout bytes, HTML, stderr and exit codes must still match the old CLI.
+                stdout = _without_new_identity_notice(stdout)
+            results.append((done.returncode, stdout, html,
                             kept if stderr and done.returncode < 2 else None))
         self.assertEqual(results[0], results[1], args)
+
+    def test_identity_notice_normalizer_preserves_every_other_byte(self):
+        notice = (b"No net change in covered (3) or total measured (7) executable lines. "
+                  b"Line identity is unknown without source/diff data.")
+        for newline in (b"\n", b"\r\n"):
+            before = b"unchanged header" + newline
+            after = b"Warning: some other warning" + newline
+            self.assertEqual(_without_new_identity_notice(before + notice + newline + after), before + after)
+            self.assertEqual(_without_new_identity_notice(before + notice + b" unexpected" + newline + after),
+                             before + notice + b" unexpected" + newline + after)
 
     def test_examples_byte_identical(self):
         examples = ROOT / "examples"

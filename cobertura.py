@@ -152,6 +152,9 @@ class _Reader:
                 _fail(f"root element is <{local}>: this looks like JUnit test results, not coverage. "
                       "Compare test results with coverwhy-tests BASE.xml HEAD.xml, or add "
                       "--tests BASE.xml HEAD.xml to a comparison of two coverage reports")
+            if local == "CoverageSession":
+                _fail("root element is <CoverageSession>: this looks like OpenCover XML (not supported); "
+                      "if using Coverlet, export Cobertura XML or LCOV instead")
             if local != "coverage":
                 _fail(f"root element is <{local[:40]}>, expected <coverage>")
             self.namespace = namespace
@@ -368,15 +371,15 @@ def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
     return notes, incomplete
 
 
-def parse_cobertura(data: bytes) -> coverwhy.Profile:
-    """Return a lines Profile. Raises ValueError; reads nothing but `data`."""
+def _parse_cobertura(data: bytes, reader: Optional[_Reader] = None) -> tuple[coverwhy.Profile, dict[str, dict[int, bool]], frozenset[str]]:
+    """Return validated aggregate profile and line identity maps."""
     if len(data) > MAX_BYTES:
         _fail(f"report exceeds the {MAX_BYTES}-byte limit; {_SMALLER_PAIR}")
     if not data or data.isspace():
         _fail("report is empty")
     if _has_long_namespace(data):
         _fail(f"XML namespace exceeds {MAX_NAMESPACE} characters")
-    reader = _Reader(data)
+    reader = _Reader(data) if reader is None else reader
     reader.parse()
     if not reader.has_packages:
         _fail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)")
@@ -387,7 +390,7 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
     if not total:
         _fail("no line records, so no measurable lines (summary attributes are not used as counts)")
     notes = _summary_notes(reader.root, covered, total) + root_notes
-    return coverwhy.Profile(
+    profile = coverwhy.Profile(
         files=files,
         format="cobertura",
         unit=coverwhy.UNITS["cobertura"],
@@ -396,3 +399,21 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
         notes=tuple(notes),
         incomplete=tuple(incomplete),
     )
+
+    # Multiple source roots and duplicate file names cannot establish a single
+    # line identity, even where aggregate totals legitimately count both files.
+    uncertain = frozenset(
+        name for name, times in reader.classes.items()
+        if reader.sources > 1 and times > 1
+    )
+    return profile, reader.files, uncertain
+
+
+def parse_cobertura(data: bytes) -> coverwhy.Profile:
+    """Return a lines Profile. Raises ValueError; reads nothing but data."""
+    return _parse_cobertura(data)[0]
+
+
+def parse_cobertura_lines(data: bytes) -> tuple[coverwhy.Profile, dict[str, dict[int, bool]], frozenset[str]]:
+    """Return aggregate profile, line hit maps, and potentially ambiguous paths."""
+    return _parse_cobertura(data)

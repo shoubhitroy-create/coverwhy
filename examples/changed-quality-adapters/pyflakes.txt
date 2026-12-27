@@ -1,0 +1,2 @@
+x.py:2:3: undefined name 'missing_new'
+x.py:3:3: undefined name 'missing_old'

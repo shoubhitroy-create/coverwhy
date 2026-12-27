@@ -271,7 +271,9 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.js"
             path.write_text("const = 1;\n", encoding="utf-8")
-            run = subprocess.run(["node", "--check", str(path)], timeout=10, capture_output=True)
+            # Cold Node startup on a hosted Windows runner can exceed 10s;
+            # still fail a genuine hang rather than hiding a diagnostic failure.
+            run = subprocess.run(["node", "--check", str(path)], timeout=30, capture_output=True)
             self.assertNotEqual(run.returncode, 0)
             proc = self.run_cli(["-", "--json"], run.stderr)
         self.assertEqual(proc.returncode, 0, proc.stderr)

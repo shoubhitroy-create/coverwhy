@@ -1,0 +1,4 @@
+************* Module x
+x.py:1: [C0103(invalid-name), ] Constant name "a" doesn't conform to UPPER_CASE naming style
+x.py:2: [E0602(undefined-variable), ] Undefined variable 'missing_new'
+x.py:3: [E0602(undefined-variable), ] Undefined variable 'missing_old'

@@ -79,7 +79,12 @@ class LcovDetection(Case):
         self.assertGreater(len(fixtures), 25)
         for path in fixtures:
             with self.subTest(path=path.name):
-                self.assertEqual(coverwhy.read_profile(path).incomplete, ())
+                profile = coverwhy.read_profile(path)
+                if path.parent == ROOT / "tests/fixtures/diagnosis-integrity" and path.name in ("base.xml", "head.xml"):
+                    # These genuine old-producer reports intentionally omit a same-named file.
+                    self.assertTrue(profile.incomplete)
+                else:
+                    self.assertEqual(profile.incomplete, ())
 
 
 class Gates(Case):

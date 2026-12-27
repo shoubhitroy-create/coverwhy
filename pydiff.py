@@ -2,7 +2,9 @@
 import ast
 import heapq
 import io
+import os
 import re
+import stat
 import tokenize
 from fractions import Fraction
 from pathlib import Path
@@ -713,26 +715,95 @@ def _normalize_line_profile(
     return out
 
 
+def _linked_source(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _prevalidate_source_path(root: Path, relative: Path) -> None:
+    """Apply protected reader syntax/private/drive policy before metadata probes."""
+    from coverwhy_evidence_io import EvidenceIOError, _check_windows_drive, _lexical_path
+    from coverwhy_workspace.safeio import validate_root
+
+    selected = root / relative
+    windows = os.name == "nt"
+    try:
+        _lexical_path(selected, windows=windows)
+        target = validate_root(selected)
+        _lexical_path(target, windows=windows)
+        if windows:
+            _check_windows_drive(target)
+    except (EvidenceIOError, ValueError, OSError) as exc:
+        raise ValueError("candidate source failed bounded, unlinked source verification under --source-root") from exc
+
+
+def _checked_source_root(source_root: Path) -> Path:
+    """The caller chooses the root, but it must itself be a real directory."""
+    _prevalidate_source_path(source_root, Path("__coverwhy_source_probe__.py"))
+    try:
+        info = source_root.lstat()
+    except OSError as exc:
+        raise ValueError(f"--source-root is not a directory: {source_root}") from exc
+    if _linked_source(info):
+        raise ValueError("--source-root must not be a symbolic link or reparse point")
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"--source-root is not a directory: {source_root}")
+    # Ancestor aliases outside the explicitly selected root (such as macOS /var)
+    # are resolved as part of the caller's root choice; no report path is followed.
+    return source_root.resolve()
+
+
 def _safe_source_file(source_root: Path, rel_path: str) -> Optional[Path]:
     if not rel_path or rel_path.startswith("/") or "\x00" in rel_path:
         return None
-    # Reject Windows drive prefixes like C:/foo
+    # Reject Windows drive prefixes like C:/foo.
     if len(rel_path) >= 2 and rel_path[1] == ":" and rel_path[0].isalpha():
         return None
-    parts = Path(rel_path.replace("\\", "/")).parts
+    relative = Path(rel_path.replace("\\", "/"))
+    if relative.anchor or (os.name == "nt" and ":" in str(relative)):
+        return None
+    parts = relative.parts
     if any(p == ".." for p in parts):
         raise ValueError(f"unsafe path traversal in diff/report path {rel_path!r} relative to --source-root")
-    root_resolved = source_root.resolve()
-    candidate = (root_resolved / Path(*parts)).resolve()
-    try:
-        candidate.relative_to(root_resolved)
-    except ValueError as exc:
-        raise ValueError(
-            f"path {rel_path!r} resolves outside --source-root {str(source_root)!r}"
-        ) from exc
-    if not candidate.is_file():
+    _prevalidate_source_path(source_root, relative)
+    root_resolved = _checked_source_root(source_root)
+    candidate = root_resolved
+    for i, part in enumerate(parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            return None
+        if _linked_source(info):
+            # Even an in-root alias lacks a unique source identity. Never
+            # resolve the report-supplied link or inspect its destination.
+            raise ValueError(f"path {rel_path!r} contains a symbolic link or reparse point that may resolve outside --source-root")
+        if i < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            return None
+    if not parts or not stat.S_ISREG(info.st_mode):
         return None
+    if info.st_nlink != 1:
+        raise ValueError(f"path {rel_path!r} is not a single-link source file under --source-root")
     return candidate
+
+
+_MAX_SOURCE_BYTES = 8 * 1024 * 1024
+
+
+def _read_source_bytes(root: Path, path: str) -> Optional[bytes]:
+    """Read through the shared protected reader; prechecks are not authorization."""
+    from coverwhy_evidence_io import EvidenceIOError, read_selected_bytes
+
+    source = _safe_source_file(root, path)
+    if source is None:
+        return None
+    # Do not use the resolved path returned by the advisory static precheck.
+    # The original lexical root and path must be anchored and revalidated by
+    # the protected reader, including every ancestor and the opened handle.
+    selected = root / Path(path.replace("\\", "/"))
+    try:
+        return read_selected_bytes(selected, _MAX_SOURCE_BYTES)
+    except EvidenceIOError as exc:
+        raise ValueError("candidate source failed bounded, unlinked source verification under --source-root") from exc
 
 
 _BARE_CR = re.compile(rb"\r(?!\n|\Z)")
@@ -749,8 +820,8 @@ def _has_bare_cr(hunks: Tuple[Hunk, ...], root: Optional[Path], path: str) -> bo
         return False
     # A bare CR outside the hunks shifts the numbers too; only the source shows it.
     try:
-        source = _safe_source_file(root, path)
-        return source is not None and _BARE_CR.search(source.read_bytes()) is not None
+        raw = _read_source_bytes(root, path)
+        return raw is not None and _BARE_CR.search(raw) is not None
     except (OSError, ValueError):
         return False  # Reported where the source is read for mapping.
 
@@ -944,12 +1015,13 @@ def _candidate_source(
     added_lines: List[Tuple[int, str]], source_warnings: List[str],
 ) -> Optional[str]:
     """Read the candidate and reject inconsistent patch or coverage coordinates."""
-    src_path = _safe_source_file(root, new_key)
-    if src_path is None:
-        source_warnings.append(f"{new_key}: source file not found under --source-root")
-        return None
     try:
-        with tokenize.open(str(src_path)) as stream:
+        raw = _read_source_bytes(root, new_key)
+        if raw is None:
+            source_warnings.append(f"{new_key}: source file not found under --source-root")
+            return None
+        encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+        with io.TextIOWrapper(io.BytesIO(raw), encoding=encoding, newline=None) as stream:
             src_text = stream.read()
     except (OSError, UnicodeError, SyntaxError) as exc:
         source_warnings.append(f"{new_key}: could not read source for multiline mapping ({exc})")
@@ -1322,8 +1394,8 @@ def compare_python_diff(
     delta_pp = float(100 * (Fraction(y, m) - Fraction(x, n)))
 
     source_root_path = Path(source_root) if source_root is not None else None
-    if source_root_path is not None and not source_root_path.is_dir():
-        raise ValueError(f"--source-root is not a directory: {source_root_path}")
+    if source_root_path is not None:
+        _checked_source_root(source_root_path)
 
     exclude_tuple = tuple(p for p in exclude if p)
 

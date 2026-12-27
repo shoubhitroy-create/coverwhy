@@ -37,6 +37,8 @@ coverwhy = "coverwhy:main"
 coverwhy-baseline = "baseline:main"
 coverwhy-tests = "testhealth:main"
 coverwhy-platform = "coverwhy_platform:main"
+coverwhy-merge-lines = "coverwhy_multi_report:main"
+coverwhy-diff = "coverwhy_candidate_diff:main"
 
 [tool.setuptools]
 py-modules = [
@@ -74,6 +76,17 @@ py-modules = [
     "coverwhy_i18n_changes",
     "coverwhy_json_contract",
     "coverwhy_kube_changes",
+    "coverwhy_branch_diff",
+    "coverwhy_python_branch",
+    "coverwhy_branch_merge",
+    "coverwhy_candidate_diff",
+    "coverwhy_git_diff",
+    "coverwhy_diff_scope",
+    "coverwhy_cobertura_branch",
+    "coverwhy_java_line_profiles",
+    "coverwhy_multi_report",
+    "coverwhy_line_diff",
+    "coverwhy_diff_review_summary",
     "coverwhy_lineage_changes",
     "coverwhy_lock_integrity",
     "coverwhy_logs",
@@ -85,6 +98,11 @@ py-modules = [
     "coverwhy_product_preview",
     "coverwhy_profile_changes",
     "coverwhy_quality",
+    "coverwhy_changed_quality",
+    "coverwhy_quality_adapters",
+    "coverwhy_quality_runner",
+    "coverwhy_quality_merge",
+    "coverwhy_annotations",
     "coverwhy_response_contract",
     "coverwhy_safe_output",
     "coverwhy_samples",

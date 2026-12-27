@@ -309,7 +309,9 @@ def main():
         assert example["p-failures"]["one"] == samples.failures()
         assert (example["p-vanished"]["old"], example["p-vanished"]["new"]) == samples.vanished()
         assert (example["p-both"]["cold"], example["p-both"]["cnew"]) == samples.coverage()
-        pairs = [samples.vanished(), (samples.failures(), samples.vanished()[0]), (samples.vanished()[0], samples.failures())]
+        pairs = [samples.vanished(), (samples.failures(), samples.vanished()[0]), (samples.vanished()[0], samples.failures()),
+                 (suite(case("test_value[1]")), suite(case("test_value[1]") + case("test_value[2]"))),
+                 (suite(case("t1") + case("t2")), suite(case("t1")))]
         go = [("mode: set\n" + "".join(f"m/{n}.go:{i}.1,{i}.2 {s} {h}\n" for i, (n, s, h) in enumerate(rows, 1)))
               for rows in ([("a", 8, 1), ("a", 2, 0), ("b", 10, 0)], [("a", 8, 1), ("a", 2, 0)], [("a", 8, 0), ("a", 2, 1), ("b", 10, 1)],
                            [("a", 8, 1), ("c", 3, 0)], [("a", 2, 1), ("a", 8, 0), ("b", 10, 0)])]

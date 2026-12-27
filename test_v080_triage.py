@@ -429,6 +429,30 @@ class Combined(Base):
         self.assertIn("do not show that one caused the other", result["related_observations"][-1])
         self.assertEqual([p["about"] for p in result["priority"]], ["tests", "tests", "coverage"])
 
+    def test_newly_listed_parameter_does_not_prove_added_source_test(self):
+        before = suite(case("test_value[1]"), attrs='tests="1"')
+        after = suite(case("test_value[1]"), case("test_value[2]"), attrs='tests="2"')
+        comparison = self.two(before, after)
+        self.assertEqual(comparison["counts"]["added"], 1)
+        self.assertIn("1 test is listed only in the newer report.", comparison["headline"])
+        self.assertNotIn("was added", comparison["headline"])
+        coverage = self.coverage("mode: set\na.go:1.1,2.1 1 0\n", "mode: set\na.go:1.1,2.1 1 1\n")
+        related = triage.combine(coverage, comparison)["related_observations"]
+        self.assertIn("Tests are listed only in the newer report", related[0])
+        self.assertIn("same test selection and all shards", related[-1])
+
+    def test_incomplete_shard_artifact_selection_does_not_prove_fewer_tests_ran(self):
+        old = suite(case("t1"), case("t2"), attrs='tests="2"')
+        head = suite(case("t1"), attrs='tests="1"')
+        comparison = self.two(old, head)
+        self.assertEqual(comparison["counts"]["missing"], 1)
+        coverage = self.coverage("mode: set\na.go:1.1,2.1 1 1\n", "mode: set\na.go:1.1,2.1 1 0\n")
+        related = triage.combine(coverage, comparison)["related_observations"]
+        self.assertIn("The newer report lists fewer non-skipped test records", related[0])
+        self.assertNotIn("Fewer tests ran", " ".join(related))
+        self.assertIn("same test selection and all shards", related[-1])
+        self.assertFalse(triage.combine(coverage, self.two(old, old))["related_observations"])
+
     def test_nothing_is_related_when_only_one_side_changed(self):
         same = self.coverage(samples.coverage()[1], samples.coverage()[1])
         self.assertEqual(triage.combine(same, self.two(*samples.vanished()))["related_observations"], [])

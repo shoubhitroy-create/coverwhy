@@ -1,0 +1,10 @@
+diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -1,5 +1,5 @@
+ import sys
+ choice = sys.argv[1]
+-if choice == "old":
++if choice == "yes":
+     result = 1
+ else:

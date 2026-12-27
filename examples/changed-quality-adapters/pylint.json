@@ -1,0 +1,41 @@
+[
+    {
+        "type": "convention",
+        "module": "x",
+        "obj": "",
+        "line": 1,
+        "column": 0,
+        "endLine": 1,
+        "endColumn": 1,
+        "path": "x.py",
+        "symbol": "invalid-name",
+        "message": "Constant name \"a\" doesn't conform to UPPER_CASE naming style",
+        "message-id": "C0103"
+    },
+    {
+        "type": "error",
+        "module": "x",
+        "obj": "",
+        "line": 2,
+        "column": 2,
+        "endLine": 2,
+        "endColumn": 13,
+        "path": "x.py",
+        "symbol": "undefined-variable",
+        "message": "Undefined variable 'missing_new'",
+        "message-id": "E0602"
+    },
+    {
+        "type": "error",
+        "module": "x",
+        "obj": "",
+        "line": 3,
+        "column": 2,
+        "endLine": 3,
+        "endColumn": 13,
+        "path": "x.py",
+        "symbol": "undefined-variable",
+        "message": "Undefined variable 'missing_old'",
+        "message-id": "E0602"
+    }
+]
