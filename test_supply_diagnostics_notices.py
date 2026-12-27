@@ -48,7 +48,12 @@ class NoticeTests(unittest.TestCase):
             ][3].update(reviewed_artifact_sha256="b" * 64),
         }
         old = notices.analyze(fixture())["counts"]
-        self.assertEqual(set(old), set(controls))
+        # The fixture also records a blocked concluded license, reported under its own code.
+        self.assertEqual(
+            set(old),
+            set(controls)
+            | {"all_concluded_license_choices_include_blocked_policy_term"},
+        )
         for code, mutate in controls.items():
             d = fixture()
             mutate(d)
@@ -74,6 +79,24 @@ class NoticeTests(unittest.TestCase):
         self.assertIsNone(notices.expression("GPL-2.0+"))
         self.assertIsNone(notices.expression("MIT OR"))
         self.assertIsNone(notices.expression("MIT AND (BSD-3-Clause"))
+
+    def test_blocked_concluded_license_is_reported(self):
+        code = "all_concluded_license_choices_include_blocked_policy_term"
+        both = "MIT OR GPL-2.0-only"
+        for declared, concluded, blocked in (
+            (both, "GPL-2.0-only", True),
+            ("NOASSERTION", "GPL-2.0-only", True),
+            (both, "GPL-2.0-only AND MIT", True),
+            (both, "MIT", False),
+            (both, both, False),
+            (both, "NOASSERTION", False),
+        ):
+            d = fixture()
+            d["components"] = d["components"][:1]
+            d["components"][0].update(declared=declared, concluded=concluded)
+            with self.subTest(declared=declared, concluded=concluded):
+                counts = notices.analyze(d)["counts"]
+                self.assertEqual(counts.get(code, 0), int(blocked))
 
     def test_partial_and_conflict_and_privacy(self):
         d = fixture()
