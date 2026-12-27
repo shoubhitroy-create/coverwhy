@@ -651,9 +651,17 @@ def compare_runs(before: Run, after: Run, *, show_labels: bool = False) -> dict[
             row["job_relation"] = job_relation
             row["step_relation"] = step_relation
         paired.append(row)
+    # Agreeing pairs alone would silently drop a job seen in only one run.
+    agreed = [row for row in jobs if row["relation"] == "caller_pair_recorded_identity_agrees"]
+    matched_before = {row["before_position"] for row in agreed}
     comparison = {"attempt_relation": relation,
                   "paired_log_units": sum(row["relation"] == "caller_paired_saved_log_units" for row in paired),
-                  "comparable_metadata_jobs": sum(row["relation"] == "caller_pair_recorded_identity_agrees" for row in jobs),
+                  "comparable_metadata_jobs": len(agreed),
+                  "unmatched_before_jobs": len(a.snapshot.jobs) - len(agreed) if a is not None else None,
+                  "unmatched_before_failure_jobs": sum(
+                      _failure_job(job) and job.ordinal not in matched_before for job in a.snapshot.jobs) if a is not None else None,
+                  "unmatched_after_jobs": len(b.snapshot.jobs) - len(agreed) if b is not None else None,
+                  "unmatched_log_unit_pairs": sum(row["relation"] != "caller_paired_saved_log_units" for row in paired),
                   **transitions, "metadata_job_pairs": jobs, "log_unit_pairs": paired,
                   "note": "Caller labels select pairs; matching provider names/steps are not proof of identical work. Observed statuses or absent markers do not establish a bug fix or flakiness."}
     return {"schema_version": 1, "kind": "coverwhy-ci-doctor", "mode": "compare", "advisory_only": True,
@@ -667,8 +675,9 @@ def support_report(report: dict[str, Any]) -> dict[str, Any]:
     comparison = None
     if report["mode"] == "compare":
         comparison = {key: report["comparison"][key] for key in (
-            "paired_log_units", "comparable_metadata_jobs", "reported_failure_to_success",
-            "reported_success_to_failure", "attempt_relation")}
+            "paired_log_units", "comparable_metadata_jobs", "unmatched_before_jobs",
+            "unmatched_before_failure_jobs", "unmatched_after_jobs", "unmatched_log_unit_pairs",
+            "reported_failure_to_success", "reported_success_to_failure", "attempt_relation")}
     return {"schema_version": 1, "kind": "coverwhy-ci-doctor-support", "advisory_only": True,
             **{key: overview[key] for key in ("verdict", "metadata_status_counts", "metadata_listed_jobs",
                                               "metadata_failure_jobs", "paired_failure_jobs_with_logs",
@@ -764,6 +773,16 @@ def _text(report: dict[str, Any]) -> str:
                       f"{compared['comparable_metadata_jobs']} metadata job pair(s) with agreeing recorded identities; "
                       f"{compared['reported_failure_to_success']} report failure-to-success, "
                       f"{compared['reported_success_to_failure']} success-to-failure. Attempt relation: {compared['attempt_relation']}.")
+        gaps = []
+        if compared["unmatched_before_jobs"]:
+            gaps.append(f"{compared['unmatched_before_jobs']} earlier job(s), "
+                        f"{compared['unmatched_before_failure_jobs']} with failure evidence")
+        if compared["unmatched_after_jobs"]:
+            gaps.append(f"{compared['unmatched_after_jobs']} later job(s)")
+        if compared["unmatched_log_unit_pairs"]:
+            gaps.append(f"{compared['unmatched_log_unit_pairs']} log unit label(s)")
+        if gaps:
+            output.append("Unmatched between the two runs (not compared, not evidence of a fix): " + "; ".join(gaps) + ".")
     output.append("Next checks:")
     output.extend("- " + action for action in current["next_checks"][:4])
     output.append("Full positional evidence: --json. Compact private-by-default report: --support.")

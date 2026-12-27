@@ -13,7 +13,7 @@ import zipfile
 
 from coverwhy_ci_doctor import (
     DoctorError, MAX_TOTAL_BYTES, MAX_TOTAL_LINES, MAX_UNITS,
-    compare_runs, diagnose_file, diagnose_manifest, support_report,
+    _text, compare_runs, diagnose_file, diagnose_manifest, support_report,
 )
 from log_input import LogInputError,MAX_BYTES
 
@@ -390,6 +390,33 @@ class LimitsTests(Fixture):
             with self.assertRaises(DoctorError): diagnose_manifest(str(m))
         self.assertEqual(MAX_TOTAL_BYTES,32*1024*1024)
         self.assertEqual(MAX_TOTAL_LINES,250_000)
+
+
+class CounterpartTests(Fixture):
+    def compared(self,old,new,old_labels,new_labels):
+        self.write("old.json",json.dumps({"total_count":len(old),"jobs":old}))
+        self.write("new.json",json.dumps({"total_count":len(new),"jobs":new}))
+        runs=[]
+        for name,labels in (("old",old_labels),("new",new_labels)):
+            path=self.write(name+"-m.json",json.dumps({"version":1,"logs":[],"metadata":{
+                "format":"github","path":name+".json","job_labels":labels}}))
+            runs.append(diagnose_manifest(str(path)))
+        report=compare_runs(*runs)
+        return report["comparison"],support_report(report)["comparison"],_text(report)
+
+    def test_vanished_failing_job_is_visible(self):
+        old=[gh(1,"linux","success"),gh(2,"windows","failure"),gh(3,"unlabelled","timed_out")]
+        full,support,text=self.compared(old,[gh(4,"linux","success",run=100)],{"l":1,"w":2},{"l":1})
+        for row in (full,support):
+            self.assertEqual((row["unmatched_before_jobs"],row["unmatched_before_failure_jobs"],row["unmatched_after_jobs"]),(2,2,0))
+            self.assertEqual(row["reported_failure_to_success"],0)
+        self.assertIn("2 earlier job(s), 2 with failure evidence",text)
+
+    def test_complete_pairing_adds_no_gap_line(self):
+        old=[gh(1,"linux","failure")]
+        full,_,text=self.compared(old,[gh(2,"linux","success",attempt=2)],{"l":1},{"l":1})
+        self.assertEqual((full["unmatched_before_jobs"],full["unmatched_after_jobs"],full["reported_failure_to_success"]),(0,0,1))
+        self.assertNotIn("Unmatched between",text)
 
 
 if __name__=="__main__":
