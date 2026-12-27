@@ -122,7 +122,8 @@ def _purl(value: Any, installed_version: str) -> str:
         # Version-bearing PURLs may percent-encode epochs or other characters.
         # The explicit version must agree; never combine contradictory identity.
         recorded = unquote(version)
-        if recorded != installed_version and installed_version != _rpm_epoch(stem, qualifiers) + recorded:
+        if recorded != installed_version and (
+                ":" in recorded or installed_version != _rpm_epoch(stem, qualifiers) + recorded):
             raise MissingIdentity()
         core = stem
     if not core or not core.split("/")[-1]:

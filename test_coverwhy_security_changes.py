@@ -485,6 +485,8 @@ class TestRpmEpoch(unittest.TestCase):
                                 ("0:1.0.2k-16.el7", rpm + "&epoch=1"), ("1:1.0.2k-17.el7", rpm + "&epoch=1"),
                                 ("1:1.0.2k-16.el7", rpm + "&epoch=1&epoch=2"),
                                 ("1:1.0.2k-16.el7", rpm + "&xepoch=1"),
+                                ("1:1:2", "pkg:rpm/centos/openssl-libs@1:2?epoch=1"),
+                                ("0:1:2", "pkg:rpm/centos/openssl-libs@1%3A2"),
                                 ("1:10.0p1", "pkg:deb/ubuntu/openssh-client@10.0p1?epoch=1"),
                                 ("0:1.0", "pkg:npm/sample@1.0")):
             with self.subTest(installed=installed, purl=purl):
