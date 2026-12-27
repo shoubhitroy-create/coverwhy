@@ -42,18 +42,21 @@ def requirement_execution(body: dict[str,Any]) -> dict[str,Any]:
     w="requirement-execution";x=envelope(body,w,("requirements","required_test_links","outcomes","complete","same_revision"))
     req=ids(x["requirements"]);edges=_edges(x["required_test_links"],"requirement","test");index=_index(edges)
     records=_outcomes(x["outcomes"]); scope=boolean(x["same_revision"]); complete=boolean(x["complete"])
-    adverse=set();incomplete=set();all_passed=set();unlinked=set()
+    adverse=set();incomplete=set();all_passed=set();unlinked=set();unbound_adverse=False
     for n in req:
         target=index.get(n,set())
         if not target:unlinked.add(n);continue
         states={records.get(t,"unknown") for t in target}
-        if states & {"failed","error"} and scope:adverse.add(n)
+        if states & {"failed","error"}:
+            if scope:adverse.add(n)
+            else:unbound_adverse=True  # recorded, but not established for this revision
         if states-{"passed","failed","error"} or not(complete and scope):incomplete.add(n)
         if states=={"passed"} and complete and scope:all_passed.add(n)
     return result(w,{"requirements":len(req),"all_declared_tests_reported_passed":len(all_passed),
-                     "linked_adverse_outcome":len(adverse),"requirements_with_incomplete_evidence":len(incomplete),
+                     "linked_adverse_outcome":len(adverse) if scope else None,"requirements_with_incomplete_evidence":len(incomplete),
                      "requirements_without_test_links":len(unlinked)},["linked_required_test_reported_adverse_outcome"] if adverse else [],
-                  ["requirements_not_fully_verified"] if incomplete or unlinked or set(index)-set(req) else [],
+                  (["requirements_not_fully_verified"] if incomplete or unlinked or set(index)-set(req) else [])
+                  +(["adverse_outcome_recorded_for_unverified_revision"] if unbound_adverse else []),
                   {"adverse_requirement_slots":detail(req,adverse),"incomplete_requirement_slots":detail(req,incomplete)})
 
 
@@ -90,19 +93,22 @@ def acceptance_criteria(body: dict[str,Any]) -> dict[str,Any]:
         criteria.append(n);owners[n]=identifier(r["requirement"])
     idx=_index(_edges(x["test_links"],"criterion","test")); rec=_outcomes(x["outcomes"]);scope=boolean(x["same_revision"])
     missing={n for n in criteria if not idx.get(n)}
-    uncertain=set();observed_adverse=set();passed=set()
+    uncertain=set();observed_adverse=set();passed=set();unbound_adverse=False
     for n in criteria:
         t=idx.get(n,set())
         if not t:continue
         states={rec.get(k,"unknown") for k in t}
-        if scope and states & {"failed","error"}:observed_adverse.add(n)
+        if states & {"failed","error"}:
+            if scope:observed_adverse.add(n)
+            else:unbound_adverse=True  # recorded, but not established for this revision
         if scope and states=={"passed"}:passed.add(n)
         if not scope or states-{"failed","error","passed"}:uncertain.add(n)
     return result(w,{"criteria":len(criteria),"criteria_without_test_links":len(missing),
-                     "criteria_with_all_linked_tests_passed":len(passed),"criteria_with_adverse_observations":len(observed_adverse),
+                     "criteria_with_all_linked_tests_passed":len(passed),"criteria_with_adverse_observations":len(observed_adverse) if scope else None,
                      "criteria_with_unverified_outcomes":len(uncertain),"requirements_with_unlinked_criteria":len({owners[n] for n in missing})},
                   ["acceptance_criterion_missing_test_link_or_adverse_evidence"] if missing or observed_adverse else [],
-                  ["acceptance_criterion_scope_or_execution_unverified"] if uncertain or set(idx)-set(criteria) else [],
+                  (["acceptance_criterion_scope_or_execution_unverified"] if uncertain or set(idx)-set(criteria) else [])
+                  +(["adverse_outcome_recorded_for_unverified_revision"] if unbound_adverse else []),
                   {"unlinked_criterion_slots":detail(criteria,missing),"adverse_criterion_slots":detail(criteria,observed_adverse)})
 
 
