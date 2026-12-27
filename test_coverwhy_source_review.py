@@ -90,7 +90,7 @@ class SourceReview(unittest.TestCase):
         self.positive("inheritance-declarations", "class C(A): pass", "class C(B): pass", {"changed":1})
 
     def test_dataclass_fields(self):
-        self.positive("dataclass-fields", "@dataclass\nclass C:\n x: int = 1", "@dataclass\nclass C:\n x: str = 'SECRET'\n y: int", {"changed":1,"after_only":1})
+        self.positive("dataclass-fields", "@dataclass\nclass C:\n x: int = 1", "@dataclass\nclass C:\n x: str = 'SECRET'\n y: int", {"changed":2,"after_only":1})
 
     def test_maintainability_workflows(self):
         cases = (

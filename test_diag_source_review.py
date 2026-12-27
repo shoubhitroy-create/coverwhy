@@ -159,5 +159,34 @@ class SwappedFindings(Review):
                 self.counts(workflow, before, after, status="no_selected_change_observed", same=1)
 
 
+class DataclassOrder(Review):
+    TEXT = "@dataclass{}\nclass P:\n    lat: float{}\n    lon: float\n"
+
+    def swapped(self, text, **expected):
+        first, second = [line for line in text.splitlines() if ": float" in line]
+        after = "\n".join({first: second, second: first}.get(line, line) for line in text.splitlines()) + "\n"
+        return self.counts("dataclass-fields", text, after, **expected)
+
+    def test_reordered_positional_fields_are_a_change(self):
+        for marker, value in (("", ""), ("(frozen=True)", ""), ("(kw_only=False)", " = field()")):
+            with self.subTest(marker=marker):
+                self.swapped(self.TEXT.format(marker, value), status="changes_observed", changed=1, same=2)
+
+    def test_keyword_only_order_is_not_a_change(self):
+        self.swapped(self.TEXT.format("(kw_only=True)", ""), status="no_selected_change_observed")
+        self.swapped("@dataclass\nclass P:\n    a: int\n    _: KW_ONLY\n    lat: float\n    lon: float\n",
+                     status="no_selected_change_observed")
+        self.swapped("@dataclass\nclass P:\n    lat: float = field(kw_only=True)\n    lon: float\n",
+                     status="no_selected_change_observed")
+
+    def test_field_becoming_keyword_only_changes_the_order_record(self):
+        text = self.TEXT.format("", "")
+        self.counts("dataclass-fields", text, self.TEXT.format("(kw_only=True)", ""), status="changes_observed", changed=1)
+
+    def test_nonliteral_setting_is_unresolved(self):
+        text = self.TEXT.format("(**options)", "")
+        self.counts("dataclass-fields", text, text, status="limited_evidence", unresolved_before=1)
+
+
 if __name__ == "__main__":
     unittest.main()
