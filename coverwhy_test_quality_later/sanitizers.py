@@ -17,6 +17,9 @@ ASAN_TYPES = {
     "attempting double-free": "double_free", "alloc-dealloc-mismatch": "allocation_deallocation_mismatch",
     "attempting free on address which was not malloc()-ed": "invalid_free", "SEGV": "segmentation_signal",
 }
+# For these two the producer's SUMMARY uses a shorter name than its header.
+ASAN_SUMMARIES = {"attempting double-free": "double-free",
+                  "attempting free on address which was not malloc()-ed": "bad-free"}
 LSAN = re.compile(r"^==[0-9]{1,12}==ERROR: LeakSanitizer: detected memory leaks\s*$")
 LEAK_LINE = re.compile(r"^(Direct|Indirect) leak of ([0-9]{1,16}) byte\(s\) in ([0-9]{1,16}) object\(s\) allocated from:\s*$")
 LEAK_TOTAL = re.compile(r"^SUMMARY: (?:AddressSanitizer|LeakSanitizer): ([0-9]{1,16}) byte\(s\) leaked in ([0-9]{1,16}) allocation\(s\)\.\s*$")
@@ -50,14 +53,15 @@ def asan(raw: bytes, r: Report) -> None:
     records = []
     for slot, (head, body) in enumerate(blocks, 1):
         payload = head[1]
-        available = [v for k, v in ASAN_TYPES.items() if payload == k or payload.startswith(k + " ") or payload.startswith(k + " (")]
+        available = [v for k, v in ASAN_TYPES.items() if payload == k or payload.startswith(k + " ") or payload.startswith(k + " (") or payload.startswith(k + ": ")]
         category = available[0] if len(available) == 1 else "unsupported_address_sanitizer_category"
         counts[category] += 1
         access = [m for line in body if (m := re.fullmatch(r"(READ|WRITE) of size ([0-9]{1,8}) at .+", line)) is not None]
         summaries = [line for line in body if line.startswith("SUMMARY: AddressSanitizer:")]
         # Require a summary and known header classification. Stack references
         # are only section evidence, not a verified allocation history.
-        summary_match = any(any(line == "SUMMARY: AddressSanitizer: " + k or line.startswith("SUMMARY: AddressSanitizer: " + k + " ") for k, v in ASAN_TYPES.items() if v == category) for line in summaries)
+        names = [ASAN_SUMMARIES.get(k, k) for k, v in ASAN_TYPES.items() if v == category]
+        summary_match = any(any(line == "SUMMARY: AddressSanitizer: " + k or line.startswith("SUMMARY: AddressSanitizer: " + k + " ") for k in names) for line in summaries)
         frees = any(re.match(r"^freed by thread .+:\s*$", line) for line in body)
         allocations = any(re.match(r"^(?:previously )?allocated by thread .+:\s*$", line) for line in body)
         known = category != "unsupported_address_sanitizer_category" and len(summaries) == 1 and summary_match
