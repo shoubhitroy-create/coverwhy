@@ -687,7 +687,12 @@ def _ci_doctor(report: dict[str, Any]) -> Observation:
         out.metric("ci_failed_jobs", failed)
         out.metric("ci_failed_without_logs", without)
         out.reason("review", failed, "recorded_ci_failure_or_timeout")
-        out.reason("unknown", without or verdict != "metadata_all_listed_success", "ci_job_evidence_incomplete_or_noncomplete")
+        # Problem markers printed in the logs of all-success jobs (such as `|| true`)
+        # are unresolved, not failures: a recovered retry prints them too.
+        markers = report.get("matched_marker_lines")
+        unresolved = markers is None or _count(markers) > 0
+        out.reason("unknown", without or unresolved or verdict != "metadata_all_listed_success",
+                   "ci_job_evidence_incomplete_or_noncomplete")
     else:
         _require(all(report.get(k) is None for k in ("metadata_listed_jobs", "metadata_failure_jobs",
                                                      "paired_failure_jobs_with_logs", "failed_jobs_without_logs")))

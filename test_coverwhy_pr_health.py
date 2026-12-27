@@ -344,5 +344,27 @@ class SummaryTests(unittest.TestCase):
                 discard.assert_called_once()
 
 
+class CiMarkerTests(unittest.TestCase):
+    @staticmethod
+    def observe(**changes):
+        report = ci_support()
+        report["metadata_status_counts"].update(success=3, failure=0)
+        report.update(verdict="metadata_all_listed_success", metadata_failure_jobs=0,
+                      failed_jobs_without_logs=0, partial_log_units=0, matched_marker_lines=0)
+        report.update(changes)
+        return health.adapt("ci-doctor", report)
+
+    def test_markers_in_successful_jobs_are_uncertain_not_failures(self):
+        seen = self.observe(matched_marker_lines=1)
+        self.assertEqual(seen.unknown, ["ci_job_evidence_incomplete_or_noncomplete"])
+        self.assertEqual((seen.review, seen.changes), ([], []))
+
+    def test_clean_report_stays_clean_and_bad_count_is_invalid(self):
+        self.assertEqual(self.observe().unknown, [])
+        for bad in (-1, True, "1"):
+            with self.subTest(bad=bad), self.assertRaises(health.HealthInputError):
+                self.observe(matched_marker_lines=bad)
+
+
 if __name__ == "__main__":
     unittest.main()

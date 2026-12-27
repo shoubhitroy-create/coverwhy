@@ -102,6 +102,9 @@ unverified. At most 32 report slots are supported.
   or a mandatory gate.
 - **needs evidence**: the report contains partial, unmatched, scope or
   provenance limitations and no selected review observation.
+  A CI-doctor report whose jobs all succeeded is also placed here when its
+  logs contain recognized problem markers, since a masked failure and a
+  recovered retry can print the same lines.
 - **changes observed**: selected other movement is recorded.
 - **no selected change observed**: nothing in the selected fields triggered
   the above labels. It is not a pass or proof of unreported conditions.
