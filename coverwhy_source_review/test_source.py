@@ -2,13 +2,55 @@
 from __future__ import annotations
 import ast
 from collections import Counter
-from .core import Source, Evidence, definitions, own_nodes, qualified, shape
+from .core import Source, Evidence, Fn, definitions, own_nodes, qualified, shape
+
+def collected_classes(s: Source) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
+    """Classes that default pytest/unittest naming collects, and the unittest ones.
+
+    unittest classes are collected whatever their name. A base is recognised by a
+    final name ending in TestCase, directly or through classes in this file.
+    """
+    def unittest_class(key: tuple[str, ...]) -> bool:
+        pending, seen = [key], set()
+        while pending:
+            current = pending.pop()
+            node = s.definitions.get(current)
+            if current in seen or not isinstance(node, ast.ClassDef):
+                continue
+            seen.add(current)
+            for base in node.bases:
+                name = qualified(base)
+                if name is None:
+                    continue
+                parts = tuple(name.split("."))
+                for scope in ((*current[:-1], *parts), parts):
+                    if scope != current and isinstance(s.definitions.get(scope), ast.ClassDef):
+                        pending.append(scope)
+                        break
+                else:
+                    if parts[-1].endswith("TestCase"):
+                        return True
+        return False
+    classes = [key for key, node in s.definitions.items() if isinstance(node, ast.ClassDef)]
+    cases = {key for key in classes if unittest_class(key)}
+    collected: set[tuple[str, ...]] = set()
+    for key in sorted(classes, key=len):
+        # pytest descends into nested classes of plain test classes only.
+        parent = key[:-1]
+        if (not parent or parent in collected and parent not in cases) and (key[-1].startswith("Test") or key in cases):
+            collected.add(key)
+    return collected, cases
 
 def test_members(s: Source):
     e,rows=definitions(s)
+    collected,_=collected_classes(s)
     def candidate(key):
-        return key[-1].startswith("test_") and (len(key)==1 or len(key)==2 and key[0].startswith("Test"))
+        # Both runners default to the method prefix "test", not "test_".
+        return key[-1].startswith("test") and (len(key)==1 or key[:-1] in collected)
     e.ambiguous={key for key in e.ambiguous if candidate(key)}
+    # Mixins and unrecognised bases may still be collected: unresolved, never silent.
+    e.unknown+=len({key[:-1] for key,node in s.definitions.items() if isinstance(node,Fn)
+                    and len(key)>1 and key[-1].startswith("test") and key[:-1] not in collected})
     return e,[(key,node) for key,node in rows if candidate(key)]
 
 def marker(node):
