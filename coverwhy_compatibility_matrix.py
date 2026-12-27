@@ -687,6 +687,10 @@ def _text(report: dict[str,Any]) -> str:
                          f"{counts['missing']} missing; {counts['recorded_failure']} verified failures; "
                          f"{counts['unverified']} unverified (including missing"
                          +(f"; {unverified_failed} of them recorded as failed" if unverified_failed else "")+").")
+    unlisted=current["unexpected_result_records"]["count"]
+    if unlisted:
+        lines.append(f"Supplied results outside the contract, not assessed: {unlisted}. Their outcomes are not in the counts here; "
+                     "see unexpected_result_records in --json.")
     lines.append("Platform cells (saved required-check evidence):")
     for cell in current["cells"][:TOP]:
         name=f"cell {cell['cell_position']} {cell['os']}/{cell['architecture']}"
@@ -702,6 +706,9 @@ def _text(report: dict[str,Any]) -> str:
         c=report["transition_counts"]
         lines.append(f"Recorded native pass-to-failure: {c['native_pass_to_failure']}; failure-to-pass: {c['native_failure_to_pass']}; "
                      f"previous native results newly unverified: {c['native_pass_newly_unverified']+c['native_failure_newly_unverified']}.")
+        unlisted=report["before"]["unexpected_result_records"]["count"]
+        if unlisted:
+            lines.append(f"Earlier supplied results outside the contract, not assessed: {unlisted}.")
     if current["verification_checklist"]:
         lines.append("Verification checklist (required gaps, not automatic retries):")
         for item in current["verification_checklist"][:TOP]:

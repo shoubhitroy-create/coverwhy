@@ -437,5 +437,22 @@ class UnverifiedFailureTextTests(unittest.TestCase):
         self.assertNotIn("recorded as failed",text)
 
 
+class UnlistedResultTextTests(unittest.TestCase):
+    def test_unlisted_failure_is_mentioned_beside_a_satisfied_contract(self):
+        text=_text(r(contract(cell()),results(record(),record(cell_="PRIVATE-unmapped",status="failed"))))
+        self.assertIn("All declared requirements report satisfied",text)
+        self.assertIn("Supplied results outside the contract, not assessed: 1.",text)
+        self.assertNotIn("PRIVATE",text)
+
+    def test_unlisted_results_in_the_earlier_file_are_mentioned_separately(self):
+        listed,extra=results(record()),results(record(),record(cell_="PRIVATE-unmapped",status="failed"))
+        text=_text(compare_candidates(parse_contract(contract(cell())),parse_results(extra),parse_results(listed)))
+        self.assertIn("Earlier supplied results outside the contract, not assessed: 1.",text)
+        self.assertNotIn("\nSupplied results outside",text)
+
+    def test_no_line_without_unlisted_results(self):
+        self.assertNotIn("outside the contract",_text(r(contract(cell()),results(record()))))
+
+
 if __name__=="__main__":
     unittest.main()
