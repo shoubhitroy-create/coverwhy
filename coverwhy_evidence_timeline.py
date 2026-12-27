@@ -454,7 +454,8 @@ def _series_result(spec: Series, receipt: Receipt, scope_slots: dict[str, int],
         if preferred or explicit:
             reference = (preferred or explicit)[-1]
             basis = "caller_marked_reference_observation"
-        else:
+        elif current[0][0].slot < latest.slot:
+            # The latest run cannot serve as its own reference.
             reference = current[0]
             basis = "first_comparable_observation_not_known_good"
     first_departure = None
@@ -554,7 +555,7 @@ def render(report: dict[str, Any]) -> str:
         latest = row["observations"][-1]
         point = row["first_observed_departure_window"]
         interval = (f"{point['from_run']} -> {point['to_run']} (uncompared runs: {point['intervening_uncompared_runs']})"
-                    if point else "not observed")
+                    if point else "not compared" if row["reference_run"] is None else "not observed")
         text = f"{latest['status'].replace('_', ' ')}"
         if latest["value"] is not None:
             text += f" ({latest['value']})"

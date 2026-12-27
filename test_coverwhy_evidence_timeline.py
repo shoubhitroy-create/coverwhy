@@ -300,5 +300,23 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(report["omitted_grouped_change_windows"], et.MAX_RUNS - 1 - 20)
 
 
+class SelfReferenceTests(unittest.TestCase):
+    def test_only_latest_value_has_no_reference(self):
+        data = basic()
+        data["runs"][0]["observations"] = []
+        report = compare(data)
+        row = report["series"][0]
+        self.assertIsNone(row["reference_run"])
+        self.assertEqual(row["reference_basis"], "no_comparable_reference")
+        self.assertEqual(row["latest_reference_observation"], "reference_unavailable")
+        self.assertIn("| run unavailable | observed (2) | not compared |", et.render(report))
+
+    def test_earlier_unmarked_value_is_still_a_reference(self):
+        data = basic("4", "4")
+        data["runs"][0]["known_good"] = False
+        row = compare(data)["series"][0]
+        self.assertEqual((row["reference_run"], row["latest_reference_observation"]), (1, "reference_value_observed"))
+
+
 if __name__ == "__main__":
     unittest.main()
