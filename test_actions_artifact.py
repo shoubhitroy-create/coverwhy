@@ -101,16 +101,39 @@ class ArtifactReviewTests(unittest.TestCase):
         self.assertIn("Run attempt is not linked", text)
         self.assertIn("matches independent expected sha256", text)
 
+    def _native_checksum(self, path):
+        # GNU sha256sum escapes output containing backslashes in a filename,
+        # prefixing the entire line with a backslash (ordinary Windows paths).
+        # Use the trusted fixed basename from its actual parent directory;
+        # keep binary mode and require a real, unescaped SHA-256 token.
+        result = subprocess.run(["sha256sum", "-b", "--", path.name], cwd=path.parent,
+                                capture_output=True, text=True, check=True)
+        digest = result.stdout.split()[0]
+        self.assertRegex(digest, r"\A[0-9a-f]{64}\Z")
+        return digest
+
     @unittest.skipUnless(shutil.which("sha256sum"), "native GNU checksum oracle unavailable")
     def test_native_checksum_oracle_and_altered_copy(self):
-        result = subprocess.run(["sha256sum", str(self.binary)], capture_output=True,
-                                text=True, check=True)
-        self.assertEqual(result.stdout.split()[0], self.expected["download_digest"]["sha256"])
+        expected = self.expected["download_digest"]["sha256"]
+        self.assertEqual(self._native_checksum(self.binary), expected)
         altered = self.root / "altered.zip"
         raw = self.binary.read_bytes()
         altered.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
-        native = subprocess.run(["sha256sum", str(altered)], capture_output=True, text=True, check=True)
-        self.assertNotEqual(native.stdout.split()[0], self.expected["download_digest"]["sha256"])
+        native = self._native_checksum(altered)
+        self.assertNotEqual(native, expected)
+        self.assertEqual(native, hashlib.sha256(altered.read_bytes()).hexdigest())
+        parent_names = ["parent with spaces"]
+        if os.name != "nt":
+            # POSIX permits a literal backslash in a directory component, so
+            # exercise the same filename-escaping regression on Linux too.
+            parent_names.append("parent\\backslash with spaces")
+        for name in parent_names:
+            with self.subTest(parent=name):
+                parent = self.root / name
+                parent.mkdir()
+                copied = parent / "download with spaces.zip"
+                copied.write_bytes(raw)
+                self.assertEqual(self._native_checksum(copied), expected)
         out, code = self.review(archive=altered)
         self.assertEqual(code, 0)
         self.assertEqual(out["downloaded_file_sha256"], "differs_from_independent_expected_sha256")
