@@ -73,6 +73,7 @@ class Snapshot:
     rows: int
     clocks: dict[str, Any]  # Momentary readings, never identity.
     hardware_recorded: bool
+    processor_evidence: frozenset[str]  # "name" and/or "caches"; kinds only, never values.
 
 
 def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -253,7 +254,7 @@ def _clock_readings(obj: dict[str, Any], kind: str) -> tuple[dict[str, Any], boo
     """Private clock readings, and whether anything else describes the processor.
 
     py-cpuinfo hz_* and Google mhz_per_cpu can be sampled when the report is
-    written, so they vary on one machine and cannot identify it.
+    written, so they can vary on one machine and cannot identify it.
     """
     info = obj.get("machine_info" if kind == "pytest-benchmark" else "context") or {}
     if kind != "pytest-benchmark":
@@ -265,6 +266,19 @@ def _clock_readings(obj: dict[str, Any], kind: str) -> tuple[dict[str, Any], boo
     clocks = {k: v for k, v in cpu.items() if k.startswith("hz_") and v is not None}
     producer = ("python_version", "cpuinfo_version", "cpuinfo_version_string")
     return clocks, any(v is not None and k not in producer and not k.startswith("hz_") for k, v in cpu.items())
+
+
+def _processor_evidence(obj: dict[str, Any], kind: str) -> frozenset[str]:
+    """Which recorded details can tell one processor model from another."""
+    info = obj.get("machine_info" if kind == "pytest-benchmark" else "context") or {}
+    if kind != "pytest-benchmark":
+        return frozenset({"caches"} if info.get("caches") else ())
+    cpu = info.get("cpu")
+    if not isinstance(cpu, dict):
+        return frozenset()
+    caches = ("l1_data_cache_size", "l1_instruction_cache_size", "l2_cache_size", "l3_cache_size")
+    return frozenset(({"name"} if cpu.get("brand_raw") or cpu.get("brand") else set())
+                     | ({"caches"} if any(cpu.get(k) for k in caches) else set()))
 
 
 def _pytest(rows: list[Any], issues: Counter[str]) -> list[Measurement]:
@@ -530,7 +544,8 @@ def parse_snapshot(obj: Any, kind: str, clock: str = "wall") -> Snapshot:
     if not entries:
         issues["no_benchmark_records"] += 1
     clocks, hardware = _clock_readings(obj, kind)
-    return Snapshot(kind, clock, entries, context, dict(issues), len(rows), clocks, hardware)
+    return Snapshot(kind, clock, entries, context, dict(issues), len(rows), clocks, hardware,
+                    _processor_evidence(obj, kind))
 
 
 def _decimal_text(value: Optional[Decimal]) -> Optional[str]:
@@ -586,9 +601,13 @@ def _context_change(first: Snapshot, second: Snapshot) -> dict[str, Any]:
         clocks = "recorded_fields_differ"
     else:
         clocks = "same" if first.clocks == second.clocks else "different"
-    return {"status": "changed" if changed else ("partial" if missing or not common or clock_only
+    # A moved clock is only harmless when something else ties both runs to one processor model.
+    unidentified = (clocks in ("different", "recorded_fields_differ")
+                    and not first.processor_evidence & second.processor_evidence)
+    return {"status": "changed" if changed else ("partial" if missing or not common or clock_only or unidentified
                                                  else "no_change_in_shared_metadata"),
             "clock_readings": clocks, "processor_known_only_by_clock_reading": clock_only,
+            "clock_change_without_processor_identity": unidentified,
             "changed_fields": changed, "one_side_only_fields": missing, "shared_fields": len(common),
             "basis": "Shared selected metadata only. Equal metadata does not establish equal machine load, clocks or environment."}
 
@@ -787,8 +806,10 @@ def render_comparison(report: dict[str, Any]) -> str:
                          f"{_format_time(row['after_spread_seconds'])}.")
     if report["machine_context"]["clock_readings"] in ("different", "recorded_fields_differ"):
         lines.append("Recorded processor clock readings differ or are recorded on one side only (values withheld). They "
-                     "vary on one machine, so they are not treated as a machine change; throttling or frequency "
+                     "can vary on one machine, so they are not treated as a machine change; throttling or frequency "
                      "scaling may still explain a timing difference.")
+    if report["machine_context"]["clock_change_without_processor_identity"]:
+        lines.append("No processor name or cache details are recorded on both sides; the runs may come from different machines.")
     if report["machine_context"]["processor_known_only_by_clock_reading"]:
         lines.append("At least one side records no processor details beyond a clock reading; "
                      "whether both runs used the same hardware is unknown.")

@@ -53,6 +53,21 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("http_error_observations_increased_or_changed", health.adapt("http", fixture("http")).review)
         self.assertIn("new_reported_lighthouse_accessibility_failures", health.adapt("web-quality", fixture("web-quality")).review)
 
+    def test_unidentified_processor_keeps_benchmark_comparability_inconclusive(self):
+        from decimal import Decimal
+        import coverwhy_benchmarks as bench
+        def saved(mhz, caches):
+            row = {"name": "BM_A", "run_name": "BM_A", "run_type": "iteration", "time_unit": "ns", "real_time": mhz, "cpu_time": mhz,
+                   "iterations": 100, "repetitions": 1, "repetition_index": 0, "threads": 1}
+            return bench.parse_snapshot({"benchmarks": [row], "context": {"num_cpus": 8, "caches": caches, "mhz_per_cpu": mhz}},
+                                        "google-benchmark")
+        for caches, unknown in (([], True), ([{"type": "Data", "level": 1, "size": 32768, "num_sharing": 1}], False)):
+            with self.subTest(caches=bool(caches)):
+                obs = health.adapt("benchmark", json.loads(json.dumps(
+                    bench.compare(saved(2200, caches), saved(4400, caches), Decimal(10)))))
+                self.assertIn("reported_timing_regression_candidates", obs.review)
+                self.assertEqual("benchmark_scope_or_comparability_inconclusive" in obs.unknown, unknown)
+
     def test_reproduce_real_source_cli_outputs(self):
         for family, module, args in (
             ("coverage", "coverwhy", ["examples/base.out", "examples/head.out", "--explain"]),
