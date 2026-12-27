@@ -1493,9 +1493,14 @@ def _measurement_text(report: dict) -> str:
             parts.append(f"{len(lines)} {label} ({counts})")
     if not parts:
         return ""
-    return (f"Lines the patch did not change: {', '.join(parts)}. This moves the totals but is not by itself lost or gained "
-            "coverage. Check that both runs used the same coverage.py version, configuration and Python options "
-            "(-O removes assert statements); an edit inside a multi-line statement can also do this.")
+    advice = ("both runs used the same coverage.py version, configuration and Python options "
+              "(-O removes assert statements); an edit inside a multi-line statement can also do this.")
+    effect = "This moves the totals but is not by itself lost or gained coverage."
+    if report["unmatched_diff_files"]:
+        # The patch may have edited this very file under another path, which only shifts its lines.
+        return (f"Lines that no matched patch entry changed: {', '.join(parts)}. {effect} First check the unmatched diff files: "
+                "if one is the same file under another path, these lines may only have moved. Otherwise check that " + advice)
+    return f"Lines the patch did not change: {', '.join(parts)}. {effect} Check that {advice}"
 
 
 def _fmt_line_list(items: List[int]) -> str:

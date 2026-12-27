@@ -59,6 +59,25 @@ class Measurement(unittest.TestCase):
                                                  {"old_line": 3, "new_line": 5, "status": "missed"}])
         self.assertEqual((row["changed_covered"], row["deleted_covered"]), ([3, 4], [5]))
 
+    def test_unmatched_patch_paths_are_named_before_tool_versions(self):
+        def edit(path):
+            return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1,2 @@\n+import logging\n x = 1\n"
+
+        three, four = {1: "C", 2: "C", 3: "C"}, {1: "C", 2: "C", 3: "C", 4: "C"}
+        base, head = profile({"other.py": {1: "C"}, "app.py": three}), profile({"other.py": {1: "C", 2: "C"}, "app.py": four})
+        # app.py was edited as backend/app.py: old line 3 is new line 4 and nothing new was measured.
+        report, text, page = run(base, head, edit("other.py") + edit("backend/app.py"))
+        self.assertEqual(report["unmatched_diff_files"], ["backend/app.py"])
+        self.assertEqual(report["summary"]["newly_measured"], 1)
+        for rendered in (text, page):
+            self.assertNotIn("Lines the patch did not change", rendered)
+            self.assertIn("Lines that no matched patch entry changed: 1 newly measured (1 covered)", rendered)
+            self.assertLess(rendered.index("these lines may only have moved"), rendered.index("coverage.py version"))
+        # With every patch path matched the original explanation stands.
+        _, text, _ = run(base, head, edit("other.py"))
+        self.assertIn("Lines the patch did not change: 1 newly measured (1 covered)", text)
+        self.assertNotIn("may only have moved", text)
+
     def test_identical_reports_stay_clean(self):
         same = {"a.py": {1: "C", 2: "M", 3: "X"}}
         report, text, page = run(profile(same), profile(same))
