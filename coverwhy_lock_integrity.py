@@ -420,18 +420,22 @@ def _resolve(packages: dict[Identity, Package]) -> dict[Identity, tuple[Resolved
     by_name: dict[str, list[Identity]] = {}
     by_name_version: dict[tuple[str, str], list[Identity]] = {}
     by_name_source: dict[tuple[str, Frozen], list[Identity]] = {}
+    # Cargo omits the locked #commit from git sources in dependency edges.
+    by_git_source: dict[tuple[str, str, Frozen], list[Identity]] = {}
     for key in packages:
         name, version, source = key
         by_name.setdefault(name, []).append(key)
         by_name_version.setdefault((name, version), []).append(key)
         by_name_source.setdefault((name, source), []).append(key)
+        if packages[key].source_kind == "git" and source[0] == "string":
+            by_git_source.setdefault((name, version, ("string", source[1].partition("#")[0])), []).append(key)
     resolved = {}
     for key, package in packages.items():
         edges = []
         for edge in package.edges:
             if edge.version is not None and edge.source is not None:
                 ident = (edge.name, edge.version, edge.source)
-                candidates = [ident] if ident in packages else []
+                candidates = [ident] if ident in packages else by_git_source.get(ident, [])
             elif edge.version is not None:
                 candidates = by_name_version.get((edge.name, edge.version), [])
             elif edge.source is not None:
