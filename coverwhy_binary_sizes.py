@@ -479,13 +479,16 @@ def compare_symbols(base: list[Symbol], candidate: list[Symbol], *, confirmed: b
         }
         if show:
             item["symbol"] = ident[0]
-        rank = (2 if delta else 1 if state != "same_reported_size" else 0, abs(delta or 0), -slot)
+        # A one-sided symbol weighs its whole reported size; unknown sizes weigh nothing.
+        magnitude = (max(item["base_size_bytes"] or 0, item["candidate_size_bytes"] or 0)
+                     if state in ("only_in_base", "only_in_candidate") else abs(delta or 0))
+        rank = (int(state != "same_reported_size"), magnitude, -slot)
         record = (rank, item)
         if len(retained) < MAX_DETAILS:
             heapq.heappush(retained, record)
         elif rank > retained[0][0]:
             heapq.heapreplace(retained, record)
-    # Rank sizable matched changes first, then unmatched/unknown records, without
+    # Rank by size magnitude, matched or one-sided, then by slot, without
     # retaining an output dictionary per input symbol.
     candidates = [row for _, row in sorted(retained, key=lambda pair: pair[0], reverse=True)]
     complete = ("ambiguous_duplicate" not in counts and "size_unavailable" not in counts and
@@ -590,7 +593,9 @@ def format_report(report: dict[str, Any]) -> str:
                 label += " " + json.dumps(item["symbol"], ensure_ascii=True)
             delta = item["size_delta_bytes"]
             if delta is None:
-                lines.append(f"- {label} ({item['type']}): {item['state']}; size delta unavailable.")
+                size = item["base_size_bytes"] if item["state"] == "only_in_base" else item["candidate_size_bytes"]
+                known = f"reported size {size}; " if item["state"].startswith("only_in_") and size is not None else ""
+                lines.append(f"- {label} ({item['type']}): {item['state']}; {known}size delta unavailable.")
             else:
                 lines.append(f"- {label} ({item['type']}): {item['base_size_bytes']} -> {item['candidate_size_bytes']} ({delta:+d}).")
         budgets = {"per_matched_symbol_growth": report["budget"]}
