@@ -577,14 +577,14 @@ def absolute_trace_path(path: str) -> bool:
 def durability(raw: bytes, complete: bool) -> dict[str, Any]:
     import bisect
     rows = trace_rows(raw)
-    # A sync acts on a file and a rename replaces a name, whichever process
-    # made the call, so associations use the literal absolute path only.
-    syncs: dict[str, list[int]] = defaultdict(list)
+    # Any process's rename ends what is known about a name. The processes that
+    # synced it since then are kept, because another process's sync may concern
+    # an earlier file of the same name and cannot be credited to the renamer.
+    syncs: dict[str, set[Optional[int]]] = defaultdict(set)
     full_syncs: dict[str, list[int]] = defaultdict(list)
     renames: list[tuple[int, str, str, Optional[bool]]] = []
-    last_rename: dict[str, int] = {}
     failed_syncs = failed_renames = unsupported = matched = 0
-    for index, (_pid, row) in enumerate(rows):
+    for index, (pid, row) in enumerate(rows):
         sync = SYNC.fullmatch(row)
         if sync:
             kind, fd, path, returned, error = sync.groups()
@@ -596,7 +596,7 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_syncs += 1
             elif returned == "0":
-                syncs[path].append(index)
+                syncs[path].add(pid)
                 if kind == "fsync":
                     full_syncs[path].append(index)
             else:
@@ -612,11 +612,9 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
             if error is not None:
                 failed_renames += 1
             elif returned == "0":
-                earlier = syncs.get(source, [])
-                after = last_rename.get(source, -1)
-                observed = bool(earlier and earlier[-1] > after)
-                renames.append((index, source, target, observed))
-                last_rename[source] = last_rename[target] = index
+                callers = syncs.pop(source, set())
+                syncs.pop(target, None)
+                renames.append((index, source, target, True if pid in callers else None if callers else False))
             else:
                 raise bad()
             continue
@@ -641,7 +639,7 @@ def durability(raw: bytes, complete: bool) -> dict[str, Any]:
         if len(rename_rows) < 200:
             rename_rows.append({"rename_record_slot": slot,
                                 "distinct_literal_parent_directories": len(dirs),
-                                "earlier_successful_sync_with_source_annotation": (None if mixed else True if before else False if comparable else None),
+                                "earlier_successful_sync_with_source_annotation": (None if mixed or before is None else True if before else False if comparable else None),
                                 "later_successful_fsync_parent_annotation_count": None if mixed else sum(after_dir),
                                 "all_literal_parents_have_later_fsync": None if mixed else True if all_after else False if comparable else None})
     report = trace_base("rename-sync-order-evidence", rows, matched, unsupported, complete,

@@ -18,11 +18,21 @@ class RenameSyncAcrossProcesses(unittest.TestCase):
 
     def test_new_sync_after_replacement_counts(self):
         r = trace(FSYNC.format(1, "/d/t"), RENAME.format(2, "/d/o", "/d/t"), FSYNC.format(2, "/d/t"),
-                  RENAME.format(1, "/d/t", "/d/f"))
+                  RENAME.format(2, "/d/t", "/d/f"))
         self.assertTrue(r["rename_rows"][1]["earlier_successful_sync_with_source_annotation"])
 
-    def test_sync_by_helper_or_directory_sync_by_other_process_is_seen(self):
-        r = trace(FSYNC.format(2, "/d/t"), RENAME.format(1, "/d/t", "/d/f"), FSYNC.format(3, "/d"))
+    def test_only_another_process_synced_the_source_is_unknown(self):
+        # A helper thread, or another process's earlier file of the same name.
+        r = trace(FSYNC.format(1, "/d/t"), RENAME.format(2, "/d/t", "/d/f"), FSYNC.format(3, "/d"))
+        self.assertIsNone(r["rename_rows"][0]["earlier_successful_sync_with_source_annotation"])
+        self.assertEqual(r["successful_renames_with_prior_annotated_source_sync"], 0)
+        self.assertEqual(r["successful_renames_with_both_observations"], 0)
+        # The directory sync is still seen, whichever process made it.
+        self.assertEqual(r["successful_renames_with_later_annotated_parent_fsync"], 1)
+
+    def test_own_sync_counts_when_another_process_also_synced(self):
+        r = trace(FSYNC.format(1, "/d/t"), FSYNC.format(2, "/d/t"), RENAME.format(1, "/d/t", "/d/f"),
+                  FSYNC.format(1, "/d"))
         self.assertEqual(r["successful_renames_with_both_observations"], 1)
 
     def test_single_process_partial_and_mixed_captures_are_unchanged(self):
