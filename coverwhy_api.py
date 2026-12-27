@@ -500,9 +500,12 @@ def _lifecycle(report: _Report, old: dict[str, Any], new: dict[str, Any],
 
 
 def _compare_params(report: _Report, left: Document, right: Document, a_path: dict[str, Any],
-                    b_path: dict[str, Any], a_op: dict[str, Any], b_op: dict[str, Any], op: tuple[str, str]) -> None:
+                    b_path: dict[str, Any], a_op: dict[str, Any], b_op: dict[str, Any], op: tuple[str, str],
+                    renamed: dict[str, str]) -> None:
     try:
         a, b = _parameters(report, left, a_path, a_op), _parameters(report, right, b_path, b_op)
+        # A placeholder is identified by its position, so follow a template rename.
+        a = {(where, renamed.get(name, name) if where == "path" else name): node for (where, name), node in a.items()}
     except _Unknown as exc:
         report.emit("inconclusive", "parameters_unknown", str(exc) + "; parameter compatibility unverified.", op)
         return
@@ -658,23 +661,27 @@ def compare_documents(left: Document, right: Document, *, show_identifiers: bool
     missing = x.keys() - y.keys()
     added = y.keys() - x.keys()
     templates = {_TEMPLATE.sub("{}", k): k for k in added}
-    paired: set[str] = set()
+    paired: dict[str, str] = {}
     for path in sorted(missing):
         rename = templates.get(_TEMPLATE.sub("{}", path))
         if rename is not None:
-            paired.add(rename)
+            paired[path] = rename
             report.emit("inconclusive", "path_template_changed", "Equivalent path template key changed; identity and client impact unverified.",
                         (path, "*"), ("path",))
         else:
             report.emit("breaking_candidate", "path_removed", "Previously documented HTTP path key removed.", (path, "*"), ("path",))
-    for path in sorted(added - paired):
+    for path in sorted(added - set(paired.values())):
         report.emit("additive", "path_added", "New documented HTTP path key.", (path, "*"), ("path",))
     operations = 0
-    for path in sorted(x.keys() & y.keys()):
+    for path in sorted((x.keys() & y.keys()) | paired.keys()):
+        names = [[name[1:-1] for name in _TEMPLATE.findall(key)] for key in (path, paired.get(path, path))]
+        if path in paired and any(len(set(side)) != len(side) for side in names):
+            continue  # Repeated placeholders cannot be followed by position.
+        renamed = dict(zip(*names))
         if report.budget_exhausted:
             break
         try:
-            p, q = left.resolve(x[path], "pathItems")[0], right.resolve(y[path], "pathItems")[0]
+            p, q = left.resolve(x[path], "pathItems")[0], right.resolve(y[paired.get(path, path)], "pathItems")[0]
         except _Unknown as exc:
             report.emit("inconclusive", "path_item_unknown", str(exc) + "; operations at this path unverified.", (path, "*"))
             continue
@@ -703,7 +710,7 @@ def compare_documents(left: Document, right: Document, *, show_identifiers: bool
                     _scope_changes(report, effective_a, effective_b, op)
                 if "callbacks" in a or "callbacks" in b:
                     report.emit("inconclusive", "callbacks_unknown", "Callbacks are outside the compared HTTP scope.", op)
-                _compare_params(report, left, right, p, q, a, b, op)
+                _compare_params(report, left, right, p, q, a, b, op, renamed)
                 _request_body(report, left, right, a, b, op)
                 _responses(report, left, right, a, b, op)
     return report.result()
