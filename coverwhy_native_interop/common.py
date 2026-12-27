@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from coverwhy_json_contract import unique_object
 from coverwhy_evidence_io import read_selected_bytes
 from coverwhy_workspace.safeio import printable  # type: ignore[import-untyped]
 
@@ -43,12 +44,7 @@ def obj(value: Any) -> dict[str, Any]:
 
 
 def _pairs(values: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, value in values:
-        if key in result:
-            raise EvidenceError("duplicate JSON key")
-        result[key] = value
-    return result
+    return unique_object(values, lambda: EvidenceError("duplicate JSON key"))
 
 
 def _integer(raw: str) -> int:

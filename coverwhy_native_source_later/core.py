@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 from typing import Any
+from coverwhy_json_contract import lossless_json_integers
 
 MAX_NATIVE = 4 * 1024 * 1024
 MAX_SOURCE = 512 * 1024
@@ -49,13 +50,7 @@ def path_token(p: bytes) -> bytes:
 
 def lossless_json(value: Any) -> Any:
     """Preserve aggregate integers beyond the exactly interoperable JSON range."""
-    if type(value) is int and abs(value) > MAX_SAFE_JSON_INTEGER:
-        return str(value)
-    if isinstance(value, dict):
-        return {key: lossless_json(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [lossless_json(item) for item in value]
-    return value
+    return lossless_json_integers(value, include_tuples=True, maximum=MAX_SAFE_JSON_INTEGER)
 
 @dataclass
 class Report:

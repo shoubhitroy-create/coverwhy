@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from coverwhy_json_contract import unique_object
 from coverwhy_evidence_io import EvidenceIOError, read_selected_bytes
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -22,12 +23,7 @@ class EvidenceError(ValueError):
 
 
 def _pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, val in items:
-        if key in result:
-            raise EvidenceError("duplicate JSON field")
-        result[key] = val
-    return result
+    return unique_object(items, lambda: EvidenceError("duplicate JSON field"))
 
 
 def _int(raw: str) -> int:

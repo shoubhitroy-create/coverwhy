@@ -17,6 +17,8 @@ CANARY = "PRIVATE_CANARY_BROWSER_821"
 
 
 def run(browser: Any) -> None:
+    from playwright.sync_api import expect
+
     page = browser.new_page(viewport={"width": 390, "height": 844}, accept_downloads=True)
     errors: list[str] = []
     requests: list[str] = []
@@ -34,11 +36,23 @@ def run(browser: Any) -> None:
     page.goto((ROOT / "docs/product-diagnostics-workbench.html").as_uri())
     assert page.title() == "CoverWhy local diagnostics workbench"
     assert page.locator("h1").inner_text() == "Understand what changed."
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # The native form-control list must name the report role; two identical
+    # "Choose a file" names give no primary/secondary context when navigating
+    # by controls. Keep visible and associated accessible labels together.
+    for label, control in (
+        ("Choose primary report file", "a-file"),
+        ("Choose secondary report file", "b-file"),
+        ("Allow narrow plain-text CI log scan for primary report", "a-raw"),
+        ("Allow narrow plain-text CI log scan for secondary report", "b-raw"),
+    ):
+        named = page.get_by_label(label, exact=True)
+        expect(named).to_have_count(1)
+        expect(named).to_have_attribute("id", control)
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent") == "Skip to diagnostics"
+    expect(page.get_by_role("link", name="Skip to diagnostics", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
-    assert page.evaluate("document.activeElement.id") == "main"
+    expect(page.locator("#main")).to_be_focused()
     # Native buttons and checkboxes are keyboard-operable.
     page.locator("#sample-pair").focus()
     page.keyboard.press("Enter")
@@ -73,15 +87,15 @@ def run(browser: Any) -> None:
     assert "missing" in page.locator("#a-view").inner_text().lower()
     # Upload a saved JSON report containing hostile text in a non-rendered,
     # bounded field. Names and hostile text must not reach visible output/DOM.
-    evil = page.evaluate("JSON.parse(JSON.stringify(CW_WORKBENCH_SAMPLES.config))")
+    evil = page.evaluate("() => JSON.parse(JSON.stringify(CW_WORKBENCH_SAMPLES.config))")
     evil["limits"].append("<img src='https://invalid.example/" + CANARY + "' onerror='window.INJECTED=1'>")
     page.locator("#a-file").set_input_files({"name": CANARY+".json", "mimeType": "application/json",
                                             "buffer": json.dumps(evil).encode()})
-    page.wait_for_function("document.querySelector('#a-status').textContent.includes('Saved evidence loaded')")
+    expect(page.locator("#a-status")).to_contain_text("Saved evidence loaded")
     assert CANARY not in page.locator("#a-view").inner_text()
     assert CANARY not in page.locator("#a-status").inner_text()
     assert page.locator("#a-file").input_value() == ""
-    assert not page.evaluate("Boolean(window.INJECTED)")
+    assert not page.evaluate("() => Boolean(window.INJECTED)")
     assert page.locator("img").count() == 0
     # A stale asynchronous file read cannot overwrite a newer sample selection.
     page.locator("#a-file").set_input_files({"name":"slow.json","mimeType":"application/json",
@@ -90,11 +104,21 @@ def run(browser: Any) -> None:
     page.wait_for_timeout(220)
     assert "CI log diagnosis" in page.locator("#a-view").inner_text()
 
-    for name, raw in (("duplicate.json", b'{"schema":"a","schema":"b"}'),
-                      ("oversized.json", b" "*(512*1024+1)), ("bad-utf8.json", b"\xff"),
-                      ("coverage.xml", b"<testsuite/>")):
+    # Use retrying locator assertions rather than a string wait expression,
+    # which requires eval and can be rejected by the page's strict CSP.
+    for name, raw, expected in (
+        ("duplicate.json", b'{"schema":"a","schema":"b"}',
+         "Invalid or unsupported saved report structure."),
+        ("oversized.json", b" "*(512*1024+1),
+         "File is empty or exceeds the 512 KiB browser limit; use the offline CLI."),
+        ("bad-utf8.json", b"\xff",
+         "This file is not valid UTF-8 text; use a supported offline export."),
+        ("coverage.xml", b"<testsuite/>",
+         "Raw coverage/XML input belongs on the linked coverage and test report page; this workbench did not analyze it."),
+    ):
         page.locator("#a-file").set_input_files({"name":name,"mimeType":"application/octet-stream","buffer":raw})
-        page.wait_for_function("document.querySelector('#a-status').classList.contains('error')")
+        # Exact, distinct refusal messages prevent passing on a stale previous error.
+        expect(page.locator("#a-status.error")).to_have_text(expected)
         assert page.locator("#a-view").inner_text() == ""
     # Real drop event; a raw CI log is only interpreted in the narrow opt-in.
     page.check("#a-raw")
@@ -103,10 +127,10 @@ def run(browser: Any) -> None:
       d.items.add(new File([text], 'PRIVATE_CANARY_DROP.log', {type:'text/plain'})); return d;
     }""", "ModuleNotFoundError: No module named " + CANARY + "\n")
     page.dispatch_event("#a-drop", "drop", {"dataTransfer":transfer})
-    page.wait_for_function("document.querySelector('#a-status').textContent.includes('Saved evidence loaded')")
+    expect(page.locator("#a-status")).to_contain_text("Saved evidence loaded")
     assert "Narrow CI log scan" in page.locator("#a-view").inner_text()
     assert CANARY not in page.locator("#a-view").inner_text()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     assert page.locator("input[id='a-file']").evaluate("(e) => e.labels.length") == 1
     assert page.locator("input[id='b-file']").evaluate("(e) => e.labels.length") == 1
     assert page.locator("#preview").evaluate("(e) => e.labels.length") == 1

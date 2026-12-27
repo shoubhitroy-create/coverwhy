@@ -185,6 +185,40 @@ class PlatformTests(unittest.TestCase):
         entry = next(row for row in platform.catalog()["workflows"] if row["command"] == "editor")
         self.assertEqual(entry["availability"], "source checkout only")
 
+    def test_editor_locator_preserves_unicode_path_or_lossless_local_uri(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            # Only the exact launcher, its local output/resource helpers and
+            # reviewed extension marker are needed. This is a controlled
+            # source-layout fixture, not a project discovered by CoverWhy.
+            root = Path(directory) / "checkout-雪 é"
+            root.mkdir()
+            for name in ("coverwhy_platform.py", "coverwhy_preview_resources.py",
+                         "coverwhy_safe_output.py", "editor/coverwhy-vscode/package.json"):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / name).read_bytes())
+            editor = root.resolve() / "editor" / "coverwhy-vscode"
+            for encoding in ("utf-8", "ascii", "ascii:backslashreplace", "cp1252"):
+                with self.subTest(encoding=encoding):
+                    env = dict(os.environ, PYTHONIOENCODING=encoding, PYTHONDONTWRITEBYTECODE="1",
+                               PYTHONNOUSERSITE="1")
+                    env.pop("PYTHONPATH", None)
+                    result = subprocess.run([sys.executable, "-B", "-S", "-m",
+                                             "coverwhy_platform", "editor", "--path"],
+                                            cwd=root, env=env, capture_output=True,
+                                            timeout=30, check=False)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, b"")
+                    if encoding == "utf-8":
+                        self.assertEqual(result.stdout.decode("utf-8").replace("\r\n", "\n"),
+                                         "Open this trusted source folder in VS Code and follow README.md: "
+                                         + str(editor) + "\n")
+                    else:
+                        output = result.stdout.decode("ascii").replace("\r\n", "\n")
+                        self.assertIn("The console cannot display this folder's native path", output)
+                        self.assertTrue(output.endswith(editor.as_uri() + "\n"))
+                        self.assertNotIn("\\u96ea", output)
+
     def _workspace_asset_fixture(self, root: Path, *, hardlink: bool) -> dict[str, Path]:
         paths = {}
         for index, relative in enumerate(resources._WORKSPACE_REPORTS):

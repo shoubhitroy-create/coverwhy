@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from typing import Any, Callable, Optional
+from coverwhy_json_contract import unique_object, lossless_json_integers
 from coverwhy_evidence_io import EvidenceArgumentParser as Parser, EvidenceIOError, emit_stdout, read_selected_bytes
 
 SCHEMA = "coverwhy-runtime-evidence-v1"
@@ -112,13 +113,7 @@ def _load() -> None:
     from . import advanced_system, execution_runtime, kernel_detail, language_runtime, linux_resources, network_runtime, replacement_runtime, service_reliability, stream_reliability, telemetry_integrity, workload_evidence  # noqa: F401
 
 def _lossless(data: Any) -> Any:
-    if type(data) is int:
-        return str(data) if abs(data) > MAX_INT else data
-    if isinstance(data, dict):
-        return {k: _lossless(v) for k, v in data.items()}
-    if isinstance(data, (list, tuple)):
-        return [_lossless(v) for v in data]
-    return data
+    return lossless_json_integers(data, include_tuples=True, maximum=MAX_INT)
 
 def analyze(value: Any, expected: Optional[str] = None) -> dict[str, Any]:
     _load()
@@ -155,11 +150,7 @@ def _bad_number(_s: str) -> Any:
     raise InputError("Use bounded integers; floats and non-finite numbers are unsupported.")
 
 def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for k, v in pairs:
-        need(k not in result, "Duplicate JSON object key.")
-        result[k] = v
-    return result
+    return unique_object(pairs, lambda: InputError("Duplicate JSON object key."))
 
 def parse_json(raw: bytes) -> Any:
     need(len(raw) <= MAX_BYTES, "Evidence exceeds 4 MiB.")

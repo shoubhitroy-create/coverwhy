@@ -1,8 +1,11 @@
 # Non-publishing release preflight
 
 This source-only maintainer tool does not authorize or publish anything. The
-current trusted-publishing workflow, version, public Action pins and PyPI
-references are unchanged. Run it only from a reviewed trusted checkout.
+preflight itself does not invoke the trusted publisher. The separate
+[local upload verification proposal](release-upload-verification.md) binds
+actual files if independently reviewed and activated; the current published
+version, public Action pins and PyPI references remain unchanged. Run the
+preflight only from a reviewed trusted checkout.
 
 ## Exact candidate before release
 

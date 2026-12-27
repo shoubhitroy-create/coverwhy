@@ -41,6 +41,7 @@
     "coverwhy_footprint.py": "coverwhy_footprint.py",
     "coverwhy_http_changes.py": "coverwhy_http_changes.py",
     "coverwhy_i18n_changes.py": "coverwhy_i18n_changes.py",
+    "coverwhy_json_contract.py": "coverwhy_json_contract.py",
     "coverwhy_kube_changes.py": "coverwhy_kube_changes.py",
     "coverwhy_lineage_changes.py": "coverwhy_lineage_changes.py",
     "coverwhy_lock_integrity.py": "coverwhy_lock_integrity.py",

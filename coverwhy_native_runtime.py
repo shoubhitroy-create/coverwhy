@@ -12,6 +12,7 @@ import re
 import sys
 from typing import Any, Callable, Iterable, Optional
 
+from coverwhy_json_contract import unique_object, lossless_json_integers
 from coverwhy_evidence_io import (
     EvidenceArgumentParser, EvidenceIOError, emit_stdout, read_selected_bytes,
 )
@@ -91,13 +92,7 @@ def bits(mask: int) -> list[int]:
 
 def lossless(value: Any) -> Any:
     """Preserve integer facts across conventional JSON/JavaScript consumers."""
-    if type(value) is int and abs(value) > MAX_SAFE_INTEGER:
-        return str(value)
-    if isinstance(value, dict):
-        return {k: lossless(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [lossless(v) for v in value]
-    return value
+    return lossless_json_integers(value, maximum=MAX_SAFE_INTEGER)
 
 
 def base(route: str, **metrics: Any) -> dict[str, Any]:
@@ -312,12 +307,7 @@ def address_aperture(raw: bytes, start: int, end: int, wanted: int, complete: bo
 
 
 def no_duplicate_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, val in pairs:
-        if key in out:
-            raise bad()
-        out[key] = val
-    return out
+    return unique_object(pairs, bad)
 
 
 def sqlite_wal(raw: bytes) -> dict[str, Any]:

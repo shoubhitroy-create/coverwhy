@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 import unicodedata
 
+from coverwhy_json_contract import lossless_json_integers
 from coverwhy_pr_health import HealthInputError, parse_json
 
 LIMIT = 4 * 1024 * 1024
@@ -54,7 +55,4 @@ def report(name: str,status: str,metrics: dict[str,Any],limits: str)->dict[str,A
 
 
 def lossless(value: Any)->Any:
-    if type(value) is int and abs(value)>MAX_INT:return str(value)
-    if isinstance(value,list):return [lossless(x) for x in value]
-    if isinstance(value,dict):return {k:lossless(v) for k,v in value.items()}
-    return value
+    return lossless_json_integers(value, maximum=MAX_INT)

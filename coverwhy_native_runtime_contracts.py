@@ -12,6 +12,7 @@ import re
 import sys
 from typing import Any, Optional
 
+from coverwhy_json_contract import unique_object
 from coverwhy_evidence_io import EvidenceArgumentParser, EvidenceIOError, emit_stdout, read_selected_bytes
 from coverwhy_native_runtime import LIMIT, U64, bad, base, decimal, hexadecimal, lossless, records, status_fields
 
@@ -205,12 +206,7 @@ def namespace_map(raw: bytes, map_type: str, direction: str, requested: list[int
 
 
 def duplicate_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for name, val in pairs:
-        if name in out:
-            raise bad()
-        out[name] = val
-    return out
+    return unique_object(pairs, bad)
 
 
 def sqlite_integrity(raw: bytes, method: str, complete: bool) -> dict[str, Any]:
