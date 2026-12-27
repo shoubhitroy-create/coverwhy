@@ -339,6 +339,9 @@ def _project_comparison(pair: _Pair, raw: dict[str, Any]) -> dict[str, Any]:
             reasons.append("Reported file-name scope differs; check source roots, measured files and CI shards.")
         if old[1] != new[1]:
             reasons.append("Measured counts differ; confirm comparable instrumentation and test selection.")
+        if code == "unchanged" and projected["files_with_changed_counts"]:
+            reasons.append(f"{projected['files_with_changed_counts']} file(s) in both reports have different covered, measured or "
+                           "excluded counts although the percentage is equal; a gain in one file can hide a loss in another.")
         if metrics["branch_data_ignored"]:
             reasons.append("Branch coverage is not included in this summary.")
         if raw.get("review_reasons"):
