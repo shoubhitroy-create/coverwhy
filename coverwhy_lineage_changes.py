@@ -727,6 +727,8 @@ def _render(result: dict[str, Any]) -> str:
         lines.append(f"Previously recorded common expected outputs now absent: {drift['previously_recorded_common_expected_output_now_missing']['count']}; common required partitions lost from records: {drift['newly_missing_common_required_partition_count']}.")
         lines.append(f"New/changed lineage issue observations: {result['lineage']['new_or_changed_issue_observations']['count']}.")
         lines.append(f"Changed known output digests: {result['metadata_changes']['changed_known_output_digests']}; whole-input change with equal recorded output digests: {result['metadata_changes']['changed_input_equal_output_digest_observations']['count']}.")
+        lines.append("Records with differing metadata (digest, schema, rows, partitions, extent or presence): "
+                     f"{result['metadata_changes']['outputs']['count']} outputs, {result['metadata_changes']['inputs']['count']} inputs.")
     else:
         lines.append(f"Possible declared downstream stages: {result['direct_stage_count']} direct + {result['transitive_only_stage_count']} transitive-only; "
                      f"{result['traversed_edges_not_full_metadata_match']} traversed edges lack full matching recorded metadata.")
