@@ -868,7 +868,9 @@ def summarize(
         except HealthInputError as exc:
             observations.append((family, None, str(exc)))
     known_pairs = {obs.revisions for _, obs, _ in observations if obs and all(obs.revisions)}
-    contradictory = len(known_pairs) > 1
+    # With an explicit expected pair each report is judged against that pair, so
+    # one stale report does not mark the matching ones as conflicting.
+    contradictory = revisions is None and len(known_pairs) > 1
     rows = []
     for slot, (family, obs, error) in enumerate(observations, 1):
         if obs is None:

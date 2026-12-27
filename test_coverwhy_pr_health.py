@@ -366,5 +366,20 @@ class CiMarkerTests(unittest.TestCase):
                 self.observe(matched_marker_lines=bad)
 
 
+class ExpectedPairTests(unittest.TestCase):
+    def test_stale_report_does_not_taint_matching_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stale = Path(tmp) / "stale.json"
+            report = json.loads((EXAMPLES / "tests.json").read_text())
+            report["caller_labels"]["candidate_revision"] = "c" * 40
+            stale.write_text(json.dumps(report))
+            supplied = [("tests", str(EXAMPLES / "tests.json")), ("tests", str(stale))]
+            def provenance(revisions):
+                rows = health.summarize(supplied, ["tests", "tests"], same_scope=True, revisions=revisions)["rows"]
+                return {row["slot"]: row["provenance"] for row in rows}
+            self.assertEqual(provenance((BASE, HEAD)), {1: "recorded_match", 2: "recorded_mismatch"})
+            self.assertEqual(provenance(None), {1: "recorded_mismatch", 2: "recorded_mismatch"})
+
+
 if __name__ == "__main__":
     unittest.main()
