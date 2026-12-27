@@ -175,6 +175,24 @@ class PackageArtifactTest(unittest.TestCase):
         record = self.read(zip_bytes(list(files.items()))).record_check
         self.assertEqual(record["missing_declared_files"], 1)
 
+    def test_exempt_signature_files_are_neither_a_mismatch_nor_verified(self):
+        files = wheel()
+        files[DIST+"RECORD.jws"] = b"{}"
+        files[DIST+"RECORD.p7s"] = b"signature"
+        record = self.read(zip_bytes(list(files.items()))).record_check
+        self.assertEqual((record["status"], record["unlisted_archive_files"], record["mismatched_files"]),
+                         ("inconclusive", 0, 0))
+        self.assertEqual((record["verified_nonself_files"], record["unverified_signature_files"]), (4, 2))
+        self.assertEqual({f["status"] for f in record["findings"]}, {"signature_file_not_verified"})
+        # The exemption covers only the exact neighbours of RECORD and hides no other problem.
+        for path in ("RECORD.jws", "other/RECORD.jws", DIST+"sub/RECORD.p7s", DIST+"record.JWS", DIST+"METADATA.jws"):
+            with self.subTest(path=path):
+                record = self.read(zip_bytes([*wheel().items(), (path, b"{}")])).record_check
+                self.assertEqual((record["status"], record["unlisted_archive_files"]), ("mismatch", 1))
+        files["fixture.py"] = b"tampered"
+        record = self.read(zip_bytes(list(files.items()))).record_check
+        self.assertEqual((record["status"], record["mismatched_files"]), ("mismatch", 1))
+
     def test_record_other_algorithm_inconclusive(self):
         files = wheel()
         files[DIST+"RECORD"] = files[DIST+"RECORD"].replace(b"sha256=", b"sha512=", 1)
@@ -218,6 +236,34 @@ class PackageArtifactTest(unittest.TestCase):
         files[DIST+"METADATA"] = b"Metadata-Version: 2.4\nName: fixture\nVersion: 1\nLicense-File: LICENSE\n\n"
         artifact = self.read(zip_bytes(list(files.items())))
         self.assertEqual(artifact.checklist["declared_license_targets"]["literal_target_not_found"], 1)
+
+    def test_license_location_follows_the_metadata_version(self):
+        def targets(version, declared, present):
+            files = wheel(record=False)
+            files[DIST+"METADATA"] = (f"Metadata-Version: {version}\nName: fixture\nVersion: 1\n" +
+                                      "".join(f"License-File: {name}\n" for name in declared) + "\n").encode()
+            files.update({DIST+name: b"text" for name in present})
+            return self.read(zip_bytes(list(files.items()))).checklist["declared_license_targets"]
+        found, absent = {"present": 1}, {"literal_target_not_found": 1}
+        for version, declared, present, expected in (
+            ("2.1", ["LICENSE"], ["LICENSE"], found),               # setuptools with wheel 0.42
+            ("2.1", ["legal/NOTICE"], ["NOTICE"], found),           # the same, base name only
+            ("2.1", ["legal/NOTICE"], ["legal/NOTICE"], found),
+            ("2.3", ["LICENSE"], ["licenses/LICENSE"], found),      # hatchling
+            ("2.4", ["LICENSE"], ["licenses/LICENSE"], found),
+            ("2.1", ["LICENSE"], [], absent),
+            ("2.1", ["LICENSE"], ["LICENSE.txt"], absent),
+            ("2.1", ["docs/RECORD"], [], absent),
+            ("2.1", ["docs/METADATA"], [], absent),
+            ("2.1", ["x/INSTALLER"], ["INSTALLER"], absent),
+            ("2.1", ["x/top_level.txt"], ["top_level.txt"], absent),
+            ("2.1", ["a/LICENSE", "b/LICENSE"], ["LICENSE"], {"literal_target_not_found": 2}),
+            ("2.4", ["LICENSE"], ["LICENSE"], absent),
+            ("2.10", ["LICENSE"], ["LICENSE"], absent),
+            ("3.0", ["LICENSE"], ["LICENSE"], absent),
+        ):
+            with self.subTest(version=version, declared=declared, present=present):
+                self.assertEqual(targets(version, declared, present), expected)
 
     def test_sensitive_filename_payload_withheld_and_exact_inventory_inconclusive(self):
         data = zip_bytes(list(wheel({"safe.py": b"ok", ".env": b"TEST_SECRET_DATA"}).items()))

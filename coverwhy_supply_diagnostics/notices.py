@@ -170,6 +170,9 @@ def analyze(data: Any) -> dict[str, Any]:
             if item["selected_terms"] is None
             else frozenset(terms(item["selected_terms"]))
         )
+        # Independent of the declared field, which is often NOASSERTION.
+        if concluded and all(branch & blocked for branch in concluded):
+            report.add("all_concluded_license_choices_include_blocked_policy_term", ci)
         if declared is None:
             report.add(
                 "declared_license_expression_unknown_or_unsupported", ci, unknown=True

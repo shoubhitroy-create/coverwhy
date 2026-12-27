@@ -107,6 +107,41 @@ def bases(s: Source) -> Evidence:
         e.add(key, value, {"declared_bases": len(cls.bases), "class_keywords": len(cls.keywords)}, cls.lineno)
     return e
 
+def positional_fields(cls: ast.ClassDef, marker: ast.expr) -> Optional[tuple[str, ...]]:
+    """Written field names in positional order; None when a deciding setting is not literal."""
+    def written(node: Optional[ast.expr], default: bool, name: str = "kw_only") -> Optional[bool]:
+        calls = node.keywords if isinstance(node, ast.Call) else []
+        if any(k.arg is None for k in calls):
+            return None
+        values = [k.value for k in calls if k.arg == name]
+        if not values:
+            return default
+        return values[0].value if isinstance(values[0], ast.Constant) and isinstance(values[0].value, bool) else None
+    def label(node: ast.expr) -> str:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value.split("[")[0].strip().rsplit(".", 1)[-1]
+        return (qualified(node.value if isinstance(node, ast.Subscript) else node) or "").rsplit(".", 1)[-1]
+    keyword_only = written(marker, False)
+    # With init=False alone the order still binds through __match_args__.
+    if written(marker, True, "init") is False and written(marker, True, "match_args") is False:
+        return ()
+    names: dict[str, None] = {}
+    for node in cls.body:
+        if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
+            continue
+        kind = label(node.annotation)
+        if kind == "KW_ONLY":
+            keyword_only = True
+        elif kind != "ClassVar":
+            is_field = isinstance(node.value, ast.Call) and qualified(node.value.func) in ("field", "dataclasses.field")
+            own = keyword_only if keyword_only is None or not is_field else written(node.value, keyword_only)
+            in_init = written(node.value, True, "init") if is_field else True
+            if own is None or in_init is None:
+                return None
+            if in_init and not own:
+                names.setdefault(node.target.id)
+    return tuple(names)
+
 def dataclass_fields(s: Source) -> Evidence:
     e, rows = definitions(s, True)
     for key, cls in rows:
@@ -114,6 +149,12 @@ def dataclass_fields(s: Source) -> Evidence:
         if not any(x in ("dataclass", "dataclasses.dataclass") for x in markers):
             continue
         # A syntactic marker, not proof the decorator resolves to stdlib.
+        marker = next(x for x, m in zip(cls.decorator_list, markers) if m in ("dataclass", "dataclasses.dataclass"))
+        order = positional_fields(cls, marker)
+        if order is None:
+            e.unknown += 1
+        else:
+            e.add((*key, "<positional order>"), order, {"ordered_positional_fields": len(order)}, cls.lineno)
         for node in cls.body:
             if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                 e.add((*key, node.target.id), (shape(node.annotation), shape(node.value)),

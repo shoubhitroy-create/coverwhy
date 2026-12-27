@@ -171,6 +171,37 @@ class IntegrityTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(result))
 
     @unittest.skipUnless(HAS_TOML, "TOML requires stdlib tomllib")
+    def test_single_unmatched_version_is_an_addition_or_removal(self):
+        def lock(*versions):
+            return li.parse_lock(cargo_doc(*(cargo_package("a", v, "registry+PRIVATE") for v in versions)), "cargo")
+        one, two = lock("1.0.0"), lock("1.0.0", "2.0.0")
+        for base, candidate, status in ((one, two, "added"), (two, one, "removed")):
+            with self.subTest(status=status):
+                counts = li.compare_locks(base, candidate)["counts"]
+                self.assertEqual({k: v for k, v in counts.items() if v}, {"exact_identity_unchanged": 1, status: 1})
+        # Unmatched versions on both sides still cannot be paired.
+        counts = li.compare_locks(lock("1.0.0"), lock("2.0.0", "3.0.0"))["counts"]
+        self.assertEqual({k: v for k, v in counts.items() if v},
+                         {"ambiguous_base_only": 1, "ambiguous_candidate_only": 2})
+
+    @unittest.skipUnless(HAS_TOML, "TOML requires stdlib tomllib")
+    def test_cargo_git_edges_omit_the_locked_commit(self):
+        def edges(*sources, edge):
+            doc = cargo_doc(cargo_package("app", deps=[f"dup 1.0.0 ({edge})"]),
+                            *(cargo_package("dup", "1.0.0", source) for source in sources))
+            return li._lock_stats(li.parse_lock(doc, "cargo"))["recorded_edge_counts"]
+        one, two = "git+https://h/a#1111", "git+https://h/b#2222"
+        resolved = {"resolved": 1, "missing": 0, "ambiguous": 0}
+        missing = {"resolved": 0, "missing": 1, "ambiguous": 0}
+        self.assertEqual(edges(one, two, edge="git+https://h/a"), resolved)
+        self.assertEqual(edges(one, "registry+https://h", edge="git+https://h/a"), resolved)
+        # Two commits of one repository share the edge source, so the target stays unknown.
+        self.assertEqual(edges(one, "git+https://h/a#3333", edge="git+https://h/a"),
+                         {"resolved": 0, "missing": 0, "ambiguous": 1})
+        self.assertEqual(edges("git+https://h/a?rev=x#1111", two, edge="git+https://h/a"), missing)
+        self.assertEqual(edges("registry+https://h/a#1111", edge="registry+https://h/a"), missing)
+
+    @unittest.skipUnless(HAS_TOML, "TOML requires stdlib tomllib")
     def test_cargo_checksum_and_source_change_flags(self):
         a = cargo_doc(cargo_package("dep", source="git+https://PRIVATE/repo#SECRET", extra='checksum = "PRIVATE_HASH_1"'))
         b = cargo_doc(cargo_package("dep", source="git+https://PRIVATE/repo#NEW_SECRET", extra='checksum = "PRIVATE_HASH_2"'))

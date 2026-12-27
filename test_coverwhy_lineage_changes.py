@@ -400,5 +400,23 @@ class LineageTests(unittest.TestCase):
             quarantine.assert_called_once()
 
 
+class MetadataTextTests(unittest.TestCase):
+    def text(self, before, after):
+        docs = []
+        for run, value in (("run-a", before), ("run-b", after)):
+            docs.append(lineage.parse_receipt(receipt(run, (stage("extract", [("raw", PARTITIONS)]),),
+                                                      records=(execution("extract", outputs=[output("raw", value)]),))))
+        return lineage._render(lineage.compare(*docs))
+
+    def test_row_count_drop_without_digests_is_visible(self):
+        text = self.text(meta(None, None, 1000), meta(None, None, 0))
+        self.assertIn("Changed known output digests: 0;", text)
+        self.assertIn("extent or presence): 1 outputs, 0 inputs.", text)
+        self.assertNotIn("extract", text)
+
+    def test_equal_metadata_counts_zero(self):
+        self.assertIn("extent or presence): 0 outputs, 0 inputs.", self.text(meta(None, None, 5), meta(None, None, 5)))
+
+
 if __name__ == "__main__":
     unittest.main()

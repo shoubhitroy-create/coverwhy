@@ -367,5 +367,31 @@ class CliTests(unittest.TestCase):
         ast.parse(Path(wq.__file__).read_text(encoding="utf-8"), feature_version=(3, 9))
 
 
+class LighthouseTextRowTests(unittest.TestCase):
+    def pair(self, **extra):
+        a, b = lhr(), lhr()
+        for name, (old, new) in extra.items():
+            for doc, value in ((a, old), (b, new)):
+                if value is not None:
+                    doc["audits"][name] = value
+        return difflhr(a, b, confirm_comparable=True)
+
+    def test_failure_is_listed_before_new_audits_and_total_is_stated(self):
+        extra = {f"new{i}": (None, audit(f"new{i}", None, "informative")) for i in range(8)}
+        text = wq._render(self.pair(zz=(audit("zz", 1), audit("zz", 0)), **extra))
+        self.assertEqual(text.count("passed -> failed"), 1)
+        self.assertIn("Showing 8 of 9 audit changes.", text)
+        self.assertNotIn("zz", text)
+
+    def test_failure_is_listed_among_score_changes(self):
+        extra = {f"m{i}": (audit(f"m{i}", .9, "numeric"), audit(f"m{i}", .8, "numeric")) for i in range(20)}
+        text = wq._render(self.pair(zz=(audit("zz", 1), audit("zz", 0)), **extra))
+        self.assertIn("passed -> failed", text)
+        self.assertIn("Showing 8 of 21 audit changes.", text)
+
+    def test_short_list_has_no_total_line(self):
+        self.assertNotIn("Showing", wq._render(self.pair(zz=(audit("zz", 0), audit("zz", 1)))))
+
+
 if __name__ == "__main__":
     unittest.main()

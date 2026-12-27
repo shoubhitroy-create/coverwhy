@@ -509,6 +509,7 @@ class Column:
     default_present: Optional[bool]
     kind: str
     pk: int
+    default_text: Optional[str] = field(default=None, repr=False)  # Private: compared, never reported.
 
 
 @dataclass(frozen=True)
@@ -523,6 +524,7 @@ class Table:
     columns: dict[str, Column] = field(repr=False)
     indexes: dict[str, Index] = field(repr=False)
     constraints: set[tuple[Any, ...]] = field(repr=False)
+    column_order: tuple[str, ...] = field(default=(), repr=False)  # Only where the producer records positions.
 
 
 @dataclass
@@ -616,7 +618,8 @@ def _sqlite(table: dict[str, Any]) -> Table:
             raise DatabaseError("invalid SQLite default metadata")
         hidden = _int(item["hidden"], 0, 3)
         columns[name] = Column(_label(item["type"], empty=True), _bit(item["notnull"]),
-                               item["dflt_value"] is not None, ("regular", "hidden", "generated_virtual", "generated_stored")[hidden], position)
+                               item["dflt_value"] is not None, ("regular", "hidden", "generated_virtual", "generated_stored")[hidden], position,
+                               item["dflt_value"])
     if not columns:
         raise DatabaseError("SQLite table_xinfo has no supplied columns")
     if pk:
@@ -690,7 +693,7 @@ def _sqlite(table: dict[str, Any]) -> Table:
         if entry in constraints:
             raise DatabaseError("ambiguous duplicate foreign-key shape")
         constraints.add(entry)
-    return Table(columns, indexes, constraints)
+    return Table(columns, indexes, constraints, tuple(ids[cid] for cid in sorted(ids)))
 
 
 def parse_schema(data: bytes) -> Schema:
@@ -811,6 +814,8 @@ def compare_schemas(base: Schema, candidate: Schema, *, same_scope: bool = False
                             "Recorded primary-key position changed; runtime integrity and compatibility unverified.")
             if old.default_present != new.default_present or old.kind != new.kind:
                 column_note("review", "column_metadata_changed", "Default presence or generated/hidden declaration changed; expression semantics unknown.")
+            elif old.default_text != new.default_text:
+                column_note("review", "column_metadata_changed", "Recorded default declaration changed; its meaning is not evaluated and may be equivalent.")
         a_index_case = {n.casefold() for n in a.indexes}
         b_index_case = {n.casefold() for n in b.indexes}
         for field_slot, name in enumerate(sorted(a.indexes.keys() | b.indexes.keys()), 1):
@@ -830,6 +835,10 @@ def compare_schemas(base: Schema, candidate: Schema, *, same_scope: bool = False
             elif x.incomplete or y.incomplete:
                 emit("inconclusive", "index_definition_partial", table_slot, key,
                      "Recorded index definition is incomplete; unchanged metadata does not establish unchanged index.", field_slot, name)
+        shared = {n for n in a.columns.keys() & b.columns.keys() if "hidden" not in (a.columns[n].kind, b.columns[n].kind)}
+        if [n for n in a.column_order if n in shared] != [n for n in b.column_order if n in shared]:
+            emit("review", "column_order_changed", table_slot, key,
+                 "Recorded relative order of shared columns changed; statements that rely on column position may be affected.")
         if any(c[0] in ("check", "unknown") for c in a.constraints | b.constraints):
             emit("inconclusive", "constraint_semantics_unavailable", table_slot, key,
                  "CHECK or unknown constraint expressions are not represented by this inventory.")

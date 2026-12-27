@@ -55,6 +55,45 @@ class LinkageTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertNotIn(code, linkage.analyze(d)["counts"])
 
+    def test_changed_recorded_version_of_a_common_export(self):
+        changed = "common_visible_export_recorded_version_changed"
+        unknown = "public_symbol_version_comparison_unknown"
+
+        def lib(version):
+            export = {"id": "f", "visible": True, "binding": "strong"}
+            export.update(version=version, abi_sha256="a" * 64)
+            library = {"id": "libf", "identity": "libf.so", "architecture": "x86-64"}
+            return [{**library, "exports_complete": True, "exports": [export]}]
+
+        def review(old, new, *wanted, same=True):
+            d = fixture()
+            d.update(baseline=lib(old), candidate=lib(new), exclusive_groups=[])
+            d.update(same_abi_context=same, requirements=[])
+            for version in wanted:
+                need = {"id": "f", "binding": "any", "abi_sha256": None}
+                row = {"provider": "libf", "expected_identity": "libf.so"}
+                row.update(architecture="x86-64", symbols=[{**need, "version": version}])
+                d["requirements"].append(row)
+            return linkage.analyze(d)
+
+        for old, new, counts, uncertain in (
+            ("V1", "V2", {changed: 1}, 0),
+            ("V1", None, {unknown: 1}, 1),
+            (None, "V1", {unknown: 1}, 1),
+            ("V1", "V1", {}, 0),
+            (None, None, {}, 0),
+        ):
+            with self.subTest(old=old, new=new):
+                out = review(old, new)
+                self.assertEqual(out["counts"], counts)
+                self.assertEqual(out["inconclusive_records"], uncertain)
+        # ld.so binds an unversioned reference to a versioned definition.
+        self.assertEqual(review("V2", "V2", None)["counts"], {})
+        self.assertEqual(
+            review("V2", "V2", "V1")["counts"], {"required_symbol_version_differs": 1}
+        )
+        self.assertNotIn(changed, review("V1", "V2", same=False)["counts"])
+
     def test_partial_no_absence_or_fake_platform_comparison(self):
         d = fixture()
         d["candidate_complete"] = False

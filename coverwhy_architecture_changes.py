@@ -594,6 +594,7 @@ def _render(result: dict[str, Any]) -> str:
         lines.append(f"Cyclic component membership: {result['cycles']['baseline_components']} -> {result['cycles']['candidate_components']}; "
                      f"newly observed cyclic modules: {result['cycles']['newly_observed_cyclic_modules']}.")
         lines.append(f"Common modules with changed fan-in/out counts: {result['fan_changes']['changed']['count']}.")
+        lines.append(f"Changed counts of unknown or outside-scope references: {result['unknown_relationship_changes']['count']}.")
         if "policy" in result:
             lines.append(f"Newly observed unexempted rule findings: {result['policy']['newly_observed_unexempted']['count']}.")
     elif kind == "inspect":

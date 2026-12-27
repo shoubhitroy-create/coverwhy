@@ -11,6 +11,7 @@ from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import coverwhy_security_changes as obs
 import coverwhy_security_policy as policy
@@ -364,6 +365,38 @@ class TestSecurityPolicy(unittest.TestCase):
         finally:
             os.close(write)
         self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+
+
+class TestBaselineAliasBridge(unittest.TestCase):
+    """A baseline alias must not carry an exception to a different candidate advisory."""
+
+    BASE = osv([{"id": "GHSA-1", "aliases": ["CVE-1", "CVE-2"], "database_specific": {"severity": "CRITICAL"}}])
+
+    def result(self, *vulns: dict[str, Any]) -> dict[str, Any]:
+        rows = [{"database_specific": {"severity": "CRITICAL"}, **row} for row in vulns]
+        return review(self.BASE, osv(rows), policy.Selection(observations="all"), manifest(osv_entry("CVE-1")))
+
+    def test_unlinked_candidate_records_leave_the_exception_unapplied(self) -> None:
+        report = self.result({"id": "CVE-1"}, {"id": "CVE-2"})
+        self.assertEqual(report["review_result"], "matching_observations_to_review")
+        self.assertEqual(report["suppression_entries"][0]["match_status"], "ambiguous")
+        self.assertEqual(report["suppression_entries"][0]["application_status"], "not_applied_ambiguous")
+
+    def test_other_ambiguity_is_decided_without_regrouping_records(self) -> None:
+        report = osv([{"id": "CVE-1", "aliases": ["CVE-2"]}])
+        entries = manifest(osv_entry("CVE-1"), osv_entry("CVE-2"))
+        groups = policy._groups(obs.parse_report(report), obs.parse_report(report))
+        with patch.object(policy.observations, "_clusters", side_effect=AssertionError("regrouped")):
+            states, active = policy._manifest_state(groups, entries, date(2020, 1, 1), "osv")
+        self.assertEqual({row["match_status"] for row in states.values()}, {"ambiguous"})
+        self.assertEqual(active, {})
+
+    def test_records_linked_by_candidate_aliases_are_still_suppressed(self) -> None:
+        for vulns in (({"id": "CVE-1"},), ({"id": "CVE-1", "aliases": ["CVE-2"]}, {"id": "CVE-2"})):
+            with self.subTest(records=len(vulns)):
+                report = self.result(*vulns)
+                self.assertEqual(report["review_result"], "no_unsuppressed_matching_observations")
+                self.assertEqual(report["review_counts"]["suppressed_by_local_manifest"], 1)
 
 
 if __name__ == "__main__":

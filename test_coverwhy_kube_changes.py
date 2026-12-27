@@ -334,6 +334,73 @@ class KubeTest(unittest.TestCase):
         self.assertEqual(result["container_changes"], [])
         self.assertNotIn("SECRET", json.dumps(result))
 
+    def assert_other(self, before, after, expected):
+        snapshot = report(before, after)
+        self.assertEqual("Other rendered difference outside targeted checks." in kube._text(snapshot), expected)
+        self.assertEqual(snapshot["changes"][0]["other_rendered_difference"], expected)
+
+    def test_itemised_change_does_not_hide_an_unrelated_one(self):
+        image = {"image": "example.test/app:1.1"}
+        old = workload(replicas=3)
+        self.assert_other(old, workload(container=image, replicas=3), False)
+        self.assert_other(old, workload(container=image, replicas=0), True)
+        self.assert_other(old, workload(container={**image, "env": [{"name": "A", "value": "b"}]}, replicas=3), True)
+        self.assert_other(old, workload(container={**image, "securityContext": {"runAsUser": 0}}, replicas=3), True)
+        for pod in ({"hostNetwork": True}, {"securityContext": {"fsGroup": 1}}):
+            with self.subTest(pod=pod):
+                self.assert_other(old, workload(container=image, pod=pod, replicas=3), True)
+
+    def test_itemised_fields_alone_are_not_an_other_difference(self):
+        def res(cpu, **more):
+            return {"resources": {"requests": {"cpu": cpu, **more}}}
+        for name, a, b in (
+            ("equal quantity", workload(container=res("1000m")), workload(container=res("1"))),
+            ("quantity", workload(container=res("1")), workload(container=res("2"))),
+            ("resources added", workload(), workload(container=res("1"))),
+            ("pod resources", workload(), workload(pod=res("1"))),
+            ("flags", workload(), workload(container={"securityContext": {"privileged": True}})),
+            ("inherited flag", workload(pod={"securityContext": {"runAsNonRoot": True}}), workload()),
+            ("selector", workload(), workload(selector={"matchLabels": {"app": "other"}})),
+            ("container added", workload(pod={"containers": [{"name": "a", "image": "x:1"}]}),
+             workload(pod={"containers": [{"name": "b", "image": "x:1"}, {"name": "a", "image": "x:1"}]})),
+            ("init added", workload(), workload(pod={"initContainers": [{"name": "i", "image": "x:1"}]})),
+        ):
+            with self.subTest(name=name):
+                self.assert_other(a, b, False)
+                self.assert_other(b, a, False)
+
+    def test_fields_the_rows_do_not_show_remain_an_other_difference(self):
+        image = {"image": "example.test/app:1.1"}
+        names = [{"name": n, "image": "x:1"} for n in ("a", "b")]
+        bumped = [{**item, "image": "x:2"} for item in names]
+        for name, a, b in (
+            ("container order", workload(pod={"containers": names}), workload(pod={"containers": bumped[::-1]})),
+            ("extended resource", workload(), workload(
+                container={**image, "resources": {"limits": {"example.test/gpu": "1"}}})),
+            ("resource claims", workload(), workload(container={**image, "resources": {"claims": [{"name": "c"}]}})),
+            ("overridden pod flag", workload(container={"securityContext": {"runAsNonRoot": True}}),
+             workload(container={**image, "securityContext": {"runAsNonRoot": True}},
+                      pod={"securityContext": {"runAsNonRoot": False}})),
+            ("selector plus labels", workload(), workload(selector={"matchLabels": {"app": "x"}}, minReadySeconds=5)),
+        ):
+            with self.subTest(name=name):
+                self.assert_other(a, b, True)
+
+    def test_other_difference_for_configuration_service_and_custom_kinds(self):
+        self.assert_other(resource(data={"k": "a"}), resource(data={"k": "b"}), False)
+        self.assert_other(resource("Secret", type="Opaque", data={"k": "YQ=="}),
+                          resource("Secret", type="Opaque", data={"k": "Yg=="}), False)
+        self.assert_other(resource("Secret", type="Opaque", data={"k": "YQ=="}),
+                          resource("Secret", type="example.test/other", data={"k": "Yg=="}), True)
+        one = {"type": "ClusterIP", "clusterIP": "10.0.0.1", "clusterIPs": ["10.0.0.1", "fd00::1"]}
+        two = {"type": "ClusterIP", "clusterIP": "10.0.0.2", "clusterIPs": ["10.0.0.2", "fd00::1"]}
+        self.assert_other(service(one), service(two), False)
+        self.assert_other(service(one), service({**two, "clusterIPs": ["10.0.0.2", "fd00::2"]}), True)
+        self.assert_other(service(one), service({**two, "sessionAffinity": "ClientIP"}), True)
+        self.assert_other(resource("Widget", "example.test/v1", spec={"a": 1}),
+                          resource("Widget", "example.test/v1", spec={"a": 2}), True)
+        self.assertFalse(report([], [workload()])["changes"][0]["other_rendered_difference"])
+
     def test_cli_output_no_raw_private_values(self):
         a = workload(container={"name": "PRIVATECONTAINER", "image": "private.registry.test/repo:one",
                                 "securityContext": {"privileged": True},

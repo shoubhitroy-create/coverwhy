@@ -53,6 +53,21 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("http_error_observations_increased_or_changed", health.adapt("http", fixture("http")).review)
         self.assertIn("new_reported_lighthouse_accessibility_failures", health.adapt("web-quality", fixture("web-quality")).review)
 
+    def test_unidentified_processor_keeps_benchmark_comparability_inconclusive(self):
+        from decimal import Decimal
+        import coverwhy_benchmarks as bench
+        def saved(mhz, caches):
+            row = {"name": "BM_A", "run_name": "BM_A", "run_type": "iteration", "time_unit": "ns", "real_time": mhz, "cpu_time": mhz,
+                   "iterations": 100, "repetitions": 1, "repetition_index": 0, "threads": 1}
+            return bench.parse_snapshot({"benchmarks": [row], "context": {"num_cpus": 8, "caches": caches, "mhz_per_cpu": mhz}},
+                                        "google-benchmark")
+        for caches, unknown in (([], True), ([{"type": "Data", "level": 1, "size": 32768, "num_sharing": 1}], False)):
+            with self.subTest(caches=bool(caches)):
+                obs = health.adapt("benchmark", json.loads(json.dumps(
+                    bench.compare(saved(2200, caches), saved(4400, caches), Decimal(10)))))
+                self.assertIn("reported_timing_regression_candidates", obs.review)
+                self.assertEqual("benchmark_scope_or_comparability_inconclusive" in obs.unknown, unknown)
+
     def test_reproduce_real_source_cli_outputs(self):
         for family, module, args in (
             ("coverage", "coverwhy", ["examples/base.out", "examples/head.out", "--explain"]),
@@ -342,6 +357,43 @@ class SummaryTests(unittest.TestCase):
                 self.assertEqual(health.main(["--expect", "coverage"]), 2)
                 self.assertNotIn(CANARY, errors.getvalue())
                 discard.assert_called_once()
+
+
+class CiMarkerTests(unittest.TestCase):
+    @staticmethod
+    def observe(**changes):
+        report = ci_support()
+        report["metadata_status_counts"].update(success=3, failure=0)
+        report.update(verdict="metadata_all_listed_success", metadata_failure_jobs=0,
+                      failed_jobs_without_logs=0, partial_log_units=0, matched_marker_lines=0)
+        report.update(changes)
+        return health.adapt("ci-doctor", report)
+
+    def test_markers_in_successful_jobs_are_uncertain_not_failures(self):
+        seen = self.observe(matched_marker_lines=1)
+        self.assertEqual(seen.unknown, ["ci_job_evidence_incomplete_or_noncomplete"])
+        self.assertEqual((seen.review, seen.changes), ([], []))
+
+    def test_clean_report_stays_clean_and_bad_count_is_invalid(self):
+        self.assertEqual(self.observe().unknown, [])
+        for bad in (-1, True, "1"):
+            with self.subTest(bad=bad), self.assertRaises(health.HealthInputError):
+                self.observe(matched_marker_lines=bad)
+
+
+class ExpectedPairTests(unittest.TestCase):
+    def test_stale_report_does_not_taint_matching_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stale = Path(tmp) / "stale.json"
+            report = json.loads((EXAMPLES / "tests.json").read_text())
+            report["caller_labels"]["candidate_revision"] = "c" * 40
+            stale.write_text(json.dumps(report))
+            supplied = [("tests", str(EXAMPLES / "tests.json")), ("tests", str(stale))]
+            def provenance(revisions):
+                rows = health.summarize(supplied, ["tests", "tests"], same_scope=True, revisions=revisions)["rows"]
+                return {row["slot"]: row["provenance"] for row in rows}
+            self.assertEqual(provenance((BASE, HEAD)), {1: "recorded_match", 2: "recorded_mismatch"})
+            self.assertEqual(provenance(None), {1: "recorded_mismatch", 2: "recorded_mismatch"})
 
 
 if __name__ == "__main__":

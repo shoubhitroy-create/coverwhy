@@ -297,6 +297,46 @@ class DatabaseTest(unittest.TestCase):
         self.assertNotIn("idx_items_tag", json.dumps(result))
         self.assertIn("idx_items_tag", json.dumps(schema_report(a, b, show=True)))
 
+    def test_native_sqlite_default_text_change_is_reported_without_the_text(self):
+        def export(default):
+            return sqlite_export(f"CREATE TABLE items(id INTEGER, state TEXT{default});", ["items"])
+        a, b = export(" DEFAULT 'PRIVATE_ONE'"), export(" DEFAULT 'PRIVATE_TWO'")
+        result = schema_report(a, b)
+        self.assertEqual(codes(result), {("column_metadata_changed", "review")})
+        shown = schema_report(a, b, show=True)
+        for text in (json.dumps(result), json.dumps(shown), repr(db.parse_schema(json.dumps(a).encode()))):
+            self.assertNotIn("PRIVATE_", text)
+        self.assertEqual(schema_report(a, a)["findings"], [])
+        # Spelling differences are changes of the declaration, not of its meaning.
+        spaced = schema_report(export(" DEFAULT (1+1)"), export(" DEFAULT (1 + 1)"))
+        self.assertEqual(codes(spaced), {("column_metadata_changed", "review")})
+        self.assertIn("may be equivalent", json.dumps(spaced))
+        # Adding or dropping a default stays one finding with its original wording.
+        dropped = schema_report(a, export(""))["findings"]
+        self.assertEqual(len(dropped), 1)
+        self.assertIn("Default presence", json.dumps(dropped))
+
+    def test_native_sqlite_column_order_change_is_a_review_observation(self):
+        def export(columns):
+            return sqlite_export(f"CREATE TABLE items({columns});", ["items"])
+        base = export("a TEXT DEFAULT 'PRIVATE_ONE', b TEXT")
+        changed = ("column_order_changed", "review")
+        result = schema_report(base, export("b TEXT, a TEXT DEFAULT 'PRIVATE_ONE'"))
+        self.assertEqual(codes(result), {changed})
+        self.assertEqual(result["finding_counts"]["review"], 1)
+        self.assertNotIn("PRIVATE_", json.dumps(result))
+        # The recorded position counts, not the order of the saved rows.
+        shuffled = copy.deepcopy(base)
+        shuffled["tables"][0]["table_xinfo"].reverse()
+        self.assertEqual(schema_report(base, shuffled)["findings"], [])
+        # Adding or dropping a column does not reorder the shared ones.
+        wider = export("c TEXT, a TEXT DEFAULT 'PRIVATE_ONE', d TEXT, b TEXT")
+        for left, right in ((base, wider), (wider, base)):
+            self.assertNotIn(changed, codes(schema_report(left, right)))
+        # The explicit format records no positions, so list order is not evidence.
+        self.assertEqual(schema_report(schema(table(columns=[col("a"), col("b")])),
+                                       schema(table(columns=[col("b"), col("a")])))["findings"], [])
+
     def test_native_sqlite_expression_partial_index_and_generated_metadata(self):
         a = sqlite_export("""
             CREATE TABLE items(id INTEGER PRIMARY KEY, tag TEXT, generated TEXT GENERATED ALWAYS AS (tag) VIRTUAL);
