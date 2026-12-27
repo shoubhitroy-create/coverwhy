@@ -426,6 +426,21 @@ class _LineMapper:
                 return old_ln + d
         return None
 
+    def map_new_to_old(self, new_ln: int) -> Optional[int]:
+        if new_ln >= self._tail_old_start + self._tail_delta:
+            return new_ln - self._tail_delta
+        lo, hi = 0, len(self._segments) - 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            s, e, d = self._segments[mid]
+            if new_ln < s + d:
+                hi = mid - 1
+            elif new_ln >= e + d:
+                lo = mid + 1
+            else:
+                return new_ln - d
+        return None
+
 
 def _file_headers(
     lines: List[str], idx: int, prefixes: Tuple[str, str] = ("a/", "b/"),
@@ -907,6 +922,23 @@ def _compare_existing_lines(
     return newly_covered, lost_coverage, newly_excluded, no_longer_excluded
 
 
+def _measurement_changes(base_fl: FileLines, head_fl: FileLines, mapper: _LineMapper) -> Tuple[List[dict], List[dict]]:
+    """Unchanged source lines that only one of the two reports measured or excluded."""
+    base_lines = sorted(base_fl.executed | base_fl.missing | base_fl.excluded)
+    head_lines = sorted(head_fl.executed | head_fl.missing | head_fl.excluded)
+    left = [
+        {"old_line": old, "new_line": new, "status": _classify_line(old, base_fl)}
+        for old in base_lines
+        if (new := mapper.map_old_to_new(old)) is not None and _classify_line(new, head_fl) is None
+    ]
+    entered = [
+        {"old_line": old, "new_line": new, "status": _classify_line(new, head_fl)}
+        for new in head_lines
+        if (old := mapper.map_new_to_old(new)) is not None and _classify_line(old, base_fl) is None
+    ]
+    return left, entered
+
+
 def _candidate_source(
     root: Path, new_key: str, hunks: Tuple[Hunk, ...], h_fl: FileLines,
     added_lines: List[Tuple[int, str]], source_warnings: List[str],
@@ -1144,15 +1176,18 @@ def _file_row(
         warnings.append(f"{path}: a bare carriage return is a line break to Python but not to Git; "
                         "line identities in this file are not proven, so changed lines are unmapped")
     existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
+    measurement: Tuple[List[dict], List[dict]] = ([], [])
     if shifted:
         changed = sorted(n for hunk in hunks for n, _ in hunk.added_lines)
         base_identity = head_identity = None
     if base_identity is not None and head_identity is not None and status != "copied" and not withheld:
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
         existing = _compare_existing_lines(base_identity, head_identity, mapper)
-    if status in ("unchanged", "mode-only") and not any(existing):
-        if before == after or (base_covered_count is None and head_covered_count is None):
-            return None
+        # Ambiguous legacy lines were removed above; they did not leave the report.
+        if base_covered_count is None and head_covered_count is None:
+            measurement = _measurement_changes(base_identity, head_identity, mapper)
+    if status in ("unchanged", "mode-only") and not any(existing) and not any(measurement) and before == after:
+        return None
     return {
         "file": path,
         "old_path": old_path,
@@ -1172,6 +1207,8 @@ def _file_row(
         "existing_lost_coverage": existing[1],
         "newly_excluded": existing[2],
         "no_longer_excluded": existing[3],
+        "no_longer_measured": measurement[0],
+        "newly_measured": measurement[1],
         **_deleted_lines(hunks, base_identity, status),
     }
 
@@ -1198,6 +1235,7 @@ def _summarize_rows(rows: List[dict], withheld: bool = False) -> dict:
         **{key: totals[key] for key in changed},
         "changed_line_coverage_pct": pct,
         **{key: totals[key] for key in existing},
+        **{key: sum(len(row[key]) for row in rows) for key in ("no_longer_measured", "newly_measured")},
     }
 
 
@@ -1410,6 +1448,22 @@ def evaluate_python_diff_thresholds(
     return _check_pair_thresholds(report, min_cov, max_drop)
 
 
+def _measurement_text(report: dict) -> str:
+    """Explain lines that moved the totals without any change to their source."""
+    parts = []
+    for key, label in (("no_longer_measured", "no longer measured"), ("newly_measured", "newly measured")):
+        lines = [line for row in report["files"] for line in row.get(key, ())]
+        if lines:
+            counts = ", ".join(f"{count} {status}" for status in ("covered", "missed", "excluded")
+                               if (count := sum(line["status"] == status for line in lines)))
+            parts.append(f"{len(lines)} {label} ({counts})")
+    if not parts:
+        return ""
+    return (f"Lines the patch did not change: {', '.join(parts)}. This moves the totals but is not by itself lost or gained "
+            "coverage. Check that both runs used the same coverage.py version, configuration and Python options "
+            "(-O removes assert statements); an edit inside a multi-line statement can also do this.")
+
+
 def _fmt_line_list(items: List[int]) -> str:
     return ", ".join(str(x) for x in items)
 
@@ -1465,6 +1519,8 @@ def render_python_diff(report: dict) -> None:
         "Deleted lines: "
         f"{s['deleted_covered']} covered, {s['deleted_missed']} missed, {s['deleted_excluded']} excluded"
     )
+    if _measurement_text(report):
+        print(_measurement_text(report))
     if report["renamed_files"]:
         print("Renamed files:")
         for item in report["renamed_files"]:
@@ -1499,6 +1555,10 @@ def render_python_diff(report: dict) -> None:
             print(f"    newly excluded: {_fmt_pair_list(row['newly_excluded'])}")
         if row["no_longer_excluded"]:
             print(f"    no longer excluded: {_fmt_pair_list(row['no_longer_excluded'])}")
+        if row["no_longer_measured"]:
+            print(f"    no longer measured: {_fmt_pair_list(row['no_longer_measured'])}")
+        if row["newly_measured"]:
+            print(f"    newly measured: {_fmt_pair_list(row['newly_measured'])}")
         if row["deleted_covered"] or row["deleted_missed"] or row["deleted_excluded"]:
             print(
                 f"    deleted: {len(row['deleted_covered'])} covered, "
@@ -1541,6 +1601,8 @@ def render_python_diff_html(report: dict) -> str:
         parts.append(
             f'<p class="notice">{s["changed_unmapped"]} changed line(s) are unmapped and are not counted as covered.</p>'
         )
+    if _measurement_text(report):
+        parts.append(f'<p class="notice">{_html_escape(_measurement_text(report))}</p>')
     for warn in report["source_warnings"]:
         parts.append(f'<p class="notice">{_html_escape(warn)}</p>')
     if report["files"]:
