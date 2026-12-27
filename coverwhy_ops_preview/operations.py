@@ -36,13 +36,19 @@ def compensation(d,r):
 def read_handoff(d,r):
     shape(d,"start","end","accepted_endpoints","readiness_intervals")
     start,end=interval(d["start"],d["end"]);accepted=distinct(d["accepted_endpoints"]);require(accepted,"Declare accepted read endpoints.")
-    spans=[]
+    spans=[];ready={};down=[]
     for pos,row in enumerate(rows(d["readiness_intervals"],"endpoint","start","end","ready"),1):
         endpoint=token(row["endpoint"]);a,b=interval(row["start"],row["end"])
         state=nullable(row["ready"],boolean)
         if endpoint not in accepted:continue
-        if state is True and max(a,start)<min(b,end):spans.append((max(a,start),min(b,end)))
+        clipped=max(a,start),min(b,end)
+        if state is True and clipped[0]<clipped[1]:
+            spans.append(clipped);ready.setdefault(endpoint,[]).append(clipped)
+        elif state is False and clipped[0]<clipped[1]:down.append((pos,endpoint,clipped))
         elif state is None:r.unknown("read-cutover-endpoint-readiness-unverified",pos)
+    for pos,endpoint,span in down:
+        if any(overlap(span,other) for other in ready.get(endpoint,())):
+            r.unknown("read-cutover-endpoint-readiness-contradictory",pos)
     cursor=start;gap=0
     for a,b in sorted(spans):
         if a>cursor:gap+=a-cursor
