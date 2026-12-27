@@ -114,6 +114,15 @@ class UnlistedScopes(Review):
                 self.counts("subprocess-shell-keyword", text.format("None"), text.format(call),
                             status="limited_evidence", unresolved_before=0, unresolved_after=1)
 
+    def test_lambda_and_declaration_header_outside_functions(self):
+        call = "subprocess.run(c, shell=True)"
+        for text in ("run = lambda c: {}\n", "class C:\n    run = lambda c: {}\n", "if x:\n    run = [lambda c: {}]\n",
+                     "def f(a={}): pass\n", "@register({})\ndef f(): pass\n", "class C(make({})): pass\n",
+                     "class C:\n    @register(lambda c: {})\n    def f(self): pass\n"):
+            with self.subTest(text):
+                self.counts("subprocess-shell-keyword", text.format("None"), text.format(call),
+                            status="limited_evidence", unresolved_before=0, unresolved_after=1)
+
     def test_nested_handlers_and_mutable_defaults(self):
         text = "def deco(fn):\n    def inner(x={}):\n        try: fn()\n        except {}\n    return inner\n"
         for workflow, before, after in (("empty-exception-handlers", ("None", "ValueError: raise"), ("None", "ValueError: pass")),
