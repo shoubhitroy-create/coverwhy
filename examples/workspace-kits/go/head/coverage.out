@@ -1,0 +1,4 @@
+mode: set
+example.org/price/price.go:4.2,4.13 1 1
+example.org/price/price.go:5.3,6.1 1 1
+example.org/price/price.go:7.2,7.16 1 1
