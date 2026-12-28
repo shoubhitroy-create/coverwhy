@@ -1,0 +1,4 @@
+2026-01-01T10:00:00Z ##[group]Test
+2026-01-01T10:00:01Z Collected 18 tests
+2026-01-01T10:00:03Z FAILED tests/test_demo.py::test_previous
+2026-01-01T10:00:06Z ##[endgroup]
