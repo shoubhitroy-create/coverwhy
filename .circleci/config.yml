@@ -1,0 +1,40 @@
+version: 2.1
+jobs:
+  native-apple-silicon:
+    macos:
+      xcode: '27.3'
+    resource_class: m4pro.medium
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - checkout
+      - run:
+          name: Verify native Apple Silicon and provision test tools
+          command: |
+            set -euo pipefail
+            test "$(uname -s)" = Darwin
+            test "$(uname -m)" = arm64
+            sw_vers
+            if ! command -v python3.12 >/dev/null; then brew install python@3.12; fi
+            if ! command -v go >/dev/null; then brew install go; fi
+            python3.12 -c 'import platform,sys; assert platform.machine()=="arm64" and sys.version_info[:2]==(3,12); print(sys.version,platform.machine())'
+            go version
+      - run:
+          name: Exact v0.8.0 native source, full tests, wheel and sdist audit
+          no_output_timeout: 15m
+          command: |
+            set -euo pipefail
+            mkdir -p native-receipts
+            trap 'find .circleci -maxdepth 1 -name "CoverWhy-mac-arm-py12-*.tar.gz" -exec cp {} native-receipts/ \;' EXIT
+            bash .circleci/run-native-mac.sh python3.12
+      - store_artifacts:
+          path: native-receipts
+          destination: native-verification
+workflows:
+  verification-only:
+    jobs:
+      - native-apple-silicon:
+          filters:
+            branches:
+              only: circleci-project-setup
