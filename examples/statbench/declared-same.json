@@ -1,4 +1,0 @@
-{
-  "before": {"benchmark":"demo workload", "cpu":"fixture CPU", "toolchain":"fixture toolchain", "config":"fixture config"},
-  "after": {"benchmark":"demo workload", "cpu":"fixture CPU", "toolchain":"fixture toolchain", "config":"fixture config"}
-}

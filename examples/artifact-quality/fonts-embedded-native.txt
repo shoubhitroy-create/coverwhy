@@ -1,3 +1,0 @@
-name                                 type              encoding         emb sub uni object ID
------------------------------------- ----------------- ---------------- --- --- --- ---------
-AAAAAA+DejaVuSans                    TrueType          WinAnsi          yes yes yes      6  0

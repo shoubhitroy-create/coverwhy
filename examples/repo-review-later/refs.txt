@@ -1,5 +1,0 @@
-8ee994df9d15ac6e3918544d7f8b90add706ccec refs/heads/main
-4d34676beb052ff233fd62e4fb782729d6181e2b refs/heads/new-series
-e34e0fc74251523edbdecf4cf83f079bf55622fc refs/heads/old-series
-85c6ae5c425cdb078b28d7d4a27b4dcfe67560aa refs/heads/shared
-8ee994df9d15ac6e3918544d7f8b90add706ccec refs/tags/shared

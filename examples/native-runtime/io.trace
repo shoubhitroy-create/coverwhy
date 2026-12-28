@@ -1,4 +1,0 @@
-101 write(3, "PRIVATE_CANARY_PAYLOAD", 22) = 4
-101 read(5, "x", 4) = 1
-101 read(5, "", 4) = 0
-101 +++ exited with 0 +++

@@ -1,6 +1,0 @@
-{
-  "schema": "coverwhy-ops-dns-cutover-ttl-v1",
-  "last_old_publication": 100,
-  "previous_ttl_seconds": 60,
-  "planned_old_endpoint_retirement": 140
-}

@@ -1,9 +1,0 @@
-2026-01-03T10:00:00Z ##[group]Attempt 1
-2026-01-03T10:00:01Z OSError: [Errno 28] No space left on device
-2026-01-03T10:00:02Z Process completed with exit code 1.
-2026-01-03T10:00:03Z ##[warning]Attempt 1 failed. Reason: local operation failed
-2026-01-03T10:00:04Z ##[endgroup]
-2026-01-03T10:00:05Z ##[group]Attempt 2
-2026-01-03T10:00:06Z Process completed with exit code 0.
-2026-01-03T10:00:07Z Command completed after 2 attempt(s).
-2026-01-03T10:00:08Z ##[endgroup]

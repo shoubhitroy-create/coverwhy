@@ -1,8 +1,0 @@
-{
-  "schema_version": 1,
-  "entries": [
-    {"scanner":"trivy","target":{"artifact_type":"filesystem","class":"lang-pkgs","type":"npm","target":"lock.json"},"package":{"ecosystem":"npm","name":"sample-new","package_path":"","purl":""},"installed_version":"3.0","advisory_id":"DEMO-NEW-A","expires_on":"2027-01-31","reason":"Example temporary exception for review demonstration only"},
-    {"scanner":"trivy","target":{"artifact_type":"filesystem","class":"lang-pkgs","type":"npm","target":"lock.json"},"package":{"ecosystem":"npm","name":"sample-next","package_path":"","purl":""},"installed_version":"4.0","advisory_id":"DEMO-NEW-B","expires_on":"2026-12-01","reason":"Example expired review exception"},
-    {"scanner":"trivy","target":{"artifact_type":"filesystem","class":"lang-pkgs","type":"npm","target":"lock.json"},"package":{"ecosystem":"npm","name":"sample-removed","package_path":"","purl":""},"installed_version":"2.0","advisory_id":"DEMO-BASE-ONLY","expires_on":"2027-02-01","reason":"Example unmatched exception"}
-  ]
-}

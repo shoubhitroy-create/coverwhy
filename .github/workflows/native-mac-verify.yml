@@ -1,0 +1,87 @@
+name: CoverWhy exact-source macOS 26 verification (no release)
+
+# Verification-only branch; always check out the published PR head by SHA.
+on:
+  push:
+    branches: ['qa-only/native-macos26-03bbd6f-do-not-merge']
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_COMMIT: '03bbd6fea52b22c6df9cc5a238d725acfea7bbe8'
+  CANDIDATE_TREE: '992a913ae1f39755d9e9d7f5621a574325c2c34d'
+  CANDIDATE_VERSION: '0.8.0rc1'
+  PRODUCTION_COMMIT: '72a64174f54247a3010110ca83d4dd5bfcc5cd9a'
+  PRODUCTION_VERSION: '0.7.2'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONIOENCODING: utf-8
+  # Prevent a Windows checkout from silently changing tested blob bytes.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+
+jobs:
+  verify:
+    name: release-cell/${{ matrix.cell }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cell: mac-intel-py12, runner: macos-26-intel, python: '3.12'}
+          - {cell: mac-intel-py13, runner: macos-26-intel, python: '3.13'}
+          - {cell: mac-arm-py12, runner: macos-26, python: '3.12'}
+    env:
+      CELL: ${{ matrix.cell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '03bbd6fea52b22c6df9cc5a238d725acfea7bbe8'
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Use a real temporary folder on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Verify exact candidate and native runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py candidate --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+      - name: Install verification tools (not product runtime dependencies)
+        shell: bash
+        run: python -m pip install --quiet coverage 'setuptools>=77' wheel build twine
+      - name: Run full source suite
+        shell: bash
+        run: python -m unittest -v
+      - name: Check local artifact builds and offline installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py artifacts --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+      - name: Recheck exact candidate and public pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          python release_preflight.py candidate --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
+            --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
+            --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+
+      - name: Native pytest and gotestsum producer checks (Apple silicon)
+        if: matrix.cell == 'mac-arm-py12'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pytest==8.4.2
+          go install gotest.tools/gotestsum@v1.13.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          python tests/triage_native.py pytest "$RUNNER_TEMP/pytest-reports"
+          python tests/triage_native.py gotestsum "$RUNNER_TEMP/gotestsum-reports"

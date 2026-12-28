@@ -1,4 +1,0 @@
-docs.py:2 in public function `introduced`:
-        D103: Missing docstring in public function
-docs.py:4 in public function `existing`:
-        D103: Missing docstring in public function

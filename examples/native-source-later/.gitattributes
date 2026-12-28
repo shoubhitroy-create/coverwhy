@@ -1,6 +1,0 @@
-# Preserve native text receipt bytes and producer whitespace exactly.
-macros-*.txt -text -diff
-layout-*.txt -text -diff
-stack-*.txt -text
-vector-*.txt -text
-*.bin -text -diff

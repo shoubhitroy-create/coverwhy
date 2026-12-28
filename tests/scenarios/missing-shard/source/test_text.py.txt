@@ -1,9 +1,0 @@
-from app.text import greet, shout
-
-
-def test_greet():
-    assert greet("x") == "hi x"
-
-
-def test_shout():
-    assert shout("") == "HI"

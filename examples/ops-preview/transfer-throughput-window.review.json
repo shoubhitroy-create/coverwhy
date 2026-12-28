@@ -1,6 +1,0 @@
-{
-  "schema": "coverwhy-ops-transfer-throughput-window-v1",
-  "bytes": 1000000,
-  "available_seconds": 50,
-  "usable_bits_per_second": 100000
-}

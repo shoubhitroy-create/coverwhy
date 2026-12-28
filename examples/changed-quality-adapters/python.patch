@@ -1,7 +1,0 @@
-diff --git a/x.py b/x.py
---- a/x.py
-+++ b/x.py
-@@ -1,2 +1,3 @@
- a=1
-+b=missing_new
- c=missing_old

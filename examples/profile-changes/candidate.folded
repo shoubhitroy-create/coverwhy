@@ -1,4 +1,0 @@
-request;parse 60
-request;query;wait 40
-request;serialize 40
-request;revalidate;query;wait 60

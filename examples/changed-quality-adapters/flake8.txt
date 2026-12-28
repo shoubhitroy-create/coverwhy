@@ -1,5 +1,0 @@
-x.py:1:2: E225 missing whitespace around operator
-x.py:2:2: E225 missing whitespace around operator
-x.py:2:3: F821 undefined name 'missing_new'
-x.py:3:2: E225 missing whitespace around operator
-x.py:3:3: F821 undefined name 'missing_old'

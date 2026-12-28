@@ -1,6 +1,0 @@
-Found 1 usable report(s).
-- target/surefire-reports/TEST-PriceTest.xml (junit, tests)
-Run history unknown. Save these reports separately before the next change. Then run python -m coverwhy_workspace pair BASE HEAD.
-Structural matches only. Verify revisions, test selection, roots, runner settings and complete shards before comparing.
-exact: target/surefire-reports/TEST-PriceTest.xml -> target/surefire-reports/TEST-PriceTest.xml (same relative path, format, unit and mode)
-  coverwhy-tests -- examples/workspace-kits/java/base/target/surefire-reports/TEST-PriceTest.xml examples/workspace-kits/java/head/target/surefire-reports/TEST-PriceTest.xml

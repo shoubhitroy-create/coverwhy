@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<checkstyle version="4.3">
-	<file name="sources/sample.js">
-		<error line="2" column="9" severity="warning" message="&apos;unused&apos; is defined but never used." source="jshint.W098" />
-		<error line="3" column="12" severity="warning" message="&apos;definitelyUndefined&apos; is not defined." source="jshint.W117" />
-	</file>
-</checkstyle>

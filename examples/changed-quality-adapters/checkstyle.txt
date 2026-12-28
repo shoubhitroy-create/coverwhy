@@ -1,5 +1,0 @@
-Starting audit...
-[ERROR] /tmp/cw-quality-adapter-native/project/Example.java:2:10: '=' is not preceded with whitespace. [WhitespaceAround]
-[ERROR] /tmp/cw-quality-adapter-native/project/Example.java:3:10: '=' is not preceded with whitespace. [WhitespaceAround]
-[ERROR] /tmp/cw-quality-adapter-native/project/Example.java:4:10: '=' is not preceded with whitespace. [WhitespaceAround]
-Audit done.

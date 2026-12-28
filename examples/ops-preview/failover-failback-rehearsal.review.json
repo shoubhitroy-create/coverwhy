@@ -1,8 +1,0 @@
-{
-  "schema": "coverwhy-ops-failover-failback-rehearsal-v1",
-  "planned_target": "PrivateFixture-backup",
-  "observed_target": "PrivateFixture-backup",
-  "failover_outcome": "pass",
-  "failback_required": true,
-  "failback_outcome": "unknown"
-}

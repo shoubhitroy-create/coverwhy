@@ -1,3 +1,0 @@
-2026-01-01T00:01:10Z ##[group]Test
-2026-01-01T00:01:12Z Tests completed
-2026-01-01T00:01:13Z ##[endgroup]

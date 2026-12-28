@@ -1,9 +1,0 @@
-{
-  "schema": "coverwhy-ops-certificate-cutover-window-v1",
-  "cutover": 150,
-  "minimum_overlap": 50,
-  "old_not_after": 200,
-  "new_not_before": 100,
-  "new_not_after": 1000,
-  "old_not_before": 50
-}

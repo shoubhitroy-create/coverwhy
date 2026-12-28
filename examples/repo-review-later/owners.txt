@@ -1,4 +1,0 @@
-* @synthetic-owner
-/docs/ @synthetic-docs
-/docs/unassigned.md
-*.py @synthetic-python
