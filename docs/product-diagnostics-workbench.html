@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; img-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>CoverWhy local diagnostics workbench</title>
+<link rel="stylesheet" href="product-workbench/workbench.css">
+<script defer src="product-workbench/catalog.js"></script>
+<script defer src="product-workbench/samples.js"></script>
+<script defer src="product-workbench/pr-catalog.js"></script>
+<script defer src="product-workbench/model.js"></script>
+<script defer src="product-workbench/workbench.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to diagnostics</a>
+<header class="site-header">
+<div class="shell header-inner">
+  <a class="brand" href="index.html"><span aria-hidden="true" class="brand-icon">CW</span><span>CoverWhy</span></a>
+  <span class="header-note">Source preview · offline</span>
+</div>
+</header>
+<main id="main" tabindex="-1" class="shell">
+  <section class="intro" aria-labelledby="title">
+    <div class="eyebrow">Evidence, not a verdict on your code</div>
+    <h1 id="title">Understand what changed.</h1>
+    <p class="lede">Open a saved CoverWhy diagnostic and see the useful observations first. Compare compatible CI marker summaries, inspect the details, and prepare a private summary to share only after reviewing it.</p>
+    <p class="trust"><strong>Local-only.</strong> Files are read in this browser. No upload, tracking, network calls, or automatic writes. Counts may still reveal private information.</p>
+  </section>
+  <section class="sample-panel" aria-labelledby="samples-heading">
+    <div>
+      <h2 id="samples-heading">Try without a file</h2>
+      <p>These demonstrations are synthetic, not real project results.</p>
+    </div>
+    <div class="button-group">
+      <button type="button" id="sample-single">CI diagnosis</button>
+      <button type="button" id="sample-pair">Two CI diagnoses</button>
+      <button type="button" id="sample-comparison">Saved CI comparison</button>
+      <button type="button" id="sample-config">Configuration drift</button>
+      <button type="button" id="sample-pr">PR evidence</button>
+    </div>
+  </section>
+  <section aria-labelledby="load-heading">
+    <div class="section-heading"><span class="step" aria-hidden="true">1</span><h2 id="load-heading">Open saved evidence</h2></div>
+    <p id="accepted">Accepted JSON: CoverWhy CI log diagnosis/comparison v1, minimized CI support v1, configuration-contract report v1, and the supported PR-health v1 structure. Maximum 512 KiB per file. The type is checked from the content, not the file name.</p>
+    <div class="slots">
+      <section class="slot" aria-labelledby="primary-heading">
+        <div class="slot-head"><h3 id="primary-heading">Primary report</h3><button type="button" class="quiet" id="a-clear">Clear primary</button></div>
+        <div class="drop" id="a-drop" aria-labelledby="a-drop-heading" aria-describedby="accepted">
+          <p id="a-drop-heading" class="drop-title">Drop one saved file here</p>
+          <label for="a-file">Choose primary report file</label>
+          <input id="a-file" type="file" aria-describedby="accepted" accept=".json,.log,.txt,.out,.info,.xml">
+          <label class="checkline"><input id="a-raw" type="checkbox"> Allow narrow plain-text CI log scan for primary report</label>
+        </div>
+        <p id="a-status" class="load-status" role="status" aria-live="polite">No report selected.</p>
+        <div id="a-view" class="report" aria-label="Primary diagnostic results"></div>
+      </section>
+      <section class="slot" aria-labelledby="secondary-heading">
+        <div class="slot-head"><h3 id="secondary-heading">Secondary report <span class="muted">(optional)</span></h3><button type="button" class="quiet" id="b-clear">Clear secondary</button></div>
+        <div class="drop" id="b-drop" aria-labelledby="b-drop-heading" aria-describedby="accepted">
+          <p id="b-drop-heading" class="drop-title">Drop one saved file here</p>
+          <label for="b-file">Choose secondary report file</label>
+          <input id="b-file" type="file" aria-describedby="accepted" accept=".json,.log,.txt,.out,.info,.xml">
+          <label class="checkline"><input id="b-raw" type="checkbox"> Allow narrow plain-text CI log scan for secondary report</label>
+        </div>
+        <p id="b-status" class="load-status" role="status" aria-live="polite">No report selected.</p>
+        <div id="b-view" class="report" aria-label="Secondary diagnostic results"></div>
+      </section>
+    </div>
+    <details class="hint">
+      <summary>What if I have raw coverage, test XML, or a detailed CI log?</summary>
+      <p>Use the <a href="index.html">existing offline coverage and test report page</a> for its supported raw report formats. It has its own limits. This workbench does not duplicate those parsers.</p>
+      <p>The optional raw-log quick scan recognizes five fixed marker families in supported plain ASCII text. Formatted, annotated, timestamped, binary, oversized, and unsupported logs need the full local CLI. For example:</p>
+      <pre><code>python -m coverwhy_logs diagnose saved.log --json
+python -m coverwhy_logs compare baseline.log candidate.log --json
+python -m coverwhy_config_contract check contract.json example.env --json</code></pre>
+      <p>Run these in a source checkout containing the experimental modules, then choose the saved JSON output here. Unknown raw reports are not silently interpreted.</p>
+    </details>
+  </section>
+  <section class="panel comparison-panel" aria-labelledby="compare-heading">
+    <div class="section-heading"><span class="step" aria-hidden="true">2</span><h2 id="compare-heading">Compare compatible summaries</h2></div>
+    <p>Two single CI summaries can be compared only within the same marker catalog and complete inspected scope. The browser cannot verify how the files were collected. Other reports can be viewed separately, but their local slots cannot be matched safely.</p>
+    <label class="checkline"><input id="attested" type="checkbox"> I confirm these are comparable job/step captures with the same logging scope and verbosity.</label>
+    <p id="compare-status" class="load-status" role="status" aria-live="polite">Open two compatible single CI summaries to compare.</p>
+    <div id="compare-view" class="report" aria-label="Compared diagnostic results"></div>
+  </section>
+  <section class="panel export-panel" aria-labelledby="export-heading">
+    <div class="section-heading"><span class="step" aria-hidden="true">3</span><h2 id="export-heading">Prepare a shareable summary</h2></div>
+    <p>Choose a report. Preview the exact bounded text first: original names, paths, raw lines, producer labels and timing line references are withheld. Numeric observations may still reveal internal activity. No summary is anonymous or an approval to merge.</p>
+    <div class="export-controls">
+      <label for="export-select">Report to summarize</label>
+      <select id="export-select"><option value="">No report available</option></select>
+      <button type="button" id="prepare-export" disabled>Prepare preview</button>
+    </div>
+    <div id="preview-panel" hidden>
+      <label for="preview">Exact local text preview (read only)</label>
+      <textarea id="preview" rows="11" readonly spellcheck="false"></textarea>
+      <div class="button-group"><button class="primary" type="button" id="download" disabled>Download reviewed text</button><button type="button" id="discard-preview">Discard preview</button></div>
+    </div>
+    <p id="export-status" class="load-status" role="status" aria-live="polite">Nothing will be downloaded automatically.</p>
+  </section>
+  <noscript><p class="trust">JavaScript is needed for local file interpretation. The existing coverage page and offline CLI remain separate options.</p></noscript>
+</main>
+<footer class="site-footer shell">
+  <p>CoverWhy experimental workbench · Advisory evidence only · No account required</p>
+  <p><a href="product-workbench-guide.md">Supported schemas and limits</a></p>
+</footer>
+</body>
+</html>

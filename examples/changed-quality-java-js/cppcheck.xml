@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<results version="2">
+    <cppcheck version="2.17.1"/>
+    <errors>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;unused&apos; is assigned a value that is never used." verbose="Variable &apos;unused&apos; is assigned a value that is never used." cwe="563" file0="sources/sample.cpp">
+            <location file="sources/sample.cpp" line="2" column="16"/>
+            <symbol>unused</symbol>
+        </error>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;anotherUnused&apos; is assigned a value that is never used." verbose="Variable &apos;anotherUnused&apos; is assigned a value that is never used." cwe="563" file0="sources/sample.cpp">
+            <location file="sources/sample.cpp" line="6" column="23"/>
+            <symbol>anotherUnused</symbol>
+        </error>
+    </errors>
+</results>

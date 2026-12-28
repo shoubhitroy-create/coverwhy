@@ -1,0 +1,35 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "jit-deoptimization-observations",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "events": [
+        {
+          "event_id": "private-e1",
+          "method_id": "private-method",
+          "compilation_id": "private-c1",
+          "reason": "guard"
+        }
+      ]
+    },
+    "after": {
+      "events": [
+        {
+          "event_id": "private-e2",
+          "method_id": "private-method",
+          "compilation_id": "private-c2",
+          "reason": "guard"
+        },
+        {
+          "event_id": "private-e3",
+          "method_id": "private-method",
+          "compilation_id": "private-c3",
+          "reason": "class_redefinition"
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

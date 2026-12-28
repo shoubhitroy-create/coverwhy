@@ -1,0 +1,32 @@
+diff --git a/one/src/shared/A.java b/one/src/shared/A.java
+index 2d63dc0..c8d0f65 100644
+--- a/one/src/shared/A.java
++++ b/one/src/shared/A.java
+@@ -2,9 +2,9 @@ package shared;
+ public class A {
+     static int f(boolean flag) {
+         if (flag) {
+-            return 1;
++            return 11;
+         }
+-        return 2;
++        return 22;
+     }
+     public static void main(String[] args) {
+         f(Boolean.parseBoolean(args[0]));
+diff --git a/two/src/shared/A.java b/two/src/shared/A.java
+index 49aebb7..7df1e96 100644
+--- a/two/src/shared/A.java
++++ b/two/src/shared/A.java
+@@ -2,9 +2,9 @@ package shared;
+ public class A {
+     static int f(boolean flag) {
+         if (flag) {
+-            return 3;
++            return 33;
+         }
+-        return 4;
++        return 44;
+     }
+     public static void main(String[] args) {
+         f(Boolean.parseBoolean(args[0]));

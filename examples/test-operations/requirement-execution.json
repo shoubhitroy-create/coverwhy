@@ -1,0 +1,25 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "requirement-execution",
+  "requirements": [
+    "PRIVATE_REQ_CANARY"
+  ],
+  "required_test_links": [
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test1"
+    },
+    {
+      "requirement": "PRIVATE_REQ_CANARY",
+      "test": "test2"
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "test1",
+      "outcome": "failed"
+    }
+  ],
+  "complete": false,
+  "same_revision": true
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "workflow": "foreign-references",
+  "complete": true,
+  "evidence": {
+    "parent_ids": [
+      "PRIVATE_INTEROP_CANARY"
+    ],
+    "child_references": [
+      "PRIVATE_INTEROP_CANARY",
+      "missing",
+      null
+    ],
+    "allow_null": false
+  }
+}

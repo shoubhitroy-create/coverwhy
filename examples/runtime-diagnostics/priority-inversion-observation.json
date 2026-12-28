@@ -1,0 +1,26 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "priority-inversion-observation",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "waits": [
+      {
+        "id": "private-w",
+        "waiter": "private-a",
+        "holder": "private-b",
+        "lock": "private-lock",
+        "wait_start_ms": 200,
+        "wait_end_ms": 500,
+        "held_start_ms": 0,
+        "held_end_ms": 400,
+        "waiter_effective_priority": 10,
+        "holder_effective_priority": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "workflow": "quantity-contract",
+  "complete": true,
+  "evidence": {
+    "unit_definitions": [
+      {
+        "name": "seconds",
+        "dimension": "time",
+        "factor_numerator": 1,
+        "factor_denominator": 1
+      },
+      {
+        "name": "milliseconds",
+        "dimension": "time",
+        "factor_numerator": 1,
+        "factor_denominator": 1000
+      }
+    ],
+    "pairs": [
+      {
+        "source_unit": "seconds",
+        "source_value": "2",
+        "target_unit": "milliseconds",
+        "target_value": "2"
+      }
+    ]
+  }
+}

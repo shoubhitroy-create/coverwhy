@@ -156,10 +156,11 @@ class TotalsThatDisagree(unittest.TestCase):
                       "the listed tests are used.", result["facts"])
         self.assertNotIn("no changes seen", " ".join(result["facts"]))
 
-    def test_equal_disagreement_on_both_sides_is_noted_without_caution(self):
+    def test_equal_disagreement_on_both_sides_requires_caution(self):
         report = '<testsuite name="s" tests="1">' + case("a") + case("b") + "</testsuite>"
         result = explain(compare(report, report))
-        self.assertEqual(result["severity"], "neutral")
+        self.assertEqual(result["severity"], "caution")
+        self.assertIn("test changes are uncertain", result["headline"])
         self.assertIn("A test report's own totals disagree with the tests it lists; "
                       "the listed tests are used.", result["facts"])
         self.assertNotIn("no changes seen", " ".join(result["facts"]))

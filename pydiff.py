@@ -2,7 +2,9 @@
 import ast
 import heapq
 import io
+import os
 import re
+import stat
 import tokenize
 from fractions import Fraction
 from pathlib import Path
@@ -426,6 +428,21 @@ class _LineMapper:
                 return old_ln + d
         return None
 
+    def map_new_to_old(self, new_ln: int) -> Optional[int]:
+        if new_ln >= self._tail_old_start + self._tail_delta:
+            return new_ln - self._tail_delta
+        lo, hi = 0, len(self._segments) - 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            s, e, d = self._segments[mid]
+            if new_ln < s + d:
+                hi = mid - 1
+            elif new_ln >= e + d:
+                lo = mid + 1
+            else:
+                return new_ln - d
+        return None
+
 
 def _file_headers(
     lines: List[str], idx: int, prefixes: Tuple[str, str] = ("a/", "b/"),
@@ -698,26 +715,95 @@ def _normalize_line_profile(
     return out
 
 
+def _linked_source(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _prevalidate_source_path(root: Path, relative: Path) -> None:
+    """Apply protected reader syntax/private/drive policy before metadata probes."""
+    from coverwhy_evidence_io import EvidenceIOError, _check_windows_drive, _lexical_path
+    from coverwhy_workspace.safeio import validate_root
+
+    selected = root / relative
+    windows = os.name == "nt"
+    try:
+        _lexical_path(selected, windows=windows)
+        target = validate_root(selected)
+        _lexical_path(target, windows=windows)
+        if windows:
+            _check_windows_drive(target)
+    except (EvidenceIOError, ValueError, OSError) as exc:
+        raise ValueError("candidate source failed bounded, unlinked source verification under --source-root") from exc
+
+
+def _checked_source_root(source_root: Path) -> Path:
+    """The caller chooses the root, but it must itself be a real directory."""
+    _prevalidate_source_path(source_root, Path("__coverwhy_source_probe__.py"))
+    try:
+        info = source_root.lstat()
+    except OSError as exc:
+        raise ValueError(f"--source-root is not a directory: {source_root}") from exc
+    if _linked_source(info):
+        raise ValueError("--source-root must not be a symbolic link or reparse point")
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"--source-root is not a directory: {source_root}")
+    # Ancestor aliases outside the explicitly selected root (such as macOS /var)
+    # are resolved as part of the caller's root choice; no report path is followed.
+    return source_root.resolve()
+
+
 def _safe_source_file(source_root: Path, rel_path: str) -> Optional[Path]:
     if not rel_path or rel_path.startswith("/") or "\x00" in rel_path:
         return None
-    # Reject Windows drive prefixes like C:/foo
+    # Reject Windows drive prefixes like C:/foo.
     if len(rel_path) >= 2 and rel_path[1] == ":" and rel_path[0].isalpha():
         return None
-    parts = Path(rel_path.replace("\\", "/")).parts
+    relative = Path(rel_path.replace("\\", "/"))
+    if relative.anchor or (os.name == "nt" and ":" in str(relative)):
+        return None
+    parts = relative.parts
     if any(p == ".." for p in parts):
         raise ValueError(f"unsafe path traversal in diff/report path {rel_path!r} relative to --source-root")
-    root_resolved = source_root.resolve()
-    candidate = (root_resolved / Path(*parts)).resolve()
-    try:
-        candidate.relative_to(root_resolved)
-    except ValueError as exc:
-        raise ValueError(
-            f"path {rel_path!r} resolves outside --source-root {str(source_root)!r}"
-        ) from exc
-    if not candidate.is_file():
+    _prevalidate_source_path(source_root, relative)
+    root_resolved = _checked_source_root(source_root)
+    candidate = root_resolved
+    for i, part in enumerate(parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            return None
+        if _linked_source(info):
+            # Even an in-root alias lacks a unique source identity. Never
+            # resolve the report-supplied link or inspect its destination.
+            raise ValueError(f"path {rel_path!r} contains a symbolic link or reparse point that may resolve outside --source-root")
+        if i < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            return None
+    if not parts or not stat.S_ISREG(info.st_mode):
         return None
+    if info.st_nlink != 1:
+        raise ValueError(f"path {rel_path!r} is not a single-link source file under --source-root")
     return candidate
+
+
+_MAX_SOURCE_BYTES = 8 * 1024 * 1024
+
+
+def _read_source_bytes(root: Path, path: str) -> Optional[bytes]:
+    """Read through the shared protected reader; prechecks are not authorization."""
+    from coverwhy_evidence_io import EvidenceIOError, read_selected_bytes
+
+    source = _safe_source_file(root, path)
+    if source is None:
+        return None
+    # Do not use the resolved path returned by the advisory static precheck.
+    # The original lexical root and path must be anchored and revalidated by
+    # the protected reader, including every ancestor and the opened handle.
+    selected = root / Path(path.replace("\\", "/"))
+    try:
+        return read_selected_bytes(selected, _MAX_SOURCE_BYTES)
+    except EvidenceIOError as exc:
+        raise ValueError("candidate source failed bounded, unlinked source verification under --source-root") from exc
 
 
 _BARE_CR = re.compile(rb"\r(?!\n|\Z)")
@@ -734,8 +820,8 @@ def _has_bare_cr(hunks: Tuple[Hunk, ...], root: Optional[Path], path: str) -> bo
         return False
     # A bare CR outside the hunks shifts the numbers too; only the source shows it.
     try:
-        source = _safe_source_file(root, path)
-        return source is not None and _BARE_CR.search(source.read_bytes()) is not None
+        raw = _read_source_bytes(root, path)
+        return raw is not None and _BARE_CR.search(raw) is not None
     except (OSError, ValueError):
         return False  # Reported where the source is read for mapping.
 
@@ -907,17 +993,35 @@ def _compare_existing_lines(
     return newly_covered, lost_coverage, newly_excluded, no_longer_excluded
 
 
+def _measurement_changes(base_fl: FileLines, head_fl: FileLines, mapper: _LineMapper) -> Tuple[List[dict], List[dict]]:
+    """Unchanged source lines that only one of the two reports measured or excluded."""
+    base_lines = sorted(base_fl.executed | base_fl.missing | base_fl.excluded)
+    head_lines = sorted(head_fl.executed | head_fl.missing | head_fl.excluded)
+    left = [
+        {"old_line": old, "new_line": new, "status": _classify_line(old, base_fl)}
+        for old in base_lines
+        if (new := mapper.map_old_to_new(old)) is not None and _classify_line(new, head_fl) is None
+    ]
+    entered = [
+        {"old_line": old, "new_line": new, "status": _classify_line(new, head_fl)}
+        for new in head_lines
+        if (old := mapper.map_new_to_old(new)) is not None and _classify_line(old, base_fl) is None
+    ]
+    return left, entered
+
+
 def _candidate_source(
     root: Path, new_key: str, hunks: Tuple[Hunk, ...], h_fl: FileLines,
     added_lines: List[Tuple[int, str]], source_warnings: List[str],
 ) -> Optional[str]:
     """Read the candidate and reject inconsistent patch or coverage coordinates."""
-    src_path = _safe_source_file(root, new_key)
-    if src_path is None:
-        source_warnings.append(f"{new_key}: source file not found under --source-root")
-        return None
     try:
-        with tokenize.open(str(src_path)) as stream:
+        raw = _read_source_bytes(root, new_key)
+        if raw is None:
+            source_warnings.append(f"{new_key}: source file not found under --source-root")
+            return None
+        encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+        with io.TextIOWrapper(io.BytesIO(raw), encoding=encoding, newline=None) as stream:
             src_text = stream.read()
     except (OSError, UnicodeError, SyntaxError) as exc:
         source_warnings.append(f"{new_key}: could not read source for multiline mapping ({exc})")
@@ -1041,11 +1145,85 @@ def _deleted_lines(hunks: Tuple[Hunk, ...], base: Optional[FileLines], status: s
     return result
 
 
+# Names found in most folders: alone they say nothing about two paths being one file.
+_COMMON_BASENAMES = frozenset({"__init__.py", "__main__.py", "conftest.py", "setup.py"})
+_MAX_PATH_PARTS = 256
+
+
+def _path_suffixes(path: str) -> List[Tuple[str, ...]]:
+    """Every trailing run of whole path components, longest first."""
+    parts = tuple(p for p in re.split(r"[\\/]", path) if p and p != ".")
+    return [parts[i:] for i in range(len(parts))] if len(parts) <= _MAX_PATH_PARTS else []
+
+
+def _possible_path_mismatches(
+    edited: List[str], measured: List[str], paths_match: bool,
+) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+    """Find edited patch files that may be a report file under another root.
+
+    Paths are related when one ends with all components of the other. Returns
+    ({report file: patch files} to withhold, {patch file: report files} to only
+    mention). Nothing is matched or renamed here.
+    """
+    edited_suffixes = {path: _path_suffixes(path) for path in edited}
+    measured_suffixes = {path: _path_suffixes(path) for path in measured}
+    whole_edited: Dict[Tuple[str, ...], List[str]] = {}
+    whole_measured: Dict[Tuple[str, ...], List[str]] = {}
+    for suffixes_of, whole in ((edited_suffixes, whole_edited), (measured_suffixes, whole_measured)):
+        for path, suffixes in suffixes_of.items():
+            if suffixes:
+                whole.setdefault(suffixes[0], []).append(path)
+    pairs = {(name, path) for path, suffixes in edited_suffixes.items()
+             for suffix in suffixes for name in whole_measured.get(suffix, ())}
+    pairs |= {(name, path) for name, suffixes in measured_suffixes.items()
+              for suffix in suffixes for path in whole_edited.get(suffix, ())}
+    names_per_edit: Dict[str, int] = {}
+    edits_per_name: Dict[str, int] = {}
+    for name, path in pairs:
+        names_per_edit[path] = names_per_edit.get(path, 0) + 1
+        edits_per_name[name] = edits_per_name.get(name, 0) + 1
+
+    withhold: Dict[str, List[str]] = {}
+    mention: Dict[str, List[str]] = {}
+    for name, path in sorted(pairs):
+        one, other = measured_suffixes[name], edited_suffixes[path]
+        shared = min(len(one), len(other))
+        if one[0] == other[0]:
+            certain = True  # Only the separators or a leading slash differ.
+        elif paths_match:
+            # Other patch paths match the report, so both use one root and these are
+            # most likely two files (for example src/pkg/a.py and old/src/pkg/a.py).
+            if shared == 1:
+                continue
+            # A match elsewhere cannot establish that every input came from
+            # the same report root. A unique multi-component suffix remains
+            # plausible even in mixed-root reports, so do not assert identity.
+            certain = names_per_edit[path] == edits_per_name[name] == 1
+        else:
+            certain = shared > 1 or (names_per_edit[path] == edits_per_name[name] == 1
+                                     and one[-1][0] not in _COMMON_BASENAMES)
+        if certain:
+            withhold.setdefault(name, []).append(path)
+        else:
+            mention.setdefault(path, []).append(name)
+    return withhold, {path: left for path, names in mention.items()
+                      if (left := [name for name in names if name not in withhold])}
+
+
+_PATH_REMEDY = ("make the paths match: run git diff --relative in the folder where coverage ran, "
+                "or write the reports with paths from the repository root (for backslashes, use --normalize-separators)")
+
+
+def _some(names: List[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
 def _file_row(
     path: Optional[str], old_path: Optional[str], status: str,
     base: Optional[FileLines], head: Optional[FileLines], warnings: List[str],
     root: Optional[Path], *, entry: Optional[DiffFile] = None,
     base_covered_count: Optional[int] = None, head_covered_count: Optional[int] = None,
+    withheld: bool = False,
 ) -> Optional[dict]:
     """Use one schema for patched files, mode changes and files outside the patch."""
     hunks = entry.hunks if entry is not None else ()
@@ -1073,15 +1251,18 @@ def _file_row(
         warnings.append(f"{path}: a bare carriage return is a line break to Python but not to Git; "
                         "line identities in this file are not proven, so changed lines are unmapped")
     existing: Tuple[List[dict], List[dict], List[dict], List[dict]] = ([], [], [], [])
+    measurement: Tuple[List[dict], List[dict]] = ([], [])
     if shifted:
         changed = sorted(n for hunk in hunks for n, _ in hunk.added_lines)
         base_identity = head_identity = None
-    if base_identity is not None and head_identity is not None and status != "copied":
+    if base_identity is not None and head_identity is not None and status != "copied" and not withheld:
         mapper = _validate_hunks_and_build_mapper(hunks, path or "<file>") if hunks else _LineMapper([], 1, 0)
         existing = _compare_existing_lines(base_identity, head_identity, mapper)
-    if status in ("unchanged", "mode-only") and not any(existing):
-        if before == after or (base_covered_count is None and head_covered_count is None):
-            return None
+        # Ambiguous legacy lines were removed above; they did not leave the report.
+        if base_covered_count is None and head_covered_count is None:
+            measurement = _measurement_changes(base_identity, head_identity, mapper)
+    if status in ("unchanged", "mode-only") and not any(existing) and not any(measurement) and before == after:
+        return None
     return {
         "file": path,
         "old_path": old_path,
@@ -1101,28 +1282,35 @@ def _file_row(
         "existing_lost_coverage": existing[1],
         "newly_excluded": existing[2],
         "no_longer_excluded": existing[3],
+        "no_longer_measured": measurement[0],
+        "newly_measured": measurement[1],
         **_deleted_lines(hunks, base_identity, status),
     }
 
 
-def _summarize_rows(rows: List[dict]) -> dict:
+_EXISTING_FIELDS = ("existing_newly_covered", "existing_lost_coverage", "newly_excluded", "no_longer_excluded")
+
+
+def _summarize_rows(rows: List[dict], withheld: bool = False) -> dict:
     changed = (
         "changed_covered", "changed_missed", "changed_excluded", "changed_unmapped",
         "changed_skipped_non_code",
     )
-    existing = (
-        "existing_newly_covered", "existing_lost_coverage",
-        "newly_excluded", "no_longer_excluded", "deleted_covered", "deleted_missed", "deleted_excluded",
-    )
-    totals = {field: sum(len(row[field]) for row in rows) for field in changed + existing}
-    measured = totals["changed_covered"] + totals["changed_missed"]
+    existing = _EXISTING_FIELDS + ("deleted_covered", "deleted_missed", "deleted_excluded")
+    totals: Dict[str, Optional[int]] = {field: sum(len(row[field]) for row in rows) for field in changed + existing}
+    covered = sum(len(row["changed_covered"]) for row in rows)
+    measured = covered + sum(len(row["changed_missed"]) for row in rows)
     pct = None
     if measured and not totals["changed_unmapped"]:
-        pct = float(100 * Fraction(totals["changed_covered"], measured))
+        pct = float(100 * Fraction(covered, measured))
+    if withheld:
+        # A total over only some of the files would read as "nothing was lost".
+        totals.update(dict.fromkeys(_EXISTING_FIELDS))
     return {
         **{key: totals[key] for key in changed},
         "changed_line_coverage_pct": pct,
         **{key: totals[key] for key in existing},
+        **{key: sum(len(row[key]) for row in rows) for key in ("no_longer_measured", "newly_measured")},
     }
 
 
@@ -1206,8 +1394,8 @@ def compare_python_diff(
     delta_pp = float(100 * (Fraction(y, m) - Fraction(x, n)))
 
     source_root_path = Path(source_root) if source_root is not None else None
-    if source_root_path is not None and not source_root_path.is_dir():
-        raise ValueError(f"--source-root is not a directory: {source_root_path}")
+    if source_root_path is not None:
+        _checked_source_root(source_root_path)
 
     exclude_tuple = tuple(p for p in exclude if p)
 
@@ -1215,6 +1403,8 @@ def compare_python_diff(
     handled_head_keys = set()
     renamed_files: List[dict] = []
     unmatched_diff_files: List[str] = []
+    unmatched_edits: List[str] = []
+    matched_binary: List[str] = []
     source_warnings: List[str] = []
     file_rows: List[dict] = []
 
@@ -1225,12 +1415,35 @@ def compare_python_diff(
         display_path = new_key if new_key is not None else old_key
         b_fl = base_files.get(old_key) if old_key is not None else None
         h_fl = head_files.get(new_key) if new_key is not None else None
-        # A copy introduces a destination. The source keeps its own history.
-        if b_fl is not None and old_key is not None and df.status != "copied":
+        # A copy introduces a destination. The source keeps its own history and counts.
+        # A binary entry does not say "copied", but a renamed source would be gone from head.
+        if df.status == "copied" or (df.status == "binary" and old_key != new_key and old_key in head_files):
+            b_fl = None
+        elif b_fl is not None and old_key is not None:
             handled_base_keys.add(old_key)
         if h_fl is not None and new_key is not None:
             handled_head_keys.add(new_key)
+        # An added, deleted, renamed or copied file cannot be one that both reports measure.
+        if b_fl is None and h_fl is None and new_key is not None and old_key == new_key and df.status in ("modified", "binary"):
+            unmatched_edits.append(new_key)
         if df.status == "binary":
+            if b_fl is None and h_fl is None:
+                continue
+            matched_binary.append(str(display_path))
+            if h_fl is not None:
+                source_warnings.append(
+                    f"{display_path}: the patch has no text for this measured file (Git calls it binary, for example because of "
+                    "a -diff or binary attribute), so its changed and existing lines are not classified. "
+                    "Regenerate the patch with: git diff --text"
+                )
+            row = _file_row(
+                display_path, old_key, df.status, b_fl, h_fl, source_warnings, None, entry=df,
+                base_covered_count=base_cc.get(old_key) if b_fl is not None and old_key is not None else None,
+                head_covered_count=head_cc.get(new_key) if h_fl is not None and new_key is not None else None,
+                withheld=True,
+            )
+            if row is not None:
+                file_rows.append(row)
             continue
         if df.status == "mode-only":
             if old_key != new_key:
@@ -1239,7 +1452,7 @@ def compare_python_diff(
             diff_code_files += 1
             if df.status == "renamed" and old_key is not None and new_key is not None:
                 renamed_files.append({"old_path": old_key, "new_path": new_key})
-            if b_fl is not None or h_fl is not None:
+            if b_fl is not None or h_fl is not None or (df.status == "copied" and old_key in base_files):
                 matched_diff_code_files += 1
             elif display_path is not None:
                 unmatched_diff_files.append(display_path)
@@ -1250,24 +1463,47 @@ def compare_python_diff(
         )
         if row is not None:
             file_rows.append(row)
+            if df.status == "copied" and h_fl is not None:
+                missed = h_fl.missing - {ln for hunk in df.hunks for ln, _ in hunk.added_lines}
+                if missed:
+                    source_warnings.append(
+                        f"{display_path}: this file is a copy of {old_key}. {len(missed)} missed line(s) copied without edits are "
+                        "new to the totals but are not counted as changed lines. To count the whole file as new, "
+                        "regenerate the patch with git diff -M instead of -C"
+                    )
 
     # Check all remaining files NOT in diff (catches unchanged-code swaps even on empty diffs!)
     remaining_keys = sorted((base_files.keys() - handled_base_keys) | (head_files.keys() - handled_head_keys))
+    in_both = [k for k in remaining_keys if k in base_files and k in head_files]
+    withheld, mentioned = _possible_path_mismatches(unmatched_edits, in_both, bool(matched_diff_code_files or matched_binary))
+    for key, edits in withheld.items():
+        source_warnings.append(f"{key}: the patch edits {_some(edits)}, which may be this file under another path, so "
+                               f"existing-line results for {key} are withheld. If it is the same file, {_PATH_REMEDY}.")
+    for path, names in mentioned.items():
+        source_warnings.append(f"{path}: this edited file is in neither report. If it is {_some(names)} under another path, "
+                               f"the existing-line results for that file are wrong; {_PATH_REMEDY}.")
     for key in remaining_keys:
         in_b = key in base_files and key not in handled_base_keys
         in_h = key in head_files and key not in handled_head_keys
         b_fl = base_files[key] if in_b else None
         h_fl = head_files[key] if in_h else None
         status = "unchanged" if in_b and in_h else ("base-only" if in_b else "head-only")
+        if key in withheld:
+            status = "path-mismatch"
         row = _file_row(
             key, key if in_b else None, status, b_fl, h_fl, source_warnings, source_root_path,
             base_covered_count=base_cc.get(key) if in_b else None,
-            head_covered_count=head_cc.get(key) if in_h else None,
+            head_covered_count=head_cc.get(key) if in_h else None, withheld=key in withheld,
         )
         if row is not None:
             file_rows.append(row)
 
-    disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0)
+    binary_in_both = [row["file"] for row in file_rows if row["status"] == "binary" and row["in_base"] and row["in_head"]]
+    summary = _summarize_rows(file_rows, bool(withheld or binary_in_both))
+    if any(row["status"] == "binary" and row["in_head"] for row in file_rows):
+        # Some changed lines were never seen, so no percentage describes the change.
+        summary["changed_line_coverage_pct"] = None
+    disjoint_paths = bool(diff_code_files > 0 and matched_diff_code_files == 0 and not matched_binary)
     report = {
         "mode": "python-diff",
         "format": "coverage-py",
@@ -1280,7 +1516,7 @@ def compare_python_diff(
         "excluded_after": ea,
         "source_aware": source_root_path is not None,
         "disjoint_paths": disjoint_paths,
-        "summary": _summarize_rows(file_rows),
+        "summary": summary,
         "renamed_files": renamed_files,
         "unmatched_diff_files": unmatched_diff_files,
         "source_warnings": source_warnings,
@@ -1303,6 +1539,8 @@ def compare_python_diff(
                   and not (head_files[k].executed or head_files[k].missing)]
     if unmeasured:
         report["unmeasured_in_head"] = unmeasured
+    if withheld or binary_in_both:
+        report["identity_withheld"] = sorted({*withheld, *binary_in_both})
     return report
 
 
@@ -1319,6 +1557,27 @@ def evaluate_python_diff_thresholds(
     return _check_pair_thresholds(report, min_cov, max_drop)
 
 
+def _measurement_text(report: dict) -> str:
+    """Explain lines that moved the totals without any change to their source."""
+    parts = []
+    for key, label in (("no_longer_measured", "no longer measured"), ("newly_measured", "newly measured")):
+        lines = [line for row in report["files"] for line in row.get(key, ())]
+        if lines:
+            counts = ", ".join(f"{count} {status}" for status in ("covered", "missed", "excluded")
+                               if (count := sum(line["status"] == status for line in lines)))
+            parts.append(f"{len(lines)} {label} ({counts})")
+    if not parts:
+        return ""
+    advice = ("both runs used the same coverage.py version, configuration and Python options "
+              "(-O removes assert statements); an edit inside a multi-line statement can also do this.")
+    effect = "This moves the totals but is not by itself lost or gained coverage."
+    if report["unmatched_diff_files"]:
+        # The patch may have edited this very file under another path, which only shifts its lines.
+        return (f"Lines that no matched patch entry changed: {', '.join(parts)}. {effect} First check the unmatched diff files: "
+                "if one is the same file under another path, these lines may only have moved. Otherwise check that " + advice)
+    return f"Lines the patch did not change: {', '.join(parts)}. {effect} Check that {advice}"
+
+
 def _fmt_line_list(items: List[int]) -> str:
     return ", ".join(str(x) for x in items)
 
@@ -1331,6 +1590,14 @@ def _fmt_pair_list(items: List[dict]) -> str:
         else:
             out.append(f"{p['old_line']}->{p['new_line']}")
     return ", ".join(out)
+
+
+def _existing_counts(report: dict) -> Tuple[int, dict]:
+    """Return the number of withheld files and the counts that hold for the other files."""
+    held = len(report.get("identity_withheld", ()))
+    if not held:
+        return 0, report["summary"]
+    return held, {key: sum(len(row[key]) for row in report["files"]) for key in _EXISTING_FIELDS}
 
 
 def render_python_diff(report: dict) -> None:
@@ -1355,15 +1622,19 @@ def render_python_diff(report: dict) -> None:
         f"{s['changed_excluded']} excluded, {s['changed_unmapped']} unmapped "
         f"({format_pct(s['changed_line_coverage_pct'])})"
     )
+    held, e = _existing_counts(report)
     print(
         "Existing mapped lines: "
-        f"{s['existing_newly_covered']} newly covered, {s['existing_lost_coverage']} lost coverage, "
-        f"{s['newly_excluded']} newly excluded, {s['no_longer_excluded']} no longer excluded"
+        + (f"withheld for {held} file(s) (see source warnings); all other files: " if held else "")
+        + f"{e['existing_newly_covered']} newly covered, {e['existing_lost_coverage']} lost coverage, "
+        f"{e['newly_excluded']} newly excluded, {e['no_longer_excluded']} no longer excluded"
     )
     print(
         "Deleted lines: "
         f"{s['deleted_covered']} covered, {s['deleted_missed']} missed, {s['deleted_excluded']} excluded"
     )
+    if _measurement_text(report):
+        print(_measurement_text(report))
     if report["renamed_files"]:
         print("Renamed files:")
         for item in report["renamed_files"]:
@@ -1398,6 +1669,10 @@ def render_python_diff(report: dict) -> None:
             print(f"    newly excluded: {_fmt_pair_list(row['newly_excluded'])}")
         if row["no_longer_excluded"]:
             print(f"    no longer excluded: {_fmt_pair_list(row['no_longer_excluded'])}")
+        if row["no_longer_measured"]:
+            print(f"    no longer measured: {_fmt_pair_list(row['no_longer_measured'])}")
+        if row["newly_measured"]:
+            print(f"    newly measured: {_fmt_pair_list(row['newly_measured'])}")
         if row["deleted_covered"] or row["deleted_missed"] or row["deleted_excluded"]:
             print(
                 f"    deleted: {len(row['deleted_covered'])} covered, "
@@ -1411,6 +1686,8 @@ def render_python_diff_html(report: dict) -> str:
     s = report["summary"]
     cls = "neg" if report["delta_pp"] < 0 else "pos"
     changed_pct_str = format_pct(s["changed_line_coverage_pct"])
+    held, e = _existing_counts(report)
+    held_text = f"withheld for {held} file(s) (see source warnings); all other files: " if held else ""
     parts = [
         "<h1>CoverWhy · Source-Aware Python Coverage Diff</h1>",
         "<section>",
@@ -1423,7 +1700,7 @@ def render_python_diff_html(report: dict) -> str:
         "</div>",
         f'<p class="verdict">Changed lines: {s["changed_covered"]} covered, {s["changed_missed"]} missed, '
         f'{s["changed_excluded"]} excluded, {s["changed_unmapped"]} unmapped · '
-        f'Existing mapped: {s["existing_newly_covered"]} newly covered, {s["existing_lost_coverage"]} lost · '
+        f'Existing mapped: {held_text}{e["existing_newly_covered"]} newly covered, {e["existing_lost_coverage"]} lost · '
         f'Deleted: {s["deleted_covered"]} covered, {s["deleted_missed"]} missed, {s["deleted_excluded"]} excluded.</p>',
     ]
     if report.get("branch_data_ignored"):
@@ -1438,6 +1715,8 @@ def render_python_diff_html(report: dict) -> str:
         parts.append(
             f'<p class="notice">{s["changed_unmapped"]} changed line(s) are unmapped and are not counted as covered.</p>'
         )
+    if _measurement_text(report):
+        parts.append(f'<p class="notice">{_html_escape(_measurement_text(report))}</p>')
     for warn in report["source_warnings"]:
         parts.append(f'<p class="notice">{_html_escape(warn)}</p>')
     if report["files"]:
@@ -1450,7 +1729,8 @@ def render_python_diff_html(report: dict) -> str:
         for row in report["files"]:
             label = f"{row['old_path']} → {row['file']}" if row["status"] == "renamed" and row["old_path"] else row["file"]
             c_txt = f"{len(row['changed_covered'])}/{len(row['changed_missed'])}/{len(row['changed_excluded'])}/{len(row['changed_unmapped'])}"
-            e_txt = f"+{len(row['existing_newly_covered'])}/-{len(row['existing_lost_coverage'])}"
+            e_txt = ("withheld" if row["file"] in report.get("identity_withheld", ())
+                     else f"+{len(row['existing_newly_covered'])}/-{len(row['existing_lost_coverage'])}")
             d_txt = f"{len(row['deleted_covered'])}/{len(row['deleted_missed'])}/{len(row['deleted_excluded'])}"
             parts.append(
                 "<tr>"

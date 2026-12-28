@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-partial-change-compensation-receipts-v1",
+  "applied_operations": [
+    {
+      "id": "PrivateFixture-operation",
+      "compensation_required": true,
+      "prior_state_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "compensation_receipts": [
+    {
+      "id": "PrivateFixture-operation",
+      "outcome": "succeeded",
+      "restored_state_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ]
+}

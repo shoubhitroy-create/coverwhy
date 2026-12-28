@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "workflow": "endian-field",
+  "complete": true,
+  "evidence": {
+    "samples": [
+      {
+        "base64_bytes": "AQA=",
+        "byte_order": "big",
+        "signed": false,
+        "expected_decimal_integer": "1"
+      }
+    ]
+  }
+}

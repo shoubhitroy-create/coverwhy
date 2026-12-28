@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "producer": {
+    "configuration": "fixed-scope",
+    "name": "controlled-fixture",
+    "version": "1"
+  },
+  "results": [
+    {
+      "fingerprint": "81a4091052d6a9abf7206e540eab15ca1a9ed086c2d455e393ea91cd3a3475d1",
+      "id": "quickstart",
+      "outcome": "failed"
+    },
+    {
+      "fingerprint": "b232e3e88eaca9eaade7677ebd3ed429ed6a0926a96e22c9e193111e302083bb",
+      "id": "changed",
+      "outcome": "passed"
+    },
+    {
+      "fingerprint": "3f5e5ec37c5deadef1cd5b2433dcd497b1c0ff8e15fb9b1beaee47190d8e44a7",
+      "id": "passed",
+      "outcome": "passed"
+    },
+    {
+      "fingerprint": "f6f8d2864c23f4cf2dba765726708e2c169c1f692100e0ea469fc8ad7e3db11f",
+      "id": "slow",
+      "outcome": "timeout"
+    },
+    {
+      "fingerprint": "453c8d016990c5deaa8fcb797c08916f4d2c7e2cc7ee3ce5ddd9094eda167e35",
+      "id": "optional",
+      "outcome": "skipped"
+    },
+    {
+      "fingerprint": "afdbd7b988d7eeca660d6dfe6b244fafb2cab9a9f33d3e6435e5a969e2e3d89f",
+      "id": "orphan",
+      "outcome": "passed"
+    }
+  ],
+  "schema": "coverwhy-doc-snippet-results-v1",
+  "scope": "synthetic-doc-set"
+}

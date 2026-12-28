@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "workflow": "broadcast-shape",
+  "complete": true,
+  "evidence": {
+    "operations": [
+      {
+        "left_shape": [
+          2,
+          1,
+          3
+        ],
+        "right_shape": [
+          4,
+          3
+        ],
+        "recorded_result_shape": [
+          2,
+          4,
+          3
+        ]
+      },
+      {
+        "left_shape": [
+          0,
+          1
+        ],
+        "right_shape": [
+          1,
+          4
+        ],
+        "recorded_result_shape": [
+          0,
+          4
+        ]
+      },
+      {
+        "left_shape": [],
+        "right_shape": [],
+        "recorded_result_shape": []
+      }
+    ]
+  }
+}

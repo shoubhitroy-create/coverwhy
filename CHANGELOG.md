@@ -2,6 +2,51 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [0.8.0] - candidate, not published
+
+CoverWhy can explain one failing test report and review changed-line evidence. The private package remains `0.8.0rc1`; it is not a published release. No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
+
+### Added
+- `coverwhy-tests diagnose`: explains one JUnit run. Groups failures that share an error, separates assertion, timeout, setup, build and crash evidence, shows where failures are, why tests were skipped, and whether the report looks complete. Reads a file, several files or a folder, and cut-off files up to the cut.
+- `coverwhy-tests compare`: explains two runs. New failures grouped by error, failure swaps behind equal totals, tests that still fail with a different error, vanished classes, and separate warnings for damaged reports.
+- `coverwhy-tests history`: outcomes and times per test over several runs, with the number of observations. Never calls a test flaky.
+- `coverwhy-tests changes`: tests and coverage in one summary, with possible relations kept apart from facts.
+- `coverwhy-tests demo`: each of these with invented data.
+- `--json` (versioned) and `--markdown` (escaped, shortened) for all of them.
+- Browser page: one test report, two runs, or tests and coverage, with examples, filtering and downloads. Same results as the command line, checked by a parity test.
+- Action: optional `tests-head` and `tests-base` inputs add an explanation to the job summary. They never change the result of the job's coverage checks.
+- CI runs pytest, Vitest, Jest, Node.js, gotestsum, Maven, Gradle and .NET and checks what CoverWhy says about their reports.
+
+### Integrated product preview (local candidate only)
+
+- A fixed optional `coverwhy-platform` entrypoint connects existing
+  commands, local report discovery, doctor, saved CI and PR evidence,
+  specialist diagnostics and explicit local UI previews.
+- Twelve additional saved-evidence diagnostic routes join the existing
+  technical/runtime diagnostic families. [50 additional use cases](docs/50-local-use-cases.md)
+  counts distinct developer questions including the new practical
+  interfaces, not formats, flags, or adoption claims.
+- The local package uses explicit reviewed runtime/asset inventory,
+  retains the existing version metadata and console entrypoints, and
+  adds no runtime dependencies. See the
+  [support and release boundaries](docs/product-support-and-release.md);
+  normalized inputs and preview interfaces remain experimental.
+  Native Windows/macOS verification and publication are distinct
+  release gates, not claims established by these candidate notes.
+
+### Changed-line review preview
+
+- Explicit candidate-only and two-report changed-line gates, native local Git patch scopes, compatible same-scope line shards, conservative missing evidence, and separate branch-outcome metrics.
+- Saved quality diagnostics from supported producer dialects, explicit per-tool scope receipts, safe report projections and opt-in local checker execution. See [the parity and migration review](docs/diff-cover-parity-review.md) for supported routes and intentional differences.
+- Safe bounded multi-output files, typed policy inputs, explicit non-applicable decisions, and local source identity checks. None of these establish report provenance or authorize publication automatically.
+
+### Fixed
+- The strict comparison ended with a traceback and exit 1 for reports in a multi-byte encoding such as Shift_JIS. It now exits 2, like other unreadable reports.
+
+### Changed
+- The page opens with test reports; the coverage view is at `#coverage`.
+- `coverwhy-tests` with one file still exits 2, and now names the command to use.
+
 ## [0.7.2] - 2026-12-27
 
 A narrow LCOV coverage-gate correctness fix. No new formats, flags or runtime dependencies.

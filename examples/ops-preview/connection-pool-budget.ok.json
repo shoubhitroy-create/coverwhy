@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-connection-pool-budget-v1",
+  "targets": [
+    {
+      "id": "PrivateFixture-db",
+      "connection_limit": 100
+    }
+  ],
+  "clients": [
+    {
+      "target": "PrivateFixture-db",
+      "replicas": 4,
+      "pools_per_replica": 2,
+      "maximum_per_pool": 10
+    }
+  ]
+}

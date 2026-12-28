@@ -1,0 +1,24 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "event-watermark-lateness",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "events": [
+      {
+        "id": "private-a",
+        "partition": "private-p",
+        "event_ms": 100,
+        "ingest_ms": 300,
+        "watermark_ms": 120
+      },
+      {
+        "id": "private-b",
+        "partition": "private-p",
+        "event_ms": 150,
+        "ingest_ms": 200,
+        "watermark_ms": 120
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-release-channel-class-policy-v1",
+  "channels": [
+    {
+      "id": "stable",
+      "allowed_classes": [
+        "stable"
+      ]
+    }
+  ],
+  "proposed_publications": [
+    {
+      "channel": "stable",
+      "release_class": "candidate"
+    }
+  ]
+}

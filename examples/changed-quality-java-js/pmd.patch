@@ -1,0 +1,11 @@
+diff --git a/sources/PmdSample.java b/sources/PmdSample.java
+--- a/sources/PmdSample.java
++++ b/sources/PmdSample.java
+@@ -1,6 +1,6 @@
+ public class PmdSample {
+     public static int first() {
+-    // Old line.
++        int neverRead = 7;
+         return 1;
+     }
+     public static int second() {

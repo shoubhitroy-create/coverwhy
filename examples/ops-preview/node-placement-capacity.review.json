@@ -1,0 +1,22 @@
+{
+  "schema": "coverwhy-ops-node-placement-capacity-v1",
+  "nodes": [
+    {
+      "id": "PrivateFixture-node",
+      "cpu_millicores": 2000,
+      "memory_mib": 4096
+    }
+  ],
+  "placements": [
+    {
+      "node": "PrivateFixture-node",
+      "cpu_millicores": 1500,
+      "memory_mib": 2048
+    },
+    {
+      "node": "PrivateFixture-node",
+      "cpu_millicores": 1500,
+      "memory_mib": 2048
+    }
+  ]
+}

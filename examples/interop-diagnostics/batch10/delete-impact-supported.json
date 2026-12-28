@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "delete-impact",
+  "complete": true,
+  "evidence": {
+    "entities": [
+      "PRIVATE_INTEROP_CANARY",
+      "child"
+    ],
+    "references": [
+      {
+        "parent": "PRIVATE_INTEROP_CANARY",
+        "child": "child",
+        "policy": "restrict"
+      }
+    ],
+    "proposed_targets": [
+      "child"
+    ]
+  }
+}

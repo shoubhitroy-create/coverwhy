@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "fixture-relationship-cardinality",
+  "parent_keys": [
+    "PRIVATE_TEST_DATA"
+  ],
+  "child_references": [
+    {
+      "child": "c1",
+      "parent": "PRIVATE_TEST_DATA"
+    },
+    {
+      "child": "c2",
+      "parent": "PRIVATE_TEST_DATA"
+    }
+  ],
+  "minimum_children": 1,
+  "maximum_children": 1,
+  "complete": true
+}

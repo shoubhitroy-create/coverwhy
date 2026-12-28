@@ -1,0 +1,27 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "test-shard-collision",
+  "shards": [
+    {
+      "id": "one",
+      "complete": true,
+      "outcomes": [
+        {
+          "test": "PRIVATE_ORCHESTRATION",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "id": "two",
+      "complete": true,
+      "outcomes": [
+        {
+          "test": "PRIVATE_ORCHESTRATION",
+          "outcome": "failed"
+        }
+      ]
+    }
+  ],
+  "identity_scope_comparable": true
+}

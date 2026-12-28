@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "linux-load-pressure-interpretation",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "loadavg": "1.50 1.00 0.50 1/100 123",
+      "procs_running": 1,
+      "procs_blocked": 0
+    },
+    "after": {
+      "loadavg": "8.00 4.00 2.00 2/100 123",
+      "procs_running": 2,
+      "procs_blocked": 10
+    },
+    "elapsed_ms": 1000,
+    "eligible_cpu_count": 4
+  }
+}

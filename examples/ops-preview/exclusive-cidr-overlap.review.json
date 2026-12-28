@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-ops-exclusive-cidr-overlap-v1",
+  "allocations": [
+    {
+      "id": "PrivateFixture-block1",
+      "realm": "realm",
+      "cidr": "192.0.2.0/25"
+    },
+    {
+      "id": "PrivateFixture-block2",
+      "realm": "realm",
+      "cidr": "192.0.2.0/26"
+    }
+  ]
+}

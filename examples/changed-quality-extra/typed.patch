@@ -1,0 +1,7 @@
+diff --git a/typed.py b/typed.py
+--- a/typed.py
++++ b/typed.py
+@@ -1,2 +1,3 @@
+ a: int = 1
++b: int = "new"
+ c: int = "old"

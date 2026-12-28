@@ -1,0 +1,12 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "cpu-placement-entitlement",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "requested": "0-5",
+    "effective": "0-3",
+    "online": "0-2,5",
+    "cpu_max": "150000 100000"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": "coverwhy-test-quality-evidence-v1",
+  "workflow": "register-history",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "initial_value": "private-old",
+    "operations": [
+      {
+        "id": "private-write",
+        "kind": "write",
+        "start": 1,
+        "end": 2,
+        "value": "private-new"
+      },
+      {
+        "id": "private-read",
+        "kind": "read",
+        "start": 3,
+        "end": 4,
+        "value": "private-new"
+      }
+    ]
+  }
+}

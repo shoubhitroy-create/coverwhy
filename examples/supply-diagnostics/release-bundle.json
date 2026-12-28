@@ -1,0 +1,125 @@
+{
+  "schema": "coverwhy-release-bundle-v1",
+  "complete": true,
+  "package": "pkg",
+  "version": "v1",
+  "source_revision": "rev1",
+  "variants": [
+    {
+      "id": "linux",
+      "kind": "wheel",
+      "required_tags": [
+        "tag-linux"
+      ],
+      "expected_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "id": "mac",
+      "kind": "wheel",
+      "required_tags": [],
+      "expected_sha256": null
+    },
+    {
+      "id": "win",
+      "kind": "wheel",
+      "required_tags": [],
+      "expected_sha256": null
+    },
+    {
+      "id": "source",
+      "kind": "sdist",
+      "required_tags": [],
+      "expected_sha256": null
+    },
+    {
+      "id": "missing",
+      "kind": "wheel",
+      "required_tags": [],
+      "expected_sha256": null
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "linux",
+      "variant": "linux",
+      "package": "pkg",
+      "version": "v0",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev0",
+      "metadata_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "mac",
+      "variant": "mac",
+      "package": "pkg",
+      "version": "v1",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev1",
+      "metadata_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "id": "win1",
+      "variant": "win",
+      "package": "pkg",
+      "version": "v1",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev1",
+      "metadata_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "win2",
+      "variant": "win",
+      "package": "pkg",
+      "version": "v1",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev1",
+      "metadata_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "source",
+      "variant": "source",
+      "package": "pkg",
+      "version": "v1",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev1",
+      "metadata_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "stray",
+      "variant": "unplanned",
+      "package": "pkg",
+      "version": "v1",
+      "kind": "wheel",
+      "tags": [],
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "rev1",
+      "metadata_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "distinct_digest_groups": [
+    {
+      "variants": [
+        "linux",
+        "mac"
+      ]
+    }
+  ],
+  "shared_metadata_groups": [
+    {
+      "variants": [
+        "linux",
+        "mac"
+      ]
+    }
+  ]
+}

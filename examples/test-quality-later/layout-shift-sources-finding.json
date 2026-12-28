@@ -1,0 +1,91 @@
+{
+  "schema": "coverwhy-test-quality-evidence-v1",
+  "workflow": "layout-shift-sources",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "entries": [
+      {
+        "start_ms": 20,
+        "value_millionths": 50000,
+        "had_recent_input": false,
+        "sources": [
+          {
+            "id": "private-shifted",
+            "previous_rect": [
+              0,
+              0,
+              20,
+              10
+            ],
+            "current_rect": [
+              10,
+              0,
+              20,
+              10
+            ]
+          }
+        ]
+      },
+      {
+        "start_ms": 40,
+        "value_millionths": 20000,
+        "had_recent_input": false,
+        "sources": [
+          {
+            "id": "private-shifted",
+            "previous_rect": [
+              0,
+              0,
+              20,
+              10
+            ],
+            "current_rect": [
+              10,
+              0,
+              20,
+              10
+            ]
+          },
+          {
+            "id": "private-second",
+            "previous_rect": [
+              0,
+              1,
+              10,
+              10
+            ],
+            "current_rect": [
+              0,
+              3,
+              10,
+              10
+            ]
+          }
+        ]
+      },
+      {
+        "start_ms": 50,
+        "value_millionths": 999999,
+        "had_recent_input": true,
+        "sources": [
+          {
+            "id": "private-shifted",
+            "previous_rect": [
+              0,
+              0,
+              20,
+              10
+            ],
+            "current_rect": [
+              10,
+              0,
+              20,
+              10
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

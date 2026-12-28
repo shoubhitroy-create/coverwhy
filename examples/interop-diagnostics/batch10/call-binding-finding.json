@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "workflow": "call-binding",
+  "complete": true,
+  "evidence": {
+    "parameters": [
+      {
+        "name": "a",
+        "kind": "positional-only",
+        "has_default": false
+      },
+      {
+        "name": "b",
+        "kind": "keyword-only",
+        "has_default": false
+      }
+    ],
+    "calls": [
+      {
+        "positional_count": 0,
+        "keyword_names": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  }
+}

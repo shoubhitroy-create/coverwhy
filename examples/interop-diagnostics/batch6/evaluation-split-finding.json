@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "workflow": "evaluation-split",
+  "complete": true,
+  "evidence": {
+    "splits": [
+      {
+        "name": "train",
+        "entity_ids": [
+          "PRIVATE_INTEROP_CANARY"
+        ]
+      },
+      {
+        "name": "test",
+        "entity_ids": [
+          "PRIVATE_INTEROP_CANARY"
+        ]
+      }
+    ],
+    "disjoint_pairs": [
+      [
+        "train",
+        "test"
+      ]
+    ]
+  }
+}

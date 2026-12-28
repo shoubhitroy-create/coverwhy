@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "workflow": "unicode-identity",
+  "complete": true,
+  "evidence": {
+    "identities": [
+      "PRIVATE_INTEROP_CANARY",
+      "na\u00efve"
+    ],
+    "transform": "NFC"
+  }
+}

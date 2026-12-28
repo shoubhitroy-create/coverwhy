@@ -160,13 +160,21 @@ class SharedNameTests(unittest.TestCase):
         data = report([klass([(1, 1)]), klass([(5, 0)])])
         self.assertEqual(cobertura.parse_cobertura(data).incomplete, ())
 
-    def test_one_root_and_type_named_classes_merge_as_before(self):
+    def test_one_root_and_consistent_type_named_classes_merge_as_before(self):
         typed = [klass([(1, 1), (2, 1)], "p.U", "p/U.java"), klass([(1, 1), (2, 0)], "p.U", "p/U.java")]
         inner = [klass([(1, 1)], "p.U", "p/U.java"), klass([(1, 1)], "p.U$1", "p/U.java")]
-        for data in (report(TWO, 4, 3, sources=1), report(typed, 4, 3), report(inner, 2, 2)):
+        for data in (report(TWO, 4, 3, sources=1), report(typed, 2, 2), report(inner, 1, 1)):
             with self.subTest(data[:80]):
                 self.assertEqual(cobertura.parse_cobertura(data).incomplete, ())
-        self.assertEqual(cobertura.parse_cobertura(report(typed, 4, 3)).files, {"p/U.java": (2, 2)})
+        self.assertEqual(cobertura.parse_cobertura(report(typed, 2, 2)).files, {"p/U.java": (2, 2)})
+        # Type names don't disambiguate a shared filename across roots. When
+        # explicit summary counts conflict with the union, preserve the
+        # observed records but never let them pass a strict threshold.
+        for data, expected in ((report(typed, 4, 3), (2, 2)), (report(inner, 2, 2), (1, 1))):
+            with self.subTest(data[:80]):
+                profile = cobertura.parse_cobertura(data)
+                self.assertEqual(profile.files, {"p/U.java": expected})
+                self.assertEqual([name for name, _ in profile.incomplete], ["p/U.java"])
 
     def test_exclude_lifts_the_failure(self):
         other = klass([(1, 1)], "k.py", "k.py")

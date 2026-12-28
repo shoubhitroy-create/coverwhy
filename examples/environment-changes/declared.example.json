@@ -1,0 +1,15 @@
+{
+  "artifacts": {
+    "build-package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "configs": {
+    "test-profile": "linux-unit"
+  },
+  "locks": {
+    "project-lock": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "schema": "coverwhy-environment-declared-v1",
+  "tools": {
+    "node": "20.1.0"
+  }
+}

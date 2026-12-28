@@ -43,8 +43,36 @@ Suite = tuple[tuple[str, str, str], ...]
 Identity = tuple[Suite, str, str, str]
 
 
+def _identifiable(suites: Suite, classname: str, file: str, attrs: dict[str, str]) -> bool:
+    if not (classname.strip() or file.strip()):
+        return False
+    if all(name.strip() or package.strip() for _, name, package in suites):
+        return True
+    # PHPUnit/ParaTest can emit an anonymous top-level grouping suite.
+    # Require corroborating producer-shaped evidence and a named class
+    # subtree. Keep the wrapper in the identity; never match across it.
+    php_class = attrs.get("class", "")
+    return (
+        len(suites) >= 2
+        and suites[0] == ("testsuite", "", "")
+        and suites[1][1] == php_class
+        and "\\" in php_class
+        and classname == attrs.get("classname") == php_class.replace("\\", ".")
+        and not CONTROL.search(php_class)
+        and not CONTROL.search(attrs.get("file", ""))
+        and file.lower().endswith(".php")
+        and attrs.get("file", "").lower().endswith(".php")
+        and bool(re.fullmatch(r"[0-9]{1,10}", attrs.get("assertions", "")))
+        and all(name.strip() or package.strip() for _, name, package in suites[1:])
+    )
+
+
 class ReportError(ValueError):
     """A report could not safely be interpreted."""
+
+
+class RootMappingError(ReportError):
+    """An explicitly requested identity path mapping is unsafe or ambiguous."""
 
 
 def _number(value: str, label: str) -> int:
@@ -81,6 +109,25 @@ def _root(value: Optional[str]) -> Optional[str]:
     if not value.startswith("/") or value == "/" or any(p in ("", ".", "..") for p in value[1:].split("/")):
         raise ReportError("file root must be a canonical absolute POSIX path (no trailing slash)")
     return value
+
+
+def _map_file_path(value: str, root: Optional[str], paths: dict[str, str]) -> str:
+    """Apply explicit lexical identity mapping, never access the named path."""
+    try:
+        value = _identity_text(value, "testcase file")
+    except ReportError as error:
+        if root is not None:
+            raise RootMappingError(str(error)) from error
+        raise
+    normalized = value
+    if root and value.startswith(root + "/"):
+        normalized = value[len(root) + 1:]
+        if any(part in ("", ".", "..") for part in normalized.split("/")):
+            raise RootMappingError("file path under declared root is not canonical")
+    old = paths.setdefault(normalized, value)
+    if old != value:
+        raise RootMappingError("distinct file paths collide after explicit root mapping")
+    return normalized
 
 
 @dataclass(frozen=True)
@@ -154,16 +201,7 @@ class _Reader:
             raise ReportError("unexpected text in report structure")
 
     def file(self, value: str) -> str:
-        value = _identity_text(value, "testcase file")
-        normalized = value
-        if self.root and value.startswith(self.root + "/"):
-            normalized = value[len(self.root) + 1:]
-            if any(part in ("", ".", "..") for part in normalized.split("/")):
-                raise ReportError("file path under declared root is not canonical")
-        old = self.paths.setdefault(normalized, value)
-        if old != value:
-            raise ReportError("distinct file paths collide after explicit root mapping")
-        return normalized
+        return _map_file_path(value, self.root, self.paths)
 
     @staticmethod
     def counts(attrs: dict[str, str]) -> dict[str, int]:
@@ -242,9 +280,7 @@ class _Reader:
             raise ReportError("testcase name is required")
         classname = _identity_text(attrs.get("classname", ""), "classname")
         file = self.file(attrs.get("file", ""))
-        identifiable = bool(classname.strip() or file.strip()) and all(
-            suite_name.strip() or package.strip() for _, suite_name, package in parent.suites
-        )
+        identifiable = _identifiable(parent.suites, classname, file, attrs)
         self.identity_chars += len(case_name) + len(classname) + len(file) + sum(
             len(suite_name) + len(package) for _, suite_name, package in parent.suites
         )
@@ -340,7 +376,9 @@ def read_report(path: Union[str, Path], *, file_root: Optional[str] = None,
                 reader.parser.Parse(chunk, not chunk)
                 if not chunk:
                     break
-    except (expat.ExpatError, LookupError, UnicodeError) as exc:
+    except ReportError:
+        raise
+    except (expat.ExpatError, LookupError, ValueError) as exc:  # ValueError: a multi-byte encoding
         raise ReportError("malformed or unsupported XML encoding/structure") from exc
     return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
                   reader.unchecked_suites, reader.summary_mismatches)
@@ -644,11 +682,29 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # Arguments may be file names that the log reader would obey as commands.
         text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+        if text == "the following arguments are required: candidate":
+            text += ". To explain one report, use: coverwhy-tests diagnose REPORT.xml"
         super().error(text.replace("##[", "#\\x23["))
 
 
+# Explained in coverwhy_tests_cli. A file of the same name keeps the older meaning: BASELINE CANDIDATE.
+COMMANDS = ("diagnose", "compare", "history", "changes", "demo")
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = _Parser(description=__doc__)
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] in COMMANDS and not os.path.isfile(arguments[0]):
+        import coverwhy_tests_cli
+
+        return coverwhy_tests_cli.main(arguments)
+    parser = _Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""\
+Easier commands, which explain and never fail a build:
+  coverwhy-tests demo                          an example, no files needed
+  coverwhy-tests diagnose results.xml          one test run
+  coverwhy-tests compare old.xml new.xml       two test runs
+  coverwhy-tests history a.xml b.xml c.xml     several runs, oldest first
+  coverwhy-tests changes --tests OLD NEW --coverage OLD NEW
+Add --help after a command for its options.""")
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--json", action="store_true", help="emit versioned JSON")

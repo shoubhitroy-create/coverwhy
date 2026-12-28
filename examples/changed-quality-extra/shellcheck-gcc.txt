@@ -1,0 +1,2 @@
+example.sh:3:15: note: Double quote to prevent globbing and word splitting. [SC2086]
+example.sh:4:15: note: Double quote to prevent globbing and word splitting. [SC2086]

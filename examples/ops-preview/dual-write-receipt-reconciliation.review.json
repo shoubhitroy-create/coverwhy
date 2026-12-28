@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-ops-dual-write-receipt-reconciliation-v1",
+  "same_operation_identity": true,
+  "primary": [
+    {
+      "id": "PrivateFixture-op",
+      "outcome": "committed",
+      "durable_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "secondary": [
+    {
+      "id": "PrivateFixture-op",
+      "outcome": "committed",
+      "durable_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ]
+}

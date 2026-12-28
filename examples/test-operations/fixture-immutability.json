@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "fixture-immutability",
+  "declared_immutable_fixtures": [
+    "PRIVATE_ASSERTION"
+  ],
+  "digest_receipts": [
+    {
+      "fixture": "PRIVATE_ASSERTION",
+      "before_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "after_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "same_fixture_scope": true
+}

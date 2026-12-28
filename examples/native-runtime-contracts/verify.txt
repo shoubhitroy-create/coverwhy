@@ -1,0 +1,3 @@
+CN = PRIVATE_CANARY
+error 20 at 0 depth lookup: unable to get local issuer certificate
+error /PRIVATE_CANARY_leaf.pem: verification failed

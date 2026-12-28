@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-ops-object-current-version-visibility-v1",
+  "objects": [
+    {
+      "id": "PrivateFixture-object",
+      "expected_visibility": "hidden",
+      "versions": [
+        {
+          "id": "a",
+          "current": true,
+          "kind": "data"
+        }
+      ]
+    }
+  ]
+}

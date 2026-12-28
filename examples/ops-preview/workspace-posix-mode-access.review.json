@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-workspace-posix-mode-access-v1",
+  "effective_uid": 1000,
+  "effective_gids": [
+    1001
+  ],
+  "files": [
+    {
+      "path": "out/file",
+      "owner_uid": 1001,
+      "group_gid": 1001,
+      "mode": 416,
+      "required": "write"
+    }
+  ],
+  "simple_mode_only": true
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "collection-diff",
+  "baseline": {
+    "complete": true,
+    "tests": [
+      "PRIVATE_TEST_CANARY_01",
+      "test_b"
+    ]
+  },
+  "candidate": {
+    "complete": true,
+    "tests": [
+      "test_b",
+      "test_c"
+    ]
+  },
+  "same_collection_scope": true
+}

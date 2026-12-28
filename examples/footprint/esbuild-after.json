@@ -1,0 +1,156 @@
+{
+  "inputs": {
+    "src/main.css": {
+      "bytes": 63,
+      "imports": []
+    },
+    "src/shared.js": {
+      "bytes": 25,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/lazy.js": {
+      "bytes": 101,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/index.js": {
+      "bytes": 128,
+      "imports": [
+        {
+          "path": "src/main.css",
+          "kind": "import-statement",
+          "original": "./main.css"
+        },
+        {
+          "path": "src/shared.js",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        },
+        {
+          "path": "src/lazy.js",
+          "kind": "dynamic-import",
+          "original": "./lazy.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/other.js": {
+      "bytes": 59,
+      "imports": [
+        {
+          "path": "src/shared.js",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        }
+      ],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    "dist/index.js.map": {
+      "imports": [],
+      "exports": [],
+      "inputs": {},
+      "bytes": 326
+    },
+    "dist/index.js": {
+      "imports": [
+        {
+          "path": "dist/chunks/chunk-6OE22ZVQ.js",
+          "kind": "import-statement"
+        },
+        {
+          "path": "dist/chunks/lazy-V74ORCEO.js",
+          "kind": "dynamic-import"
+        }
+      ],
+      "exports": [],
+      "entryPoint": "src/index.js",
+      "cssBundle": "dist/index.css",
+      "inputs": {
+        "src/main.css": {
+          "bytesInOutput": 0
+        },
+        "src/index.js": {
+          "bytesInOutput": 90
+        }
+      },
+      "bytes": 195
+    },
+    "dist/other.js.map": {
+      "imports": [],
+      "exports": [],
+      "inputs": {},
+      "bytes": 203
+    },
+    "dist/other.js": {
+      "imports": [
+        {
+          "path": "dist/chunks/chunk-6OE22ZVQ.js",
+          "kind": "import-statement"
+        }
+      ],
+      "exports": [],
+      "entryPoint": "src/other.js",
+      "inputs": {
+        "src/other.js": {
+          "bytesInOutput": 24
+        }
+      },
+      "bytes": 129
+    },
+    "dist/chunks/chunk-6OE22ZVQ.js.map": {
+      "imports": [],
+      "exports": [],
+      "inputs": {},
+      "bytes": 158
+    },
+    "dist/chunks/chunk-6OE22ZVQ.js": {
+      "imports": [],
+      "exports": [
+        "value"
+      ],
+      "inputs": {
+        "src/shared.js": {
+          "bytesInOutput": 16
+        }
+      },
+      "bytes": 97
+    },
+    "dist/chunks/lazy-V74ORCEO.js.map": {
+      "imports": [],
+      "exports": [],
+      "inputs": {},
+      "bytes": 232
+    },
+    "dist/chunks/lazy-V74ORCEO.js": {
+      "imports": [],
+      "exports": [
+        "lazy"
+      ],
+      "entryPoint": "src/lazy.js",
+      "inputs": {
+        "src/lazy.js": {
+          "bytesInOutput": 92
+        }
+      },
+      "bytes": 168
+    },
+    "dist/index.css.map": {
+      "imports": [],
+      "exports": [],
+      "inputs": {},
+      "bytes": 230
+    },
+    "dist/index.css": {
+      "imports": [],
+      "inputs": {
+        "src/main.css": {
+          "bytesInOutput": 68
+        }
+      },
+      "bytes": 125
+    }
+  }
+}

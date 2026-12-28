@@ -1,0 +1,38 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "quorum-observation",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "required_configurations": [
+      [
+        "private-a",
+        "private-b",
+        "private-c"
+      ],
+      [
+        "private-b",
+        "private-c",
+        "private-d"
+      ]
+    ],
+    "observations": [
+      {
+        "id": "private-a",
+        "state": "eligible"
+      },
+      {
+        "id": "private-b",
+        "state": "eligible"
+      },
+      {
+        "id": "private-c",
+        "state": "ineligible"
+      },
+      {
+        "id": "private-d",
+        "state": "ineligible"
+      }
+    ]
+  }
+}

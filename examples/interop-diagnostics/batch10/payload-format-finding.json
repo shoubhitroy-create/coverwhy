@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "workflow": "payload-format",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "expected_kind": "json-object",
+        "base64_snippet": "PCFET0NUWVBFIGh0bWw+PGh0bWw+bm90IGpzb248L2h0bWw+"
+      }
+    ]
+  }
+}

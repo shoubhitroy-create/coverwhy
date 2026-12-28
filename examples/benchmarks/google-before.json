@@ -1,0 +1,31 @@
+{
+  "context": {
+    "num_cpus": 4
+  },
+  "benchmarks": [
+    {
+      "name": "BM_Lookup/64",
+      "run_name": "BM_Lookup/64",
+      "run_type": "iteration",
+      "repetition_index": 0,
+      "repetitions": 1,
+      "threads": 1,
+      "iterations": 1000,
+      "real_time": 1000,
+      "cpu_time": 500,
+      "time_unit": "ns"
+    },
+    {
+      "name": "BM_Sort/64",
+      "run_name": "BM_Sort/64",
+      "run_type": "iteration",
+      "repetition_index": 0,
+      "repetitions": 1,
+      "threads": 1,
+      "iterations": 1000,
+      "real_time": 10000,
+      "cpu_time": 9000,
+      "time_unit": "ns"
+    }
+  ]
+}

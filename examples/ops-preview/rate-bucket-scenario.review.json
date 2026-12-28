@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-rate-bucket-scenario-v1",
+  "capacity": 10,
+  "initial_tokens": 10,
+  "refill_per_second": 2,
+  "initial_time": 0,
+  "requests": [
+    {
+      "time": 0,
+      "cost": 8
+    },
+    {
+      "time": 0,
+      "cost": 5
+    }
+  ]
+}

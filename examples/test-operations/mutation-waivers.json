@@ -1,0 +1,24 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mutation-waivers",
+  "campaign": {
+    "complete": true,
+    "mutants": [
+      {
+        "id": "PRIVATE_MUTANT_ID",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "equivalent"
+      }
+    ]
+  },
+  "waivers": [
+    {
+      "id": "PRIVATE_MUTANT_ID",
+      "kind": "equivalent",
+      "approved": true,
+      "expires": "2026-01-01"
+    }
+  ],
+  "as_of": "2026-01-02"
+}

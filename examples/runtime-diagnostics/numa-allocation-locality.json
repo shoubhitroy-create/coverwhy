@@ -1,0 +1,25 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "numa-allocation-locality",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "nodes": [
+        {
+          "id": "private-node",
+          "numastat": "numa_hit 10\nnuma_miss 1\nnuma_foreign 2\ninterleave_hit 0\nlocal_node 20\nother_node 2\n"
+        }
+      ]
+    },
+    "after": {
+      "nodes": [
+        {
+          "id": "private-node",
+          "numastat": "numa_hit 20\nnuma_miss 2\nnuma_foreign 3\ninterleave_hit 0\nlocal_node 30\nother_node 12\n"
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

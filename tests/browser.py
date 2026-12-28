@@ -33,7 +33,7 @@ with sync_playwright() as w:
     p.on("console", lambda m: m.type == "error" and errors.append(m.text))
     requests = []
     p.on("request", lambda r: requests.append(r.url))
-    p.goto(Path("docs/index.html").resolve().as_uri())
+    p.goto(Path("docs/index.html").resolve().as_uri() + "#coverage")
 
     # Chromium's renderer allows 10 downloads per second per frame and silently drops
     # the rest (kBurstDownloadLimit in blink's local_frame.cc). It is a rate limit, not a
@@ -66,7 +66,7 @@ with sync_playwright() as w:
     assert not p.locator("#files").evaluate("d => d.open")
 
     # Keyboard: Tab reaches "Try the demo"; Enter moves focus to the result
-    for _ in range(5):
+    for _ in range(12):
         p.keyboard.press("Tab")
         if p.evaluate("document.activeElement.id") == "try":
             break
@@ -101,7 +101,7 @@ with sync_playwright() as w:
     open_all()
 
     # Initial Go deleted-file demo & 360px mobile layout check
-    print(p.locator("article").inner_text()[:260])
+    print(p.locator("#report").inner_text()[:260])
     assert p.evaluate("document.documentElement.scrollWidth") == 360
     assert "Net covered statements unchanged" in p.locator("#verdict").inner_text()
     assert "Statement identity is unknown" in p.locator("#verdict").inner_text()
@@ -163,7 +163,7 @@ with sync_playwright() as w:
     p.locator("#head").set_input_files("examples/python-base.json")
     p.get_by_text("SINGLE PROFILE · EXECUTABLE LINES").wait_for(timeout=2000)
     assert "N/A" in p.locator("#list").inner_text()
-    assert "NaN" not in p.locator("article").inner_text()
+    assert "NaN" not in p.locator("#report").inner_text()
 
     # Incompatible mixed Go + Python reports must fail clearly
     p.locator("#base").set_input_files("examples/base.out")
@@ -198,7 +198,7 @@ with sync_playwright() as w:
         p.locator("#head").set_input_files(str(zero))
         p.get_by_text("SINGLE PROFILE · STATEMENTS").wait_for(timeout=2000)
         assert "N/A" in p.locator("#list").inner_text()
-        assert "NaN" not in p.locator("article").inner_text()
+        assert "NaN" not in p.locator("#report").inner_text()
 
         # Duplicate JSON key detection in browser JS
         dup = Path(tmp) / "dup.json"
@@ -346,6 +346,28 @@ with sync_playwright() as w:
     for path in sorted(Path("tests/fixtures/v071").iterdir()):
         if path.suffix != ".md":
             parity(path)
+
+    # A PHP/type-named class can alias a different file from another root.
+    # The declared denominator exceeding merged records makes that ambiguous.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "php-shared.xml"
+        xml = ('<coverage lines-valid="2" lines-covered="1"><sources><source>/src/a</source><source>/src/b</source></sources>'
+               '<packages><package name="Shop"><classes><class name="Cart" filename="Cart.php"><lines><line number="1" hits="1"/></lines></class>'
+               '<class name="OtherCart" filename="Cart.php"><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>')
+        path.write_text(xml, encoding="utf-8")
+        parity(path)
+        assert cli_parse(path).incomplete
+        equal = xml.replace('lines-valid="2"', 'lines-valid="1"')
+        for variant in (equal.replace('lines-covered="1"', 'lines-covered="0"'),
+                        equal.replace('<coverage ', '<coverage line-rate="0.5" '),
+                        equal.replace('lines-valid="1"', 'lines-valid="bad"')):
+            path.write_text(variant, encoding="utf-8")
+            parity(path)
+            assert cli_parse(path).incomplete
+        for variant in (equal, equal.replace(' lines-valid="1" lines-covered="1"', '')):
+            path.write_text(variant, encoding="utf-8")
+            parity(path)
+            assert not cli_parse(path).incomplete
 
     # LCOV detection: the first line that is neither blank nor a # comment decides
     record = "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
@@ -743,7 +765,7 @@ with sync_playwright() as w:
     p.locator("#head").set_input_files([{"name": "near.info", "mimeType": "text/plain", "buffer": (
         "SF:a\n" + "".join(f"DA:{i},{int(i > 1)}\n" for i in range(1, 100001)) + "end_of_record\n").encode()}])
     p.locator("#change", has_text="99.999%").wait_for(timeout=2000)
-    assert "100.00%" not in p.locator("article").text_content()
+    assert "100.00%" not in p.locator("#report").text_content()
     near_html = save("#save-html")
     assert "99.999%" in near_html and "100.00%" not in near_html
 

@@ -1,0 +1,12 @@
+{
+  "schema": "coverwhy-ops-posix-script-launch-metadata-v1",
+  "scripts": [
+    {
+      "path": "bin/tool",
+      "execute_bit": true,
+      "shebang": true,
+      "line_endings": "crlf",
+      "encoding": "utf8"
+    }
+  ]
+}

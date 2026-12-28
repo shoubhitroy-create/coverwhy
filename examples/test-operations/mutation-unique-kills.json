@@ -1,0 +1,41 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mutation-unique-kills",
+  "tests": [
+    "t1",
+    "t2"
+  ],
+  "campaign": {
+    "complete": true,
+    "mutants": [
+      {
+        "id": "PRIVATE_MUTANT_ID",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "killed"
+      },
+      {
+        "id": "b",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "killed"
+      }
+    ]
+  },
+  "killer_records": [
+    {
+      "mutant": "PRIVATE_MUTANT_ID",
+      "tests": [
+        "t1"
+      ]
+    },
+    {
+      "mutant": "b",
+      "tests": [
+        "t1",
+        "t2"
+      ]
+    }
+  ],
+  "complete_killer_evidence": true
+}

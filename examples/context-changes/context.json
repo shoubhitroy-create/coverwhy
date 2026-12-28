@@ -1,0 +1,237 @@
+{
+  "schema": "coverwhy-change-context-v1",
+  "scope": "synthetic-ci",
+  "base_revision": "7f94021dcb1518fa51f65959ed5dfd3be9f80635",
+  "head_revision": "ce5f72cf6d2e0ef3522f2247c6d2a34b87a8a3f7",
+  "scope_attested": true,
+  "patch_sha256": "ac538816dd9713999e88df4d9b73ff123bd70442030b7ea2d81cba702b00afaa",
+  "patch_complete": true,
+  "files": [
+    {
+      "id": "a",
+      "base_path": "src/a.py",
+      "head_path": "src/a.py",
+      "module_id": "logic",
+      "identity_attested": true
+    },
+    {
+      "id": "rename",
+      "base_path": "src/rename_old.py",
+      "head_path": "src/rename_new.py",
+      "module_id": "logic",
+      "identity_attested": true
+    },
+    {
+      "id": "quiet",
+      "base_path": "src/unchanged.py",
+      "head_path": "src/unchanged.py",
+      "module_id": "other",
+      "identity_attested": true
+    },
+    {
+      "id": "deleted",
+      "base_path": "src/deleted.py",
+      "head_path": null,
+      "module_id": "other",
+      "identity_attested": true
+    },
+    {
+      "id": "created",
+      "base_path": null,
+      "head_path": "src/created.py",
+      "module_id": "other",
+      "identity_attested": true
+    },
+    {
+      "id": "binary",
+      "base_path": "src/data.bin",
+      "head_path": "src/data.bin",
+      "module_id": "data",
+      "identity_attested": true
+    }
+  ],
+  "reports": [
+    {
+      "id": "lint-tool",
+      "domain": "lint",
+      "scope": "synthetic-ci",
+      "base_revision": "7f94021dcb1518fa51f65959ed5dfd3be9f80635",
+      "head_revision": "ce5f72cf6d2e0ef3522f2247c6d2a34b87a8a3f7",
+      "complete": true,
+      "bindings": [
+        {
+          "source_ref": "alias-1",
+          "file_id": "a",
+          "side": "head",
+          "recorded_path": "src/a.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        },
+        {
+          "source_ref": "same-old",
+          "file_id": "a",
+          "side": "base",
+          "recorded_path": "src/a.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        },
+        {
+          "source_ref": "quiet",
+          "file_id": "quiet",
+          "side": "head",
+          "recorded_path": "src/unchanged.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        }
+      ],
+      "findings": [
+        {
+          "id": "lint-new",
+          "state": "new",
+          "location_ref": "alias-1",
+          "start_line": 4,
+          "end_line": 5
+        },
+        {
+          "id": "lint-context",
+          "state": "persistent",
+          "location_ref": "alias-1",
+          "start_line": 6,
+          "end_line": 6
+        },
+        {
+          "id": "lint-old",
+          "state": "resolved",
+          "location_ref": "same-old",
+          "start_line": 4,
+          "end_line": 4
+        },
+        {
+          "id": "lint-outside",
+          "state": "new",
+          "location_ref": "quiet",
+          "start_line": 2,
+          "end_line": 2
+        },
+        {
+          "id": "lint-unknown",
+          "state": "new",
+          "location_ref": "not-mapped",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ]
+    },
+    {
+      "id": "type-tool",
+      "domain": "typecheck",
+      "scope": "synthetic-ci",
+      "base_revision": "7f94021dcb1518fa51f65959ed5dfd3be9f80635",
+      "head_revision": "ce5f72cf6d2e0ef3522f2247c6d2a34b87a8a3f7",
+      "complete": true,
+      "bindings": [
+        {
+          "source_ref": "alias-1",
+          "file_id": "rename",
+          "side": "head",
+          "recorded_path": "src/rename_new.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        },
+        {
+          "source_ref": "different-ref",
+          "file_id": "a",
+          "side": "head",
+          "recorded_path": "src/a.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        }
+      ],
+      "findings": [
+        {
+          "id": "type-rename",
+          "state": "changed",
+          "location_ref": "alias-1",
+          "start_line": 5,
+          "end_line": 5
+        },
+        {
+          "id": "type-a",
+          "state": "new",
+          "location_ref": "different-ref",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ]
+    },
+    {
+      "id": "build-tool",
+      "domain": "compiler",
+      "scope": "synthetic-ci",
+      "base_revision": "7f94021dcb1518fa51f65959ed5dfd3be9f80635",
+      "head_revision": "ce5f72cf6d2e0ef3522f2247c6d2a34b87a8a3f7",
+      "complete": true,
+      "bindings": [
+        {
+          "source_ref": "binary-ref",
+          "file_id": "binary",
+          "side": "head",
+          "recorded_path": "src/data.bin",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        },
+        {
+          "source_ref": "create",
+          "file_id": "created",
+          "side": "head",
+          "recorded_path": "src/created.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        }
+      ],
+      "findings": [
+        {
+          "id": "bin",
+          "state": "observed",
+          "location_ref": "binary-ref",
+          "start_line": 1,
+          "end_line": 1
+        },
+        {
+          "id": "create-new",
+          "state": "new",
+          "location_ref": "create",
+          "start_line": 2,
+          "end_line": 2
+        }
+      ]
+    },
+    {
+      "id": "stale-tool",
+      "domain": "ci-error",
+      "scope": "synthetic-ci",
+      "base_revision": "7f94021dcb1518fa51f65959ed5dfd3be9f80635",
+      "head_revision": "cccccccccccccccccccccccccccccccccccccccc",
+      "complete": true,
+      "bindings": [
+        {
+          "source_ref": "alias-1",
+          "file_id": "a",
+          "side": "head",
+          "recorded_path": "src/a.py",
+          "identity_attested": true,
+          "line_coordinates_attested": true
+        }
+      ],
+      "findings": [
+        {
+          "id": "stale-record",
+          "state": "new",
+          "location_ref": "alias-1",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ]
+    }
+  ]
+}

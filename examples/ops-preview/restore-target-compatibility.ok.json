@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-ops-restore-target-compatibility-v1",
+  "source_format": "v1",
+  "destination_format": "v2",
+  "attestations": [
+    {
+      "source": "v1",
+      "destination": "v2",
+      "result": "compatible"
+    }
+  ],
+  "required_features": [
+    "encryption"
+  ],
+  "supported_features": [
+    "encryption"
+  ],
+  "features_complete": true
+}

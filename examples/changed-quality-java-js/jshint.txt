@@ -1,0 +1,4 @@
+sources/sample.js: line 2, col 9, 'unused' is defined but never used.
+sources/sample.js: line 3, col 12, 'definitelyUndefined' is not defined.
+
+2 errors

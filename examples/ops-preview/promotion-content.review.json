@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-ops-promotion-content-v1",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "required_targets": [
+    "PrivateFixture-staging",
+    "PrivateFixture-prod"
+  ],
+  "receipts": [
+    {
+      "id": "PrivateFixture-staging",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "state": "observed"
+    },
+    {
+      "id": "PrivateFixture-prod",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "observed"
+    }
+  ]
+}

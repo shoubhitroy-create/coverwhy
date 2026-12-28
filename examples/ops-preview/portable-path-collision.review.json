@@ -1,0 +1,9 @@
+{
+  "schema": "coverwhy-ops-portable-path-collision-v1",
+  "paths": [
+    "src/PrivateFixture-A.py",
+    "src/privatefixture-a.py"
+  ],
+  "case_insensitive": true,
+  "normalize_nfc": true
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "workflow": "atomicity-receipts",
+  "complete": true,
+  "evidence": {
+    "transactions": [
+      {
+        "decision": "rollback",
+        "required_effects": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "recorded_effects": [
+          "PRIVATE_INTEROP_CANARY"
+        ]
+      },
+      {
+        "decision": "commit",
+        "required_effects": [
+          "PRIVATE_INTEROP_CANARY"
+        ],
+        "recorded_effects": []
+      }
+    ]
+  }
+}

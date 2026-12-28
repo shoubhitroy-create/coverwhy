@@ -1,0 +1,3 @@
+102 +++ exited with 7 +++
+101 wait4(102, [{WIFEXITED(s) && WEXITSTATUS(s) == 7}], 0, NULL) = 102
+101 +++ exited with 0 +++

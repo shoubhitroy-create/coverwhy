@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "workflow": "cors-preflight",
+  "complete": true,
+  "evidence": {
+    "receipts": [
+      {
+        "requested_origin": "https://example.invalid",
+        "allowed_origin": "https://example.invalid",
+        "credentials": true,
+        "allow_credentials": true,
+        "method": "PUT",
+        "allowed_methods": [
+          "PUT"
+        ],
+        "requested_headers": [
+          "X-Test"
+        ],
+        "allowed_headers": [
+          "x-test"
+        ],
+        "status": 200
+      }
+    ]
+  }
+}

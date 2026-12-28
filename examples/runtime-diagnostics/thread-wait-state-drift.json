@@ -1,0 +1,41 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "thread-wait-state-drift",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "threads": [
+        {
+          "id": "private-t1",
+          "state": "running"
+        },
+        {
+          "id": "private-t2",
+          "state": "runnable"
+        },
+        {
+          "id": "private-t3",
+          "state": "sleeping"
+        }
+      ]
+    },
+    "after": {
+      "threads": [
+        {
+          "id": "private-t1",
+          "state": "blocked"
+        },
+        {
+          "id": "private-t2",
+          "state": "waiting_io"
+        },
+        {
+          "id": "private-t3",
+          "state": "sleeping"
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

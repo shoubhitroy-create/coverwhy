@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "advisory_only": true,
+  "interpretation": "Compares findings printed in two saved reports. Exact reported path, rule and start location identify candidate matches, not source semantics. Only-in-report findings are not proof a defect was introduced or fixed. A changed location may indicate movement or replacement. No reports prove complete analysis scope.",
+  "privacy": "Path, rule and tool text are withheld by default. IDs are report-pair aliases, not persistent identities. No message text, source excerpts or external resources are rendered. Opt-in identifiers are untrusted sensitive log/report text; inspect locally before sharing; never open automatically.",
+  "base": {
+    "format": "ruff",
+    "finding_count": 1,
+    "severity": {
+      "error": 1,
+      "warning": 0,
+      "note": 0,
+      "info": 0,
+      "none": 0,
+      "unspecified": 0
+    },
+    "reported_file_count": null,
+    "findings_file_count": 1,
+    "no_detected_report_incompleteness": true,
+    "notes": [
+      "ruff_clean_file_scope_unknown"
+    ]
+  },
+  "candidate": {
+    "format": "ruff",
+    "finding_count": 1,
+    "severity": {
+      "error": 1,
+      "warning": 0,
+      "note": 0,
+      "info": 0,
+      "none": 0,
+      "unspecified": 0
+    },
+    "reported_file_count": null,
+    "findings_file_count": 1,
+    "no_detected_report_incompleteness": true,
+    "notes": [
+      "ruff_clean_file_scope_unknown"
+    ]
+  },
+  "identity_comparison_performed": true,
+  "scope_observation": "unknown",
+  "scope_attested_by_user": true,
+  "scope_verified": false,
+  "comparability_limits": [],
+  "counts": {
+    "same_at_location": 0,
+    "changed_at_location": 0,
+    "only_in_base": 1,
+    "only_in_candidate": 1,
+    "ambiguous_groups": 0,
+    "ambiguous_base_findings": 0,
+    "ambiguous_candidate_findings": 0,
+    "omitted_rows": 0
+  },
+  "changes": [
+    {
+      "status": "only_in_base",
+      "file_id": "file-1",
+      "rule_id": "rule-1",
+      "base_count": 1,
+      "candidate_count": 0,
+      "base_refs": [
+        {
+          "finding": 1,
+          "line": 1,
+          "column": 8,
+          "end_line": 1,
+          "end_column": 10,
+          "severity": "error"
+        }
+      ],
+      "candidate_refs": [],
+      "reason": null,
+      "changed_fields": []
+    },
+    {
+      "status": "only_in_candidate",
+      "file_id": "file-1",
+      "rule_id": "rule-2",
+      "base_count": 0,
+      "candidate_count": 1,
+      "base_refs": [],
+      "candidate_refs": [
+        {
+          "finding": 1,
+          "line": 2,
+          "column": 7,
+          "end_line": 2,
+          "end_column": 19,
+          "severity": "error"
+        }
+      ],
+      "reason": null,
+      "changed_fields": []
+    }
+  ],
+  "file_trends": [
+    {
+      "file_id": "file-1",
+      "base": 1,
+      "candidate": 1,
+      "delta": 0
+    }
+  ],
+  "rule_trends": [
+    {
+      "rule_id": "rule-1",
+      "base": 1,
+      "candidate": 0,
+      "delta": -1
+    },
+    {
+      "rule_id": "rule-2",
+      "base": 0,
+      "candidate": 1,
+      "delta": 1
+    }
+  ],
+  "severity_trends": [
+    {
+      "severity": "error",
+      "base": 1,
+      "candidate": 1,
+      "delta": 0
+    },
+    {
+      "severity": "warning",
+      "base": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    {
+      "severity": "note",
+      "base": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    {
+      "severity": "info",
+      "base": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    {
+      "severity": "none",
+      "base": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    {
+      "severity": "unspecified",
+      "base": 0,
+      "candidate": 0,
+      "delta": 0
+    }
+  ],
+  "omitted_file_trends": 0,
+  "omitted_rule_trends": 0,
+  "files": [
+    {
+      "id": "file-1"
+    }
+  ],
+  "rules": [
+    {
+      "id": "rule-1"
+    },
+    {
+      "id": "rule-2"
+    }
+  ],
+  "budget": {
+    "limit": null,
+    "status": "not_requested",
+    "basis": null
+  },
+  "show_paths": false,
+  "show_rules": false
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "coverwhy-ops-traffic-split-v1",
+  "planned": [
+    {
+      "id": "PrivateFixture-blue",
+      "weight_bp": 9000
+    },
+    {
+      "id": "PrivateFixture-green",
+      "weight_bp": 1000
+    }
+  ],
+  "observed": [
+    {
+      "id": "PrivateFixture-blue",
+      "weight_bp": 7000
+    },
+    {
+      "id": "PrivateFixture-green",
+      "weight_bp": 3000
+    }
+  ],
+  "tolerance_basis_points": 100
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "side-effect-policy",
+  "allowed_effects": [
+    {
+      "test": "PRIVATE_ASSERTION",
+      "kind": "filesystem_write",
+      "target": "tmp"
+    }
+  ],
+  "recorded_effects": [
+    {
+      "test": "PRIVATE_ASSERTION",
+      "kind": "database_write",
+      "target": "db"
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "workflow": "relative-order",
+  "complete": true,
+  "evidence": {
+    "producer_order": [
+      "PRIVATE_INTEROP_CANARY",
+      "a",
+      "b"
+    ],
+    "consumer_order": [
+      "PRIVATE_INTEROP_CANARY",
+      "b",
+      "a"
+    ]
+  }
+}

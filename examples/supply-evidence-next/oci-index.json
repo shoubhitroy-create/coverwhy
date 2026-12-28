@@ -1,0 +1,1 @@
+{"manifests": [{"digest": "sha256:7ea4ea5491083787a96e2537e79c28e3562a12bee51173fff626c761cdf44f90", "mediaType": "application/vnd.oci.image.manifest.v1+json", "platform": {"architecture": "amd64", "os": "linux"}, "size": 573}], "mediaType": "application/vnd.oci.image.index.v1+json", "schemaVersion": 2}

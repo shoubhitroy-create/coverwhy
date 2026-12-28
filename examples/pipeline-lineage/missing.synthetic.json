@@ -1,0 +1,116 @@
+{
+  "edges": [
+    {
+      "artifact": "raw",
+      "consumer": "transform",
+      "producer": "extract",
+      "same_run": true
+    },
+    {
+      "artifact": "clean",
+      "consumer": "publish",
+      "producer": "transform",
+      "same_run": true
+    }
+  ],
+  "executions": [
+    {
+      "inputs": [],
+      "outputs": [
+        {
+          "artifact": "raw",
+          "digest": "e6f3450d011b309ba7ed8e538fdd29d3af29ef32c6ff53b8ebeb2b37d04077af",
+          "partitions": [
+            "partition-a"
+          ],
+          "rows": 2,
+          "schema_digest": "910d594ca3a8674172d6c11821ec3b535d76ab09d5c4383aff1ada7ab04e8bda"
+        }
+      ],
+      "stage": "extract",
+      "status": "succeeded"
+    },
+    {
+      "inputs": [
+        {
+          "artifact": "raw",
+          "digest": "e6f3450d011b309ba7ed8e538fdd29d3af29ef32c6ff53b8ebeb2b37d04077af",
+          "extent": "whole",
+          "partitions": [
+            "partition-a"
+          ],
+          "producer": "extract",
+          "producer_run": "run-missing",
+          "rows": 2,
+          "schema_digest": "910d594ca3a8674172d6c11821ec3b535d76ab09d5c4383aff1ada7ab04e8bda"
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": "clean",
+          "digest": "d15f59f06c8fa4fab93e974bc24fe63e579e45cc7503f3a7297677901bbb797d",
+          "partitions": [
+            "partition-a"
+          ],
+          "rows": 1,
+          "schema_digest": "910d594ca3a8674172d6c11821ec3b535d76ab09d5c4383aff1ada7ab04e8bda"
+        }
+      ],
+      "stage": "transform",
+      "status": "succeeded"
+    },
+    {
+      "inputs": [],
+      "outputs": [],
+      "stage": "publish",
+      "status": "skipped"
+    }
+  ],
+  "run_id": "run-missing",
+  "schema": "coverwhy-pipeline-receipt-v1",
+  "scope": {
+    "complete": true,
+    "id": "synthetic-etl-same-contract"
+  },
+  "stages": [
+    {
+      "expected_outputs": [
+        {
+          "artifact": "raw",
+          "required_partitions": [
+            "partition-a",
+            "partition-b"
+          ]
+        }
+      ],
+      "id": "extract",
+      "required": true
+    },
+    {
+      "expected_outputs": [
+        {
+          "artifact": "clean",
+          "required_partitions": [
+            "partition-a",
+            "partition-b"
+          ]
+        }
+      ],
+      "id": "transform",
+      "required": true
+    },
+    {
+      "expected_outputs": [
+        {
+          "artifact": "report",
+          "required_partitions": [
+            "partition-a",
+            "partition-b"
+          ]
+        }
+      ],
+      "id": "publish",
+      "required": true
+    }
+  ]
+}

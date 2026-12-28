@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<BugCollection version="4.9.3" sequence="0" timestamp="1798439273882" analysisTimestamp="1798439276164" release="">
+  <Project projectName="">
+    <Jar>classes</Jar>
+  </Project>
+  <BugInstance type="ES_COMPARING_PARAMETER_STRING_WITH_EQ" priority="1" rank="14" abbrev="ES" category="BAD_PRACTICE">
+    <Class classname="SpotSample">
+      <SourceLine classname="SpotSample" start="1" end="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    </Class>
+    <Method classname="SpotSample" name="first" signature="(Ljava/lang/String;)Z" isStatic="true">
+      <SourceLine classname="SpotSample" start="3" end="3" startBytecode="0" endBytecode="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    </Method>
+    <Type descriptor="Ljava/lang/String;" role="TYPE_FOUND">
+      <SourceLine classname="java.lang.String" start="142" end="4904" sourcefile="String.java" sourcepath="java/lang/String.java"/>
+    </Type>
+    <String value="a" role="STRING_CONSTANT"/>
+    <LocalVariable name="value" register="0" pc="1" role="LOCAL_VARIABLE_VALUE_OF"/>
+    <SourceLine classname="SpotSample" start="3" end="3" startBytecode="3" endBytecode="3" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    <Property name="edu.umd.cs.findbugs.detect.RefComparisonWarningProperty.STATIC_AND_PARAMETER_IN_PUBLIC_METHOD" value="true"/>
+  </BugInstance>
+  <BugInstance type="ES_COMPARING_PARAMETER_STRING_WITH_EQ" priority="1" rank="14" abbrev="ES" category="BAD_PRACTICE">
+    <Class classname="SpotSample">
+      <SourceLine classname="SpotSample" start="1" end="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    </Class>
+    <Method classname="SpotSample" name="second" signature="(Ljava/lang/String;)Z" isStatic="true">
+      <SourceLine classname="SpotSample" start="6" end="6" startBytecode="0" endBytecode="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    </Method>
+    <Type descriptor="Ljava/lang/String;" role="TYPE_FOUND">
+      <SourceLine classname="java.lang.String" start="142" end="4904" sourcefile="String.java" sourcepath="java/lang/String.java"/>
+    </Type>
+    <String value="b" role="STRING_CONSTANT"/>
+    <LocalVariable name="value" register="0" pc="1" role="LOCAL_VARIABLE_VALUE_OF"/>
+    <SourceLine classname="SpotSample" start="6" end="6" startBytecode="3" endBytecode="3" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+    <Property name="edu.umd.cs.findbugs.detect.RefComparisonWarningProperty.STATIC_AND_PARAMETER_IN_PUBLIC_METHOD" value="true"/>
+  </BugInstance>
+  <Errors errors="0" missingClasses="0"></Errors>
+  <FindBugsSummary timestamp="Mon, 28 Dec 2026 11:57:53 +0530" total_classes="1" referenced_classes="14" total_bugs="2" total_size="7" num_packages="1" java_version="21.0.13.1" vm_version="21.0.13.1+2-1-deb13u1-Debian" cpu_seconds="6.68" clock_seconds="1.52" peak_mbytes="139.43" alloc_mbytes="768.00" gc_seconds="0.03" priority_1="2">
+    <PackageStats package="" total_bugs="2" total_types="1" total_size="7" priority_1="2">
+      <ClassStats class="SpotSample" sourceFile="SpotSample.java" interface="false" size="7" bugs="2" priority_1="2"/>
+    </PackageStats>
+    <FindBugsProfile>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.ClassInfoAnalysisEngine" totalMilliseconds="392" invocations="377" avgMicrosecondsPerInvocation="1041" maxMicrosecondsPerInvocation="28674" standardDeviationMicrosecondsPerInvocation="2517"/>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.ClassDataAnalysisEngine" totalMilliseconds="110" invocations="379" avgMicrosecondsPerInvocation="291" maxMicrosecondsPerInvocation="15828" standardDeviationMicrosecondsPerInvocation="905"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FieldItemSummary" totalMilliseconds="67" invocations="14" avgMicrosecondsPerInvocation="4818" maxMicrosecondsPerInvocation="30155" standardDeviationMicrosecondsPerInvocation="7873"/>
+      <ClassProfile name="edu.umd.cs.findbugs.util.TopologicalSort" totalMilliseconds="49" invocations="338" avgMicrosecondsPerInvocation="146" maxMicrosecondsPerInvocation="4439" standardDeviationMicrosecondsPerInvocation="384"/>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.bcel.JavaClassAnalysisEngine" totalMilliseconds="45" invocations="35" avgMicrosecondsPerInvocation="1296" maxMicrosecondsPerInvocation="20391" standardDeviationMicrosecondsPerInvocation="3578"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FindRefComparison" totalMilliseconds="42" invocations="1" avgMicrosecondsPerInvocation="42493" maxMicrosecondsPerInvocation="42493" standardDeviationMicrosecondsPerInvocation="0"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FindNoSideEffectMethods" totalMilliseconds="41" invocations="14" avgMicrosecondsPerInvocation="2956" maxMicrosecondsPerInvocation="15294" standardDeviationMicrosecondsPerInvocation="4267"/>
+      <ClassProfile name="edu.umd.cs.findbugs.OpcodeStack$JumpInfoFactory" totalMilliseconds="38" invocations="51" avgMicrosecondsPerInvocation="762" maxMicrosecondsPerInvocation="3804" standardDeviationMicrosecondsPerInvocation="772"/>
+    </FindBugsProfile>
+  </FindBugsSummary>
+  <ClassFeatures></ClassFeatures>
+  <History></History>
+</BugCollection>

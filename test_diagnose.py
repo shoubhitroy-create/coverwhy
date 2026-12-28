@@ -1,5 +1,7 @@
 import copy
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -161,6 +163,60 @@ class TestOutcomeTests(unittest.TestCase):
     def test_no_test_changes(self):
         d = run(*self.same, tests_report({"x": "passed"}, {"x": "passed"}))
         self.assertEqual((d["code"], d["severity"]), ("unchanged", "neutral"))
+
+    def test_advisory_cli_equal_mismatch_counts_do_not_imply_improved_tests(self):
+        # Same two bare passing testcase records, but declared skipped totals
+        # increase from one to two. Both suites disagree, so the equal number
+        # of inconsistent suites must not be interpreted as unchanged health.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new = root / "base.out", root / "head.out"
+            old.write_text("mode: set\nm/a.go:1.1,2.1 1 1\nm/a.go:3.1,4.1 1 0\n",
+                           encoding="utf-8")
+            new.write_text("mode: set\nm/a.go:1.1,2.1 1 1\nm/a.go:3.1,4.1 1 1\n",
+                           encoding="utf-8")
+            before, after = root / "base.xml", root / "head.xml"
+            cases = '<testcase classname="c" name="a"/><testcase classname="c" name="b"/>'
+
+            def save(path, skipped, body=cases):
+                path.write_text(f'<testsuite name="s" tests="2" failures="0" errors="0" skipped="{skipped}">'
+                                + body + '</testsuite>', encoding="utf-8")
+
+            def invoke(a, b, extra=()):
+                return subprocess.run([sys.executable, str(Path(coverwhy.__file__)), str(a), str(b),
+                                       "--tests", str(before), str(after), "--json", *extra],
+                                      capture_output=True, text=True, timeout=20)
+
+            for a, b in ((1, 2), (1, 1), (0, 1), (1, 0)):
+                with self.subTest(declared_before=a, declared_after=b):
+                    save(before, a)
+                    save(after, b)
+                    result = invoke(old, new, ("--min-coverage", "100"))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["before"], [1, 2])
+                    self.assertEqual(report["after"], [2, 2])
+                    self.assertEqual(report["diagnosis"]["severity"], "caution")
+                    self.assertIn("test changes are uncertain", report["diagnosis"]["headline"])
+                    self.assertEqual(report["test_health"]["baseline"].get("summary_mismatches", 0), int(bool(a)))
+                    self.assertEqual(report["test_health"]["candidate"].get("summary_mismatches", 0), int(bool(b)))
+                    self.assertEqual(report["test_health"]["change_counts"]["newly_skipped"], 0)
+            # Coverage-only policy continues to fail independently on a true
+            # coverage decline; advisory JUnit issues never alter its status.
+            failed = invoke(new, old, ("--min-coverage", "100"))
+            self.assertEqual(failed.returncode, 1, failed.stderr)
+            self.assertEqual(json.loads(failed.stdout)["diagnosis"]["severity"], "worse")
+
+            save(before, 0)
+            save(after, 0)
+            clean = json.loads(invoke(old, new).stdout)
+            self.assertEqual(clean["diagnosis"]["severity"], "better")
+            self.assertNotIn("test changes are uncertain", clean["diagnosis"]["headline"])
+            save(after, 1, '<testcase classname="c" name="a"><skipped/></testcase>'
+                 '<testcase classname="c" name="b"/>')
+            actual_skip = json.loads(invoke(old, new).stdout)
+            self.assertEqual(actual_skip["test_health"]["change_counts"]["newly_skipped"], 1)
+            self.assertIn("1 test is newly skipped", actual_skip["diagnosis"]["headline"])
 
     def test_loss_stays_worse(self):
         d = run({"a": (8, 10)}, {"a": (5, 10)}, tests_report({"x": "passed"}, {"x": "failure"}))

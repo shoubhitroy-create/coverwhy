@@ -1,0 +1,9 @@
+{
+  "auto_vacuum": 0,
+  "database": "main",
+  "freelist_count": 0,
+  "page_count": 92,
+  "page_size": 4096,
+  "schema": "sqlite-page-allocation-v1",
+  "sqlite_version": "3.55.0"
+}

@@ -1,0 +1,598 @@
+{
+  "schema": "coverwhy-evidence-timeline-v1",
+  "advisory_only": true,
+  "run_count": 5,
+  "series_count": 4,
+  "scope_count": 1,
+  "observation_counts": {
+    "not_supplied": 3,
+    "observed": 16,
+    "unknown": 1
+  },
+  "status": "observed_with_limits",
+  "runs": [
+    {
+      "run": 1,
+      "scope": 1,
+      "seconds_since_first_receipt": 0,
+      "complete_by_caller": true,
+      "caller_marked_known_good": true,
+      "same_revision_as_previous": null
+    },
+    {
+      "run": 2,
+      "scope": 1,
+      "seconds_since_first_receipt": 60,
+      "complete_by_caller": true,
+      "caller_marked_known_good": false,
+      "same_revision_as_previous": false
+    },
+    {
+      "run": 3,
+      "scope": 1,
+      "seconds_since_first_receipt": 120,
+      "complete_by_caller": true,
+      "caller_marked_known_good": false,
+      "same_revision_as_previous": false
+    },
+    {
+      "run": 4,
+      "scope": 1,
+      "seconds_since_first_receipt": 180,
+      "complete_by_caller": true,
+      "caller_marked_known_good": false,
+      "same_revision_as_previous": false
+    },
+    {
+      "run": 5,
+      "scope": 1,
+      "seconds_since_first_receipt": 240,
+      "complete_by_caller": true,
+      "caller_marked_known_good": false,
+      "same_revision_as_previous": false
+    }
+  ],
+  "baseline_candidate": {
+    "status": "caller_marked_comparable_candidate",
+    "latest_run": 5,
+    "selected_prior_run": 1,
+    "prior_marked_reference_runs": 1,
+    "compatible_marked_reference_runs": 1,
+    "required_series": 2,
+    "required_series_comparable_in_latest": 2,
+    "known_good_independently_verified": false
+  },
+  "series": [
+    {
+      "series": 1,
+      "kind": "number",
+      "unit": "count",
+      "source": "explicit",
+      "family": null,
+      "metric": null,
+      "component": null,
+      "required": true,
+      "observations": [
+        {
+          "run": 1,
+          "scope": 1,
+          "status": "observed",
+          "value": "10",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 2,
+          "scope": 1,
+          "status": "not_supplied",
+          "value": null,
+          "comparable": false,
+          "reasons": [
+            "declared_series_not_supplied"
+          ]
+        },
+        {
+          "run": 3,
+          "scope": 1,
+          "status": "observed",
+          "value": "13",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 4,
+          "scope": 1,
+          "status": "observed",
+          "value": "10",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 5,
+          "scope": 1,
+          "status": "observed",
+          "value": "13",
+          "comparable": true,
+          "reasons": []
+        }
+      ],
+      "comparable_windows": [
+        {
+          "from_run": 1,
+          "to_run": 3,
+          "elapsed_seconds": 120,
+          "intervening_uncompared_runs": 1,
+          "before": "10",
+          "after": "13",
+          "direction": "increase",
+          "delta": "3"
+        },
+        {
+          "from_run": 3,
+          "to_run": 4,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "13",
+          "after": "10",
+          "direction": "decrease",
+          "delta": "-3"
+        },
+        {
+          "from_run": 4,
+          "to_run": 5,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "10",
+          "after": "13",
+          "direction": "increase",
+          "delta": "3"
+        }
+      ],
+      "observed_change_windows": 3,
+      "largest_numeric_change_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "10",
+        "after": "13",
+        "direction": "increase",
+        "delta": "3"
+      },
+      "reference_basis": "caller_marked_reference_observation",
+      "reference_run": 1,
+      "reference_value": "10",
+      "latest_reference_observation": "different_value_observed",
+      "first_observed_departure_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "10",
+        "after": "13",
+        "direction": "increase",
+        "delta": "3"
+      },
+      "observed_departures_from_reference": 2,
+      "observed_returns_to_reference": 1,
+      "additional_observed_departures": 1,
+      "last_observed_return_window": {
+        "from_run": 3,
+        "to_run": 4,
+        "elapsed_seconds": 60,
+        "intervening_uncompared_runs": 0,
+        "before": "13",
+        "after": "10",
+        "direction": "decrease",
+        "delta": "-3"
+      },
+      "continuity_independently_verified": false
+    },
+    {
+      "series": 2,
+      "kind": "observation",
+      "unit": "observation",
+      "source": "explicit",
+      "family": null,
+      "metric": null,
+      "component": null,
+      "required": false,
+      "observations": [
+        {
+          "run": 1,
+          "scope": 1,
+          "status": "observed",
+          "value": "observed_absent",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 2,
+          "scope": 1,
+          "status": "unknown",
+          "value": null,
+          "comparable": false,
+          "reasons": [
+            "receipt_observation_unknown"
+          ]
+        },
+        {
+          "run": 3,
+          "scope": 1,
+          "status": "observed",
+          "value": "observed_present",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 4,
+          "scope": 1,
+          "status": "observed",
+          "value": "observed_absent",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 5,
+          "scope": 1,
+          "status": "observed",
+          "value": "observed_present",
+          "comparable": true,
+          "reasons": []
+        }
+      ],
+      "comparable_windows": [
+        {
+          "from_run": 1,
+          "to_run": 3,
+          "elapsed_seconds": 120,
+          "intervening_uncompared_runs": 1,
+          "before": "observed_absent",
+          "after": "observed_present",
+          "direction": "changed_observation",
+          "delta": null
+        },
+        {
+          "from_run": 3,
+          "to_run": 4,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "observed_present",
+          "after": "observed_absent",
+          "direction": "changed_observation",
+          "delta": null
+        },
+        {
+          "from_run": 4,
+          "to_run": 5,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "observed_absent",
+          "after": "observed_present",
+          "direction": "changed_observation",
+          "delta": null
+        }
+      ],
+      "observed_change_windows": 3,
+      "largest_numeric_change_window": null,
+      "reference_basis": "caller_marked_reference_observation",
+      "reference_run": 1,
+      "reference_value": "observed_absent",
+      "latest_reference_observation": "different_value_observed",
+      "first_observed_departure_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "observed_absent",
+        "after": "observed_present",
+        "direction": "changed_observation",
+        "delta": null
+      },
+      "observed_departures_from_reference": 2,
+      "observed_returns_to_reference": 1,
+      "additional_observed_departures": 1,
+      "last_observed_return_window": {
+        "from_run": 3,
+        "to_run": 4,
+        "elapsed_seconds": 60,
+        "intervening_uncompared_runs": 0,
+        "before": "observed_present",
+        "after": "observed_absent",
+        "direction": "changed_observation",
+        "delta": null
+      },
+      "continuity_independently_verified": false
+    },
+    {
+      "series": 3,
+      "kind": "number",
+      "unit": "count",
+      "source": "pr-health",
+      "family": "tests",
+      "metric": "candidate_failed_tests",
+      "component": "value",
+      "required": true,
+      "observations": [
+        {
+          "run": 1,
+          "scope": 1,
+          "status": "observed",
+          "value": "0",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 2,
+          "scope": 1,
+          "status": "not_supplied",
+          "value": null,
+          "comparable": false,
+          "reasons": [
+            "declared_series_not_supplied"
+          ]
+        },
+        {
+          "run": 3,
+          "scope": 1,
+          "status": "observed",
+          "value": "1",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 4,
+          "scope": 1,
+          "status": "observed",
+          "value": "0",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 5,
+          "scope": 1,
+          "status": "observed",
+          "value": "1",
+          "comparable": true,
+          "reasons": []
+        }
+      ],
+      "comparable_windows": [
+        {
+          "from_run": 1,
+          "to_run": 3,
+          "elapsed_seconds": 120,
+          "intervening_uncompared_runs": 1,
+          "before": "0",
+          "after": "1",
+          "direction": "increase",
+          "delta": "1"
+        },
+        {
+          "from_run": 3,
+          "to_run": 4,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "1",
+          "after": "0",
+          "direction": "decrease",
+          "delta": "-1"
+        },
+        {
+          "from_run": 4,
+          "to_run": 5,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "0",
+          "after": "1",
+          "direction": "increase",
+          "delta": "1"
+        }
+      ],
+      "observed_change_windows": 3,
+      "largest_numeric_change_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "0",
+        "after": "1",
+        "direction": "increase",
+        "delta": "1"
+      },
+      "reference_basis": "caller_marked_reference_observation",
+      "reference_run": 1,
+      "reference_value": "0",
+      "latest_reference_observation": "different_value_observed",
+      "first_observed_departure_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "0",
+        "after": "1",
+        "direction": "increase",
+        "delta": "1"
+      },
+      "observed_departures_from_reference": 2,
+      "observed_returns_to_reference": 1,
+      "additional_observed_departures": 1,
+      "last_observed_return_window": {
+        "from_run": 3,
+        "to_run": 4,
+        "elapsed_seconds": 60,
+        "intervening_uncompared_runs": 0,
+        "before": "1",
+        "after": "0",
+        "direction": "decrease",
+        "delta": "-1"
+      },
+      "continuity_independently_verified": false
+    },
+    {
+      "series": 4,
+      "kind": "observation",
+      "unit": "observation",
+      "source": "pr-health",
+      "family": "tests",
+      "metric": null,
+      "component": "status",
+      "required": false,
+      "observations": [
+        {
+          "run": 1,
+          "scope": 1,
+          "status": "observed",
+          "value": "no_selected_change_observed",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 2,
+          "scope": 1,
+          "status": "not_supplied",
+          "value": null,
+          "comparable": false,
+          "reasons": [
+            "declared_series_not_supplied"
+          ]
+        },
+        {
+          "run": 3,
+          "scope": 1,
+          "status": "observed",
+          "value": "review_observed",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 4,
+          "scope": 1,
+          "status": "observed",
+          "value": "no_selected_change_observed",
+          "comparable": true,
+          "reasons": []
+        },
+        {
+          "run": 5,
+          "scope": 1,
+          "status": "observed",
+          "value": "review_observed",
+          "comparable": true,
+          "reasons": []
+        }
+      ],
+      "comparable_windows": [
+        {
+          "from_run": 1,
+          "to_run": 3,
+          "elapsed_seconds": 120,
+          "intervening_uncompared_runs": 1,
+          "before": "no_selected_change_observed",
+          "after": "review_observed",
+          "direction": "changed_observation",
+          "delta": null
+        },
+        {
+          "from_run": 3,
+          "to_run": 4,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "review_observed",
+          "after": "no_selected_change_observed",
+          "direction": "changed_observation",
+          "delta": null
+        },
+        {
+          "from_run": 4,
+          "to_run": 5,
+          "elapsed_seconds": 60,
+          "intervening_uncompared_runs": 0,
+          "before": "no_selected_change_observed",
+          "after": "review_observed",
+          "direction": "changed_observation",
+          "delta": null
+        }
+      ],
+      "observed_change_windows": 3,
+      "largest_numeric_change_window": null,
+      "reference_basis": "caller_marked_reference_observation",
+      "reference_run": 1,
+      "reference_value": "no_selected_change_observed",
+      "latest_reference_observation": "different_value_observed",
+      "first_observed_departure_window": {
+        "from_run": 1,
+        "to_run": 3,
+        "elapsed_seconds": 120,
+        "intervening_uncompared_runs": 1,
+        "before": "no_selected_change_observed",
+        "after": "review_observed",
+        "direction": "changed_observation",
+        "delta": null
+      },
+      "observed_departures_from_reference": 2,
+      "observed_returns_to_reference": 1,
+      "additional_observed_departures": 1,
+      "last_observed_return_window": {
+        "from_run": 3,
+        "to_run": 4,
+        "elapsed_seconds": 60,
+        "intervening_uncompared_runs": 0,
+        "before": "review_observed",
+        "after": "no_selected_change_observed",
+        "direction": "changed_observation",
+        "delta": null
+      },
+      "continuity_independently_verified": false
+    }
+  ],
+  "top_observed_change_windows": [
+    {
+      "from_run": 1,
+      "to_run": 3,
+      "intervening_uncompared_runs": 1,
+      "changed_series_count": 4,
+      "series": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "from_run": 3,
+      "to_run": 4,
+      "intervening_uncompared_runs": 0,
+      "changed_series_count": 4,
+      "series": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "from_run": 4,
+      "to_run": 5,
+      "intervening_uncompared_runs": 0,
+      "changed_series_count": 4,
+      "series": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "omitted_grouped_change_windows": 0,
+  "limits": [
+    "Chronology comes only from explicitly ordered saved receipt timestamps; revisions and scopes are caller labels, not authenticated history.",
+    "Each series has a declared identity and unit. Equal labels alone do not establish comparable collection, identity or a matching workload.",
+    "Unknown, uncollected, omitted, incomplete or incompatible evidence is not zero or observed absence.",
+    "Observed change windows are between available records, never the exact onset, a git bisect, a root cause or proof of continued behavior between runs.",
+    "A return to the reference observation is not a fix, and repeated observed departures are not a flaky-test classification.",
+    "Only caller-marked reference runs may be baseline candidates. The tool cannot certify known-good behavior, release safety or merge readiness.",
+    "No unlike metric sum, severity score, inferred alias identity, network, execution, repository search or file writing.",
+    "Report-local ordinal run and series references replace input IDs, revision hashes, exact timestamps, scope labels and metric names. Numeric observations can reveal private data."
+  ]
+}

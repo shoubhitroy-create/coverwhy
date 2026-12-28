@@ -1,0 +1,20 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "reproduction-recipe",
+  "required_fields": [
+    "seed",
+    "toolchain",
+    "revision"
+  ],
+  "failed_tests": [
+    "PRIVATE_ASSURANCE"
+  ],
+  "recipe_receipts": [
+    {
+      "test": "PRIVATE_ASSURANCE",
+      "recorded_fields": [
+        "seed"
+      ]
+    }
+  ]
+}

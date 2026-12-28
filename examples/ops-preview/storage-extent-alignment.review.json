@@ -1,0 +1,10 @@
+{
+  "schema": "coverwhy-ops-storage-extent-alignment-v1",
+  "alignment_bytes": 4096,
+  "extents": [
+    {
+      "offset_bytes": 512,
+      "length_bytes": 8192
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "calendar-offset",
+  "complete": true,
+  "evidence": {
+    "nonworking_weekdays": [
+      5,
+      6
+    ],
+    "nonworking_dates": [
+      "2026-12-25"
+    ],
+    "receipts": [
+      {
+        "start": "2026-12-24",
+        "business_days": 1,
+        "expected_result": "2026-12-25"
+      }
+    ]
+  }
+}

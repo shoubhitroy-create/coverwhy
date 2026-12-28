@@ -1,0 +1,4 @@
+# ninja log v5
+0	10	0	obj/a.o	1
+0	10	0	obj/b.o	1
+5	20	0	obj/c.o	2

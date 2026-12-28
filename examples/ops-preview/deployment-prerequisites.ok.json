@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-deployment-prerequisites-v1",
+  "stages": [
+    {
+      "id": "PrivateFixture-stage",
+      "requires": [],
+      "state": "succeeded"
+    },
+    {
+      "id": "PrivateFixture-release",
+      "requires": [
+        "PrivateFixture-stage"
+      ],
+      "state": "running"
+    }
+  ]
+}

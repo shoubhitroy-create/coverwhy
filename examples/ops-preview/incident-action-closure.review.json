@@ -1,0 +1,12 @@
+{
+  "schema": "coverwhy-ops-incident-action-closure-v1",
+  "as_of": 200,
+  "actions": [
+    {
+      "id": "PrivateFixture-action",
+      "due": 150,
+      "state": "open",
+      "completion_evidenced": false
+    }
+  ]
+}

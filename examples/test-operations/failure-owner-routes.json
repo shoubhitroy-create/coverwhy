@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "failure-owner-routes",
+  "failed_tests": [
+    "PRIVATE_ASSURANCE",
+    "other"
+  ],
+  "ownership_bindings": [
+    {
+      "test": "other",
+      "owner": "a"
+    },
+    {
+      "test": "other",
+      "owner": "b"
+    }
+  ]
+}

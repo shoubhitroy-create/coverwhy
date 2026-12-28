@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "workflow": "date-dialect",
+  "complete": true,
+  "evidence": {
+    "producer_format": "year-month-day",
+    "consumer_format": "year-month-day",
+    "values": [
+      "2026-02-03"
+    ]
+  }
+}

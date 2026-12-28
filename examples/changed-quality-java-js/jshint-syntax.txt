@@ -1,0 +1,7 @@
+sources/syntax.js: line 2, col 7, Expected ',' and instead saw '+'.
+sources/syntax.js: line 2, col 10, Expected ':' and instead saw ';'.
+sources/syntax.js: line 3, col 1, Expected an identifier and instead saw '}'.
+sources/syntax.js: line 3, col 1, Expected ',' and instead saw ''.
+sources/syntax.js: line 4, col 1, Unrecoverable syntax error. (100% scanned).
+
+5 errors

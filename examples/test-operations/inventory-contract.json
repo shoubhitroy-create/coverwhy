@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "inventory-contract",
+  "required": [
+    "PRIVATE_TEST_CANARY_01",
+    "test_b"
+  ],
+  "permitted_optional": [
+    "test_c"
+  ],
+  "observed": {
+    "complete": true,
+    "tests": [
+      "test_b",
+      "other"
+    ]
+  }
+}

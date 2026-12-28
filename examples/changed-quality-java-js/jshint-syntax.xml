@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<checkstyle version="4.3">
+	<file name="sources/syntax.js">
+		<error line="2" column="7" severity="error" message="Expected &apos;,&apos; and instead saw &apos;+&apos;." source="jshint.E021" />
+		<error line="2" column="10" severity="error" message="Expected &apos;:&apos; and instead saw &apos;;&apos;." source="jshint.E021" />
+		<error line="3" column="1" severity="error" message="Expected an identifier and instead saw &apos;}&apos;." source="jshint.E030" />
+		<error line="3" column="1" severity="error" message="Expected &apos;,&apos; and instead saw &apos;&apos;." source="jshint.E021" />
+		<error line="4" column="1" severity="error" message="Unrecoverable syntax error. (100% scanned)." source="jshint.E041" />
+	</file>
+</checkstyle>

@@ -1,0 +1,23 @@
+{
+  "schema": "coverwhy-ops-volume-exclusive-writer-receipts-v1",
+  "volumes": [
+    {
+      "id": "PrivateFixture-volume",
+      "allow_multiple_writers": false
+    }
+  ],
+  "attachments": [
+    {
+      "volume": "PrivateFixture-volume",
+      "host": "a",
+      "mode": "rw",
+      "active": true
+    },
+    {
+      "volume": "PrivateFixture-volume",
+      "host": "b",
+      "mode": "rw",
+      "active": true
+    }
+  ]
+}

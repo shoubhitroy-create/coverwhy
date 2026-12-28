@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mock-call-counts",
+  "expected_calls": [
+    {
+      "operation": "PRIVATE_ASSERTION",
+      "minimum": 1,
+      "maximum": 1
+    }
+  ],
+  "observed_calls": [
+    "PRIVATE_ASSERTION",
+    "PRIVATE_ASSERTION"
+  ],
+  "complete": true
+}

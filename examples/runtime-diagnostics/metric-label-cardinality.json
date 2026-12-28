@@ -1,0 +1,45 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "metric-label-cardinality",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "series": [
+        {
+          "metric": "private-m",
+          "labels": {
+            "private-a": "x",
+            "private-b": "y"
+          }
+        }
+      ]
+    },
+    "after": {
+      "series": [
+        {
+          "metric": "private-m",
+          "labels": {
+            "private-a": "x",
+            "private-b": "y"
+          }
+        },
+        {
+          "metric": "private-m",
+          "labels": {
+            "private-a": "z",
+            "private-b": "y"
+          }
+        },
+        {
+          "metric": "private-m",
+          "labels": {
+            "private-a": "z",
+            "private-b": "w"
+          }
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

@@ -226,7 +226,7 @@ def python_diff(patch, source=None, lines=(1, 2, 3)):
         return pydiff.compare_python_diff(profile, profile, entries)
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "m.py").write_bytes(source)
-        return pydiff.compare_python_diff(profile, profile, entries, source_root=Path(tmp))
+        return pydiff.compare_python_diff(profile, profile, entries, source_root=Path(tmp).resolve())
 
 
 def patch_of(body, old="m.py", new="m.py", prefixes=("a/", "b/")):

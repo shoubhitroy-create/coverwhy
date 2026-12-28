@@ -1,0 +1,11 @@
+{
+  "schema": "coverwhy-ops-staged-copy-path-overlap-v1",
+  "copies": [
+    {
+      "source_realm": "local",
+      "source": "work/data",
+      "destination_realm": "local",
+      "destination": "work/data/new"
+    }
+  ]
+}

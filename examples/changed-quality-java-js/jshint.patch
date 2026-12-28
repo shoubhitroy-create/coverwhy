@@ -1,0 +1,10 @@
+diff --git a/sources/sample.js b/sources/sample.js
+--- a/sources/sample.js
++++ b/sources/sample.js
+@@ -1,5 +1,5 @@
+ function answer() {
+-    // Old line.
++    var unused = 7;
+     return definitelyUndefined;
+ }
+ answer();

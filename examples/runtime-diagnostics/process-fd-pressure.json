@@ -1,0 +1,19 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "process-fd-pressure",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "open_fd_count": 800,
+      "soft_limit": 1024,
+      "hard_limit": 2048
+    },
+    "after": {
+      "open_fd_count": 1000,
+      "soft_limit": 1024,
+      "hard_limit": 2048
+    },
+    "elapsed_ms": 1000
+  }
+}

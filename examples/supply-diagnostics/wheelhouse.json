@@ -1,0 +1,157 @@
+{
+  "schema": "coverwhy-wheelhouse-v1",
+  "baseline": {
+    "complete": true,
+    "wheels": [
+      {
+        "filename": "gap-1.0-py3-none-any.whl",
+        "metadata_name": "gap",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "py3-none-any"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      },
+      {
+        "filename": "native-1.0-py3-none-any.whl",
+        "metadata_name": "native",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "py3-none-any"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      }
+    ],
+    "sources": []
+  },
+  "candidate": {
+    "complete": true,
+    "wheels": [
+      {
+        "filename": "gap-1.0-cp312-cp312-win_amd64.whl",
+        "metadata_name": "gap",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "cp312-cp312-win_amd64"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      },
+      {
+        "filename": "native-1.0-cp312-cp312-manylinux_x86_64.whl",
+        "metadata_name": "native",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "cp312-cp312-manylinux_x86_64"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": [
+          {
+            "package": "missingdep",
+            "version": "1.0"
+          }
+        ]
+      },
+      {
+        "filename": "native-1.0-1-cp312-cp312-manylinux_x86_64.whl",
+        "metadata_name": "native",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "cp312-cp312-manylinux_x86_64"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      },
+      {
+        "filename": "older-1.0-py3-none-any.whl",
+        "metadata_name": "older",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "py3-none-any"
+        ],
+        "requires_python": ">=3.13",
+        "dependencies": []
+      },
+      {
+        "filename": "wrong-1.0-py3-none-any.whl",
+        "metadata_name": "different",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "py3-none-any"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      },
+      {
+        "filename": "tagbad-1.0-py3-none-any.whl",
+        "metadata_name": "tagbad",
+        "metadata_version": "1.0",
+        "metadata_tags": [
+          "cp312-cp312-win_amd64"
+        ],
+        "requires_python": ">=3.9",
+        "dependencies": []
+      }
+    ],
+    "sources": [
+      {
+        "package": "gap",
+        "version": "1.0"
+      }
+    ]
+  },
+  "targets": [
+    {
+      "id": "linux-gap",
+      "python": "3.12.0",
+      "supported_tags": [
+        "cp312-cp312-manylinux_x86_64",
+        "py3-none-any"
+      ],
+      "wheel_only": true,
+      "baseline_request": {
+        "package": "gap",
+        "version": "1.0"
+      },
+      "candidate_request": {
+        "package": "gap",
+        "version": "1.0"
+      }
+    },
+    {
+      "id": "linux-native",
+      "python": "3.12.0",
+      "supported_tags": [
+        "cp312-cp312-manylinux_x86_64",
+        "py3-none-any"
+      ],
+      "wheel_only": true,
+      "baseline_request": {
+        "package": "native",
+        "version": "1.0"
+      },
+      "candidate_request": {
+        "package": "native",
+        "version": "1.0"
+      }
+    },
+    {
+      "id": "old-python",
+      "python": "3.12.0",
+      "supported_tags": [
+        "py3-none-any"
+      ],
+      "wheel_only": true,
+      "baseline_request": {
+        "package": "older",
+        "version": "1.0"
+      },
+      "candidate_request": {
+        "package": "older",
+        "version": "1.0"
+      }
+    }
+  ]
+}

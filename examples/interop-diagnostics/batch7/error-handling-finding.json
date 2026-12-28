@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "workflow": "error-handling",
+  "complete": true,
+  "evidence": {
+    "error_policies": [
+      {
+        "error_class": "PRIVATE_INTEROP_CANARY",
+        "permitted_actions": [
+          "stop"
+        ]
+      }
+    ],
+    "observations": [
+      {
+        "error_class": "PRIVATE_INTEROP_CANARY",
+        "observed_action": "retry"
+      }
+    ]
+  }
+}

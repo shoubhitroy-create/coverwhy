@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "expected-exception",
+  "expectations": [
+    {
+      "case": "PRIVATE_ASSERTION",
+      "exception_type": "ValueError"
+    }
+  ],
+  "receipts": [
+    {
+      "case": "PRIVATE_ASSERTION",
+      "state": "thrown",
+      "exception_type": "RuntimeError"
+    }
+  ]
+}

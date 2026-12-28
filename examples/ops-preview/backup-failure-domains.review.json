@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-backup-failure-domains-v1",
+  "minimum_healthy_copies": 2,
+  "minimum_domains": 2,
+  "copies": [
+    {
+      "id": "PrivateFixture-a",
+      "domain": "zone-a",
+      "state": "healthy"
+    },
+    {
+      "id": "PrivateFixture-b",
+      "domain": "zone-a",
+      "state": "healthy"
+    }
+  ]
+}

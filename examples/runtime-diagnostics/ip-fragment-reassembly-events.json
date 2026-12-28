@@ -1,0 +1,15 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "ip-fragment-reassembly-events",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "snmp": "Ip: ReasmReqds ReasmOKs ReasmFails FragOKs FragFails FragCreates\nIp: 10 2 1 2 0 10\n"
+    },
+    "after": {
+      "snmp": "Ip: ReasmReqds ReasmOKs ReasmFails FragOKs FragFails FragCreates\nIp: 30 5 3 4 1 20\n"
+    },
+    "elapsed_ms": 1000
+  }
+}

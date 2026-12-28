@@ -1,0 +1,10 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "zero-failure-confidence",
+  "trials": 300,
+  "observed_failures": 0,
+  "failure_probability_upper_ppm": 10000,
+  "confidence_ppm": 950000,
+  "iid_assumption_attested": true,
+  "complete": true
+}

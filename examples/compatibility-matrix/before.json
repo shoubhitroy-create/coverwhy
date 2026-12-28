@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "matrix_id": "synthetic-release",
+  "records_complete": true,
+  "candidate": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "artifacts": [
+      {
+        "cell_id": "linux-py312",
+        "check_id": "wheel",
+        "build_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      {
+        "cell_id": "linux-py312",
+        "check_id": "clean-install",
+        "build_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    ]
+  },
+  "records": [
+    {
+      "cell_id": "linux-py312",
+      "check_id": "unit",
+      "status": "passed",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tree": "cccccccccccccccccccccccccccccccccccccccc",
+      "observed": {
+        "axes": {
+          "os": "linux",
+          "architecture": "x86_64",
+          "runtime": {
+            "name": "python",
+            "version": "3.12.16"
+          },
+          "tools": {
+            "go": "1.23.12"
+          }
+        },
+        "execution": "native",
+        "source": "runtime_probe"
+      }
+    },
+    {
+      "cell_id": "linux-py312",
+      "check_id": "wheel",
+      "status": "passed",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tree": "cccccccccccccccccccccccccccccccccccccccc",
+      "build_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "observed": {
+        "axes": {
+          "os": "linux",
+          "architecture": "x86_64",
+          "runtime": {
+            "name": "python",
+            "version": "3.12.16"
+          },
+          "tools": {
+            "go": "1.23.12"
+          }
+        },
+        "execution": "native",
+        "source": "runtime_probe"
+      }
+    },
+    {
+      "cell_id": "linux-py312",
+      "check_id": "clean-install",
+      "status": "passed",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tree": "cccccccccccccccccccccccccccccccccccccccc",
+      "build_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "observed": {
+        "axes": {
+          "os": "linux",
+          "architecture": "x86_64",
+          "runtime": {
+            "name": "python",
+            "version": "3.12.16"
+          },
+          "tools": {
+            "go": "1.23.12"
+          }
+        },
+        "execution": "native",
+        "source": "runtime_probe"
+      }
+    },
+    {
+      "cell_id": "windows-py312",
+      "check_id": "unit",
+      "status": "failed",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tree": "cccccccccccccccccccccccccccccccccccccccc",
+      "observed": {
+        "axes": {
+          "os": "windows",
+          "architecture": "x86_64",
+          "runtime": {
+            "name": "python",
+            "version": "3.12.16"
+          },
+          "tools": {
+            "go": "1.23.12"
+          }
+        },
+        "execution": "native",
+        "source": "runtime_probe"
+      }
+    },
+    {
+      "cell_id": "mac-intel-py312",
+      "check_id": "unit",
+      "status": "passed",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tree": "cccccccccccccccccccccccccccccccccccccccc",
+      "observed": {
+        "axes": {
+          "os": "macos",
+          "architecture": "x86_64",
+          "runtime": {
+            "name": "python",
+            "version": "3.12.16"
+          },
+          "tools": {
+            "go": "1.23.12"
+          }
+        },
+        "execution": "native",
+        "source": "runtime_probe"
+      }
+    }
+  ]
+}

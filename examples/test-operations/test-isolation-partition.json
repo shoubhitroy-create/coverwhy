@@ -1,0 +1,16 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "test-isolation-partition",
+  "concurrent_batches": [
+    [
+      "PRIVATE_IMPACT",
+      "t2"
+    ]
+  ],
+  "incompatible_test_pairs": [
+    [
+      "PRIVATE_IMPACT",
+      "t2"
+    ]
+  ]
+}

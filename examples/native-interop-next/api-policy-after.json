@@ -1,0 +1,55 @@
+{
+  "components": {
+    "securitySchemes": {
+      "FixtureOAuth": {
+        "flows": {
+          "password": {
+            "scopes": {
+              "read": "Read fixture",
+              "write": "Write fixture"
+            },
+            "tokenUrl": "/synthetic-token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "Synthetic contract",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/fixture": {
+      "get": {
+        "operationId": "fixture_read",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Fixture Read",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "FixtureOAuth": [
+              "read",
+              "write"
+            ]
+          }
+        ],
+        "summary": "Read Value"
+      }
+    }
+  }
+}

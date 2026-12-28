@@ -1,0 +1,28 @@
+{
+  "schema": "coverwhy-ops-deployed-component-version-pairs-v1",
+  "version_inventory": [
+    {
+      "id": "a",
+      "version": "v1"
+    },
+    {
+      "id": "b",
+      "version": "v2"
+    }
+  ],
+  "pairs": [
+    {
+      "source": "a",
+      "target": "b"
+    }
+  ],
+  "attestations": [
+    {
+      "source": "a",
+      "target": "b",
+      "source_version": "v1",
+      "target_version": "v2",
+      "status": "compatible"
+    }
+  ]
+}

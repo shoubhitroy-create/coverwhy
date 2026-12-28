@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "command_id": "example-command",
+  "scope_id": "same-synthetic-fixtures",
+  "cases_complete": true,
+  "cases": [
+    {
+      "case_id": "first",
+      "input_id": "first-fixture",
+      "termination": {
+        "kind": "exited",
+        "code": 0
+      },
+      "stdout": {
+        "text": "ready\n",
+        "complete": true
+      },
+      "stderr": {
+        "text": "",
+        "complete": true
+      }
+    },
+    {
+      "case_id": "second",
+      "input_id": "second-fixture",
+      "termination": {
+        "kind": "exited",
+        "code": 2
+      },
+      "stdout": {
+        "text": "ready\n",
+        "complete": true
+      },
+      "stderr": {
+        "text": "failed\n",
+        "complete": true
+      }
+    },
+    {
+      "case_id": "same-length",
+      "input_id": "same-length-fixture",
+      "termination": {
+        "kind": "exited",
+        "code": 0
+      },
+      "stdout": {
+        "text": "start\nabc\nend\n",
+        "complete": true
+      },
+      "stderr": {
+        "text": "",
+        "complete": true
+      }
+    },
+    {
+      "case_id": "portable",
+      "input_id": "portable-fixture",
+      "termination": {
+        "kind": "exited",
+        "code": 0
+      },
+      "stdout": {
+        "text": "answer \r\n",
+        "complete": true
+      },
+      "stderr": {
+        "text": "",
+        "complete": true
+      }
+    },
+    {
+      "case_id": "partial",
+      "input_id": "partial-fixture",
+      "termination": {
+        "kind": "exited",
+        "code": 0
+      },
+      "stdout": {
+        "text": "prefix\n",
+        "complete": false
+      },
+      "stderr": {
+        "text": "",
+        "complete": true
+      }
+    }
+  ]
+}

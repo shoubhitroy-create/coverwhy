@@ -41,7 +41,7 @@ def test_mobile_flow(page):
     head.set_input_files({"name": "results.xml", "mimeType": "application/xml",
                           "buffer": b'<testsuites><testsuite name="example"/></testsuites>'})
     expect(page.get_by_role("alert")).to_contain_text("Current report:")
-    expect(page.get_by_role("alert")).to_contain_text("coverwhy-tests previous.xml current.xml")
+    expect(page.get_by_role("alert")).to_contain_text("One test report")
     expect(page.locator("#report")).to_be_hidden()
     expect(jump).to_be_hidden()
 
@@ -106,7 +106,7 @@ def main():
                 network = []
                 page.on("pageerror", lambda error, seen=failed: seen.append(str(error)))
                 page.on("request", lambda req, seen=network: seen.append(req.url) if req.url.startswith(("http:", "https:")) else None)
-                page.goto((ROOT / "docs/index.html").as_uri())
+                page.goto((ROOT / "docs/index.html").as_uri() + "#coverage")
                 test_mobile_flow(page)
                 test_lcov_notes(page)
                 test_cobertura_sources(page)

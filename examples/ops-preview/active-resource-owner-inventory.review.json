@@ -1,0 +1,18 @@
+{
+  "schema": "coverwhy-ops-active-resource-owner-inventory-v1",
+  "as_of": 100,
+  "owner_inventory_complete": true,
+  "owners": [
+    {
+      "id": "PrivateFixture-owner",
+      "active_until": 90
+    }
+  ],
+  "resources": [
+    {
+      "id": "PrivateFixture-resource",
+      "owner": "PrivateFixture-owner",
+      "active": true
+    }
+  ]
+}

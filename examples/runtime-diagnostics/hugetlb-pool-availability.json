@@ -1,0 +1,14 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "hugetlb-pool-availability",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "total_pages": 100,
+    "free_pages": 50,
+    "reserved_pages": 40,
+    "surplus_pages": 5,
+    "page_size_bytes": 2097152,
+    "requested_pages": 15
+  }
+}

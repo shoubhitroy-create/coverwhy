@@ -1,0 +1,28 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "open-deleted-file-backing",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "descriptors": [
+      {
+        "descriptor_id": "private-fd1",
+        "inode_identity": "private-i",
+        "link_count": 0,
+        "allocated_blocks_512": 20
+      },
+      {
+        "descriptor_id": "private-fd2",
+        "inode_identity": "private-i",
+        "link_count": 0,
+        "allocated_blocks_512": 20
+      },
+      {
+        "descriptor_id": "private-fd3",
+        "inode_identity": "private-current",
+        "link_count": 1,
+        "allocated_blocks_512": 200
+      }
+    ]
+  }
+}

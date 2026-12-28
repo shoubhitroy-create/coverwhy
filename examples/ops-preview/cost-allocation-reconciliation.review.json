@@ -1,0 +1,11 @@
+{
+  "schema": "coverwhy-ops-cost-allocation-reconciliation-v1",
+  "same_accounting_scope": true,
+  "total_microunits": 100,
+  "allocations": [
+    {
+      "id": "PrivateFixture-a",
+      "allocated_microunits": 60
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "workflow": "transform-mapping",
+  "complete": true,
+  "evidence": {
+    "source_fields": [
+      "PRIVATE_INTEROP_CANARY"
+    ],
+    "destination_required": [
+      "out"
+    ],
+    "destination_optional": [],
+    "assignments": [
+      {
+        "destination": "out",
+        "form": "derived",
+        "source_fields": [
+          "PRIVATE_INTEROP_CANARY"
+        ]
+      }
+    ]
+  }
+}

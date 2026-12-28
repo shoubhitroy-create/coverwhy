@@ -1,0 +1,37 @@
+From: fixture-sender@example.invalid
+To: fixture-recipient@example.invalid
+Subject: Synthetic fixture
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============7686212349902600571=="
+
+--===============7686212349902600571==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Text alternative
+
+--===============7686212349902600571==
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============2973577197579628869=="
+
+--===============2973577197579628869==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body><img src="cid:fixture-image@example.invalid"></body></html>
+
+--===============2973577197579628869==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <fixture-image@example.invalid>
+MIME-Version: 1.0
+Content-Disposition: inline
+
+iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMU0bBhYGBgYmBgYGBg
+AAAFogB8q5SvRgAAAABJRU5ErkJggg==
+
+--===============2973577197579628869==--
+
+--===============7686212349902600571==--

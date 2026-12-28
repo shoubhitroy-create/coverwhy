@@ -1,0 +1,11 @@
+diff --git a/SpotSample.java b/SpotSample.java
+--- a/SpotSample.java
++++ b/SpotSample.java
+@@ -1,6 +1,6 @@
+ public class SpotSample {
+     public static boolean first(String value) {
+-    // Old line.
++        return value == "a";
+     }
+     public static boolean second(String value) {
+         return value == "b";

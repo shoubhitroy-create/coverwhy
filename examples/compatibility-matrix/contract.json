@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "matrix_id": "synthetic-release",
+  "cells": [
+    {
+      "cell_id": "linux-py312",
+      "axes": {
+        "os": "linux",
+        "architecture": "x86_64",
+        "runtime": {
+          "name": "python",
+          "version": "3.12.16"
+        },
+        "tools": {
+          "go": "1.23.12"
+        }
+      },
+      "checks": [
+        {
+          "check_id": "unit",
+          "kind": "test",
+          "native_required": true
+        },
+        {
+          "check_id": "wheel",
+          "kind": "packaging",
+          "native_required": true
+        },
+        {
+          "check_id": "clean-install",
+          "kind": "install",
+          "native_required": true
+        }
+      ]
+    },
+    {
+      "cell_id": "windows-py312",
+      "axes": {
+        "os": "windows",
+        "architecture": "x86_64",
+        "runtime": {
+          "name": "python",
+          "version": "3.12.16"
+        },
+        "tools": {
+          "go": "1.23.12"
+        }
+      },
+      "checks": [
+        {
+          "check_id": "unit",
+          "kind": "test",
+          "native_required": true
+        }
+      ]
+    },
+    {
+      "cell_id": "mac-intel-py312",
+      "axes": {
+        "os": "macos",
+        "architecture": "x86_64",
+        "runtime": {
+          "name": "python",
+          "version": "3.12.16"
+        },
+        "tools": {
+          "go": "1.23.12"
+        }
+      },
+      "checks": [
+        {
+          "check_id": "unit",
+          "kind": "test",
+          "native_required": true
+        }
+      ]
+    },
+    {
+      "cell_id": "mac-arm-py312",
+      "axes": {
+        "os": "macos",
+        "architecture": "arm64",
+        "runtime": {
+          "name": "python",
+          "version": "3.12.16"
+        },
+        "tools": {
+          "go": "1.23.12"
+        }
+      },
+      "checks": [
+        {
+          "check_id": "unit",
+          "kind": "test",
+          "native_required": true
+        },
+        {
+          "check_id": "producer",
+          "kind": "producer",
+          "native_required": true
+        }
+      ]
+    }
+  ]
+}

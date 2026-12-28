@@ -1,0 +1,115 @@
+{
+  "schema": "coverwhy-installed-ownership-v1",
+  "roots": [
+    {
+      "id": "first",
+      "files_complete": true,
+      "providers_complete": true
+    },
+    {
+      "id": "second",
+      "files_complete": true,
+      "providers_complete": true
+    }
+  ],
+  "distributions": [
+    {
+      "id": "early",
+      "root": "first",
+      "files": [
+        {
+          "path": "shared/a.py",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "path": "missing.py",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "path": "changed.py",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "imports": [
+        {
+          "name": "shared",
+          "kind": "module"
+        },
+        {
+          "name": "shadow",
+          "kind": "module"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "tool",
+          "target": "shadow",
+          "expected_provider": "late"
+        },
+        {
+          "name": "missing-tool",
+          "target": "unavailable",
+          "expected_provider": null
+        }
+      ]
+    },
+    {
+      "id": "other",
+      "root": "first",
+      "files": [
+        {
+          "path": "shared/a.py",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "imports": [
+        {
+          "name": "shared",
+          "kind": "module"
+        }
+      ],
+      "scripts": [
+        {
+          "name": "tool",
+          "target": "shared",
+          "expected_provider": null
+        }
+      ]
+    },
+    {
+      "id": "late",
+      "root": "second",
+      "files": [],
+      "imports": [
+        {
+          "name": "shadow",
+          "kind": "module"
+        }
+      ],
+      "scripts": []
+    }
+  ],
+  "observed_files": [
+    {
+      "root": "first",
+      "path": "shared/a.py",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "root": "first",
+      "path": "changed.py",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "root": "first",
+      "path": "unowned.py",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "expected_imports": [
+    {
+      "name": "shadow",
+      "provider": "late"
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "columns": [
+    {
+      "logical_scope": "signed-integer",
+      "name": "metric",
+      "physical_type": "INT64"
+    },
+    {
+      "logical_scope": "other",
+      "name": "label",
+      "physical_type": "BYTE_ARRAY"
+    }
+  ],
+  "flat_nonrepeated_columns": true,
+  "num_row_groups": 4,
+  "num_rows": 12,
+  "producer": "PyArrow 25.0.1",
+  "row_groups": [
+    {
+      "chunks": [
+        {
+          "codec": "ZSTD",
+          "column": "metric",
+          "compressed_bytes": 125,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": 2,
+            "minimum_signed_integer": 0,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 111
+        },
+        {
+          "codec": "ZSTD",
+          "column": "label",
+          "compressed_bytes": 99,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 3
+    },
+    {
+      "chunks": [
+        {
+          "codec": "ZSTD",
+          "column": "metric",
+          "compressed_bytes": 125,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": 5,
+            "minimum_signed_integer": 3,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 111
+        },
+        {
+          "codec": "ZSTD",
+          "column": "label",
+          "compressed_bytes": 99,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 3
+    },
+    {
+      "chunks": [
+        {
+          "codec": "ZSTD",
+          "column": "metric",
+          "compressed_bytes": 125,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": 8,
+            "minimum_signed_integer": 6,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 111
+        },
+        {
+          "codec": "ZSTD",
+          "column": "label",
+          "compressed_bytes": 99,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 3
+    },
+    {
+      "chunks": [
+        {
+          "codec": "ZSTD",
+          "column": "metric",
+          "compressed_bytes": 125,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": 11,
+            "minimum_signed_integer": 9,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 111
+        },
+        {
+          "codec": "ZSTD",
+          "column": "label",
+          "compressed_bytes": 99,
+          "num_values": 3,
+          "statistics": {
+            "maximum_signed_integer": null,
+            "minimum_signed_integer": null,
+            "null_count": 0
+          },
+          "uncompressed_bytes": 81
+        }
+      ],
+      "num_rows": 3
+    }
+  ],
+  "schema": "pyarrow-parquet-metadata-v1"
+}

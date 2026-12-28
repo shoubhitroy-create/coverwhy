@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-proxy-prefix-rule-shadow-v1",
+  "ordered_routes": [
+    {
+      "vhost": "PrivateFixture-vhost",
+      "method": "ANY",
+      "prefix": "/v1",
+      "target": "other"
+    },
+    {
+      "vhost": "PrivateFixture-vhost",
+      "method": "ANY",
+      "prefix": "/v1/admin",
+      "target": "admin"
+    }
+  ]
+}

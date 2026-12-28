@@ -1,0 +1,15 @@
+# Phase 3 explicit multi-output report writer
+
+This isolated preview writes a saved changed-line/branch or changed-quality report to several explicitly selected **new** local files. It does not rerun the analyzer, alter source/report inputs, auto-post annotations, fetch a resource, or install a checker. No output path is overwritten, even if it is another report or a symlink. All input paths use the protected selected-file reader.
+
+Example after saving a valid native quality report to review.json:
+
+    python -m coverwhy_report_writer review.json --json evidence.json --markdown review.md --html review.html --annotations warnings.txt --patch changes.diff --source-root candidate
+
+Output formats can be independently omitted. Destinations must be distinct, existing-directory local paths with the appropriate extension; no directories are created for the caller. Targets are lexical canonical paths, checked both by case-insensitive spelling and anchored opened-directory identity. Protected path components, remote Windows drives, links, existing targets, and path aliases are rejected. All rendering and preflight destination checks finish before staging. Each completed file is published atomically and exclusively: POSIX uses a no-clobber hard link from a private stage, Windows uses no-clobber rename. A filesystem without the required operation fails closed. Existing files cannot be overwritten or deleted, and simulated rollback never removes a concurrent writer's files. A late race or write failure may leave earlier complete outputs; the error clearly reports count written. There is no cross-directory group transaction or guarantee of crash durability. Native Linux replay is verified; native Windows/macOS execution remains unverified.
+
+JSON copies all original saved report values, including receipts and gates. Legacy workflow-command introducers are escaped at serialization only, so JSON decoding preserves exact values. It is a local evidence copy, not a sanitizer for unrelated private fields already present in the user's input. Markdown and inert CSP HTML use the existing validated line/branch and quality projections; checker messages and raw source snippets are not added. Annotation text requires explicit patch/source root and uses the separately verified local source-hunk projection. Exact annotated paths are intentionally included, but no raw source or checker messages are disclosed. No workflow commands are sent automatically.
+
+A recorded failing changed gate returns exit 1 after valid file publication. An optional --analyzer-exit-code 0 or 1 preserves an original analyst's separate gate failure not recorded in JSON; a contradictory claimed success for a recorded failure is rejected. Invalid input/target or publication failure returns 2. Otherwise a successful projection returns 0, not a certification of release/coverage. The saved-result gate semantics remain unchanged.
+
+This phase-three module and tests are separate from the frozen phase-two package until integration review.

@@ -1,0 +1,10 @@
+diff --git a/sources/sample.cpp b/sources/sample.cpp
+--- a/sources/sample.cpp
++++ b/sources/sample.cpp
+@@ -1,5 +1,5 @@
+ int first() {
+-    // Old line.
++    int unused = 7;
+     return 1;
+ }
+ int second() {

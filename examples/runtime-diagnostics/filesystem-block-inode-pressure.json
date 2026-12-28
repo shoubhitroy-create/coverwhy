@@ -1,0 +1,37 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "filesystem-block-inode-pressure",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "before": {
+      "filesystems": [
+        {
+          "id": "private-filesystem-canary",
+          "fragment_size": 4096,
+          "blocks": 1000,
+          "blocks_free": 500,
+          "blocks_available": 450,
+          "inodes": 100,
+          "inodes_free": 80,
+          "inodes_available": 75
+        }
+      ]
+    },
+    "after": {
+      "filesystems": [
+        {
+          "id": "private-filesystem-canary",
+          "fragment_size": 4096,
+          "blocks": 1000,
+          "blocks_free": 400,
+          "blocks_available": 350,
+          "inodes": 100,
+          "inodes_free": 2,
+          "inodes_available": 1
+        }
+      ]
+    },
+    "elapsed_ms": 1000
+  }
+}

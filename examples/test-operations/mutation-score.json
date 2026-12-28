@@ -1,0 +1,27 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "mutation-score",
+  "campaign": {
+    "complete": true,
+    "mutants": [
+      {
+        "id": "PRIVATE_MUTANT_ID",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "killed"
+      },
+      {
+        "id": "b",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "survived"
+      },
+      {
+        "id": "c",
+        "file": "source",
+        "operator": "arithmetic",
+        "status": "timeout"
+      }
+    ]
+  }
+}

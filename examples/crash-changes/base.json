@@ -1,0 +1,123 @@
+{
+  "capture": {
+    "complete": true,
+    "sampling": "unsampled",
+    "window_seconds": 60
+  },
+  "environments": [
+    "prod",
+    "stage"
+  ],
+  "events": [
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "base-0",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-A",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "base-1",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-A",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "prod",
+      "event_id": "base-2",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-A",
+        "kind": "fingerprint"
+      },
+      "severity": "error"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "stage",
+      "event_id": "base-3",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-B",
+        "kind": "fingerprint"
+      },
+      "severity": "warning"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "stage",
+      "event_id": "base-4",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-B",
+        "kind": "fingerprint"
+      },
+      "severity": "warning"
+    },
+    {
+      "context_keys": [
+        "context-1"
+      ],
+      "environment": "stage",
+      "event_id": "base-5",
+      "frame_keys": [
+        "frame-1"
+      ],
+      "handled": true,
+      "identity": {
+        "key": "family-B",
+        "kind": "fingerprint"
+      },
+      "severity": "warning"
+    }
+  ],
+  "population": {
+    "attested_by_caller": true,
+    "sessions": {
+      "affected": 5,
+      "total": 100
+    },
+    "users": {
+      "affected": 3,
+      "total": 25
+    }
+  },
+  "release": "base",
+  "schema": "coverwhy-crash-events-v1",
+  "scope": "synthetic-scope"
+}

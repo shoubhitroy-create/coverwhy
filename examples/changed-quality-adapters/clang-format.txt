@@ -1,0 +1,9 @@
+tiny.cpp:1:8: error: code should be clang-formatted [-Wclang-format-violations]
+int a =1;
+       ^
+tiny.cpp:2:8: error: code should be clang-formatted [-Wclang-format-violations]
+int b =2;
+       ^
+tiny.cpp:3:8: error: code should be clang-formatted [-Wclang-format-violations]
+int c =3;
+       ^

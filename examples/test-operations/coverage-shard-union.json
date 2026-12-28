@@ -1,0 +1,47 @@
+{
+  "schema": "coverwhy-test-ops-input-v1",
+  "workflow": "coverage-shard-union",
+  "expected_shards": [
+    "one",
+    "two"
+  ],
+  "receipts": [
+    {
+      "shard": "one",
+      "complete": true,
+      "units": {
+        "measured": [
+          "PRIVATE_ORCHESTRATION",
+          "u2"
+        ],
+        "covered": [
+          "PRIVATE_ORCHESTRATION"
+        ]
+      }
+    },
+    {
+      "shard": "two",
+      "complete": true,
+      "units": {
+        "measured": [
+          "u2",
+          "u3"
+        ],
+        "covered": [
+          "u2"
+        ]
+      }
+    }
+  ],
+  "aggregate_units": {
+    "measured": [
+      "PRIVATE_ORCHESTRATION",
+      "u2",
+      "u3"
+    ],
+    "covered": [
+      "u2"
+    ]
+  },
+  "same_unit_identity_scope": true
+}

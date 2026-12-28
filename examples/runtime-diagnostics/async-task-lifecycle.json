@@ -1,0 +1,38 @@
+{
+  "schema": "coverwhy-runtime-evidence-v1",
+  "workflow": "async-task-lifecycle",
+  "complete": true,
+  "same_scope": true,
+  "data": {
+    "window": {
+      "start_ms": 0,
+      "end_ms": 1000
+    },
+    "tasks": [
+      {
+        "id": "private-parent",
+        "parent": null,
+        "created_ms": 0,
+        "finished_ms": 100,
+        "outcome": "success",
+        "detached": false
+      },
+      {
+        "id": "private-child",
+        "parent": "private-parent",
+        "created_ms": 10,
+        "finished_ms": 300,
+        "outcome": "success",
+        "detached": false
+      },
+      {
+        "id": "private-other",
+        "parent": "private-parent",
+        "created_ms": 20,
+        "finished_ms": null,
+        "outcome": "unfinished",
+        "detached": true
+      }
+    ]
+  }
+}

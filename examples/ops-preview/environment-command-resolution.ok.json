@@ -1,0 +1,27 @@
+{
+  "schema": "coverwhy-ops-environment-command-resolution-v1",
+  "search_order": [
+    "PrivateFixture-first",
+    "PrivateFixture-second"
+  ],
+  "commands": [
+    {
+      "name": "tool",
+      "expected_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "inventory": [
+    {
+      "directory": "PrivateFixture-first",
+      "name": "tool",
+      "state": "absent",
+      "digest": null
+    },
+    {
+      "directory": "PrivateFixture-second",
+      "name": "tool",
+      "state": "executable",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

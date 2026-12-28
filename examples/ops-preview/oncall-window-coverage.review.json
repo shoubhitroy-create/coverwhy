@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ops-oncall-window-coverage-v1",
+  "start": 100,
+  "end": 200,
+  "coverage": [
+    {
+      "start": 80,
+      "end": 150,
+      "confirmed": true
+    },
+    {
+      "start": 170,
+      "end": 220,
+      "confirmed": true
+    }
+  ]
+}

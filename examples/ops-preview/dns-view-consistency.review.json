@@ -1,0 +1,26 @@
+{
+  "schema": "coverwhy-ops-dns-view-consistency-v1",
+  "expected": [
+    "192.0.2.2"
+  ],
+  "required_views": [
+    "PrivateFixture-view1",
+    "PrivateFixture-view2"
+  ],
+  "observations": [
+    {
+      "id": "PrivateFixture-view1",
+      "addresses": [
+        "192.0.2.2"
+      ],
+      "status": "answer"
+    },
+    {
+      "id": "PrivateFixture-view2",
+      "addresses": [
+        "192.0.2.3"
+      ],
+      "status": "answer"
+    }
+  ]
+}

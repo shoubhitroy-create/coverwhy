@@ -1,0 +1,15 @@
+diff --git a/app/main.py b/app/main.py
+index 100b7ab..7ec84b0 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -1,2 +1,2 @@
+-import os
+ print('hello')
++print(missing_name)
+diff --git a/config/tool.yml b/config/tool.yml
+index 82f886f..1d9d686 100644
+--- a/config/tool.yml
++++ b/config/tool.yml
+@@ -1 +1 @@
+-checks: [lint, tests]
++checks: [lint]

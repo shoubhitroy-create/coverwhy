@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<BugCollection version="4.9.3" sequence="0" timestamp="1798439273882" analysisTimestamp="1798439279439" release="">
+  <Project projectName="">
+    <Jar>classes</Jar>
+  </Project>
+  <BugInstance type="ES_COMPARING_PARAMETER_STRING_WITH_EQ" priority="1" rank="14" abbrev="ES" category="BAD_PRACTICE" instanceHash="8915846ec5b9ae4e48de64aba773b081" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="597">
+    <ShortMessage>Comparison of String parameter using == or !=</ShortMessage>
+    <LongMessage>Comparison of String parameter using == or != in SpotSample.first(String)</LongMessage>
+    <Class classname="SpotSample" primary="true">
+      <SourceLine classname="SpotSample" start="1" end="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java">
+        <Message>At SpotSample.java:[lines 1-6]</Message>
+      </SourceLine>
+      <Message>In class SpotSample</Message>
+    </Class>
+    <Method classname="SpotSample" name="first" signature="(Ljava/lang/String;)Z" isStatic="true" primary="true">
+      <SourceLine classname="SpotSample" start="3" end="3" startBytecode="0" endBytecode="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+      <Message>In method SpotSample.first(String)</Message>
+    </Method>
+    <Type descriptor="Ljava/lang/String;" role="TYPE_FOUND">
+      <SourceLine classname="java.lang.String" start="142" end="4904" sourcefile="String.java" sourcepath="java/lang/String.java">
+        <Message>At String.java:[lines 142-4904]</Message>
+      </SourceLine>
+      <Message>Actual type String</Message>
+    </Type>
+    <String value="a" role="STRING_CONSTANT">
+      <Message>String constant &quot;a&quot;</Message>
+    </String>
+    <LocalVariable name="value" register="0" pc="1" role="LOCAL_VARIABLE_VALUE_OF">
+      <Message>Value loaded from value</Message>
+    </LocalVariable>
+    <SourceLine classname="SpotSample" primary="true" start="3" end="3" startBytecode="3" endBytecode="3" sourcefile="SpotSample.java" sourcepath="SpotSample.java">
+      <Message>At SpotSample.java:[line 3]</Message>
+    </SourceLine>
+    <Property name="edu.umd.cs.findbugs.detect.RefComparisonWarningProperty.STATIC_AND_PARAMETER_IN_PUBLIC_METHOD" value="true"/>
+  </BugInstance>
+  <BugInstance type="ES_COMPARING_PARAMETER_STRING_WITH_EQ" priority="1" rank="14" abbrev="ES" category="BAD_PRACTICE" instanceHash="f4bdc85cdcd62fc377ab130eaff7655b" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="597">
+    <ShortMessage>Comparison of String parameter using == or !=</ShortMessage>
+    <LongMessage>Comparison of String parameter using == or != in SpotSample.second(String)</LongMessage>
+    <Class classname="SpotSample" primary="true">
+      <SourceLine classname="SpotSample" start="1" end="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java">
+        <Message>At SpotSample.java:[lines 1-6]</Message>
+      </SourceLine>
+      <Message>In class SpotSample</Message>
+    </Class>
+    <Method classname="SpotSample" name="second" signature="(Ljava/lang/String;)Z" isStatic="true" primary="true">
+      <SourceLine classname="SpotSample" start="6" end="6" startBytecode="0" endBytecode="6" sourcefile="SpotSample.java" sourcepath="SpotSample.java"/>
+      <Message>In method SpotSample.second(String)</Message>
+    </Method>
+    <Type descriptor="Ljava/lang/String;" role="TYPE_FOUND">
+      <SourceLine classname="java.lang.String" start="142" end="4904" sourcefile="String.java" sourcepath="java/lang/String.java">
+        <Message>At String.java:[lines 142-4904]</Message>
+      </SourceLine>
+      <Message>Actual type String</Message>
+    </Type>
+    <String value="b" role="STRING_CONSTANT">
+      <Message>String constant &quot;b&quot;</Message>
+    </String>
+    <LocalVariable name="value" register="0" pc="1" role="LOCAL_VARIABLE_VALUE_OF">
+      <Message>Value loaded from value</Message>
+    </LocalVariable>
+    <SourceLine classname="SpotSample" primary="true" start="6" end="6" startBytecode="3" endBytecode="3" sourcefile="SpotSample.java" sourcepath="SpotSample.java">
+      <Message>At SpotSample.java:[line 6]</Message>
+    </SourceLine>
+    <Property name="edu.umd.cs.findbugs.detect.RefComparisonWarningProperty.STATIC_AND_PARAMETER_IN_PUBLIC_METHOD" value="true"/>
+  </BugInstance>
+  <BugCategory category="BAD_PRACTICE">
+    <Description>Bad practice</Description>
+  </BugCategory>
+  <BugPattern type="ES_COMPARING_PARAMETER_STRING_WITH_EQ" abbrev="ES" category="BAD_PRACTICE">
+    <ShortDescription>Comparison of String parameter using == or !=</ShortDescription>
+    <Details><![CDATA[
+
+  <p>This code compares a <code>java.lang.String</code> parameter for reference
+equality using the == or != operators. Requiring callers to
+pass only String constants or interned strings to a method is unnecessarily
+fragile, and rarely leads to measurable performance gains. Consider
+using the <code>equals(Object)</code> method instead.</p>
+
+    ]]></Details>
+  </BugPattern>
+  <BugCode abbrev="ES" cweid="597">
+    <Description>Checking String equality using == or !=</Description>
+  </BugCode>
+  <Errors errors="0" missingClasses="0"></Errors>
+  <FindBugsSummary timestamp="Mon, 28 Dec 2026 11:57:53 +0530" total_classes="1" referenced_classes="14" total_bugs="2" total_size="7" num_packages="1" java_version="21.0.13.1" vm_version="21.0.13.1+2-1-deb13u1-Debian" cpu_seconds="6.55" clock_seconds="1.58" peak_mbytes="139.65" alloc_mbytes="768.00" gc_seconds="0.01" priority_1="2">
+    <FileStats path="SpotSample.java" bugCount="2" size="7" bugHash="b91e1abf0437494efa96b94d3a0d1143"/>
+    <PackageStats package="" total_bugs="2" total_types="1" total_size="7" priority_1="2">
+      <ClassStats class="SpotSample" sourceFile="SpotSample.java" interface="false" size="7" bugs="2" priority_1="2"/>
+    </PackageStats>
+    <FindBugsProfile>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.ClassInfoAnalysisEngine" totalMilliseconds="354" invocations="377" avgMicrosecondsPerInvocation="939" maxMicrosecondsPerInvocation="21744" standardDeviationMicrosecondsPerInvocation="2148"/>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.ClassDataAnalysisEngine" totalMilliseconds="95" invocations="379" avgMicrosecondsPerInvocation="252" maxMicrosecondsPerInvocation="14411" standardDeviationMicrosecondsPerInvocation="895"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FindRefComparison" totalMilliseconds="65" invocations="1" avgMicrosecondsPerInvocation="65446" maxMicrosecondsPerInvocation="65446" standardDeviationMicrosecondsPerInvocation="0"/>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.bcel.JavaClassAnalysisEngine" totalMilliseconds="62" invocations="35" avgMicrosecondsPerInvocation="1782" maxMicrosecondsPerInvocation="31263" standardDeviationMicrosecondsPerInvocation="5425"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FieldItemSummary" totalMilliseconds="54" invocations="14" avgMicrosecondsPerInvocation="3906" maxMicrosecondsPerInvocation="18558" standardDeviationMicrosecondsPerInvocation="5446"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FindNoSideEffectMethods" totalMilliseconds="48" invocations="14" avgMicrosecondsPerInvocation="3471" maxMicrosecondsPerInvocation="24950" standardDeviationMicrosecondsPerInvocation="6378"/>
+      <ClassProfile name="edu.umd.cs.findbugs.util.TopologicalSort" totalMilliseconds="45" invocations="338" avgMicrosecondsPerInvocation="134" maxMicrosecondsPerInvocation="2525" standardDeviationMicrosecondsPerInvocation="288"/>
+      <ClassProfile name="edu.umd.cs.findbugs.OpcodeStack$JumpInfoFactory" totalMilliseconds="33" invocations="51" avgMicrosecondsPerInvocation="652" maxMicrosecondsPerInvocation="3736" standardDeviationMicrosecondsPerInvocation="679"/>
+      <ClassProfile name="edu.umd.cs.findbugs.classfile.engine.bcel.MethodGenFactory" totalMilliseconds="30" invocations="3" avgMicrosecondsPerInvocation="10040" maxMicrosecondsPerInvocation="29048" standardDeviationMicrosecondsPerInvocation="13444"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.FunctionsThatMightBeMistakenForProcedures" totalMilliseconds="27" invocations="14" avgMicrosecondsPerInvocation="1947" maxMicrosecondsPerInvocation="16400" standardDeviationMicrosecondsPerInvocation="4155"/>
+      <ClassProfile name="edu.umd.cs.findbugs.detect.NoteDirectlyRelevantTypeQualifiers" totalMilliseconds="24" invocations="14" avgMicrosecondsPerInvocation="1763" maxMicrosecondsPerInvocation="7771" standardDeviationMicrosecondsPerInvocation="2518"/>
+    </FindBugsProfile>
+  </FindBugsSummary>
+  <ClassFeatures></ClassFeatures>
+  <History></History>
+</BugCollection>
