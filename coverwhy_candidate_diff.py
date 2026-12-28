@@ -43,6 +43,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--git-mode", choices=("committed", "merge-base", "staged", "working-tree", "unstaged", "merge-base-staged", "merge-base-working-tree"))
     parser.add_argument("--git-base", metavar="REF")
     parser.add_argument("--git-head", metavar="REF")
+    parser.add_argument("--detect-renames", action="store_true",
+                        help="opt-in immutable local Git rename-only patch with exact candidate source proof")
     parser.add_argument("--include-untracked", action="store_true",
                         help="explicitly capture bounded nonignored untracked files in working-tree/unstaged or merge-base-working-tree Git mode")
     parser.add_argument("--source-root", type=Path, metavar="DIR", help="candidate source for literal hunk verification; required for a measured gate")
@@ -50,13 +52,17 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--project-prefix", metavar="PREFIX", help="explicit JaCoCo source prefix; empty if Git-relative")
     parser.add_argument("--jacoco-module-receipts", type=Path, metavar="JSON",
                         help="ordered explicit JaCoCo module report SHA/prefix/revision/configuration/producer receipts")
+    parser.add_argument("--line-module-receipts", type=Path, metavar="JSON",
+                        help="ordered explicit disjoint LCOV/Cobertura module line receipts")
     parser.add_argument("--attest-module-receipts", action="store_true",
-                        help="caller attests JaCoCo module receipts (not independent provenance)")
+                        help="caller attests module receipts (not independent provenance)")
     parser.add_argument("--normalize-separators", action="store_true")
     parser.add_argument("--diff-include", action="append", default=[], metavar="GLOB")
     parser.add_argument("--diff-exclude", action="append", default=[], metavar="GLOB")
     parser.add_argument("--same-revision-and-config", action="store_true", help="attest shard revision/configuration compatibility (not independent provenance)")
     parser.add_argument("--min-changed-coverage", metavar="PCT")
+    parser.add_argument("--min-observed-changed-coverage", metavar="PCT",
+                        help="explicit measured-subset floor only, never certifies complete changed-line coverage; single report")
     parser.add_argument("--branch-shard-attestations", type=Path, metavar="JSON",
                         help="one exact report SHA/revision/configuration/producer receipt per branch shard")
     parser.add_argument("--changed-branches", action="store_true", help="separate recorded branch outcomes; OR only explicit exact-identity attested shards")
@@ -74,6 +80,8 @@ def _parser() -> argparse.ArgumentParser:
                         help="opt-in offline HTML local-file highlighting; immutable Git and source root required; no source embedded")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true")
+    output.add_argument("--show-uncovered-source", action="store_true",
+                        help="opt-in local interactive terminal source context; verified immutable Git required")
     output.add_argument("--quiet", "-q", action="store_true", help="only errors and failed thresholds")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
@@ -127,9 +135,11 @@ def _write_selected_outputs(args: argparse.Namespace, report: dict[str, Any], an
                if (path := getattr(args, fmt + "_file")) is not None}
     if not targets:
         return
+    repository = None
     if args.git_root is not None:
-        # Keep a native Git review read-only with respect to its selected
-        # worktree. Destination aliases/links are rejected by the writer.
+        # Fast lexical refusal, in addition to the writer's protected
+        # worktree identity guard. Windows 8.3 aliases or other alternate
+        # spellings of the same directory can defeat lexical containment.
         from coverwhy_evidence_io import _lexical_path
         from coverwhy_workspace.safeio import validate_root
         import os
@@ -150,7 +160,8 @@ def _write_selected_outputs(args: argparse.Namespace, report: dict[str, Any], an
         highlight = project_source_highlight(report, args.git_patch, args.diff_selection, args.source_root, check)
     receipt = write_reports(report, targets, patch=args.diff_text.encode("utf-8") if "annotations" in targets else None,
                             source_root=args.source_root, normalize_separators=args.normalize_separators,
-                            original_status=analyzer_status, html_highlight=highlight)
+                            original_status=analyzer_status, html_highlight=highlight,
+                            forbidden_worktree=repository)
     if receipt.analyzer_status != analyzer_status:
         raise ValueError("report writer did not preserve analyzer exit status")
 
@@ -160,6 +171,9 @@ def _full_line_requested(args: argparse.Namespace) -> bool:
 
 
 def _inputs(args: argparse.Namespace) -> list[bytes]:
+    if args.show_uncovered_source and (not sys.stdout.isatty() or args.git_root is None
+            or args.git_mode not in ("committed", "merge-base") or args.source_root is None):
+        raise ValueError("--show-uncovered-source requires an interactive terminal, --source-root and immutable native Git scope")
     if args.html_source_highlighting and (args.html_file is None or args.git_root is None
             or args.git_mode not in ("committed", "merge-base") or args.source_root is None):
         raise ValueError("--html-source-highlighting requires --html-file, --source-root and immutable native Git scope")
@@ -167,16 +181,23 @@ def _inputs(args: argparse.Namespace) -> list[bytes]:
         raise ValueError(f"provide 1 to {MAX_REPORTS} candidate reports")
     if args.report_root is not None and len(args.report_root) != len(args.reports):
         raise ValueError("provide exactly one --report-root per report (empty string means none)")
-    module_route = args.jacoco_module_receipts is not None
-    if module_route and args.html_source_highlighting:
-        raise ValueError("JaCoCo module receipt review does not support ordinary-line source highlighting")
+    line_module_route = args.line_module_receipts is not None
+    java_module_route = args.jacoco_module_receipts is not None
+    if line_module_route and java_module_route:
+        raise ValueError("choose one explicit module receipt route")
+    module_route = line_module_route or java_module_route
+    if module_route and (args.html_source_highlighting or args.show_uncovered_source):
+        raise ValueError("module receipt review does not support ordinary-line source highlighting")
     if args.attest_module_receipts and not module_route:
-        raise ValueError("--attest-module-receipts requires --jacoco-module-receipts")
+        raise ValueError("--attest-module-receipts requires an explicit module receipt file")
     if module_route:
         from coverwhy_java_module_lines import MAX_MODULE_REPORTS
-        if (args.fmt != "jacoco" or not args.attest_module_receipts
+        if (args.fmt not in (("lcov", "cobertura") if line_module_route else ("jacoco",))
+                or not args.attest_module_receipts
                 or not 2 <= len(args.reports) <= MAX_MODULE_REPORTS):
-            raise ValueError("module receipts require explicit JaCoCo format, attestation and 2–16 reports")
+            raise ValueError("module receipts require matching explicit format, attestation and 2–16 reports")
+        if line_module_route and args.source_root is None:
+            raise ValueError("disjoint module receipts require explicit candidate source root")
         if (args.project_prefix is not None or args.report_root is not None
                 or args.normalize_separators or args.same_revision_and_config
                 or args.branch_shard_attestations is not None
@@ -191,8 +212,10 @@ def _inputs(args: argparse.Namespace) -> list[bytes]:
     elif args.project_prefix is not None:
         raise ValueError("--project-prefix requires JaCoCo")
     multi = len(args.reports) > 1
+    if args.min_observed_changed_coverage is not None and multi:
+        raise ValueError("observed changed-line floor requires a single report; no shard or module OR is inferred")
     if _full_line_requested(args):
-        if args.html_source_highlighting:
+        if args.html_source_highlighting or args.show_uncovered_source:
             raise ValueError("fully covered changed-line review does not support ordinary-line source highlighting")
         if multi:
             raise ValueError("fully covered changed-line review requires one native report; no shard OR is inferred")
@@ -241,6 +264,12 @@ def _inputs(args: argparse.Namespace) -> list[bytes]:
         from coverwhy_java_module_lines import read_jacoco_module_shards
         if args.git_patch is not None and args.git_patch.head_commit is None:
             raise ValueError("module receipts require an exact immutable candidate revision")
+        if line_module_route:
+            from coverwhy_multi_report import read_disjoint_module_reports
+            data, args.line_module_entries = read_disjoint_module_reports(
+                args.reports, args.line_module_receipts, attested=args.attest_module_receipts,
+                native_head=args.git_patch.head_commit if args.git_patch is not None else None)
+            return data
         args.module_shards = read_jacoco_module_shards(
             args.reports, args.jacoco_module_receipts, attest_receipts=args.attest_module_receipts,
             native_head=args.git_patch.head_commit if args.git_patch is not None else None)
@@ -300,6 +329,13 @@ def _immutable_source_check(args: argparse.Namespace, *, requested: bool = False
 
 
 def _line_evidence(args: argparse.Namespace, reports: list[bytes], scope: dict[str, Any]) -> tuple[dict[str, Any], Optional[dict[str, Any]]]:
+    if args.line_module_receipts is not None:
+        from coverwhy_multi_report import compare_disjoint_module_lines
+        try:
+            return compare_disjoint_module_lines(reports, args.line_module_entries, args.fmt, args.diff_text,
+                                                 source_root=args.source_root, **scope), None
+        except (TypeError, KeyError, RecursionError, OverflowError):
+            raise ValueError("invalid or incompatible disjoint module inputs") from None
     if args.jacoco_module_receipts is not None:
         from coverwhy_java_module_lines import compare_jacoco_modules
         try:
@@ -377,6 +413,37 @@ def _branch_evidence(args: argparse.Namespace, reports: list[bytes], scope: dict
                                   report_root=root, **scope)
 
 
+def _observed_changed_gate(report: dict[str, Any], threshold: str) -> dict[str, Any]:
+    """Opt-in floor over measured changed lines, not a waiver of strict evidence."""
+    minimum = parse_threshold(threshold, name="--min-observed-changed-coverage", maximum=Fraction(100))
+    evidence = report["changed_line_evidence"]
+    counts = evidence["counts"]
+    covered, measured = counts["covered"], counts["covered"] + counts["uncovered"]
+    failures: list[str] = []
+    if not measured:
+        failures.append("observed changed-line floor requires a positive measured denominator")
+    if evidence["source_verified"] is not True:
+        failures.append("observed changed-line floor requires verified candidate source")
+    if counts["unknown"] or counts["opaque_files"]:
+        failures.append("observed changed-line floor refuses unresolved changed files or opaque changes")
+    if evidence["report_note_count"] or evidence["report_incomplete_count"]:
+        failures.append("observed changed-line floor refuses ambiguous or incomplete report evidence")
+    if any(row["unmeasured"] and not (row["covered"] or row["uncovered"])
+           for row in evidence["files"]):
+        failures.append("observed changed-line floor refuses a file with unresolved measurements and no measured changed line")
+    if report.get("git_patch", {}).get("untracked_paths_omitted"):
+        failures.append("observed changed-line floor refuses omitted untracked paths")
+    valid = not failures
+    if valid:
+        failures.extend(_check_single_thresholds((covered, measured), minimum, "observed changed-line"))
+    return {"scope": "reported_measured_changed_lines_only",
+            "status": "fail" if failures else "pass",
+            "subset_evidence_valid": valid,
+            "full_changed_line_evidence_complete": evidence["status"] == "complete",
+            "covered": covered, "measured": measured, "unmeasured": counts["unmeasured"],
+            "threshold": threshold, "failures": failures}
+
+
 def _evaluate(args: argparse.Namespace, reports: list[bytes]) -> dict[str, Any]:
     scope = (dict(diff_include=tuple(args.diff_include), diff_exclude=tuple(args.diff_exclude))
              if args.diff_selection is not None else {})
@@ -398,7 +465,8 @@ def _evaluate(args: argparse.Namespace, reports: list[bytes]) -> dict[str, Any]:
         waived = False
         if args.allow_no_applicable:
             from coverwhy_diff_scope import verified_no_applicable
-            policy = verified_no_applicable(args.diff_selection, acquisition=args.git_patch, evidence=evidence, allow=True)
+            policy = verified_no_applicable(args.diff_selection, acquisition=args.git_patch, evidence=evidence, allow=True,
+                                                  rename_sources_verified=args.git_rename_verified)
             report["no_applicable_decision"] = asdict(policy)
             waived = policy.allowed
         complete = evidence["status"] == "complete" and bool(measured)
@@ -448,6 +516,8 @@ def _evaluate(args: argparse.Namespace, reports: list[bytes]) -> dict[str, Any]:
             report["fully_covered_line_gate"] = gate
         report["fully_covered_line_evidence"] = full
     report = _label_diff_scope(args, report)
+    if args.min_observed_changed_coverage is not None:
+        report["observed_changed_line_gate"] = _observed_changed_gate(report, args.min_observed_changed_coverage)
     # The shared labeler predates this additional metric. Apply exactly the
     # same omitted-untracked restriction, regardless of measured subset.
     if _full_line_requested(args) and report.get("git_patch", {}).get("untracked_paths_omitted"):
@@ -477,6 +547,9 @@ def _render_text(report: dict[str, Any]) -> str:
         receipts = sum(len(module["report_sha256"]) for module in modules)
         lines.append(f"JaCoCo module line union: {len(modules)} explicit module prefixes, {receipts} report receipts; "
                      "caller-attested revision/producer; independently verified provenance: no; branch OR unsupported")
+    if "disjoint_modules" in line:
+        lines.append(f"Disjoint module line aggregation: {len(line['disjoint_modules'])} explicit modules; "
+                     "caller-attested revision and ownership, no independent provenance or branch OR")
     if "shard_merge" in report:
         merge = report["shard_merge"]
         lines.append(f"Candidate shard OR: {merge['status']}; {merge['shard_count']} inputs; "
@@ -508,6 +581,11 @@ def _render_text(report: dict[str, Any]) -> str:
             if row["not_fully_covered"] or row["unknown_lines"] or row["unmeasured_lines"]:
                 lines.append(f"- {_printable(row['path'])}: not fully covered {row['not_fully_covered'][:30]}, "
                              f"unmeasured {row['unmeasured_lines'][:30]}, unresolved {row['unknown_lines'][:30]}")
+    observed = report.get("observed_changed_line_gate")
+    if observed is not None:
+        lines.append("Observed changed-line floor (measured subset only): "
+                     f"{observed['status']} ({observed['covered']}/{observed['measured']} observed, minimum {observed['threshold']}%); "
+                     f"{observed['unmeasured']} changed lines not measured. Not a complete changed-line gate.")
     for key, label in (("changed_line_gate", "Changed-line"), ("changed_branch_gate", "Changed-branch"),
                        ("fully_covered_line_gate", "Fully covered changed-line")):
         if key in report:
@@ -525,9 +603,18 @@ def _run(argv: Optional[list[str]]) -> int:
         report = _evaluate(args, _inputs(args))
         if config is not None:
             report["config_receipt"] = config
-        failures = [failure for key in ("changed_line_gate", "changed_branch_gate", "fully_covered_line_gate")
+        failures = [failure for key in ("changed_line_gate", "changed_branch_gate", "fully_covered_line_gate",
+                                           "observed_changed_line_gate")
                     for failure in report.get(key, {}).get("failures", [])]
         analyzer_status = 1 if failures else 0
+        terminal_source = None
+        if args.show_uncovered_source:
+            from coverwhy_annotations import render_uncovered_terminal_source
+            check = _immutable_source_check(args, requested=True)
+            if check is None or args.diff_selection is None or args.git_patch is None or args.source_root is None:
+                raise ValueError("terminal source context requires verified immutable Git scope and source root")
+            terminal_source = render_uncovered_terminal_source(
+                report, args.git_patch, args.diff_selection, args.source_root, check)
         _write_selected_outputs(args, report, analyzer_status)
     except (ValueError, OSError, UnicodeError) as error:
         parser.error(str(error))
@@ -536,6 +623,12 @@ def _run(argv: Optional[list[str]]) -> int:
         print(json.dumps(report, indent=2).replace("##[", "#\\u0023["))
     elif not args.quiet:
         print("\n".join(_printable(line) for line in _render_text(report).splitlines()))
+        if terminal_source is not None:
+            print(terminal_source)
+    observed = report.get("observed_changed_line_gate")
+    if observed is not None and not observed["full_changed_line_evidence_complete"]:
+        print("Observed changed-line floor covers reported measurements only; complete changed-line coverage is not established.",
+              file=sys.stderr)
     for failure in failures:
         print(_printable("Threshold failed: " + failure), file=sys.stderr)
     return analyzer_status

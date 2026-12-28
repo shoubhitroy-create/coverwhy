@@ -20,6 +20,7 @@ MAX_PATCH_BYTES = 32 * 1024 * 1024
 MAX_METADATA_BYTES = 1024 * 1024
 MAX_ERROR_BYTES = 64 * 1024
 MAX_SECONDS = 30
+MAX_RENAME_LIMIT = 1000
 _SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _IMMUTABLE_MODES = ("committed", "merge-base")
 _MUTABLE_MERGE_BASE_MODES = ("merge-base-staged", "merge-base-working-tree")
@@ -45,6 +46,14 @@ class GitPatch:
     # HEAD used to find an ancestor for a mutable comparison, never the
     # candidate (which is an index or working tree rather than a commit).
     comparison_head_commit: Optional[str] = None
+
+
+
+@dataclass(frozen=True)
+class RenameGitPatch(GitPatch):
+    # Extra receipt field only on opt-in acquisitions: ordinary receipt
+    # schemas and default full-destination semantics remain unchanged.
+    rename_detection: str = "git-find-renames-50-percent"
 
 
 def _environment(*, read_standard_eol_config: bool = False) -> dict[str, str]:
@@ -208,7 +217,7 @@ def _merge_base(git: _Git, source: str, candidate: str) -> str:
 
 
 def acquire_git_diff(repo_root: Path, *, mode: str, base: Optional[str] = None,
-                     head: Optional[str] = None) -> GitPatch:
+                     head: Optional[str] = None, detect_renames: bool = False) -> GitPatch:
     """Capture a local Git patch from exactly one explicitly selected scope.
 
     committed: two explicit commits; merge-base: explicit commits but use their
@@ -221,6 +230,10 @@ def acquire_git_diff(repo_root: Path, *, mode: str, base: Optional[str] = None,
     not unions of independently numbered patches. Untracked files are never
     included here, and no mutable snapshot is atomic.
     """
+    if type(detect_renames) is not bool:
+        raise GitDiffError("Rename detection must be an explicit boolean")
+    if detect_renames and mode not in _IMMUTABLE_MODES:
+        raise GitDiffError("Rename detection requires immutable committed or merge-base scope")
     if mode not in _MODES:
         raise GitDiffError("Choose an explicit supported immutable or net mutable Git comparison mode")
     if mode in _IMMUTABLE_MODES:
@@ -296,10 +309,15 @@ def acquire_git_diff(repo_root: Path, *, mode: str, base: Optional[str] = None,
                 source = _merge_base(git, requested_source, comparison_head)
             endpoints = [source] if mode in WORKTREE_MODES else ["--cached", source]
 
-    # No copy/rename compression: introduced paths retain every added source
-    # line. No external-diff/textconv/pager; never run network commands.
+    # Default to full-destination additions. Explicit immutable rename-only
+    # detection uses a fixed similarity/expense bound and never requests copy
+    # detection or break-rewrites. Git warnings (including incomplete rename
+    # detection) are rejected rather than presenting a partial scope.
+    rename_args = (("--no-renames", "--find-renames=50%", f"-l{MAX_RENAME_LIMIT}")
+                   if detect_renames else ("--no-renames",))
+    # No external-diff/textconv/pager; never run network commands.
     _, patch = git.run(
-        "diff", "--patch", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+        "diff", "--patch", "--no-ext-diff", "--no-textconv", "--no-color", *rename_args,
         "--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--unified=3",
         "--diff-algorithm=myers", "--no-indent-heuristic",
         "--submodule=short", "--ignore-submodules=dirty",
@@ -307,6 +325,7 @@ def acquire_git_diff(repo_root: Path, *, mode: str, base: Optional[str] = None,
     )
     if comparison_head is not None and _reference(git, "HEAD") != comparison_head:
         raise GitDiffError("Local HEAD changed during merge-base mutable patch capture")
-    return GitPatch(_text(patch), mode, source, candidate, requested_source,
-                    hashlib.sha256(patch).hexdigest(), untracked,
-                    comparison_head_commit=comparison_head)
+    receipt_class = RenameGitPatch if detect_renames else GitPatch
+    return receipt_class(_text(patch), mode, source, candidate, requested_source,
+                         hashlib.sha256(patch).hexdigest(), untracked,
+                         comparison_head_commit=comparison_head)

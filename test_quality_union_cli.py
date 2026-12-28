@@ -94,6 +94,49 @@ class QualityUnionCLI(unittest.TestCase):
         data=self.result(self.run_cli("--max-changed-findings","100"),1)
         self.assertIn("source_revision_receipt_conflict",data["incomplete_reasons"])
 
+    @unittest.skipUnless(shutil.which("git"), "native Git required")
+    def test_one_receipt_native_scope_filters_match_duplicate_and_fail_closed(self):
+        repo = self.root / "one-receipt-repo"
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+        git("init", "-q")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "core.autocrlf", "false")
+        git("commit", "--allow-empty", "-qm", "base")
+        base = git("rev-parse", "HEAD")
+        for name in ALL:
+            (repo / name).write_bytes((FIX / name).read_bytes())
+        (repo / "unscoped.py").write_text("unscoped = 1\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", "head")
+        head = git("rev-parse", "HEAD")
+        checked = dict(self.receipts[0], source_revision=head)
+        request = dict(source=False, patch=False, reports=[self.reports[0]])
+        flags = ["--git-root", str(repo), "--git-mode", "committed", "--git-base", base,
+                 "--git-head", head, "--source-root", str(repo), "--min-clean-changed-percent", "100",
+                 "--diff-include", "clean.py"]
+        self.file.write_text(json.dumps([checked]), encoding="utf-8")
+        single = self.result(self.run_cli(*flags, **request), 0)
+        self.assertEqual(single["attested_clean_changed_line_fraction"], [1, 1])
+        self.assertEqual(single["diff_scope"]["selected"]["entries"], 1)
+        self.assertFalse(single["report_provenance_verified"])
+        self.assertEqual(single["duplicate_observations"], 0)
+        unattested = self.result(self.run_cli(*flags, attest=False, **request), 1)
+        self.assertIsNone(unattested["attested_clean_changed_line_fraction"])
+        self.file.write_text(json.dumps([dict(checked, source_revision="0"*40)]), encoding="utf-8")
+        self.assertEqual(self.run_cli(*flags, **request).returncode, 2)
+        self.file.write_text(json.dumps([dict(checked, analyzed_files=["app.py"])]), encoding="utf-8")
+        invalid_scope = self.result(self.run_cli(*flags, **request), 1)
+        self.assertIsNone(invalid_scope["attested_clean_changed_line_fraction"])
+        self.file.write_text(json.dumps([checked, checked]), encoding="utf-8")
+        duplicate = self.result(self.run_cli(*flags, source=False, patch=False,
+            reports=[self.reports[0], self.reports[0]]), 0)
+        self.assertEqual(single["counts"], duplicate["counts"])
+        self.assertEqual(single["attested_clean_changed_line_fraction"],
+                         duplicate["attested_clean_changed_line_fraction"])
+
     def test_filters_use_validated_entry_selection_and_scope_receipts(self):
         for flag, pattern in (("--diff-include","clean.py"),("--diff-exclude","app.py")):
             data=self.result(self.run_cli(flag,pattern,"--min-clean-changed-percent","100"),0)

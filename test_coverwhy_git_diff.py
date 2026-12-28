@@ -263,6 +263,48 @@ class Acquisition(unittest.TestCase):
         with self.assertRaises(GitDiffError):
             acquire_git_diff(self.repo, mode="committed", base="duplicate", head="HEAD")
 
+    def test_opt_in_rename_resolves_pinned_commits_even_if_HEAD_moves(self):
+        (self.repo / "main.py").write_text("a = 1\nb = 1\nc = 1\nd = 1\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "long base")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.git("mv", "main.py", "moved file.py")
+        (self.repo / "moved file.py").write_text("a = 2\nb = 1\nc = 1\nd = 1\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "renamed")
+        head = self.git("rev-parse", "HEAD").strip()
+        real_run = _Git.run
+        def run_and_move(runner, *args, **kwargs):
+            if args and args[0] == "diff":
+                self.git("checkout", "-q", "--detach", base)
+            return real_run(runner, *args, **kwargs)
+        with patch.object(_Git, "run", run_and_move):
+            result = acquire_git_diff(self.repo, mode="committed", base=base, head="HEAD", detect_renames=True)
+        self.assertEqual(result.head_commit, head)
+        self.assertEqual(result.base_commit, base)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), base)
+        entries = parse_git_diff(result.text)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].status, "renamed")
+        self.assertEqual(entries[0].new_path, "moved file.py")
+        self.assertEqual(sum(len(h.added_lines) for h in entries[0].hunks), 1)
+
+    def test_opt_in_rename_does_not_compress_copies_or_execute_drivers(self):
+        self.git("config", "diff.renames", "copies")
+        self.git("config", "diff.external", "nonexistent-coverwhy-helper")
+        (self.repo / "copy.py").write_bytes((self.repo / "main.py").read_bytes())
+        self.git("add", ".")
+        self.git("commit", "-qm", "copy only")
+        result = acquire_git_diff(self.repo, mode="merge-base", base=self.base, head="HEAD", detect_renames=True)
+        entry = parse_git_diff(result.text)[0]
+        self.assertEqual(entry.status, "added")
+        self.assertEqual(sum(len(h.added_lines) for h in entry.hunks), 2)
+
+    def test_opt_in_rename_api_rejects_non_boolean_and_mutable_scopes(self):
+        for mode, value in (("working-tree", True), ("unstaged", True), ("staged", True), ("committed", "yes")):
+            with self.subTest(mode=mode, value=value), self.assertRaises(GitDiffError):
+                acquire_git_diff(self.repo, mode=mode, detect_renames=value)
+
 
 if __name__ == "__main__":
     unittest.main()

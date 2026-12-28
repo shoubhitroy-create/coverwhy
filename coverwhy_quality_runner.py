@@ -22,9 +22,10 @@ from coverwhy_quality import MAX_BYTES, MAX_FINDINGS, Finding, QualityError, Rep
 from coverwhy_quality_adapters import parse_saved_quality
 from coverwhy_workspace.safeio import allowed
 
-TOOLS = ("ruff", "pyflakes", "flake8")
+TOOLS = ("ruff", "pyflakes", "flake8", "pycodestyle")
 _RULES = {"ruff": "Ruff F rules only; ignore-noqa fixed", "pyflakes": "Pyflakes default checks",
-          "flake8": "Flake8 7.3.0 stock E/F/W/C90 rules with stock ignore list; max line length 79, complexity 10; ignore-noqa fixed"}
+          "flake8": "Flake8 7.3.0 stock E/F/W/C90 rules with stock ignore list; max line length 79, complexity 10; ignore-noqa fixed",
+          "pycodestyle": "Pycodestyle 2.14.0 stock E/W rules with stock ignore list; max line length 79; ignore-noqa fixed"}
 # Exact stock plugin descriptors for the audited 7.3.0 release and its sole
 # extension entry point from the official mccabe dependency. Flake8 loads
 # installed plugins even with --isolated/--select, so refuse any other plugin
@@ -64,6 +65,50 @@ raise SystemExit(main(["--isolated", "--jobs=1", "--disable-noqa",
     "--select=E,F,W,C90", "--ignore=E121,E123,E126,E226,E24,E704,W503,W504", "--max-line-length=79",
     "--max-complexity=10", "--exclude=", "--format=default", sys.argv[1]]))
 """
+# Pycodestyle has no isolated CLI flag; even --config merges other configs.
+# Pin the native StyleGuide API and avoid all config reads by replacing the
+# config-reader hook before creating any guide. Never accept arbitrary flags.
+_PYCODESTYLE_LAUNCHER = r"""
+import importlib.metadata as metadata
+import sys
+
+expected = ("pycodestyle", "console_scripts", "pycodestyle", "pycodestyle:_main")
+seen = set()
+for dist in metadata.distributions():
+    for entry in dist.entry_points:
+        if not (entry.group.startswith("pycodestyle.") or
+                (entry.group == "console_scripts" and entry.name == "pycodestyle")):
+            continue
+        identity = (dist.metadata["Name"], entry.group, entry.name, entry.value)
+        if identity != expected or identity in seen:
+            raise SystemExit(2)
+        seen.add(identity)
+if seen != {expected} or len(sys.argv) != 2 or metadata.version("pycodestyle") != "2.14.0":
+    raise SystemExit(2)
+import pycodestyle
+if pycodestyle.__version__ != "2.14.0":
+    raise SystemExit(2)
+if {kind: len(checks) for kind, checks in pycodestyle._checks.items()} != {
+        "physical_line": 5, "logical_line": 25, "tree": 0}:
+    raise SystemExit(2)
+# A tokenizable but invalid program is not complete style evidence. Compile
+# only for syntax validity; never evaluate, import or execute the code object.
+try:
+    with open(sys.argv[1], "rb") as source:
+        compile(source.read(), sys.argv[1], "exec", dont_inherit=True)
+except (OSError, ValueError, SyntaxError, OverflowError):
+    raise SystemExit(2)
+# Ignore both project/user config and inline noqa without mutating the source.
+# This exact-version hook avoids reading other config files at all.
+pycodestyle.read_config = lambda options, args, arglist, parser: options
+pycodestyle.noqa = lambda text: None
+style = pycodestyle.StyleGuide(paths=[sys.argv[1]], exclude=[], filename=["*.py"],
+    ignore=["E121", "E123", "E126", "E226", "E24", "E704", "W503", "W504"],
+    max_line_length=79, max_doc_length=None, indent_size=4, hang_closing=False,
+    format="default", repeat=True, show_source=False, show_pep8=False, quiet=0, verbose=0)
+# Exactly one explicit file (never directory walking or exclusion).
+raise SystemExit(int(bool(style.input_file(sys.argv[1]))))
+"""
 MAX_FILES = 128
 MAX_FILE_BYTES = 1024 * 1024
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
@@ -97,6 +142,8 @@ def _command(tool: str, filename: str) -> list[str]:
         return [sys.executable, "-I", "-B", "-m", "pyflakes", filename]
     if tool == "flake8":
         return [sys.executable, "-I", "-B", "-c", _FLAKE8_LAUNCHER, filename]
+    if tool == "pycodestyle":
+        return [sys.executable, "-I", "-B", "-c", _PYCODESTYLE_LAUNCHER, filename]
     _need(tool == "ruff")
     exe = Path(sysconfig.get_path("scripts")) / ("ruff.exe" if os.name == "nt" else "ruff")
     _need(exe.is_absolute())

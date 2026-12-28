@@ -118,3 +118,43 @@ acquisition protections remain. For merge-base-working-tree, explicit
 untracked omission remains inconclusive for changed coverage gates.
 Immutable no-applicable policy and full branch-shard revision receipts
 are not authorized for these mutable modes.
+
+## Explicit immutable rename detection (preview)
+
+The default remains full-destination additions for newly introduced paths.
+For a committed pull request whose existing file moved, opt into Git's
+bounded rename-only comparison rather than charging unchanged lines in the
+destination against the changed-line threshold:
+
+```sh
+coverwhy-diff head.json --format coverage-py --git-root ./project \
+  --git-mode merge-base --git-base main --git-head HEAD \
+  --source-root ./project --detect-renames --min-changed-coverage 90
+```
+
+The paired `coverwhy` Git-patch route also exposes the explicit option.
+Rename detection is fixed at Git's 50% similarity, with a 1,000 rename
+comparison limit and the existing acquisition time/output bounds. No copy
+or break-rewrite detection is requested; Git warnings fail closed.
+The option requires immutable committed or merge-base mode and an explicit
+source root; it is not accepted for saved or mutable patches or untracked
+capture. A saved genuine rename patch may still be supplied without this
+option under the existing saved-patch contract.
+
+Every selected renamed destination must be a safely read regular UTF-8
+file with exact candidate Git blob bytes. Both endpoints must be pinned
+regular text blobs; the old path must disappear and the new path be
+introduced. Pure renames must have identical old/new blob identities.
+Source proof rejects binary, link, stale, ambiguous, normalized-alias,
+or oversized inputs (256 selected renames, 8 MiB per blob, 64 MiB aggregate,
+bounded local Git lookup time). Source is rechecked before output; this is
+not an atomic filesystem snapshot. Changed-path filters select the
+destination. Receipts include `rename_detection` and
+`rename_sources_verified` only for this explicit mode. No report-to-revision
+provenance is inferred.
+
+In the candidate-only line gate, a proved pure rename with no other
+candidate additions may be explicitly classified as `not_applicable` using
+`--allow-no-applicable`, never 100% or a passing numeric measurement.
+Default strict zero-measurement rejection and all other gate controls
+remain unchanged.

@@ -1684,6 +1684,8 @@ def _argument_parser():
                         help="explicit local Git patch scope")
     parser.add_argument("--git-base", metavar="REF", help="literal local base ref")
     parser.add_argument("--git-head", metavar="REF", help="literal local head ref (immutable modes only)")
+    parser.add_argument("--detect-renames", action="store_true",
+                        help="opt-in immutable local Git rename-only patch with exact candidate source proof")
     parser.add_argument("--include-untracked", action="store_true",
                         help="explicitly capture bounded nonignored untracked files in working-tree/unstaged or merge-base-working-tree Git mode only")
     parser.add_argument("--diff-include", action="append", default=[], metavar="GLOB",
@@ -1711,6 +1713,10 @@ def _has_diff(args):
 def _prepare_diff(args):
     """Capture one exact patch. Scope selection never guesses report provenance."""
     include_untracked = getattr(args, "include_untracked", False)
+    detect_renames = getattr(args, "detect_renames", False)
+    if detect_renames and (args.git_root is None or args.git_mode not in ("committed", "merge-base")
+                           or args.source_root is None or include_untracked):
+        raise ValueError("--detect-renames requires immutable native Git scope and explicit --source-root")
     if include_untracked and (args.git_root is None or args.git_mode not in ("working-tree", "unstaged", "merge-base-working-tree")):
         raise ValueError("--include-untracked requires --git-root with a tracked working-tree comparison mode")
     git_options = any(value is not None for value in (args.git_mode, args.git_base, args.git_head))
@@ -1729,6 +1735,7 @@ def _prepare_diff(args):
         raise ValueError("--allow-no-applicable requires immutable local Git scope, explicit supported line format and threshold")
     args.git_patch = None
     args.git_untracked_scope = None
+    args.git_rename_verified = None
     args.diff_selection = None
     args.diff_text = None
     if args.git_root is not None:
@@ -1752,7 +1759,7 @@ def _prepare_diff(args):
         else:
             from coverwhy_git_diff import acquire_git_diff
             args.git_patch = acquire_git_diff(args.git_root, mode=args.git_mode,
-                                              base=args.git_base, head=args.git_head)
+                                              base=args.git_base, head=args.git_head, detect_renames=detect_renames)
         args.diff_text = args.git_patch.text
 
 
@@ -1769,6 +1776,10 @@ def _read_diff(args):
         args.diff_selection = select_patch(args.diff_text, include=args.diff_include,
                                            exclude=args.diff_exclude,
                                            normalize_separators=args.normalize_separators)
+    if getattr(args, "detect_renames", False):
+        from coverwhy_diff_scope import verify_native_rename_sources
+        args.git_rename_verified = verify_native_rename_sources(
+            args.diff_selection, acquisition=args.git_patch, repo_root=args.git_root, source_root=args.source_root)
 
 
 def _scope_notices(report):
@@ -1776,6 +1787,8 @@ def _scope_notices(report):
     if "git_patch" in report:
         git = report["git_patch"]
         notices.append(f"Local Git patch scope: {git['mode']}; report-to-commit provenance unverified")
+        if "rename_detection" in git:
+            notices.append(f"Explicit Git rename detection (50% similarity); {git['rename_sources_verified']} selected rename source(s) verified against pinned Git blobs")
         if "comparison_head_commit" in git:
             notices.append("Merge base selected against resolved local HEAD; candidate remains mutable, not an immutable commit")
         if git["untracked_paths_omitted"]:
@@ -1800,6 +1813,15 @@ def _label_diff_scope(args, report):
         del receipt["text"]
         if receipt["comparison_head_commit"] is None:
             del receipt["comparison_head_commit"]  # preserve prior JSON shape
+        if getattr(args, "detect_renames", False):
+            # Recheck source after the analyzer has read it and before emitting
+            # a gate or any report. This is not an atomic filesystem snapshot.
+            from coverwhy_diff_scope import verify_native_rename_sources
+            count = verify_native_rename_sources(
+                args.diff_selection, acquisition=args.git_patch, repo_root=args.git_root, source_root=args.source_root)
+            if count != args.git_rename_verified:
+                raise ValueError("Native rename source scope changed during review")
+            receipt["rename_sources_verified"] = count
         report["git_patch"] = receipt
         if args.git_untracked_scope is not None:
             report["git_untracked_scope"] = args.git_untracked_scope
@@ -1983,7 +2005,8 @@ def _line_diff_report(args):
         if args.allow_no_applicable:
             from dataclasses import asdict
             from coverwhy_diff_scope import verified_no_applicable
-            decision = verified_no_applicable(args.diff_selection, acquisition=args.git_patch, evidence=evidence, allow=True)
+            decision = verified_no_applicable(args.diff_selection, acquisition=args.git_patch, evidence=evidence, allow=True,
+                                                  rename_sources_verified=args.git_rename_verified)
             report["no_applicable_decision"] = asdict(decision)
             waived = decision.allowed and not failures
         if not measured and not waived:

@@ -44,8 +44,18 @@ class CandidateOutputCLI(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.repo), *args], text=True).strip()
 
-    def run_cli(self, *flags, source=True, native=False, as_json=True):
-        argv = [sys.executable, "-B", str(ROOT / "coverwhy_candidate_diff.py"), str(self.report), "--format", "lcov"]
+    def run_cli(self, *flags, source=True, native=False, as_json=True, tty_mock=False):
+        argv = [sys.executable, "-B", str(ROOT / "coverwhy_candidate_diff.py")]
+        if tty_mock:
+            # Portable launcher for the interactive branch. The default
+            # actual subprocess has a pipe and must reject the option.
+            argv = [sys.executable, "-B", "-c",
+                    "import sys; from unittest.mock import patch; "
+                    "sys.path.insert(0, sys.argv.pop(1)); "
+                    "from coverwhy_candidate_diff import main; "
+                    "guard = patch.object(sys.stdout, 'isatty', return_value=True); guard.start(); "
+                    "raise SystemExit(main(sys.argv[1:]))", str(ROOT)]
+        argv += [str(self.report), "--format", "lcov"]
         if native:
             argv += ["--git-root", str(self.repo), "--git-mode", "committed", "--git-base", self.base, "--git-head", self.head]
         else:
@@ -75,6 +85,117 @@ class CandidateOutputCLI(unittest.TestCase):
         self.assertEqual(payload["changed_line_gate"]["status"], "fail")
         self.assertEqual(self.run_cli(*flags, "--min-changed-coverage", "100").returncode, 2)
         self.assertEqual(json.loads(targets["json"].read_text()), payload)
+
+    def test_terminal_source_is_explicit_local_and_never_saved(self):
+        out = self.root / "review.json"
+        markdown = self.root / "review.md"
+        html = self.root / "review.html"
+        annotations = self.root / "review.txt"
+        proc = self.run_cli("--min-changed-coverage", "100", "--json-file", str(out),
+                            "--markdown-file", str(markdown), "--html-file", str(html),
+                            "--annotations-file", str(annotations), "--show-uncovered-source",
+                            native=True, as_json=False, tty_mock=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("[uncovered] | y = 2", proc.stdout)
+        self.assertIn("[covered] | x = 2", proc.stdout)
+        self.assertIn("source may contain secrets", proc.stdout)
+        self.assertIn("Threshold failed:", proc.stderr)
+        for dest in (out, markdown, html, annotations):
+            self.assertNotIn("y = 2", dest.read_text(encoding="utf-8"))
+            self.assertNotIn("x = 2", dest.read_text(encoding="utf-8"))
+        plain = self.run_cli(native=True, as_json=False)
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertNotIn("y = 2", plain.stdout)
+
+    def test_terminal_source_rejects_pipe_saved_patch_and_incompatible_metrics(self):
+        target = self.root / "review.json"
+        for kwargs, extra in (({"native": True}, ()), ({"native": False, "tty_mock": True}, ()),
+                              ({"native": True, "tty_mock": True, "source": False}, ()),
+                              ({"native": True, "tty_mock": True}, ("--fully-covered-changed-lines",)),
+                              ({"native": True, "tty_mock": True}, ("--quiet",))):
+            with self.subTest(kwargs=kwargs, extra=extra):
+                proc = self.run_cli("--show-uncovered-source", "--json-file", str(target), *extra,
+                                    as_json=False, **kwargs)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertFalse(target.exists())
+                self.assertNotIn("y = 2", proc.stdout)
+        proc = self.run_cli("--show-uncovered-source", native=True, as_json=True, tty_mock=True)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+
+    def test_terminal_source_rejects_stale_checkout_without_partial_report(self):
+        self.source.write_text("x = 2\ny = 2\n# not in committed source\n", encoding="utf-8")
+        target = self.root / "review.json"
+        proc = self.run_cli("--show-uncovered-source", "--json-file", str(target),
+                            native=True, as_json=False, tty_mock=True)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(target.exists())
+        self.assertNotIn("y = 2", proc.stdout)
+
+    def test_terminal_source_escapes_runner_commands_and_caps_text(self):
+        self.source.write_text("x = 3\n# ##[warning] " + "Z" * 300 + "\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-qm", "long hostile-looking line")
+        self.head = self.git("rev-parse", "HEAD")
+        proc = self.run_cli("--show-uncovered-source", native=True, as_json=False, tty_mock=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[truncated]", proc.stdout)
+        self.assertIn("#\\x23[warning]", proc.stdout)
+        self.assertNotIn("##[warning]", proc.stdout)
+        self.assertNotIn("Z" * 250, proc.stdout)
+
+    def test_terminal_source_rows_are_bounded(self):
+        self.source.write_text("".join(f"x{i} = {i}\n" for i in range(150)), encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-qm", "large literal source context")
+        self.head = self.git("rev-parse", "HEAD")
+        self.report.write_text("SF:app.py\n" + "".join(f"DA:{i},0\n" for i in range(1, 151)) +
+                               "LF:150\nLH:0\nend_of_record\n", encoding="utf-8")
+        proc = self.run_cli("--show-uncovered-source", native=True, as_json=False, tty_mock=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.count("[uncovered] | "), 120)
+        self.assertIn("Additional source context rows omitted: 30.", proc.stdout)
+        self.assertNotIn("[uncovered] | x149", proc.stdout)
+
+    def test_observed_floor_saved_outputs_and_forged_status(self):
+        from copy import deepcopy
+        from coverwhy_diff_review_summary import render_markdown
+        from coverwhy_report_writer import _recorded_status
+        self.report.write_text("SF:app.py\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+        targets = {fmt: self.root / ("observed." + suffix)
+                   for fmt, suffix in (("json", "json"), ("markdown", "md"), ("html", "html"))}
+        flags = [item for fmt, path in targets.items() for item in ("--" + fmt + "-file", str(path))]
+        proc = self.run_cli(*flags, "--min-observed-changed-coverage", "100")
+        payload = self.result(proc, 0)
+        self.assertIn("complete changed-line coverage is not established", proc.stderr)
+        self.assertEqual(json.loads(targets["json"].read_text()), payload)
+        for fmt in ("markdown", "html"):
+            content = targets[fmt].read_text()
+            self.assertIn("Observed changed-line floor", content)
+            self.assertIn("Not a complete changed-line gate", content)
+            self.assertIn("N/A (not established)", content)
+        for key, value in (("subset_evidence_valid", False), ("full_changed_line_evidence_complete", True),
+                           ("measured", 2), ("status", "fail"), ("threshold", "101"), ("unmeasured", 0)):
+            forged = deepcopy(payload)
+            forged["observed_changed_line_gate"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                render_markdown(forged)
+        for key, value in (("source_verified", False), ("report_incomplete_count", 1), ("report_note_count", 1)):
+            forged = deepcopy(payload)
+            forged["changed_line_evidence"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                render_markdown(forged)
+        forged = deepcopy(payload)
+        forged["git_patch"] = {"untracked_paths_omitted": True}
+        with self.assertRaises(ValueError):
+            render_markdown(forged)
+        forged = deepcopy(payload)
+        forged["incomplete"] = {"head": ["conflicting integrity warning"]}
+        with self.assertRaises(ValueError):
+            render_markdown(forged)
+        failed = self.result(self.run_cli("--min-observed-changed-coverage", "0", source=False), 1)
+        self.assertEqual(_recorded_status(failed, None), 1)
+        with self.assertRaises(ValueError):
+            _recorded_status(failed, 0)
 
     def test_full_metric_with_ordinary_source_highlighting_is_rejected_before_output(self):
         target = self.root / "full-highlight.html"
@@ -144,6 +265,76 @@ class CandidateOutputCLI(unittest.TestCase):
         report = self.result(self.run_cli("--json-file", str(outside), "--min-changed-coverage", "50", native=True), 0)
         self.assertEqual(json.loads(outside.read_text()), report)
         self.assertEqual(self.git("status", "--porcelain"), before)
+
+    def test_native_writer_refuses_identity_even_after_lexical_comparison_misses(self):
+        # Model Windows' long-vs-short name mismatch on any platform: the
+        # candidate's lexical precheck sees an unrelated spelling, but the
+        # protected writer opens the original filename inside the worktree.
+        # This test fails on the old lexical-only implementation.
+        from argparse import Namespace
+        from unittest.mock import patch
+        from coverwhy_candidate_diff import _write_selected_outputs
+        from coverwhy_workspace import safeio
+        report=self.result(self.run_cli(native=True),0)
+        target=self.repo/"hidden-alias.json"
+        fake=self.root/"alternate-spelling"/target.name
+        args=Namespace(json_file=target,markdown_file=None,html_file=None,annotations_file=None,
+                       git_root=self.repo,html_source_highlighting=False,source_root=self.repo,
+                       normalize_separators=False,diff_text="")
+        original=safeio.validate_root
+        calls=0
+        def validate(path):
+            nonlocal calls
+            if path==target:
+                calls+=1
+                if calls==1:
+                    return fake
+            return original(path)
+        with patch.object(safeio,"validate_root",side_effect=validate),self.assertRaises(ValueError):
+            _write_selected_outputs(args,report,0)
+        self.assertGreaterEqual(calls,2)
+        self.assertFalse(target.exists())
+        self.assertEqual(self.git("status","--porcelain"),"")
+
+    @unittest.skipUnless(os.name=="nt", "native Windows short-path alias")
+    def test_native_outputs_refuse_short_name_worktree_alias(self):
+        # Actual Windows API, not a normalized string pretending to be an
+        # alias. Some Windows volumes disable 8.3 names; only this specific
+        # alias test skips then, not the ordinary worktree boundary test.
+        import ctypes
+        from ctypes import wintypes
+        long=self.root/"Long Native Git Worktree"
+        self.repo.rename(long)
+        self.repo=long
+        self.source=long/"app.py"
+        api=ctypes.WinDLL("kernel32",use_last_error=True)
+        get_short=api.GetShortPathNameW
+        get_short.argtypes=(wintypes.LPCWSTR,wintypes.LPWSTR,wintypes.DWORD)
+        get_short.restype=wintypes.DWORD
+        size=get_short(str(long),None,0)
+        if not size:
+            self.skipTest("Windows short-name API unavailable")
+        buf=ctypes.create_unicode_buffer(size)
+        written=get_short(str(long),buf,size)
+        if not written or written>=size:
+            self.skipTest("Windows short-name API unavailable")
+        alias=Path(buf.value)
+        target=alias/"unsafe.json"
+        self.assertTrue(os.path.samefile(alias,long))
+        if long.resolve() in target.parents:
+            self.skipTest("volume has no distinct 8.3 worktree spelling")
+        outside=self.root/"outside.md"
+        before=self.git("status","--porcelain")
+        proc=self.run_cli("--json-file",str(target),"--markdown-file",str(outside),native=True)
+        self.assertEqual(proc.returncode,2,proc.stderr)
+        self.assertFalse(target.exists())
+        self.assertFalse(outside.exists())
+        self.assertEqual(self.git("status","--porcelain"),before)
+        # A genuine outside path with a forward-slash drive spelling remains
+        # allowed; the identity guard is not a blanket Windows output refusal.
+        proc=self.run_cli("--json-file",(self.root/"safe.json").as_posix(),native=True)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        self.assertTrue((self.root/"safe.json").exists())
 
     def test_explicit_typed_config_cli_precedence(self):
         raw = b'{"schema":1,"min_changed_coverage":"100","diff_include":["app.py"],"diff_exclude":[]}'

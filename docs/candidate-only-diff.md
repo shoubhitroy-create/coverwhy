@@ -239,6 +239,27 @@ The generated HTML still contains file fingerprints and project metadata,
 so treat that artifact as potentially sensitive. The browser must support
 WebCrypto in its local-file context; unsupported browsers fail closed.
 
+## Optional interactive terminal source context (preview)
+
+For a local ordinary changed-line review, `--show-uncovered-source` displays
+verified uncovered lines and nearby (up to two lines away) literal hunk
+context. Use an interactive terminal:
+
+    coverwhy-diff head.info --format lcov --git-root ./project --git-mode committed \
+      --git-base BASE --git-head HEAD --source-root ./project \
+      --min-changed-coverage 90 --show-uncovered-source
+
+This is a deliberate source disclosure to your own terminal. Source may
+contain secrets; do not share or record the displayed output. The option
+requires an interactive terminal, verified immutable Git scope and the
+explicit protected candidate source root. Redirected stdout, saved patches,
+mutable scopes, JSON/quiet stdout and separate fully covered-line or Java
+module metric routes are rejected. Source text is never included in saved
+JSON, Markdown, HTML, annotations or other report outputs. The terminal
+display is capped at 120 rows and 240 printable characters per row, with
+omission and truncation indicators; no control characters or code are
+executed. It does not change evidence scope, coverage or gate decisions.
+
 ## Explicit JaCoCo multi-module line union (preview)
 
 For multiple JaCoCo XML files from explicitly mapped modules or compatible
@@ -282,3 +303,82 @@ source revision and producer, no independently verified provenance and
 explicitly label the separate module union and its recorded gate.
 The original standalone `python -m coverwhy_java_module_lines` route
 retains its original arguments and result shape.
+
+## Separate LCOV or Cobertura modules in a monorepo
+
+A module's measurement universe may legitimately differ from its neighbors.
+Do not bypass the same-scope shard OR guard. Instead provide 2–16 reports
+of the same explicit format, one report per non-overlapping repository
+module prefix, each with an ordered receipt:
+
+```json
+[
+  {
+    "report_sha256": "<actual report SHA-256>",
+    "module_prefix": "frontend",
+    "report_root": "frontend",
+    "source_revision": "<common full Git commit SHA>",
+    "configuration_sha256": "<actual module coverage configuration SHA-256>",
+    "producer": "c8 10.1.3"
+  },
+  {
+    "report_sha256": "<actual report SHA-256>",
+    "module_prefix": "backend",
+    "report_root": "backend",
+    "source_revision": "<same full Git commit SHA>",
+    "configuration_sha256": "<actual module coverage configuration SHA-256>",
+    "producer": "coverage.py 7.18.1"
+  }
+]
+```
+
+```sh
+coverwhy-diff frontend.info backend.info --format lcov \
+  --line-module-receipts receipts.json --attest-module-receipts \
+  --diff change.patch --source-root . --min-changed-coverage 90
+```
+
+The exact report root is stripped, then the declared repository module prefix
+is prepended. Use an empty root if the original report paths are already
+module-relative. No basename guesses or path suffix matching. The same
+revision is required for all modules; producer and configuration may differ
+across modules. Native immutable Git scope binds the claimed revision to the
+selected commit. Saved patches do not authenticate provenance. Configuration
+and module ownership remain caller attestations, not independent evidence.
+
+Each physical changed measured source line is counted once. Nested, repeated,
+case-insensitive or Unicode-normalization aliases of module prefixes and
+colliding normalized file identities are rejected. Incomplete reports or a
+changed path not represented by any supplied module fail closed, even at a zero
+threshold. Source must match literal Git hunks. No partial branch or instruction
+OR or cross-producer coverage equivalence is inferred; this route is line-only
+and cannot combine same-module shards. Ordinary same-scope shard OR is unchanged.
+
+## Explicit measured-subset threshold (optional)
+
+For teams migrating an existing measured-line-only patch floor, a **separate**
+single-report gate can compare only the executable changed lines actually recorded
+in a valid candidate report:
+
+```sh
+coverwhy-diff head.json --format coverage-py --git-root . --git-mode committed \
+  --git-base main --git-head HEAD --source-root . \
+  --diff-include 'src/**/*.py' --min-observed-changed-coverage 90
+```
+
+The terminal, saved JSON, Markdown and HTML record the observed floor as a
+distinct verdict with exact covered/measured counts, a count of unmeasured
+changes, and whether full changed-line evidence was complete. A partial
+measurement can pass this explicit observed-only floor; it **does not** pass
+the ordinary strict gate or establish all changed code is covered. Unmeasured
+lines are not inferred to be non-executable. Matching source text does not prove
+report provenance. Keep the default `--min-changed-coverage` for complete-evidence
+CI; supplying both thresholds requires both to pass.
+
+Missing exact report paths, ambiguous or incomplete producer evidence, opaque
+patches, non-verified candidate source, omitted untracked paths, zero measured
+denominators, and any file with unmeasured changes and no measured changed line
+fail even at a zero observed floor. The opt-in is limited to one report (no
+shard/module receipt merge) and is not available from the typed policy file.
+A warning remains visible on stderr when full changed evidence is incomplete,
+including in quiet mode.

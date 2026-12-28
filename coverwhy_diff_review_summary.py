@@ -114,7 +114,20 @@ def _lines(values: list[int]) -> str:
     return prefix
 
 
-def _gate(report: dict, out: list[str], covered: int, measured: int, *, branch: bool = False) -> None:
+def _head_integrity_clean(report: dict) -> bool:
+    incomplete = report.get("incomplete", {})
+    _need(type(incomplete) is dict)
+    head = incomplete.get("head", [])
+    _need(type(head) in (list, tuple) and all(type(reason) is str for reason in head))
+    return not head
+
+
+def _untracked_omitted(report: dict) -> bool:
+    return isinstance(report.get("git_patch"), dict) and report["git_patch"].get("untracked_paths_omitted") is True
+
+
+def _gate(report: dict, out: list[str], covered: int, measured: int, *, evidence_complete: bool,
+          branch: bool = False, no_applicable_evidence: bool = False) -> None:
     key = "changed_branch_gate" if branch else "changed_line_gate"
     label = "Changed-branch" if branch else "Changed-line"
     if key not in report:
@@ -128,8 +141,13 @@ def _gate(report: dict, out: list[str], covered: int, measured: int, *, branch: 
     _need(type(threshold) is str and len(threshold) <= 100 and re.fullmatch(r"[+-]?(?:[0-9]+/[0-9]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", threshold) is not None)
     minimum = parse_threshold(threshold, name="saved gate threshold", maximum=100)
     _need(type(failures) is list and all(type(f) is str for f in failures))
+    # A saved gate may be stricter than its advisory evidence, but cannot
+    # certify incomplete evidence. Preserve a failed threshold on complete
+    # evidence, and never equate an explicitly permitted N/A with coverage.
+    _need(not complete or (evidence_complete and not _untracked_omitted(report)))
     _need(status != "pass" or (bool(complete) and measured > 0 and not failures and 100 * covered >= minimum * measured))
-    _need(status != "not_applicable" or (not complete and covered == measured == 0 and not failures))
+    _need(status != "not_applicable" or (no_applicable_evidence and not complete
+                                          and covered == measured == 0 and not failures))
     if status == "not_applicable":
         decision = _object(report.get("no_applicable_decision"))
         receipt = _object(report.get("git_patch"))
@@ -150,6 +168,42 @@ def _gate(report: dict, out: list[str], covered: int, measured: int, *, branch: 
         out.append(f"- {label} gate recorded by the saved report: **NOT APPLICABLE** (not a pass or coverage score). This renderer does not rerun or certify it.")
     else:
         out.append(f"- {label} gate recorded by the saved report: **{cast(str, status).upper()}** (threshold {threshold}%; complete evidence: {'yes' if complete else 'no'}). This renderer does not rerun or certify it.")
+
+
+def _observed_gate_summary(parent: dict, evidence: dict, out: list[str],
+                           covered: int, measured: int, unmeasured: int) -> None:
+    """Check a saved explicit subset floor without treating it as a strict pass."""
+    if "observed_changed_line_gate" not in parent:
+        return
+    _need(parent.get("mode") == "candidate-diff" and "shard_merge" not in parent
+          and "modules" not in evidence and "disjoint_modules" not in evidence)
+    gate = _object(parent["observed_changed_line_gate"])
+    _need(gate.get("scope") == "reported_measured_changed_lines_only")
+    _need(_count(gate.get("covered")) == covered and _count(gate.get("measured")) == measured
+          and _count(gate.get("unmeasured")) == unmeasured)
+    counts = _object(evidence["counts"])
+    notes = _count(evidence.get("report_note_count"))
+    incomplete = _count(evidence.get("report_incomplete_count"))
+    _need(type(evidence.get("source_verified")) is bool)
+    omitted = _object(parent.get("git_patch", {})).get("untracked_paths_omitted", False)
+    _need(type(omitted) is bool)
+    valid = (measured > 0 and evidence["source_verified"] and _head_integrity_clean(parent)
+             and not (counts["unknown"] or counts["opaque_files"]
+             or notes or incomplete or omitted) and not any(row["unmeasured"] and not (row["covered"] or row["uncovered"])
+             for row in evidence["files"]))
+    full = evidence["status"] == "complete"
+    _need(not full or (valid and not unmeasured))
+    _need(gate.get("subset_evidence_valid") is valid and gate.get("full_changed_line_evidence_complete") is full)
+    threshold = gate.get("threshold")
+    _need(type(threshold) is str and len(threshold) <= 100 and re.fullmatch(r"[+-]?(?:[0-9]+/[0-9]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", threshold) is not None)
+    minimum = parse_threshold(threshold, name="saved observed gate threshold", maximum=100)
+    passed = valid and 100 * covered >= minimum * measured
+    failures = gate.get("failures")
+    _need(gate.get("status") == ("pass" if passed else "fail") and type(failures) is list
+          and all(type(f) is str for f in failures) and bool(failures) is not passed)
+    out.append(f"- Observed changed-line floor recorded by the saved report: **{'PASS' if passed else 'FAIL'}** "
+               f"(measured subset only, {_pct(covered, measured)}, minimum {threshold}%; {unmeasured} not measured). "
+               "Not a complete changed-line gate. This renderer does not rerun or certify it.")
 
 
 def _scope_section(report: dict, out: list[str]) -> None:
@@ -217,6 +271,7 @@ def _python_report(report: dict) -> str:
     totals = dict.fromkeys(fields, 0)
     details: list[str] = []
     opaque = False
+    copied = False
     for raw in _rows(report.get("files")):
         row = _object(raw)
         path = _path(row.get("file"))
@@ -226,6 +281,8 @@ def _python_report(report: dict) -> str:
             totals[k] += len(values)
         if row.get("status") == "binary" and row.get("in_head") is True:
             opaque = True
+        if row.get("status") == "copied":
+            copied = True
         notes = []
         for k, label in (("changed_missed", "changed, uncovered"), ("existing_lost_coverage", "previously covered, now uncovered (mapped head lines)"),
                          ("changed_unmapped", "changed, unresolved"), ("changed_excluded", "changed, excluded"),
@@ -264,11 +321,22 @@ def _python_report(report: dict) -> str:
     if report.get("branch_data_ignored") is True:
         out.append("- Branch data was ignored: this is executable-line coverage only.")
     _scope_section(report, out)
-    _gate(report, out, c, c + m)
+    warnings = report.get("source_warnings", [])
+    _need(type(warnings) is list and all(type(warning) is str for warning in warnings))
+    source_failed = report.get("source_aware") is True and any(
+        warning.endswith(": source file not found under --source-root")
+        or ": could not read source for multiline mapping (" in warning
+        or ": could not parse source for multiline mapping (" in warning
+        for warning in warnings)
+    complete = (pct is not None and not held and not opaque and not copied and not u
+                and report.get("disjoint_paths") is not True and not source_failed
+                and _head_integrity_clean(report))
+    _gate(report, out, c, c + m, evidence_complete=complete)
     return _finish(out, details)
 
 
-_BRANCH_METRICS = {"lcov": "lcov_distinct_branch_outcomes",
+_BRANCH_METRICS = {"coverage-py": "coverage_py_distinct_branch_arcs",
+                   "lcov": "lcov_distinct_branch_outcomes",
     "cobertura": "cobertura_condition_outcome_aggregates",
     "jacoco": "jacoco_bytecode_branch_outcomes",
     "clover": "clover_condition_outcomes"}
@@ -340,7 +408,7 @@ def _branch_section(parent: dict, fmt: Any, out: list[str], details: list[str]) 
         "- Coverage among observed branch outcomes only: " + (_pct(covered, total) if total else "N/A (no measured branch outcomes)") + ".",
         "- Overall changed-branch coverage: " + (_pct(covered, total) if status == "complete" else "N/A (not established)") + ".",
         "- Producer-specific branch outcome counts are not interchangeable with changed-line coverage or cross-producer branch identities."])
-    _gate(parent, out, covered, total, branch=True)
+    _gate(parent, out, covered, total, branch=True, evidence_complete=status == "complete")
 
 
 def _full_line_section(parent: dict, fmt: Any, out: list[str], details: list[str]) -> None:
@@ -349,6 +417,7 @@ def _full_line_section(parent: dict, fmt: Any, out: list[str], details: list[str
     if key not in parent:
         _need(gate_key not in parent)
         return
+    _need("shard_merge" not in parent)
     report = _object(parent[key])
     _need(report.get("format") == fmt
           and report.get("metric") == "changed_measured_line_hit_and_all_recorded_branch_outcomes")
@@ -390,7 +459,7 @@ def _full_line_section(parent: dict, fmt: Any, out: list[str], details: list[str
     _check_percent(report.get("observed_subset_coverage_percent"))
     complete = status == "complete"
     _need((percent is not None) == complete
-          and (not complete or (measured > 0 and report["source_verified"]
+          and (not complete or (measured > 0 and report["source_verified"] and not _untracked_omitted(parent)
                                 and not (totals["unknown_lines"] or totals["unmeasured_lines"] or totals["opaque_files"]))))
     out.extend(["", "### Fully covered changed-line metric (separate from branch-outcome ratio)",
                 "- A measured line must be hit and every recorded branch outcome on it covered.",
@@ -421,8 +490,71 @@ def _full_line_section(parent: dict, fmt: Any, out: list[str], details: list[str
                f"(threshold {threshold}%; complete evidence: {'yes' if complete else 'no'}). This renderer does not rerun it.")
 
 
+def _disjoint_module_line_section(report: dict, out: list[str]) -> None:
+    """Validate distinct caller-attested module receipts in saved line evidence."""
+    from coverwhy_multi_report import _module_alias, _module_path
+    from coverwhy_line_diff import _path as evidence_path
+    _need(report.get("format") in ("lcov", "cobertura")
+          and "modules" not in report and report.get("branch_merge_supported") is False
+          and "branch_counts" in report and report["branch_counts"] is None)
+    attestation = _object(report.get("module_attestation"))
+    revision = attestation.get("source_revision")
+    _need(attestation.get("caller_attested") is True and attestation.get("independently_verified") is False
+          and type(revision) is str and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", cast(str, revision)) is not None)
+    modules = _rows(report.get("disjoint_modules"))
+    _need(2 <= len(modules) <= 16)
+    prefixes: set[str] = set()
+    receipts: set[str] = set()
+    for raw in modules:
+        module = _object(raw)
+        prefix = module.get("module_prefix")
+        _need(type(prefix) is str and _module_path(cast(str, prefix)) == prefix)
+        alias = _module_alias(cast(str, prefix))
+        _need(not any(alias == prior or alias.startswith(prior + "/") or prior.startswith(alias + "/")
+                      for prior in prefixes))
+        prefixes.add(alias)
+        for key in ("report_sha256", "configuration_sha256"):
+            digest = module.get(key)
+            _need(type(digest) is str and re.fullmatch(r"[0-9a-f]{64}", cast(str, digest)) is not None)
+        report_digest = cast(str, module["report_sha256"])
+        _need(report_digest not in receipts)
+        receipts.add(report_digest)
+        producer, root = module.get("producer"), module.get("report_root")
+        _need(type(producer) is str and 0 < len(producer) <= 256 and producer.isprintable() and bool(producer.strip()))
+        _need(type(root) is str and (not root or evidence_path(cast(str, root), False, allow_root=True) == root and "\\" not in root))
+        _need(_count(module.get("files")) > 0 and _count(module.get("measured_lines")) > 0)
+    out.extend(["", "### Disjoint explicit module line aggregation",
+                f"- {len(modules)} non-overlapping module prefixes and individually SHA-bound report receipts.",
+                "- Revision, producer, configuration and ownership are caller-attested, not independently verified.",
+                "- No cross-module shard OR or aggregate branch equivalence is asserted."])
+
+
+def _module_route_consistency(evidence: dict, parent: dict) -> None:
+    """Reject combinations that the explicit module line-only routes cannot emit."""
+    if not any(key in evidence for key in ("modules", "disjoint_modules", "module_attestation", "branch_merge_supported")):
+        return
+    # Both module receipt routes are line-only and cannot be mixed with a
+    # different shard contract or a separately claimed non-module metric.
+    _need(not any(key in parent for key in (
+        "shard_merge", "observed_changed_line_gate", "changed_branch_evidence",
+        "changed_branch_gate", "fully_covered_line_evidence", "fully_covered_line_gate",
+        "no_applicable_decision", "git_untracked_scope")))
+    if parent is not evidence:
+        _need(parent.get("mode") == "candidate-diff")
+    if "git_patch" in parent:
+        receipt = _object(parent["git_patch"])
+        attestation = _object(evidence.get("module_attestation"))
+        head = receipt.get("head_commit")
+        _need(receipt.get("mode") in ("committed", "merge-base")
+              and receipt.get("untracked_paths_omitted") is False
+              and type(head) is str and head == attestation.get("source_revision"))
+
+
 def _module_line_section(report: dict, out: list[str]) -> None:
     """Validate the saved explicit module receipts before describing a union."""
+    if "disjoint_modules" in report:
+        _disjoint_module_line_section(report, out)
+        return
     if not any(k in report for k in ("modules", "module_attestation", "branch_merge_supported")):
         return
     _need(report.get("format") == "jacoco" and report.get("metric") == "jacoco_instruction_line"
@@ -525,8 +657,22 @@ def _candidate_report(report: dict, parent: Optional[dict] = None) -> str:
         out.append("- Incomplete or absent measurements are not evidence of covered or non-executable code.")
     if report.get("source_verified") is not True:
         out.append("- Candidate source was not verified against the patch by the report producer.")
-    _scope_section(parent if parent is not None else report, out)
-    _gate(parent if parent is not None else report, out, c, c + m)
+    gate_parent = parent if parent is not None else report
+    _scope_section(gate_parent, out)
+    _module_route_consistency(report, gate_parent)
+    # Exact modern adapters emit both integrity counters. Missing counters
+    # may be displayed in historical advisory receipts, but cannot justify
+    # a recorded complete gate or an immutable zero-line waiver.
+    integrity_clean = all(type(report.get(key)) is int and report[key] == 0
+                          for key in ("report_note_count", "report_incomplete_count"))
+    head_clean = _head_integrity_clean(gate_parent)
+    _gate(gate_parent, out, c, c + m, evidence_complete=(status == "complete"
+          and pct is not None and integrity_clean and head_clean),
+          no_applicable_evidence=(status == "no_measured_changed_lines"
+          and not (c + m + u + unknown + totals["opaque_files"])
+          and integrity_clean and head_clean))
+    if parent is not None:
+        _observed_gate_summary(parent, report, out, c, c + m, u)
     _module_line_section(report, out)
     if parent is not None:
         _branch_section(parent, fmt, out, details)
@@ -536,9 +682,14 @@ def _candidate_report(report: dict, parent: Optional[dict] = None) -> str:
 
 def render_markdown(report: Any) -> str:
     report = _object(report)
-    if "fully_covered_line_evidence" in report or "fully_covered_line_gate" in report:
+    _need("changed_quality_gate" not in report)
+    if ("fully_covered_line_evidence" in report or "fully_covered_line_gate" in report
+            or "observed_changed_line_gate" in report):
         # A new gate must never be silently hidden by a legacy saved schema.
         _need(report.get("mode") == "candidate-diff" and "changed_line_evidence" in report)
+    if "changed_branch_evidence" in report or "changed_branch_gate" in report:
+        # Never hide an incompatible branch gate behind line-only rendering.
+        _need("changed_line_evidence" in report and report.get("mode") != "python-diff")
     if report.get("mode") == "python-diff":
         return _python_report(report)
     if "changed_line_evidence" in report:

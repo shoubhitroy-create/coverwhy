@@ -1,9 +1,9 @@
 # Saved quality-report union (preview)
 
-`coverwhy-quality-union` combines two to sixteen already saved checker
+`coverwhy-quality-union` reviews one to sixteen already saved checker
 reports against one explicit candidate patch. It does not launch linters,
 download reports, change the repository, or infer an analysis from filenames.
-Use the existing single-report changed-quality command for one report.
+One report is useful when receipt-bound, native Git or filtered scope is needed. The simpler single-report changed-quality command remains available for a saved patch and manifest.
 
 Create a UTF-8 JSON array with one receipt per supplied report, in input
 order. Each object must have exactly these eight fields:

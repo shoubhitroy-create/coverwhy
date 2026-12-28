@@ -217,6 +217,148 @@ def merge_line_reports(
     }
 
 
+
+# Distinct modules are not same-scope shards: do not weaken existing OR.
+MAX_DISJOINT_MODULES = 16
+_MODULE_SHA = re.compile(r"[0-9a-f]{64}")
+_MODULE_REV = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_MODULE_FIELDS = {"report_sha256", "module_prefix", "report_root",
+                  "source_revision", "configuration_sha256", "producer"}
+
+
+def read_disjoint_module_reports(paths: Sequence[Any], receipt_path: Any, *,
+                                 attested: bool, native_head: Optional[str] = None
+                                 ) -> tuple[list[bytes], list[dict[str, str]]]:
+    from coverwhy import _decode_json
+    from coverwhy_evidence_io import read_selected_bytes
+    if attested is not True or not 2 <= len(paths) <= MAX_DISJOINT_MODULES:
+        raise ValueError("disjoint module receipts require 2–16 reports and explicit attestation")
+    entries = _decode_json(read_selected_bytes(receipt_path, 65536).decode("utf-8-sig"))
+    if not isinstance(entries, list) or len(entries) != len(paths):
+        raise ValueError("provide exactly one ordered receipt per disjoint module report")
+    reports = []
+    remaining = MAX_REPORT_BYTES
+    for path, entry in zip(paths, entries):
+        if (not isinstance(entry, dict) or set(entry) != _MODULE_FIELDS
+                or not all(type(v) is str for v in entry.values())
+                or native_head is not None and native_head != entry["source_revision"]
+                or remaining <= 0):
+            raise ValueError("invalid disjoint module receipt or immutable source revision mismatch")
+        data = read_selected_bytes(path, remaining)
+        remaining -= len(data)
+        reports.append(data)
+    return reports, entries
+
+
+def _module_path(path: str) -> str:
+    from coverwhy_line_diff import _relative
+    from coverwhy_workspace.safeio import allowed
+    normalized = _relative(_path(path, False))
+    if normalized != path or not all(allowed(part) for part in path.split("/")):
+        raise ValueError("disjoint module paths must be exact safe repository-relative identities")
+    return normalized
+
+
+def _module_alias(path: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+def compare_disjoint_module_lines(
+    reports: Sequence[bytes], receipts: Sequence[dict[str, str]], fmt: str, diff_text: str, *,
+    source_root: Any, diff_include: Optional[tuple[str, ...]] = None,
+    diff_exclude: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Aggregate disjoint explicit module line scopes, never OR shards.
+
+    Receipts attest revision, configuration, producer and report bytes.
+    Different producers/configurations across physically disjoint modules do
+    not imply native instruction or branch coverage equivalence.
+    """
+    from hashlib import sha256
+    from coverwhy import Profile
+    from coverwhy_line_diff import _compare_profile
+    if fmt not in ("lcov", "cobertura") or not 2 <= len(reports) <= MAX_DISJOINT_MODULES:
+        raise ValueError("disjoint module scope supports 2–16 LCOV or Cobertura reports")
+    if len(receipts) != len(reports) or source_root is None:
+        raise ValueError("disjoint module scope requires ordered receipts and candidate source")
+    mapped: dict[str, dict[int, bool]] = {}
+    aliases: set[str] = set()
+    prefixes: set[str] = set()
+    seen_reports: set[str] = set()
+    modules = []
+    revision = None
+    total_bytes = total_lines = 0
+    branch_present = False
+    for report, entry in zip(reports, receipts):
+        if (not isinstance(entry, dict) or set(entry) != _MODULE_FIELDS
+                or not all(type(v) is str for v in entry.values())
+                or type(report) is not bytes or not 0 < len(report) <= MAX_REPORT_BYTES
+                or not _MODULE_SHA.fullmatch(entry["report_sha256"])
+                or sha256(report).hexdigest() != entry["report_sha256"]
+                or not _MODULE_SHA.fullmatch(entry["configuration_sha256"])
+                or not _MODULE_REV.fullmatch(entry["source_revision"])
+                or not entry["producer"].strip() or not entry["producer"].isprintable()
+                or len(entry["producer"]) > 256):
+            raise ValueError("invalid or mismatched disjoint module receipt")
+        if entry["report_sha256"] in seen_reports:
+            raise ValueError("duplicate module report bytes")
+        seen_reports.add(entry["report_sha256"])
+        total_bytes += len(report)
+        if total_bytes > MAX_REPORT_BYTES:
+            raise ValueError("disjoint module reports exceed aggregate byte limit")
+        if revision is None:
+            revision = entry["source_revision"]
+        elif revision != entry["source_revision"]:
+            raise ValueError("disjoint module source revisions disagree")
+        prefix = _module_path(entry["module_prefix"])
+        alias = _module_alias(prefix)
+        if any(alias == existing or alias.startswith(existing + "/")
+               or existing.startswith(alias + "/") for existing in prefixes):
+            raise ValueError("overlapping or aliased module prefixes")
+        prefixes.add(alias)
+        root = entry["report_root"] or None
+        if root is not None and (_path(root, False, allow_root=True) != root or "\\" in root):
+            raise ValueError("module report root must be an exact canonical prefix")
+        lines, _, uncertain, cautioned, has_branches = _parse(report, fmt)
+        if cautioned or uncertain or not lines or not any(lines.values()):
+            raise ValueError("module report contains incomplete or ambiguous line evidence")
+        branch_present = branch_present or has_branches
+        module_count = 0
+        for raw, hits in lines.items():
+            if _path(raw, False) != raw:
+                raise ValueError("module report path is not canonical")
+            local, aligned = _canonical(raw, root, False)
+            if not aligned:
+                raise ValueError("module report path lacks exact root mapping")
+            target = _module_path(prefix + "/" + _module_path(local))
+            target_alias = _module_alias(target)
+            if target_alias in aliases:
+                raise ValueError("module reports contain aliased source identities")
+            aliases.add(target_alias)
+            mapped[target] = hits
+            module_count += len(hits)
+            total_lines += len(hits)
+            if total_lines > MAX_MERGED_IDENTITIES:
+                raise ValueError("disjoint module line identity limit exceeded")
+        modules.append(dict(module_prefix=prefix, report_sha256=entry["report_sha256"],
+                            report_root=entry["report_root"], configuration_sha256=entry["configuration_sha256"],
+                            producer=entry["producer"], files=len(lines), measured_lines=module_count))
+    profile = Profile({path: (sum(hits.values()), len(hits)) for path, hits in mapped.items()},
+                      fmt, "lines", {}, branch_data_present=branch_present)
+    result = _compare_profile(profile, mapped, frozenset(), fmt, diff_text,
+                              source_root=source_root, report_root=None, normalize_separators=False,
+                              diff_include=diff_include, diff_exclude=diff_exclude)
+    result["disjoint_modules"] = sorted(modules, key=lambda module: module["module_prefix"])
+    result["module_attestation"] = dict(source_revision=revision, caller_attested=True,
+                                        independently_verified=False)
+    result["branch_counts"] = None
+    result["branch_merge_supported"] = False
+    result["limits"].append("Exact disjoint module line aggregation; each physical measured line is counted once, no cross-module shard OR or branch equivalence.")
+    result["limits"].append("Caller-attested module receipts bind report bytes and declared ownership; no independent provenance or inferred module root.")
+    return result
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Command line for same-scope line-only report OR; never modifies inputs."""
     from coverwhy import _escape_unprintable_output, _exit_code

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 import tempfile
@@ -52,6 +52,32 @@ class WriterTests(unittest.TestCase):
             self.assertFalse((self.root/"new.json").exists())
         self.assertEqual(existing.read_text(),"preserve")
 
+    def test_forbidden_worktree_ancestry_is_identity_bound_before_any_output(self):
+        # On Windows a resolved long root and a short-name spelling of
+        # a destination have unequal PureWindowsPath ancestors, even with
+        # Windows case-insensitive comparison. Opened filesystem identity,
+        # not textual ancestry, must decide whether a target can be written.
+        long_root=PureWindowsPath(r"C:\Users\Long Folder Name\repo")
+        short_target=PureWindowsPath(r"C:/Users/LONGFO~1/repo/report.md")
+        self.assertNotIn(long_root,short_target.parents)
+        worktree=self.root/"Long Folder Name"
+        nested=worktree/"nested"
+        nested.mkdir(parents=True)
+        outside=self.root/"outside.json"
+        for target in (worktree/"report.md",nested/"report.md"):
+            with self.subTest(target=target),self.assertRaises(ReportWriteError):
+                write_reports(self.report,{"json":outside,"markdown":target},forbidden_worktree=worktree)
+            self.assertFalse(outside.exists())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(nested.iterdir()),[])
+            self.assertEqual(list(worktree.iterdir()),[nested])
+        sibling=self.root/"Long Folder Name-other"
+        sibling.mkdir()
+        receipt=write_reports(self.report,{"json":sibling/"outside.json"},forbidden_worktree=worktree)
+        self.assertEqual(receipt.written,("json",))
+        self.assertEqual(receipt.analyzer_status,1)
+        self.assertEqual(json.loads((sibling/"outside.json").read_text()),self.report)
+
     def test_dangling_link_and_parent_link_rejected(self):
         target=self.root/"link.md"
         real=self.root/"real"
@@ -91,12 +117,12 @@ class WriterTests(unittest.TestCase):
         original=writer._publish
         final=self.root/"race.md"
         count=0
-        def collide(parent,stage,name,destination):
+        def collide(parent,stage,name,destination,forbidden=None):
             nonlocal count
             count+=1
             if count==2:
                 final.write_text("late independent writer")
-            original(parent,stage,name,destination)
+            original(parent,stage,name,destination,forbidden)
         with patch.object(writer,"_publish",side_effect=collide),self.assertRaisesRegex(ReportWriteError,"after writing 1 complete"):
             write_reports(self.report,{"json":self.root/"complete.json","markdown":final})
         self.assertEqual(json.loads((self.root/"complete.json").read_bytes()),self.report)
@@ -115,6 +141,12 @@ class WriterTests(unittest.TestCase):
         with self.assertRaises(ReportWriteError):
             write_reports(altered,{"markdown":self.root/"unsafe.md"})
         self.assertFalse((self.root/"unsafe.md").exists())
+
+    def test_quality_report_cannot_hide_incompatible_coverage_gate(self):
+        altered = copy.deepcopy(self.report)
+        altered["changed_line_gate"] = {"status": "pass"}
+        with self.assertRaises(ReportWriteError):
+            write_reports(altered, {"markdown": self.root / "hidden-coverage.md"})
 
     def test_explicit_outputs_escape_legacy_workflow_intro(self):
         report=copy.deepcopy(self.report)

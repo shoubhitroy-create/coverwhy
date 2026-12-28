@@ -27,7 +27,7 @@ def _need(condition: bool) -> None:
 
 
 def _receipts(paths: list[Path], receipt_path: Path, attest: bool, native_head: Optional[str]) -> list[QualityShard]:
-    _need(2 <= len(paths) <= MAX_REPORTS and type(attest) is bool)
+    _need(1 <= len(paths) <= MAX_REPORTS and type(attest) is bool)
     entries = _document(read_selected_bytes(receipt_path, MAX_BYTES))
     _need(isinstance(entries, list) and len(entries) == len(paths))
     remaining = MAX_TOTAL_BYTES
@@ -84,7 +84,7 @@ def _render(result: dict[str, Any], output_format: str) -> str:
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = EvidenceArgumentParser(description=__doc__)
-    parser.add_argument("reports", nargs="+", type=Path, help="two to sixteen saved checker reports")
+    parser.add_argument("reports", nargs="+", type=Path, help="one to sixteen saved checker reports")
     parser.add_argument("--receipts", required=True, type=Path, help="ordered JSON array of report/scope receipts")
     parser.add_argument("--attest-receipts", action="store_true", help="caller explicitly attests receipt revision/configuration/scope")
     patch_group = parser.add_mutually_exclusive_group(required=True)

@@ -127,7 +127,7 @@ def _quality_validate(report: dict) -> None:
     receipt = report.get("checker_receipt")
     if receipt is not None:
         receipt = _object(receipt)
-        _need(receipt.get("tool") in ("ruff", "pyflakes", "flake8") and 0 < _int(receipt.get("source_files")) <= 128
+        _need(receipt.get("tool") in ("ruff", "pyflakes", "flake8", "pycodestyle") and 0 < _int(receipt.get("source_files")) <= 128
               and type(receipt.get("snapshot_sha256")) is str and re.fullmatch(r"[0-9a-f]{64}",receipt["snapshot_sha256"]) is not None)
 
 
@@ -261,7 +261,8 @@ def _recorded_status(report: dict, original: Optional[int]) -> int:
     if original is not None:
         _need(type(original) is int and original in (0, 1))
     statuses = []
-    for key in ("changed_line_gate", "changed_branch_gate", "fully_covered_line_gate", "changed_quality_gate"):
+    for key in ("changed_line_gate", "changed_branch_gate", "fully_covered_line_gate",
+                "observed_changed_line_gate", "changed_quality_gate"):
         if key in report:
             status = _object(report[key]).get("status")
             _need(status in ("pass", "fail", "not_applicable"))
@@ -277,6 +278,9 @@ def _render(report: dict, formats: tuple[str, ...], *, patch: Optional[bytes], s
     quality = report.get("schema") == "coverwhy-changed-quality-v1"
     _need(html_highlight is None or ("html" in formats and not quality))
     if quality:
+        _need(not any(key in report for key in ("changed_line_gate", "changed_line_evidence",
+            "changed_branch_gate", "changed_branch_evidence", "fully_covered_line_gate",
+            "fully_covered_line_evidence", "observed_changed_line_gate")))
         _quality_validate(report)
         markdown = render_quality_output(report, "markdown")
     else:
@@ -330,10 +334,11 @@ def _absent(parent: Any, name: str) -> None:
     raise ReportWriteError(ERROR)
 
 
-def _same_directory(parent: Any) -> None:
+def _same_directory(parent: Any, forbidden: Optional[os.stat_result] = None) -> None:
     # Revalidate path/descriptor identity before publication, without resolving
-    # symlinks. Anchored operations remain inside the opened directory inode.
-    with safeio.directory(parent.path) as current:
+    # symlinks. Recheck the forbidden worktree by opened ancestor identity.
+    # Anchored operations remain inside the opened directory inode.
+    with safeio.directory(parent.path, forbidden=forbidden) as current:
         _need(os.path.samestat(os.fstat(parent.fd),os.fstat(current.fd)))
 
 
@@ -344,8 +349,9 @@ def _mkdir(parent: Any, name: str) -> None:
         os.mkdir(name,mode=0o700,dir_fd=parent.fd)
 
 
-def _publish(parent: Any, stage: Any, name: str, destination: str) -> None:
-    _same_directory(parent)
+def _publish(parent: Any, stage: Any, name: str, destination: str,
+             forbidden: Optional[os.stat_result] = None) -> None:
+    _same_directory(parent, forbidden)
     _absent(parent,destination)
     before=stage.stat(name)
     safeio.check_regular(before, MAX_OUTPUT_BYTES)
@@ -363,12 +369,16 @@ def _publish(parent: Any, stage: Any, name: str, destination: str) -> None:
 
 def write_reports(report: dict[str,Any], targets: Mapping[str,Path], *, patch: Optional[bytes]=None,
                   source_root: Optional[Path]=None, normalize_separators: bool=False,
-                  original_status: Optional[int]=None, html_highlight: Optional[SourceHighlight]=None) -> WriteReceipt:
+                  original_status: Optional[int]=None, html_highlight: Optional[SourceHighlight]=None,
+                  forbidden_worktree: Optional[Path]=None) -> WriteReceipt:
     """Prevalidate all destinations/content; publish each file atomically and exclusively.
 
     Cross-directory atomic group commit is not promised: a late concurrent
     collision may leave an earlier complete file. No existing output is ever
     replaced, and no previous destination is deleted to simulate rollback.
+    Native Git callers must provide the acquired worktree root, so every
+    destination parent traversal excludes its opened directory identity
+    (including aliases) before any output is created.
     """
     written:list[str]=[]
     try:
@@ -380,7 +390,19 @@ def write_reports(report: dict[str,Any], targets: Mapping[str,Path], *, patch: O
                                normalize_separators=normalize_separators,original_status=original_status,
                                html_highlight=html_highlight)
         with ExitStack() as stack:
-            parents={fmt:stack.enter_context(safeio.directory(path.parent)) for fmt,path in paths.items()}
+            forbidden=None
+            if forbidden_worktree is not None:
+                # The caller has already resolved the acquired native Git
+                # root. Hold the protected root and its ancestors for this
+                # publication, and reject any destination traversal through
+                # the same directory identity, not just the same spelling.
+                _need(isinstance(forbidden_worktree, Path))
+                _lexical_path(forbidden_worktree, windows=os.name=="nt")
+                if os.name=="nt":
+                    _check_windows_drive(forbidden_worktree)
+                worktree=stack.enter_context(safeio.directory(forbidden_worktree))
+                forbidden=os.fstat(worktree.fd)
+            parents={fmt:stack.enter_context(safeio.directory(path.parent,forbidden=forbidden)) for fmt,path in paths.items()}
             # Alias detection uses opened parent identities as well as lexical spelling.
             identities=set()
             for fmt,path in paths.items():
@@ -392,6 +414,9 @@ def write_reports(report: dict[str,Any], targets: Mapping[str,Path], *, patch: O
                 _absent(parent,path.name)
             for fmt,path in paths.items():
                 parent=parents[fmt]
+                # Refuse a changed ancestry before even creating a staging
+                # directory. Recheck again before exclusive publication.
+                _same_directory(parent,forbidden)
                 folder=".cw-output-"+uuid.uuid4().hex
                 name="content"
                 _mkdir(parent,folder)
@@ -399,7 +424,7 @@ def write_reports(report: dict[str,Any], targets: Mapping[str,Path], *, patch: O
                     with parent.child(folder,parent.stat(folder)) as stage:
                         try:
                             stage.create(name,outputs[fmt])
-                            _publish(parent,stage,name,path.name)
+                            _publish(parent,stage,name,path.name,forbidden)
                             written.append(fmt)
                         finally:
                             # Windows stage directory handle prevents deleting it

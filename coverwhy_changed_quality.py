@@ -302,7 +302,7 @@ def render_quality_output(result: dict[str, Any], output_format: str) -> str:
     if omitted:
         lines.append(f"- {omitted} further findings omitted; use JSON for the recorded evidence.")
     receipt = result.get("checker_receipt")
-    if isinstance(receipt, dict) and receipt.get("tool") in ("ruff", "pyflakes", "flake8") and type(receipt.get("source_files")) is int:
+    if isinstance(receipt, dict) and receipt.get("tool") in ("ruff", "pyflakes", "flake8", "pycodestyle") and type(receipt.get("source_files")) is int:
         lines.extend(["", f"Fixed {receipt['tool']} checker ran on {receipt['source_files']} selected copied files. Scope is limited to the recorded fixed rules; the runner does not certify the entire project."])
     else:
         lines.extend(["", "This is a saved-report projection, not a historical claim or proof of complete analysis. No checker was run."])

@@ -82,7 +82,7 @@ def merge_changed_quality(shards: Sequence[QualityShard], patch: bytes, *,
     clean-line fraction/gate can pass. Attestation is never authentication.
     """
     _need(type(normalize_separators) is bool and type(show_identifiers) is bool
-          and 2 <= len(shards) <= MAX_REPORTS and type(patch) is bytes
+          and 1 <= len(shards) <= MAX_REPORTS and type(patch) is bytes
           and (max_changed_findings is None or (type(max_changed_findings) is int and 0 <= max_changed_findings <= MAX_FINDINGS))
           and (min_clean_changed_percent is None or type(min_clean_changed_percent) is str))
     minimum = None if min_clean_changed_percent is None else parse_threshold(

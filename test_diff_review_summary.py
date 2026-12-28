@@ -211,7 +211,8 @@ class BranchAndScopeProjectionTests(unittest.TestCase):
     def test_nonapplicable_requires_explicit_immutable_unfiltered_proof(self):
         report = {"changed_line_evidence": {"format": "lcov", "status": "no_measured_changed_lines",
                     "counts": {"covered": 0, "uncovered": 0, "unmeasured": 0, "unknown": 0, "opaque_files": 0},
-                    "coverage_percent": None, "source_verified": True, "files": []},
+                    "coverage_percent": None, "source_verified": True, "files": [],
+                    "report_note_count": 0, "report_incomplete_count": 0},
                   "changed_line_gate": {"status": "not_applicable", "complete": False, "covered": 0, "measured": 0,
                                         "threshold": "80", "failures": []},
                   "no_applicable_decision": {"allowed": True, "reason": "zero candidate additions", "status": "not_applicable"},
@@ -246,3 +247,104 @@ class BranchAndScopeProjectionTests(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertNotIn(b"##[",result.stdout)
             self.assertIn(b"COVERWHY_LOCAL_ONLY_PROBE",result.stdout)
+
+class LiveGateConsistencyTests(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name)
+        self.native = ROOT / "examples" / "branch-line-adapters"
+
+    def run_cli(self, module, *args):
+        return subprocess.run([sys.executable, "-B", "-m", module, *map(str, args)],
+                              cwd=ROOT, capture_output=True, check=False)
+
+    def writer(self, report, name, expected):
+        source = self.root / (name + ".json")
+        target = self.root / (name + ".md")
+        source.write_text(json.dumps(report), encoding="utf-8")
+        run = self.run_cli("coverwhy_report_writer", source, "--markdown", target)
+        self.assertEqual(run.returncode, expected, run.stderr)
+        self.assertEqual(target.exists(), expected in (0, 1))
+        return target.read_text(encoding="utf-8") if target.exists() else ""
+
+    def test_live_missing_changed_line_cannot_be_serialized_as_complete(self):
+        (self.root / "sample.py").write_text("a=2\nb=3\n", encoding="utf-8")
+        patch = self.root / "change.patch"
+        patch.write_text("diff --git a/sample.py b/sample.py\n--- a/sample.py\n+++ b/sample.py\n"
+                         "@@ -1 +1,2 @@\n-a=1\n+a=2\n+b=3\n", encoding="utf-8")
+        info = self.root / "head.info"
+        info.write_text("TN:\nSF:sample.py\nDA:1,1\nLF:1\nLH:1\nend_of_record\n", encoding="utf-8")
+        run = self.run_cli("coverwhy_candidate_diff", info, "--format", "lcov", "--diff", patch,
+                           "--source-root", self.root, "--min-changed-coverage", "100", "--json")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["changed_line_evidence"]["counts"]["unmeasured"], 1)
+        self.assertIn("**FAIL**", self.writer(report, "genuine-fail", 1))
+        report["changed_line_gate"].update(status="pass", complete=True, failures=[])
+        self.writer(report, "false-pass", 2)
+
+    def test_live_branch_and_full_receipts_reject_false_complete(self):
+        run = self.run_cli("coverwhy_candidate_diff", self.native / "head.info", "--format", "lcov",
+                           "--diff", self.native / "patch.diff", "--min-changed-coverage", "0",
+                           "--min-changed-branch-coverage", "0", "--min-fully-covered-changed-lines", "0",
+                           "--json")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        report = json.loads(run.stdout)
+        self.writer(report, "all-fail", 1)
+        for gate in ("changed_line_gate", "changed_branch_gate", "fully_covered_line_gate"):
+            with self.subTest(gate=gate):
+                altered = copy.deepcopy(report)
+                altered[gate].update(status="pass", complete=True, failures=[])
+                self.writer(altered, gate, 2)
+
+    def test_live_python_branch_output_and_saved_projection(self):
+        for threshold, expected in (("50", 0), ("51", 1)):
+            with self.subTest(threshold=threshold):
+                output = self.root / ("live-" + threshold + ".json")
+                md = self.root / ("live-" + threshold + ".md")
+                html = self.root / ("live-" + threshold + ".html")
+                run = self.run_cli("coverwhy_candidate_diff", self.native / "head.json", "--format", "coverage-py",
+                                   "--diff", self.native / "patch.diff", "--source-root", self.native,
+                                   "--min-changed-branch-coverage", threshold, "--json",
+                                   "--json-file", output, "--markdown-file", md, "--html-file", html)
+                self.assertEqual(run.returncode, expected, run.stderr)
+                report = json.loads(run.stdout)
+                self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
+                self.assertIn("coverage_py_distinct_branch_arcs", md.read_text(encoding="utf-8"))
+                self.assertIn("coverage_py_distinct_branch_arcs", html.read_text(encoding="utf-8"))
+                self.assertEqual(md.read_text(encoding="utf-8"), self.writer(report, "saved-" + threshold, expected))
+                report["changed_branch_evidence"]["metric"] = "unverified_metric"
+                self.writer(report, "wrong-metric-" + threshold, 2)
+
+    def test_live_paired_gate_requires_actual_changed_line_score(self):
+        run = self.run_cli("coverwhy", EXAMPLE / "base.json", EXAMPLE / "head.json",
+                           "--format", "coverage-py", "--diff", EXAMPLE / "changes.patch",
+                           "--min-changed-coverage", "0", "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads(run.stdout)
+        self.writer(report, "valid-pair", 0)
+        changed = copy.deepcopy(report)
+        changed["summary"]["changed_line_coverage_pct"] = None
+        self.writer(changed, "missing-score", 2)
+        changed = copy.deepcopy(report)
+        changed["incomplete"] = {"head": ["damaged report"]}
+        self.writer(changed, "damaged-head", 2)
+
+    def test_gate_integrity_counter_and_unsupported_hidden_branch_gate(self):
+        run = self.run_cli("coverwhy_candidate_diff", self.native / "head.info", "--format", "lcov",
+                           "--diff", self.native / "patch.diff", "--source-root", self.native,
+                           "--min-changed-coverage", "0", "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads(run.stdout)
+        self.writer(report, "valid-line", 0)
+        for missing in ("report_note_count", "report_incomplete_count"):
+            altered = copy.deepcopy(report)
+            del altered["changed_line_evidence"][missing]
+            self.writer(altered, "no-" + missing, 2)
+        altered = copy.deepcopy(report)
+        altered["changed_line_evidence"]["report_note_count"] = 1
+        self.writer(altered, "note-present", 2)
+        altered = paired()
+        altered["changed_branch_gate"] = dict(status="pass", complete=True, failures=[])
+        self.writer(altered, "hidden-branch", 2)

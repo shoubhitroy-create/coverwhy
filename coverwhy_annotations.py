@@ -262,6 +262,65 @@ def project_source_highlight(report: dict[str, Any], acquisition: GitPatch, sele
         projected.append(SourceHighlightFile(path, sha256(data).hexdigest(), tuple(sorted(states.items()))))
     return SourceHighlight(tuple(projected), opaque)
 
+MAX_TERMINAL_SOURCE_ROWS = 120
+MAX_TERMINAL_SOURCE_CHARS = 240
+
+
+def render_uncovered_terminal_source(report: dict[str, Any], acquisition: GitPatch, selection: DiffSelection,
+                                     source_root: Path, verify_blob: Callable[[str, bytes], bool]) -> str:
+    """Show bounded, verified source context for an explicitly local terminal.
+
+    The ordinary HTML projection still returns only coordinates and digests.
+    Re-read only files with misses through the same protected reader and
+    check the previously verified whole-file digest before revealing text.
+    The caller can render this string to an interactive terminal only; it
+    is never included in JSON, Markdown, HTML, annotations or a saved report.
+    """
+    from coverwhy import _printable
+
+    projection = project_source_highlight(report, acquisition, selection, source_root, verify_blob)
+    result = ["Local source context (ordinary changed-line misses).",
+              "Warning: source may contain secrets; do not share or record this terminal output."]
+    displayed = omitted = total_bytes = 0
+    for item in projection.files:
+        misses = {number for number, state in item.rows if state == "uncovered"}
+        if not misses:
+            continue
+        # Select only rows in literal verified patch hunks and within two
+        # lines of a miss. Never include additional source-file content.
+        wanted = {n + offset for n in misses for offset in range(-2, 3)}
+        rows = [(n, state) for n, state in item.rows if n in wanted]
+        selected = rows[:max(0, MAX_TERMINAL_SOURCE_ROWS - displayed)]
+        omitted += len(rows) - len(selected)
+        if not selected:
+            continue
+        _need(total_bytes < MAX_HIGHLIGHT_TOTAL_BYTES)
+        data = read_selected_bytes(source_root / item.path,
+                                   min(MAX_HIGHLIGHT_FILE_BYTES, MAX_HIGHLIGHT_TOTAL_BYTES - total_bytes))
+        _need(sha256(data).hexdigest() == item.digest)
+        total_bytes += len(data)
+        source = data.decode("utf-8-sig").replace("\r\n", "\n").split("\n")
+        result.append(f"- {_printable(item.path)}")
+        for number, state in selected:
+            _need(1 <= number <= len(source))
+            # Full line is verified, but only bounded printable text is
+            # emitted. A fixed numeric prefix prevents workflow commands;
+            # _printable also escapes control chars and Azure log commands.
+            raw = source[number - 1]
+            snippet = _printable(raw[:MAX_TERMINAL_SOURCE_CHARS])
+            if len(snippet) > MAX_TERMINAL_SOURCE_CHARS or len(raw) > MAX_TERMINAL_SOURCE_CHARS:
+                snippet = snippet[:MAX_TERMINAL_SOURCE_CHARS] + " [truncated]"
+            result.append(f"  {number:>6} [{state}] | {snippet}")
+        displayed += len(selected)
+    if not displayed:
+        result.append("No verified uncovered changed-line source context to display.")
+    if omitted:
+        result.append(f"Additional source context rows omitted: {omitted}.")
+    if projection.opaque_omitted:
+        result.append(f"Opaque files omitted from source display: {projection.opaque_omitted}.")
+    return "\n".join(result)
+
+
 def workflow_commands(projected: dict[str, Any]) -> str:
     output = []
     _need(projected.get("schema") == "coverwhy-annotations-v1")

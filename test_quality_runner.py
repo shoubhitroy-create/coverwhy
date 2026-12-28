@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from coverwhy_quality import QualityError
-from coverwhy_quality_runner import _FLAKE8_LAUNCHER, _capture, _command, run_changed_quality
+from coverwhy_quality_runner import _FLAKE8_LAUNCHER, _PYCODESTYLE_LAUNCHER, _capture, _command, run_changed_quality
 
 PATCH = b"diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1,2 +1,3 @@\n a=1\n+b=missing_new\n c=missing_old\n"
 
@@ -284,3 +284,98 @@ class Flake8RunnerTests(unittest.TestCase):
         self.assertEqual(result["changed_quality_gate"]["status"], "fail")
         self.assertFalse(result["report_complete"])
         self.assertIn("E999", {row["rule"] for row in result["rows"]})
+
+
+class PycodestyleRunnerTests(unittest.TestCase):
+    setUp = Flake8RunnerTests.setUp
+    patch = staticmethod(Flake8RunnerTests.patch)
+
+    def require_native(self):
+        try:
+            if importlib.metadata.version("pycodestyle") != "2.14.0":
+                self.skipTest("audited native Pycodestyle not installed")
+        except importlib.metadata.PackageNotFoundError:
+            self.skipTest("native Pycodestyle not installed")
+
+    def test_fixed_pycodestyle_launcher_rejects_external_entrypoint_before_import(self):
+        cmd = _command("pycodestyle", "x.py")
+        self.assertEqual(cmd, [sys.executable, "-I", "-B", "-c", _PYCODESTYLE_LAUNCHER, "x.py"])
+        self.assertIn("pycodestyle.read_config = lambda", cmd[-2])
+        self.assertIn("pycodestyle.noqa = lambda", cmd[-2])
+        for group, name in (("pycodestyle.extension", "X01"), ("console_scripts", "pycodestyle")):
+            dist = SimpleNamespace(metadata={"Name": "untrusted"}, entry_points=(SimpleNamespace(
+                group=group, name=name, value="no_plugin_import:Forbidden"),))
+            imported = []
+            original_import = builtins.__import__
+
+            def guarded_import(module, *args, _imported=imported, _original=original_import, **kwargs):
+                if module == "pycodestyle":
+                    _imported.append(module)
+                    raise AssertionError("plugin metadata must be rejected before checker import")
+                return _original(module, *args, **kwargs)
+
+            with self.subTest(group=group), patch("importlib.metadata.distributions", return_value=[dist]), patch(
+                    "builtins.__import__", side_effect=guarded_import), self.assertRaises(SystemExit) as stopped:
+                exec(_PYCODESTYLE_LAUNCHER, {})
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertEqual(imported, [])
+
+    def test_native_pycodestyle_config_noqa_exact_scope_and_saved_writer(self):
+        self.require_native()
+        filename = "CVS/example.py"
+        target = self.root / filename
+        target.parent.mkdir()
+        unchanged = "raise RuntimeError('source must not execute')\n"
+        marker = "withheld_source_marker" * 5
+        before = "a = 1\n" + unchanged
+        after = before + f"b = '{marker}'  # noqa: E501\n"
+        target.write_text(after, encoding="utf-8")
+        for name in ("setup.cfg", "tox.ini", ".pep8"):
+            (self.root / name).write_text("[pycodestyle]\nignore = E501\n", encoding="utf-8")
+        (self.root / "pycodestyle.py").write_text("raise RuntimeError('shadow must not import')\n")
+        patch_path = self.root / "changes.patch"
+        patch_path.write_bytes(self.patch(filename, before, after))
+        for budget, expected in ((0, 1), (1, 0)):
+            for fmt in ("json", "markdown", "html"):
+                command = [sys.executable, "-B", "-m", "coverwhy_quality_runner", str(self.root),
+                           str(patch_path), filename, "--tool", "pycodestyle", "--trust-source-and-tools",
+                           "--max-changed-findings", str(budget), "--output-format", fmt, "--show-identifiers"]
+                native = subprocess.run(command, cwd=Path(__file__).resolve().parent, capture_output=True)
+                self.assertEqual(native.returncode, expected, native.stderr)
+                self.assertNotIn(marker.encode(), native.stdout)
+                if fmt == "json":
+                    report = json.loads(native.stdout)
+                    self.assertEqual(report["counts"]["changed"], 1)
+                    self.assertEqual(report["rows"][0]["rule"], "E501")
+                    self.assertEqual(report["checker_receipt"]["tool"], "pycodestyle")
+                    if expected:
+                        failed_json = native.stdout
+                else:
+                    self.assertIn(b"Fixed pycodestyle checker ran on 1 selected copied files", native.stdout)
+                    self.assertNotIn(b"No checker was run", native.stdout)
+        saved = self.root / "saved.json"
+        saved.write_bytes(failed_json)
+        outputs = {ext: self.root / ("result." + suffix) for ext, suffix in
+                   (("json", "json"), ("markdown", "md"), ("html", "html"), ("annotations", "txt"))}
+        flags = [flag for ext, path in outputs.items() for flag in ("--" + ext, str(path))]
+        writer = subprocess.run([sys.executable, "-B", "-m", "coverwhy_report_writer", str(saved), *flags,
+            "--patch", str(patch_path), "--source-root", str(self.root), "--analyzer-exit-code", "1"],
+            cwd=Path(__file__).resolve().parent, capture_output=True)
+        self.assertEqual(writer.returncode, 1, writer.stderr)
+        self.assertIn(b"Fixed pycodestyle checker ran", outputs["markdown"].read_bytes())
+        self.assertIn(b"::warning file=CVS/example.py,line=3", outputs["annotations"].read_bytes())
+        for output in outputs.values():
+            self.assertNotIn(marker.encode(), output.read_bytes())
+
+    def test_native_syntax_and_wrong_scope_do_not_certify_clean(self):
+        self.require_native()
+        text = "x =\n"
+        (self.root / "bad.py").write_text(text, encoding="utf-8")
+        with self.assertRaises(QualityError):
+            run_changed_quality(self.root, ["bad.py"], self.patch("bad.py", "x = 1\n", text),
+                "pycodestyle", trusted_source_and_tools=True, max_changed_findings=50)
+        (self.root / "clean.py").write_text("x = 1\n")
+        gate = run_changed_quality(self.root, ["clean.py"], self.patch("bad.py", "x = 1\n", text),
+            "pycodestyle", trusted_source_and_tools=True, max_changed_findings=50)
+        self.assertEqual(gate["changed_quality_gate"]["status"], "fail")
+        self.assertEqual(gate["status"], "inconclusive")
