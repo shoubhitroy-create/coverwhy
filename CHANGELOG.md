@@ -2,9 +2,9 @@
 
 All notable changes to CoverWhy are documented in this file.
 
-## [0.8.0] - candidate, not published
+## [0.8.0] - 2026-12-28
 
-CoverWhy can explain one failing test report and review changed-line evidence. This staged `0.8.0` package is not a published release until the official index and tag are verified. No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
+CoverWhy can explain one failing test report and review changed-line evidence. Published package: [PyPI v0.8.0](https://pypi.org/project/coverwhy/0.8.0/); [GitHub release](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.8.0). No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
 
 ### Added
 - `coverwhy-tests diagnose`: explains one JUnit run. Groups failures that share an error, separates assertion, timeout, setup, build and crash evidence, shows where failures are, why tests were skipped, and whether the report looks complete. Reads a file, several files or a folder, and cut-off files up to the cut.
@@ -17,7 +17,7 @@ CoverWhy can explain one failing test report and review changed-line evidence. T
 - Action: optional `tests-head` and `tests-base` inputs add an explanation to the job summary. They never change the result of the job's coverage checks.
 - CI runs pytest, Vitest, Jest, Node.js, gotestsum, Maven, Gradle and .NET and checks what CoverWhy says about their reports.
 
-### Integrated product preview (local candidate only)
+### Integrated experimental local product capabilities
 
 - A fixed optional `coverwhy-platform` entrypoint connects existing
   commands, local report discovery, doctor, saved CI and PR evidence,
@@ -31,10 +31,10 @@ CoverWhy can explain one failing test report and review changed-line evidence. T
   adds no runtime dependencies. See the
   [support and release boundaries](docs/product-support-and-release.md);
   normalized inputs and preview interfaces remain experimental.
-  Native Windows/macOS verification and publication are distinct
-  release gates, not claims established by these candidate notes.
+  Native Windows/macOS verification and publication remain distinct
+  evidence claims; see the support and release boundaries.
 
-### Changed-line review preview
+### Experimental changed-line review
 
 - Explicit candidate-only and two-report changed-line gates, native local Git patch scopes, compatible same-scope line shards, conservative missing evidence, and separate branch-outcome metrics.
 - Saved quality diagnostics from supported producer dialects, explicit per-tool scope receipts, safe report projections and opt-in local checker execution. See [the parity and migration review](docs/diff-cover-parity-review.md) for supported routes and intentional differences.

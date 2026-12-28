@@ -1,6 +1,6 @@
 # Copy to .github/workflows/coverwhy-python.yml in a Python repository.
 # Generates base and PR coverage.py JSON reports locally with zero secrets
-# or hosted coverage services. Pinned to immutable v0.7.2 commit SHA.
+# or hosted coverage services. Pinned to immutable v0.8.0 commit SHA.
 name: Explain Python coverage
 on: pull_request
 permissions:
@@ -48,7 +48,7 @@ jobs:
           .venv/bin/coverage run --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -m pytest
           .venv/bin/coverage json --rcfile="$RUNNER_TEMP/coverwhy.coveragerc" -o ../head.json
       - name: Explain the difference in the run summary
-        uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
         with:
           base: base.json
           head: head.json

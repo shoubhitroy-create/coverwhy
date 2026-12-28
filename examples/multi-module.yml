@@ -47,8 +47,8 @@ jobs:
           python-version: '3.12'
       - name: Compare module directories
         run: |
-          # Immutable v0.7.2 release.
-          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/72a64174f54247a3010110ca83d4dd5bfcc5cd9a.zip"
+          # Immutable v0.8.0 release.
+          python3 -m pip install "https://github.com/shoubhitroy-create/coverwhy/archive/7c06e37141d3890e4bc4a6b336314a750ff4a35e.zip"
           coverwhy reports/base reports/head --by-package --strict-scope --html coverage-report.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

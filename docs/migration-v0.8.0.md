@@ -1,4 +1,4 @@
-# From 0.7.2 to 0.8.0 (candidate)
+# From 0.7.2 to 0.8.0
 
 Most unchanged, comparable inputs need no migration. Existing commands and published coverage/JUnit gates remain available. Safety and correctness changes deliberately warn, fail closed, or withhold conclusions on incomplete, mismatched or unsupported evidence; the preview is not a reason to relax an existing gate. Review the changed-line preview separately.
 
@@ -25,17 +25,16 @@ Most unchanged, comparable inputs need no migration. Existing commands and publi
 
 ## Going back
 
-To return to the published stable package, install 0.7.2 in a fresh environment and restore the published Action pin and inputs. Explicitly saved reports are yours to retain or remove.
+To reproduce the historical v0.7.2 behavior, use an isolated environment and the matching historical Action pin. Do not reinstate known-vulnerable coverage gates: v0.7.2 can mask ambiguous multi-root Cobertura evidence. Retain native coverage gates or use unambiguous reports. Explicitly saved reports are yours to retain or remove.
 
 
-## Optional integrated product preview (unpublished)
+## Optional experimental local product workflows
 
-The isolated integrated source/local-wheel preview also introduces the
+The published v0.8.0 package also introduces the
 optional `coverwhy-platform` launcher documented in the
 [local platform guide](product-platform-preview.md). Existing direct
 entrypoints are retained, with existing strict gate behavior distinct
-from new advisory modes. The preview does not require changing a published
-v0.7.2 invocation or pin and is not a replacement for the official release.
+from new advisory modes. The experimental routes are optional. They do not replace the existing strict commands.
 See the [support boundaries and release verification](product-support-and-release.md)
 for the explicit experimental input/UI contracts and required native
 verification before a future version or release is announced.

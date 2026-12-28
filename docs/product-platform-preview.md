@@ -1,10 +1,9 @@
 # Start here: CoverWhy local product preview
 
-This is an **integrated experimental source and local-install preview**, not a
-published version, a merged release, or a deployment permission. See the
+These are **integrated experimental local workflows** in published v0.8.0, not a deployment permission. See the
 [support and release verification contract](product-support-and-release.md). The existing
 coverage, JUnit and baseline commands remain available. Review the [migration notes](migration-v0.8.0.md) before upgrading CI. Use a
-trusted checkout or a locally built reviewed wheel. Do not run a Python module
+trusted checkout or the published wheel. Do not run a Python module
 from an unfamiliar repository that can shadow installed module names.
 
 ## One command
@@ -135,14 +134,14 @@ Node model/backend tests, controlled producer fixtures and mocked editor
 host tests are useful local checks, not native browser or VS Code release
 verification.
 
-## Optional local installation
+## Installation
 
-The isolated preview keeps the existing release-candidate metadata
-(`0.8.0`) and the three published console scripts (`coverwhy`,
-`coverwhy-baseline`, `coverwhy-tests`). Four additional preview entrypoints
+In a fresh virtual environment, run `python3 -m pip install coverwhy==0.8.0` and `coverwhy-platform demo`. For a source review or offline build, use the matching release checkout.
+
+v0.8.0 retains the three existing console scripts (`coverwhy`,
+`coverwhy-baseline`, `coverwhy-tests`). Four additional entrypoints
 are `coverwhy-platform`, `coverwhy-merge-lines`, `coverwhy-diff`, and
-`coverwhy-quality-union`. These seven local wheel entrypoints are not a
-claim that new commands are available from the published 0.7.2 package.
+`coverwhy-quality-union`, for seven installed console scripts.
 No external runtime dependencies are added. It explicitly includes the reviewed workspace
 package, reviewed flat modules and an exact set of static example files.
 Example Python/shell/runner source files are deliberately not included as
@@ -164,11 +163,10 @@ python -m pip install --no-deps --no-index path/to/preview-dist/coverwhy-0.8.0-p
 coverwhy-platform demo
 ```
 
-These commands are for a local preview only. Do not upload this wheel/sdist
-as a release. The exact package verifier checks reviewed source bytes,
+These source-build commands are for local reproduction only. Do not upload a rebuilt wheel/sdist under the existing release version. The exact package verifier checks reviewed source bytes,
 module/asset inventory, original license text, entrypoints, Python
 compatibility, dependency-free metadata and every wheel RECORD digest.
-The existing public PyPI package is not changed by this work.
+Local builds do not change the public PyPI artifacts.
 
 The isolated packaging workflow retains its existing Linux/Windows
 checks and adds actual Intel macOS (Python 3.12/3.13) and Apple-silicon

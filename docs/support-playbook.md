@@ -6,10 +6,10 @@ Short operational guide to take a willing developer from their first question to
 
 ## 1. Pick the Right Route (First 60 Seconds)
 
-**Install (CLI, zero runtime deps, Python 3.9+):** Use v0.7.2; the optional REST artifact download requires v0.6.3 or later.
+**Install (CLI, zero runtime deps, Python 3.9+):** Use v0.8.0; the optional REST artifact download requires v0.6.3 or later.
 ```bash
-python3 -m pip install coverwhy==0.7.2   # or: pipx install coverwhy==0.7.2
-coverwhy --version                        # expected: coverwhy 0.7.2
+python3 -m pip install coverwhy==0.8.0   # or: pipx install coverwhy==0.8.0
+coverwhy --version                        # expected: coverwhy 0.8.0
 ```
 *(The standalone coverage Action examples do not invoke REST artifact download.)*
 
@@ -59,7 +59,7 @@ Route voluntary feedback to [`.github/ISSUE_TEMPLATE/feedback.yml`](https://gith
 ## 4. Clean Rollback
 
 - **Local CLI:** `python3 -m pip uninstall coverwhy` (or `pipx uninstall coverwhy`).
-- **GitHub Action:** remove the single `uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2` step. No secrets, webhooks, or external services are created.
+- **GitHub Action:** remove the single `uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0` step. No secrets, webhooks, or external services are created.
 
 ## 5. Follow-Up Discipline (Converting Trials Without Pressure)
 

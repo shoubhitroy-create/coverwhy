@@ -32,20 +32,20 @@ rather than Clover or proprietary serialized PHP coverage data.
 
 ## Compare locally
 
-Published CoverWhy 0.7.2 supports the following saved-report operations:
+Published CoverWhy 0.8.0 supports the following saved-report operations:
 
 ```sh
-uvx coverwhy@0.7.2 reports/before/coverage.cobertura.xml reports/after/coverage.cobertura.xml --format cobertura --explain
-uvx --from coverwhy==0.7.2 coverwhy-tests reports/before/junit.xml reports/after/junit.xml
+uvx coverwhy@0.8.0 reports/before/coverage.cobertura.xml reports/after/coverage.cobertura.xml --format cobertura --explain
+uvx --from coverwhy==0.8.0 coverwhy-tests reports/before/junit.xml reports/after/junit.xml
 ```
 
-**Published-version safety note:** CoverWhy 0.7.2 can merge distinct files with
+**Historical v0.7.2 safety note:** CoverWhy 0.7.2 can merge distinct files with
 the same relative filename in ambiguous multi-root Cobertura reports. Do not
 use its coverage-floor verdict for such inputs: retain the native PHPUnit gate
 and produce reports with unambiguous file paths (or compare one source root at
-a time). The candidate integrity safeguard is not yet published.
+a time). v0.8.0 fails affected coverage-floor checks on contradictory or incomplete evidence. Keep the native gate.
 
-From a trusted 0.8.0 preview source checkout (not the published release), you
+From a trusted matching v0.8.0 checkout or installed package, you
 can inspect the project configuration and saved snapshots without executing
 project code. Replace PROJECT, BASE and HEAD with the actual local paths.
 
@@ -64,7 +64,7 @@ facts; identical bytes establish no distinct run. If a report has an unusual
 name, use an explicit relative `--only` argument. Keep report filenames
 consistent between snapshots.
 
-The same trusted preview can summarize two kinds of changes together:
+The same trusted version can summarize two kinds of changes together:
 
 ```sh
 python -B -m coverwhy_tests_cli changes --tests BASE/junit.xml HEAD/junit.xml --coverage BASE/coverage.cobertura.xml HEAD/coverage.cobertura.xml

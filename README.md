@@ -7,7 +7,7 @@ $ coverwhy-tests diagnose results.xml
 14 of 100 tests failed. 12 of them report the same error: ConnectionRefusedError: [Errno 111] Connection refused: orders-db at 127.0.0.1:<port>.
 ```
 
-**Try a test report locally.** Open `docs/index.html` from this candidate checkout and choose a JUnit file or an example. For coverage reports, use the [live page](https://shoubhitroy-create.github.io/coverwhy/). Files stay in your browser.
+**Try a test report locally.** Open `docs/index.html` from the matching release checkout and choose a JUnit file or an example. For coverage reports, use the [live page](https://shoubhitroy-create.github.io/coverwhy/). Files stay in your browser.
 
 | You have | Command | You learn |
 | --- | --- | --- |
@@ -17,9 +17,9 @@ $ coverwhy-tests diagnose results.xml
 | Two coverage reports | `coverwhy old.json new.json --explain` | Whether more code was tested, or less was measured |
 | Tests and coverage | `coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json` | One summary for a pull request |
 
-> The `coverwhy-tests` commands in this table are part of the **0.8.0 candidate and are not published yet**. [How to try them, how to get a report from your test runner, and the limits](docs/test-reports.md). [What changes for users of 0.7.2](docs/migration-v0.8.0.md). The coverage comparison is in the published version.
+> The `coverwhy-tests` commands in this table are part of the **published v0.8.0 package**. [How to try them, how to get a report from your test runner, and the limits](docs/test-reports.md). [What changes for users of 0.7.2](docs/migration-v0.8.0.md). The coverage comparison is in the published version.
 
-**Additional local product preview (unpublished):** this source candidate also contains an optional offline `coverwhy-platform` launcher, doctor, saved CI/PR evidence workflows, selected browser/editor previews and specialist saved-report diagnostics. [Start here](docs/product-platform-preview.md) · [50 additional use cases](docs/50-local-use-cases.md) · [Support and release boundaries](docs/product-support-and-release.md). These are experimental local-source/local-install capabilities, not a promise that the current PyPI package, Marketplace Action or live browser page includes them.
+**Experimental local product capabilities in v0.8.0:** the package contains an optional offline `coverwhy-platform` launcher, doctor, saved CI/PR evidence workflows, selected browser previews and specialist saved-report diagnostics. [Start here](docs/product-platform-preview.md) · [50 additional use cases](docs/50-local-use-cases.md) · [Support and release boundaries](docs/product-support-and-release.md). These are experimental local capabilities. The separate VS Code extension still requires source and is not installed by pip; this release does not announce a new Marketplace listing or guarantee every specialist workflow is available on the live web page.
 
 CoverWhy adds an explanation next to your test runner and CI checks. It does not replace them, and it does not claim to know why a test failed.
 
@@ -49,7 +49,7 @@ The included Go example (`examples/base.out`, `examples/head.out`) is the 40% to
 
 ```yaml
 # Advisory PR summary (permissions: contents: read — zero tokens, no uploads, fork-safe):
-- uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+- uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
   with:
     base: base.out   # or base.json (format auto-detected; omit base for single-profile check)
     head: head.out   # or head.json
@@ -95,15 +95,15 @@ The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura report
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), use `0.7.2`, the current release. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), use `0.8.0`, the current release. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
 # From PyPI (recommended):
-python3 -m pip install coverwhy==0.7.2
+python3 -m pip install coverwhy==0.8.0
 
-# Or from the v0.7.2 GitHub release tag archive:
-python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.7.2.zip
-coverwhy --version   # expected: coverwhy 0.7.2
+# Or from the v0.8.0 GitHub release tag archive:
+python3 -m pip install https://github.com/shoubhitroy-create/coverwhy/archive/refs/tags/v0.8.0.zip
+coverwhy --version   # expected: coverwhy 0.8.0
 ```
 *(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
@@ -267,7 +267,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
 - **Optional cached-baseline workflows (avoid rerunning baseline suite on every PR):** [`docs/cached-baseline.md`](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/cached-baseline.md)
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+- uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
   id: coverage
   with:
     base: base.json
@@ -281,7 +281,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-The examples pin the Action to the [v0.7.2 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/72a64174f54247a3010110ca83d4dd5bfcc5cd9a).
+The examples pin the Action to the [v0.8.0 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/7c06e37141d3890e4bc4a6b336314a750ff4a35e).
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 
@@ -298,8 +298,8 @@ Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and
 | `exclude` | `''` | Newline-separated glob patterns to exclude |
 | `min-coverage` | `''` | Minimum coverage percent (`0..100`, exact decimal) |
 | `max-drop-pp` | `''` | Maximum drop in percentage points (`>=0`, exact decimal) |
-| `tests-head` | `''` | 0.8.0 candidate: JUnit XML file or folder to explain below the coverage; never fails the job because of test results |
-| `tests-base` | `''` | 0.8.0 candidate: JUnit XML file or folder of the older run |
+| `tests-head` | `''` | v0.8.0: JUnit XML file or folder to explain below the coverage; never fails the job because of test results |
+| `tests-base` | `''` | v0.8.0: JUnit XML file or folder of the older run |
 
 ### Outputs
 
@@ -310,7 +310,7 @@ Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and
 | `before-pct` | Baseline percentage (empty in single-profile mode) |
 | `after-pct` | Candidate or single-profile percentage |
 | `threshold-failed` | Whether `min-coverage` or `max-drop-pp` failed (`true`/`false`) |
-| `tests-failing`, `tests-missing` | 0.8.0 candidate: counts from `tests-head` and `tests-base` |
+| `tests-failing`, `tests-missing` | v0.8.0: counts from `tests-head` and `tests-base` |
 
 ## Reading the numbers
 

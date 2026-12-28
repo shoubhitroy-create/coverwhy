@@ -10,7 +10,7 @@
 # Keep COVERAGE_VERSION and PYTEST_VERSION aligned with coverwhy-python-baseline.yml
 # so base, fallback, and PR candidate are measured with identical tool versions.
 #
-# Pinned to immutable CoverWhy v0.7.2 commit SHA (schema v2) across BOTH save and PR workflows.
+# Pinned to immutable CoverWhy v0.8.0 commit SHA (schema v2) across BOTH save and PR workflows.
 name: Explain Python coverage (cached baseline)
 on: pull_request
 permissions:
@@ -38,7 +38,7 @@ jobs:
       - name: Install CoverWhy baseline verifier
         run: |
           python3 -m pip install --quiet \
-            "https://github.com/shoubhitroy-create/coverwhy/archive/72a64174f54247a3010110ca83d4dd5bfcc5cd9a.zip"
+            "https://github.com/shoubhitroy-create/coverwhy/archive/7c06e37141d3890e4bc4a6b336314a750ff4a35e.zip"
       - name: Prepare baseline venv and relative-paths config
         run: |
           set -euo pipefail
@@ -142,7 +142,7 @@ jobs:
           "$RUNNER_TEMP/head-venv/bin/coverage" run --rcfile=.coverwhy.coveragerc -m pytest
           "$RUNNER_TEMP/head-venv/bin/coverage" json --rcfile=.coverwhy.coveragerc -o ../head.json
       - name: Explain Python coverage change
-        uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
         with:
           base: ${{ steps.base_path.outputs.path }}
           head: head.json

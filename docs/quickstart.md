@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff):** Marketplace's `@v0.7.2` tag is valid; examples below pin to immutable `v0.7.2` commit `72a64174f54247a3010110ca83d4dd5bfcc5cd9a`. Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
+> **GitHub Action:** examples below pin to immutable `v0.8.0` commit `7c06e37141d3890e4bc4a6b336314a750ff4a35e`. Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
 
 ---
 
@@ -42,7 +42,7 @@ jobs:
         working-directory: candidate
         run: go test -coverprofile=../head.out ./...
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
         with:
           base: base.out
           head: head.out
@@ -108,7 +108,7 @@ jobs:
           .venv/bin/coverage run -m pytest
           .venv/bin/coverage json -o ../head.json
       - name: Explain coverage change
-        uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
         with:
           base: base.json
           head: head.json
@@ -131,7 +131,7 @@ jobs:
 For an advisory first look, add this step after your tests write the report (Go or Python). With only a current report it shows a snapshot, **not a change**. Add `base` later when you have a comparable earlier report.
 
 ```yaml
-- uses: shoubhitroy-create/coverwhy@72a64174f54247a3010110ca83d4dd5bfcc5cd9a # v0.7.2
+- uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
   with:
     head: coverage.json   # or cover.out (auto-detected)
     by-package: 'true'

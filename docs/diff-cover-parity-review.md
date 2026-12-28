@@ -1,6 +1,6 @@
 # Functional comparison: diff-cover and CoverWhy (preview)
 
-This inventory compares the upstream [diff-cover README](https://github.com/Bachmann1234/diff_cover/blob/main/README.rst) and [changelog](https://github.com/Bachmann1234/diff_cover/blob/main/CHANGELOG) with CoverWhy's integrated changed-line preview. Where available, controlled native-report examples were also checked against the installed upstream diff-cover 12.0.0. This is a feature and behavior comparison, not a claim of complete flag compatibility, general superiority, independent adoption, or readiness for a release. Published v0.7.2 does not contain these preview capabilities.
+This inventory compares the upstream [diff-cover README](https://github.com/Bachmann1234/diff_cover/blob/main/README.rst) and [changelog](https://github.com/Bachmann1234/diff_cover/blob/main/CHANGELOG) with CoverWhy's integrated changed-line preview. Where available, controlled native-report examples were also checked against the installed upstream diff-cover 12.0.0. This is a feature and behavior comparison, not a claim of complete flag compatibility, general superiority, independent adoption, or readiness for a release. These experimental capabilities are present in v0.8.0; published v0.7.2 did not contain them.
 
 | Workflow | CoverWhy preview | Remaining difference or limitation |
 |---|---|---|

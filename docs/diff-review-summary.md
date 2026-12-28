@@ -48,6 +48,6 @@ The candidate-only LCOV/Cobertura changed-line preview can also supply its saved
 
 ## Understand the published and preview boundaries
 
-The released baseline is v0.7.2; the separate preview, gate and multiformat work must pass integration and platform checks before any release claim. The example above was replayed against the preview checkout through the actual Python CLI. See [functional comparison and acceptance roadmap](diff-cover-parity-review.md) for the scope of remaining gaps.
+v0.8.0 includes the experimental gate and multiformat work; the earlier v0.7.2 release did not. The example above was replayed against the preview checkout through the actual Python CLI. See [functional comparison and acceptance roadmap](diff-cover-parity-review.md) for the scope of remaining gaps.
 
 The candidate-summary renderer accepts validated JaCoCo and OpenClover line evidence and independently projects recorded branch outcomes for Java, LCOV and Cobertura. The branch table is a different producer metric from changed-line coverage; it shows missed outcomes and incomplete evidence separately, never assuming that passing line coverage implies passing branch coverage. Exact fractional thresholds are supported. Local Git receipts and scope selection counts are advisory metadata; an explicit non-applicable gate is rendered as N/A, not a pass, only with the recorded immutable-scope decision and zero selected candidate additions.

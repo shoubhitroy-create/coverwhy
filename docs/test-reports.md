@@ -1,8 +1,6 @@
 # Explain test reports
 
-> **Candidate for 0.8.0, not published yet.** `pip install coverwhy` does not give you these commands today. To try the integrated preview, use a fresh virtual environment and a trusted checkout of the reviewed [PR #86](https://github.com/shoubhitroy-create/coverwhy/pull/86) revision. From its root, run
-> `python3 -m pip install --upgrade --force-reinstall .`
-> Then, outside the checkout, run `coverwhy-tests demo` and `coverwhy-platform catalog`. Earlier previews share the same version number and may lack the launcher.
+> **Published v0.8.0.** In a fresh virtual environment, install `python3 -m pip install coverwhy==0.8.0`, then run `coverwhy-tests demo` and `coverwhy-platform catalog`. The integrated specialist workflows remain experimental.
 
 `coverwhy-tests` reads the JUnit XML that most test runners can write, and tells you which failures belong together, what changed since another run, and whether the report itself looks complete. It works offline, without an account, and does not use AI.
 
@@ -14,7 +12,7 @@
 | several runs | `coverwhy-tests history monday.xml tuesday.xml wednesday.xml` |
 | tests and coverage of two runs | `coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json` |
 
-Prefer a browser? Open `docs/index.html` in the candidate checkout for test reports. Use the CLI for `history`. The hosted coverage page can be on an earlier release. Your files stay in the browser.
+Prefer a browser? Open `docs/index.html` in the matching release checkout for test reports. Use the CLI for `history`. The hosted coverage page can be on an earlier release. Your files stay in the browser.
 
 ## Get a report
 
@@ -105,8 +103,7 @@ jobs:
       - run: pytest --junitxml=results.xml
       - name: Explain the test results
         if: ${{ !cancelled() }}
-        # Replace COMMIT with the full commit of the 0.8.0 release once it is published.
-        uses: shoubhitroy-create/coverwhy@COMMIT
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
         with:
           tests-head: results.xml
 ```

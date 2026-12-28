@@ -1,6 +1,6 @@
 # Optional standalone GitHub annotation projection
 
-This preview-only command converts an explicitly saved CoverWhy diff/quality result, a corresponding saved textual Git patch, and a local candidate source root into bounded advisory annotations. It never contacts GitHub, opens external URLs, uploads source, creates a PR comment or posts automatically. JSON is the default, and GitHub workflow command text is an explicit opt-in. The command succeeds if projection is valid irrespective of the original coverage/quality gate; preserve the analyzer's own exit status.
+This experimental standalone command converts an explicitly saved CoverWhy diff/quality result, a corresponding saved textual Git patch, and a local candidate source root into bounded advisory annotations. It never contacts GitHub, opens external URLs, uploads source, creates a PR comment or posts automatically. JSON is the default, and GitHub workflow command text is an explicit opt-in. The command succeeds if projection is valid irrespective of the original coverage/quality gate; preserve the analyzer's own exit status.
 
 For example, first produce a genuine changed-quality saved report with the existing standalone analyzer:
 

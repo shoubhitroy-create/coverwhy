@@ -1,6 +1,6 @@
-# Offline source review (experimental, not published)
+# Offline source review (experimental)
 
-The separate source-only entrypoint compares explicitly supplied Python source
+The separate experimental module entrypoint compares explicitly supplied Python source
 files or explicit saved Git metadata and patches, **never importing, evaluating, compiling for execution, or running selected code**.
 
 ```sh

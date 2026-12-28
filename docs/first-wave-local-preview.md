@@ -1,7 +1,6 @@
 # Experimental additional local diagnostics
 
-This is a separate development preview, not a published CoverWhy capability
-claim, stable release, or an assertion of native producer support. Existing
+This historical development inventory describes experimental diagnostics now included in v0.8.0. It is not an assertion of stable interfaces, native producer support or independent adoption. Existing
 coverage, strict JUnit, baseline and platform semantics remain unchanged.
 Six fixed family routes delegate the explicit arguments to reviewed local
 specialist packages. The five 100-selector families and ten supply

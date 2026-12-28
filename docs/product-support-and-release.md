@@ -1,17 +1,18 @@
 # Support boundaries and release verification
 
-**This integrated source/local-wheel candidate is not a published release.**
-It preserves the previously published version's entrypoints and selected
-gates. Do not infer that all features of this branch are available from
-PyPI, GitHub Marketplace or the live page.
+**v0.8.0 is published on PyPI and GitHub Releases.** It preserves the previous version's entrypoints and selected gates. Specialist workflows remain experimental. Do not infer that all features are available from GitHub Marketplace, VS Code Marketplace or the live page.
 
 | Surface | Intended support | Evidence and limits |
 |---|---|---|
-| Published v0.7.2 | Existing saved Go, coverage.py executable lines, LCOV, Cobertura, strict two-report JUnit and explicit baseline operations | Use the [published v0.7.2 tag](https://github.com/shoubhitroy-create/coverwhy/tree/v0.7.2), existing [format contract](formats.md) and [test-health guide](test-health.md). Preserve old command options, JSON and exit codes. |
-| v0.8.0 core release candidate | Single-report test diagnosis, advisory compare/history/combined coverage/test review, additional offline test browser view | [Migration and test-report guide](migration-v0.8.0.md) / [producer limitations](test-reports.md). These modes are not replacements for the existing strict gate. Current staged source metadata is `0.8.0`, not a claim of publication. |
+| Previous v0.7.2 (historical) | Existing saved Go, coverage.py executable lines, LCOV, Cobertura, strict two-report JUnit and explicit baseline operations | Use the [published v0.7.2 tag](https://github.com/shoubhitroy-create/coverwhy/tree/v0.7.2), existing [format contract](formats.md) and [test-health guide](test-health.md). Preserve old command options, JSON and exit codes. |
+| Published v0.8.0 core | Single-report test diagnosis, advisory compare/history/combined coverage/test review, additional offline test browser view | [Migration and test-report guide](migration-v0.8.0.md) / [producer limitations](test-reports.md). These modes are not replacements for the existing strict gate. See [PyPI v0.8.0](https://pypi.org/project/coverwhy/0.8.0/) and [the release tag](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.8.0). |
 | Integrated local product preview | One explicit `coverwhy-platform` launcher; workspace discovery, first-run doctor, saved CI diagnosis, selected PR evidence | [Start here](product-platform-preview.md). Workflows use selected saved evidence, no automatic external collection, user-code execution or merge approval. |
 | Additional diagnostics preview | Earlier [technical](diagnostic-use-cases.md) and [runtime/deployment](runtime-deployment-preview.md) families plus [50 additional use cases](50-local-use-cases.md) | Interpret observations only, including explicitly marked unknown or partial evidence. Many specialist workflows require caller-prepared normalized saved data. Supported examples are not proof of arbitrary native producer interoperability. |
 | Local UI preview | Bundled static workbench for explicitly supported schemas; source-only VS Code development host | [Workbench](product-workbench-guide.md) / [editor](../editor/coverwhy-vscode/README.md). Not all specialist CLI reports are UI adapters. Native browser, accessibility and actual VS Code host checks remain their own verification steps. |
+
+## Native platform evidence for v0.8.0
+
+The exact release revision has native hosted Linux, Windows and Apple Silicon macOS verification. Intel macOS has a manual report only; this does not establish the hosted native Intel matrix. Do not treat provider labels or queued jobs as completed tests.
 
 ## Layered local architecture
 

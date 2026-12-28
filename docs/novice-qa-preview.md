@@ -1,6 +1,6 @@
 # Start here: five useful QA diagnostics in the local preview
 
-You do **not** need to learn the entire CoverWhy catalog. Start with the report you already have and the question you're trying to answer. These commands describe a separately reviewed **local experimental preview**, not a published release, production feature count, or independent user adoption claim. All outputs are advisory. No accounts or uploads are needed for these local examples.
+You do **not** need to learn the entire CoverWhy catalog. Start with the report you already have and the question you're trying to answer. These commands describe **local experimental workflows** included in v0.8.0, not a production feature count or independent user adoption claim. All outputs are advisory. No accounts or uploads are needed for these local examples.
 
 ## Step 1: understand a first result
 
@@ -10,7 +10,7 @@ From a trusted source checkout, run:
 python -m coverwhy_platform demo
 ```
 
-If you already have the separately supplied reviewed local preview wheel installed in an isolated environment, the same command works there; `coverwhy-platform demo` is equivalent. This runs the bundled reviewed demonstration with fresh local temporary storage. No project commands or external services run. The first Go example shows a percentage rising from **40% to 80% while covered statements stay at 8**, because measured statements fall from 20 to 10. That is a reason to investigate scope, not proof of improved testing.
+If you already have the published v0.8.0 wheel installed in an isolated environment, the same command works there; `coverwhy-platform demo` is equivalent. This runs the bundled reviewed demonstration with fresh local temporary storage. No project commands or external services run. The first Go example shows a percentage rising from **40% to 80% while covered statements stay at 8**, because measured statements fall from 20 to 10. That is a reason to investigate scope, not proof of improved testing.
 
 Already have your own saved report? Choose the ordinary route instead of constructing a more specialized receipt:
 
