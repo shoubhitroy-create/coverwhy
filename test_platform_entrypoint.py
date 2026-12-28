@@ -152,7 +152,7 @@ class PlatformTests(unittest.TestCase):
 
     def test_package_inventory_is_explicit_and_assets_are_not_executable_examples(self) -> None:
         manifest = json.loads((ROOT / "tests/platform_package_manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.8.0rc1")
+        self.assertEqual(manifest["version"], "0.8.0")
         self.assertEqual(manifest["requires_dist"], [])
         self.assertEqual(manifest["scripts"]["coverwhy"], "coverwhy:main")
         self.assertEqual(manifest["scripts"]["coverwhy-tests"], "testhealth:main")

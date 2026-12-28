@@ -9,7 +9,7 @@ coverwhy-tests compare old.xml new.xml    # what broke, and what went missing?
 coverwhy-tests history a.xml b.xml c.xml  # which failures keep coming back?
 ```
 
-These commands explain and always exit 0 when they have a result. Keep your test runner as the gate. They run offline, with no account and no AI. [Guide and limits](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/test-reports.md).
+These commands explain and always exit 0 when they have a result. Keep your test runner as the gate. They run offline, with no account and no AI. Run `coverwhy-tests diagnose --help` for options. The candidate checkout includes the full guide and limits in `docs/test-reports.md`.
 
 ## Local product preview (release-candidate source build)
 

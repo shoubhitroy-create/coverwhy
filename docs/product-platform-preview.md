@@ -3,7 +3,7 @@
 This is an **integrated experimental source and local-install preview**, not a
 published version, a merged release, or a deployment permission. See the
 [support and release verification contract](product-support-and-release.md). The existing
-coverage, JUnit and baseline commands retain their previous behavior. Use a
+coverage, JUnit and baseline commands remain available. Review the [migration notes](migration-v0.8.0.md) before upgrading CI. Use a
 trusted checkout or a locally built reviewed wheel. Do not run a Python module
 from an unfamiliar repository that can shadow installed module names.
 
@@ -39,7 +39,7 @@ of available workflows, not a scan of a user's computer.
 | Workflow | Example | Scope |
 |---|---|---|
 | coverage | `coverwhy-platform coverage old.out new.out --explain` | Existing coverage diagnostic and existing selected gates. |
-| tests | `coverwhy-platform tests diagnose result.xml` | New test-failure advisory modes plus unchanged strict two-file gate. |
+| tests | `coverwhy-platform tests diagnose result.xml` | New advisory modes and the strict two-file gate. See [timing changes](migration-v0.8.0.md). |
 | workspace | `coverwhy-platform workspace scan LOCAL_DIRECTORY` | Selected local report discovery. [Discovery contract](workspace-contract.md). |
 | doctor | `coverwhy-platform doctor LOCAL_DIRECTORY` | [First-run guide](doctor.md), current facts or reviewed exact-byte pair confirmation. |
 | ci | `coverwhy-platform ci saved.log` | [CI doctor](ci-doctor.md), saved logs/explicit job evidence and suggested next checks. |
@@ -138,7 +138,7 @@ verification.
 ## Optional local installation
 
 The isolated preview keeps the existing release-candidate metadata
-(`0.8.0rc1`) and the three published console scripts (`coverwhy`,
+(`0.8.0`) and the three published console scripts (`coverwhy`,
 `coverwhy-baseline`, `coverwhy-tests`). Four additional preview entrypoints
 are `coverwhy-platform`, `coverwhy-merge-lines`, `coverwhy-diff`, and
 `coverwhy-quality-union`. These seven local wheel entrypoints are not a
@@ -158,9 +158,9 @@ output directory and a fresh virtual environment:
 ```sh
 python -m build --no-isolation --outdir preview-dist
 python -m twine check --strict preview-dist/*
-python tests/verify_platform_wheel.py preview-dist/coverwhy-0.8.0rc1-py3-none-any.whl
+python tests/verify_platform_wheel.py preview-dist/coverwhy-0.8.0-py3-none-any.whl
 # In a separate trusted virtual environment, without repository source on PYTHONPATH:
-python -m pip install --no-deps --no-index path/to/preview-dist/coverwhy-0.8.0rc1-py3-none-any.whl
+python -m pip install --no-deps --no-index path/to/preview-dist/coverwhy-0.8.0-py3-none-any.whl
 coverwhy-platform demo
 ```
 

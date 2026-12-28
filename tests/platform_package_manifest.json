@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "coverwhy",
-  "version": "0.8.0rc1",
+  "version": "0.8.0",
   "requires_python": ">=3.9",
   "requires_dist": [],
   "scripts": {

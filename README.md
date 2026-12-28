@@ -7,7 +7,7 @@ $ coverwhy-tests diagnose results.xml
 14 of 100 tests failed. 12 of them report the same error: ConnectionRefusedError: [Errno 111] Connection refused: orders-db at 127.0.0.1:<port>.
 ```
 
-**Try it now:** [open the page](https://shoubhitroy-create.github.io/coverwhy/) and choose a file, or press an example. Nothing is uploaded.
+**Try a test report locally.** Open `docs/index.html` from this candidate checkout and choose a JUnit file or an example. For coverage reports, use the [live page](https://shoubhitroy-create.github.io/coverwhy/). Files stay in your browser.
 
 | You have | Command | You learn |
 | --- | --- | --- |
@@ -108,6 +108,8 @@ coverwhy --version   # expected: coverwhy 0.7.2
 *(Check availability on [GitHub Releases](https://github.com/shoubhitroy-create/coverwhy/releases) or [PyPI](https://pypi.org/project/coverwhy/). Rollback: `<venv>/bin/pip uninstall coverwhy` or `pipx uninstall coverwhy`.)*
 
 ## CLI usage
+
+After installing the CLI, run `coverwhy base.out head.out` with your own Go reports. For Python, use `coverwhy base.json head.json`. The following examples that mention `coverwhy.py` or `examples/` require the root of a trusted source checkout. Running the script uses the checkout’s code. To test the installed version, use the `coverwhy` command with the same report paths.
 
 ### Go coverprofiles
 

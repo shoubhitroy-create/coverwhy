@@ -1,7 +1,8 @@
 # Explain test reports
 
-> **Candidate for 0.8.0, not published yet.** `pip install coverwhy` does not give you these commands today. To try them, install the branch:
-> `python3 -m pip install "git+https://github.com/shoubhitroy-create/coverwhy@integration/v0.8.0-diagnostics"`
+> **Candidate for 0.8.0, not published yet.** `pip install coverwhy` does not give you these commands today. To try the integrated preview, use a fresh virtual environment and a trusted checkout of the reviewed [PR #86](https://github.com/shoubhitroy-create/coverwhy/pull/86) revision. From its root, run
+> `python3 -m pip install --upgrade --force-reinstall .`
+> Then, outside the checkout, run `coverwhy-tests demo` and `coverwhy-platform catalog`. Earlier previews share the same version number and may lack the launcher.
 
 `coverwhy-tests` reads the JUnit XML that most test runners can write, and tells you which failures belong together, what changed since another run, and whether the report itself looks complete. It works offline, without an account, and does not use AI.
 
@@ -13,7 +14,7 @@
 | several runs | `coverwhy-tests history monday.xml tuesday.xml wednesday.xml` |
 | tests and coverage of two runs | `coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json` |
 
-Prefer a browser? [The page](https://shoubhitroy-create.github.io/coverwhy/) does the same, except `history`. Your files stay in the browser.
+Prefer a browser? Open `docs/index.html` in the candidate checkout for test reports. Use the CLI for `history`. The hosted coverage page can be on an earlier release. Your files stay in the browser.
 
 ## Get a report
 
@@ -82,7 +83,7 @@ Times are compared only with `--timing`, for tests that passed in both runs, and
 | 0 | There is a result, **even if tests failed** |
 | 2 | There is no result: a file is missing, is not JUnit XML, or cannot be compared |
 
-These commands never fail a build because of test results. Keep your test runner's own exit code as the gate. To fail on a regression between two runs, use the strict comparison, which is unchanged:
+These commands never fail a build because of test results. Keep your test runner's own exit code as the gate. To fail on a regression between two runs, use the strict comparison below. See the [migration guide](migration-v0.8.0.md) for timing gate and encoding changes.
 
 ```sh
 coverwhy-tests old.xml new.xml --comparable --fail-on-regression

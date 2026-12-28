@@ -4,7 +4,7 @@ All notable changes to CoverWhy are documented in this file.
 
 ## [0.8.0] - candidate, not published
 
-CoverWhy can explain one failing test report and review changed-line evidence. The private package remains `0.8.0rc1`; it is not a published release. No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
+CoverWhy can explain one failing test report and review changed-line evidence. This staged `0.8.0` package is not a published release until the official index and tag are verified. No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
 
 ### Added
 - `coverwhy-tests diagnose`: explains one JUnit run. Groups failures that share an error, separates assertion, timeout, setup, build and crash evidence, shows where failures are, why tests were skipped, and whether the report looks complete. Reads a file, several files or a folder, and cut-off files up to the cut.
