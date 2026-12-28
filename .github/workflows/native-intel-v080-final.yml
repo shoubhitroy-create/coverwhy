@@ -1,0 +1,43 @@
+name: Native Intel macOS final v0.8.0 verification (no release)
+on:
+  push:
+    branches: ['qa-only/native-intel-final-v080-do-not-merge']
+permissions:
+  contents: read
+jobs:
+  native-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require genuine native Intel architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = x86_64
+          translated="$(/usr/sbin/sysctl -in sysctl.proc_translated || true)"
+          test -z "$translated" || test "$translated" = 0
+          go version
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Final exact tree native Python 3.12 including all tests and packaging
+        shell: bash
+        run: bash .circleci/run-native-mac.sh python3.12
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Final exact tree native Python 3.13 including all tests and packaging
+        shell: bash
+        run: bash .circleci/run-native-mac.sh python3.13
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-intel-verification
+          path: .circleci/CoverWhy-mac-intel-*.tar.gz
+          if-no-files-found: warn
+          retention-days: 7
