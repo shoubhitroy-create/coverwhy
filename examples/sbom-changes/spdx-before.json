@@ -1,0 +1,18 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "dataLicense": "CC0-1.0",
+  "name": "synthetic-before",
+  "documentNamespace": "https://example.invalid/sbom/before",
+  "creationInfo": {"created": "2025-01-01T00:00:00Z", "creators": ["Tool: synthetic-example"]},
+  "packages": [
+    {"name": "sample-app", "SPDXID": "SPDXRef-RootBefore", "versionInfo": "1.0", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-app@1.0"}]},
+    {"name": "sample-lib", "SPDXID": "SPDXRef-LibBefore", "versionInfo": "2.0", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "MIT", "licenseConcluded": "MIT", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-lib@2.0"}]},
+    {"name": "sample-old", "SPDXID": "SPDXRef-OldBefore", "versionInfo": "3.0", "downloadLocation": "NOASSERTION", "filesAnalyzed": false, "licenseDeclared": "BSD-3-Clause", "licenseConcluded": "BSD-3-Clause", "copyrightText": "NOASSERTION", "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/sample-old@3.0"}]}
+  ],
+  "relationships": [
+    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-RootBefore"},
+    {"spdxElementId": "SPDXRef-RootBefore", "relationshipType": "DEPENDS_ON", "relatedSpdxElement": "SPDXRef-LibBefore"},
+    {"spdxElementId": "SPDXRef-OldBefore", "relationshipType": "DEV_DEPENDENCY_OF", "relatedSpdxElement": "SPDXRef-RootBefore"}
+  ]
+}

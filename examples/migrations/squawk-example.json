@@ -1,0 +1,14 @@
+[
+  {
+    "file": "migrations/005.sql",
+    "line": 0,
+    "column": 0,
+    "line_end": 0,
+    "column_end": 10,
+    "level": "Warning",
+    "rule_name": "ban-drop-column",
+    "message": "Synthetic demonstration only",
+    "note": null,
+    "help": null
+  }
+]

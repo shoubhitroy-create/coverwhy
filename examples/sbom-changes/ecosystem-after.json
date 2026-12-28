@@ -1,0 +1,7 @@
+{
+  "bomFormat": "CycloneDX", "specVersion": "1.6",
+  "components": [
+    {"type":"library","bom-ref":"p2","name":"fastapi","version":"0.1","purl":"pkg:pypi/fastapi@0.1","licenses":[{"license":{"id":"MIT"}}]},
+    {"type":"library","bom-ref":"p3","name":"brother_ql","version":"0.1","purl":"pkg:pypi/brother-ql@0.1","licenses":[{"license":{"id":"GPL-3.0-or-later"}}]}
+  ]
+}
