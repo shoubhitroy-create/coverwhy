@@ -76,7 +76,10 @@ observations beyond the selected floors. Baseline duration must be
 positive, at least the minimum baseline; absolute duration change and
 percentage magnitude must meet their thresholds, inclusively. Defaults
 are 0.1 s, 0.1 s and 50%. A missing time stays unknown; zero denominator
-is not a percentage. Exact fixed-point arithmetic uses up to 12 decimal
+is not a percentage. If no matched passing test has a positive baseline duration
+meeting the minimum, `--fail-on-slowdown` exits 2 (inconclusive), not 0.
+The reported eligible matched-passing count is distinct from the count
+with durations present. Exact fixed-point arithmetic uses up to 12 decimal
 places and no exponent notation; JSON seconds are decimal strings, and
 displayed percentages are rounded to three decimal places. The gate uses
 unrounded integer ratios. A single pair cannot establish a statistically

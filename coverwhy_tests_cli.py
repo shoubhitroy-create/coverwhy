@@ -187,8 +187,11 @@ def _compare_lines(out: _Out, result: dict, heading: bool = True) -> None:
                 out.item(f"{name}: {out.text(row['test'])} {row['before_seconds']} s -> {row['after_seconds']} s")
             if len(timing[name]) > out.tests:
                 out.item(f"and {len(timing[name]) - out.tests} more {name}{out.hint}")
-        if timing["tests_with_times_in_both"] and not timing["slower"] and not timing["faster"]:
-            out.item(f"No difference of at least 50% and 0.1 s in {triage._n(timing['tests_with_times_in_both'], 'test')}.")
+        eligible = timing.get("eligible_tests")
+        if eligible is not None and eligible < timing["tests_with_times_in_both"]:
+            out.item(f"{triage._n(timing['tests_with_times_in_both'] - eligible, 'test')} below the 0.1 s baseline minimum.")
+        if eligible and not timing["slower"] and not timing["faster"]:
+            out.item(f"No difference of at least 50% and 0.1 s in {triage._n(eligible, 'eligible test')}.")
     _footer(out, result)
 
 

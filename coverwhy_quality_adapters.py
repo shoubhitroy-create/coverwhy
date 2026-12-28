@@ -13,7 +13,7 @@ from coverwhy_quality import (
     parse_report,
 )
 
-ADAPTER_FORMATS = ("pycodestyle", "pyflakes", "flake8", "pylint-json", "checkstyle-xml", "pylint-json2", "pylint-text", "checkstyle-text", "clang-format")
+ADAPTER_FORMATS = ("pycodestyle", "pyflakes", "flake8", "pylint-json", "checkstyle-xml", "pylint-json2", "pylint-text", "checkstyle-text", "clang-format", "custom-json")
 ERROR = "Unsupported, malformed or ambiguous saved checker report."
 _POSITION = re.compile(r":([1-9][0-9]{0,9}):([1-9][0-9]{0,9}): ")
 _CODE = re.compile(r"([A-Z][0-9]{2,5}) (.+)", re.ASCII)
@@ -298,6 +298,9 @@ def parse_saved_quality(data: bytes, fmt: str) -> Report:
     """Explicit format adapter returning the existing immutable Report contract."""
     try:
         _require(type(data) is bytes and len(data) <= MAX_BYTES)
+        if fmt == "custom-json":
+            from coverwhy_custom_quality import parse_custom_quality
+            return parse_custom_quality(data)
         if fmt in ("pycodestyle", "flake8", "pyflakes"):
             return _text(data, fmt)
         if fmt in ("pylint-json", "pylint-json2"):

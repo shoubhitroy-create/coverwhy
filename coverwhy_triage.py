@@ -1154,7 +1154,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     matched = added_failing = ambiguous_worse = ambiguous_changed = ambiguous_missing = missing_ran = unknown_failing = 0
     slower: List[dict] = []
     faster: List[dict] = []
-    timed = 0
+    timed = eligible = kind_changes = 0
     policy = testhealth.TimingPolicy()
     # In report order, the newer report first, so that both programs list tests alike.
     for key in list(right) + [key for key in left if key not in right]:
@@ -1197,6 +1197,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
                 new_errors[new_sign.key] += 1 if new_sign.type or new_sign.text else 0
         elif x.status in FAILING and y.status in FAILING:
             lists["still_failing"].append(row)
+            kind_changes += x.status != y.status
             if old_sign and new_sign and old_sign.key != new_sign.key:
                 unseen = " (the difference is in a part that is not shown)" if old_sign.title == new_sign.title else ""
                 lists["message_changed"].append({**row, "error_before": old_sign.title + unseen})
@@ -1210,8 +1211,11 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             regressed.append((y, new.details[b[0]]))
         if x.status == y.status == "passed" and x.duration is not None and y.duration is not None:
             timed += 1
+            if not timing or not policy.eligible(x.duration):
+                continue
+            eligible += 1
             change = y.duration - x.duration
-            if (timing and x.duration >= policy.min_base and abs(change) >= policy.min_change
+            if (abs(change) >= policy.min_change
                     and abs(change) * 100 * testhealth.SCALE >= x.duration * policy.change_pct):
                 (slower if change > 0 else faster).append({
                     **_test(key), "before_seconds": testhealth._decimal(x.duration), "after_seconds": testhealth._decimal(y.duration)})
@@ -1230,7 +1234,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     vanished.sort(key=lambda row: -row["tests"])
     n = {name: len(rows) for name, rows in lists.items()}
     smaller = min(len(left), len(right))
-    unreliable = smaller >= 2 and 2 * matched < smaller
+    unreliable = not matched or 2 * matched < smaller
     failing_before = before_counts["failed"] + before_counts["errors"]
     failing_after = after_counts["failed"] + after_counts["errors"]
     ran_before = before_counts["passed"] + failing_before
@@ -1252,7 +1256,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     elif not after_counts["tests"] or not before_counts["tests"]:
         sentences.append(f"The {'newer' if not after_counts['tests'] else 'older'} report contains no tests.")
     else:
-        if unreliable:
+        if unreliable and not (smaller == 1 and n["ambiguous"]):
             sentences.append(f"Only {matched} of {smaller} tests could be matched between the two reports, so the test changes are not reliable."
                              if matched else "No test could be matched between the two reports, so test changes cannot be judged.")
         if n["newly_failing"]:
@@ -1293,6 +1297,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         if n["message_changed"]:
             count = n["message_changed"]
             sentences.append(f"{_n(count, 'test')} still {'fails' if count == 1 else 'fail'}, but with different error text.")
+        if kind_changes:
+            sentences.append(f"{_n(kind_changes, 'test')} switched between failure and error.")
         if not sentences:
             if n["added"]:
                 sentences.append(f"{_n(n['added'], 'test')} {_is(n['added'])} listed only in the newer report.")
@@ -1306,6 +1312,10 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
                                  f"No test changed its outcome. {_n(same, 'test')} {'fails' if same == 1 else 'fail'} in both reports."
                                  if same == failing_after else
                                  f"No test changed its outcome. The newer report still has {_n(failing_after, 'failure')}.")
+    if slower:
+        sentences.append(f"{_n(len(slower), 'passing test')} took longer in the newer report.")
+    if timing and not eligible:
+        sentences.append("No matched passing tests had eligible times for a slowdown comparison.")
     if outcome_uncertain:
         sentences.append(_OUTCOME_WARNING)
     if any(note["code"] in ("missing_tests", "missing_failures") for note in integrity):
@@ -1316,7 +1326,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     if n["newly_failing"] or added_failing or ambiguous_worse or unknown_failing:
         status = "worse"
     elif (outcome_uncertain or unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
-          or n["message_changed"] or not after_counts["tests"] or not before_counts["tests"]
+          or n["message_changed"] or kind_changes or slower or (timing and not eligible)
+          or not after_counts["tests"] or not before_counts["tests"]
           or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status", "unknown_child", "skipped_link") for note in integrity)):
         status = "caution"
     elif n["fixed"]:
@@ -1357,6 +1368,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
                   "vanished_groups": vanished, "possible_renames": renames},
         "integrity": integrity,
         "timing": {"requested": timing, "tests_with_times_in_both": timed,
+                   **({"eligible_tests": eligible} if timing else {}),
                    "slower": slower, "faster": faster},
         "next_steps": steps,
         "limits": ("Based only on the two reports. Tests are matched by exact name; a missing test may have been removed, "

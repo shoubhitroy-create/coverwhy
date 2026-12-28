@@ -603,6 +603,13 @@ def _duration(value: Any) -> str:
     return f"{value / 1000:.3f}s"
 
 
+def _recorded_step_states(report: dict[str, Any]) -> str:
+    # Counts cover every supplied step, even when the detail tables are
+    # bounded. The state vocabulary is fixed and contains no provider names.
+    counts = report["step_status_counts"]
+    return ", ".join(f"{name}={counts[name]}" for name in _STATES if counts.get(name)) or "none recorded (not proof no steps ran)"
+
+
 def _render_summary(report: dict[str, Any]) -> str:
     meta = report["metadata"]
     lines = [f"CI job health: {report['verdict'].replace('_', ' ')}.",
@@ -610,6 +617,7 @@ def _render_summary(report: dict[str, Any]) -> str:
              f"single run/pipeline and attempt: {'verified' if meta['single_scope_verified'] else 'unverified'}.",
              "Observed states: " + (", ".join(f"{name}={count}" for name, count in
                                               report["job_status_counts"].items() if count) or "none")]
+    lines.append("Recorded step states: " + _recorded_step_states(report))
     non_success = [row for row in report["jobs"] if row["state"] != "success"]
     if non_success:
         lines.append(f"Non-success job records (showing {min(10, len(non_success))} of {len(non_success)}):")
@@ -660,7 +668,8 @@ def _render_compare(report: dict[str, Any]) -> str:
     for row in increases["rows"][:5]:
         lines.append(f"  Job {row['before_job']} before / {row['after_job']} after: "
                      f"+{_duration(row['execution_change_ms'])}.")
-    lines.extend([report["scope"], "\nCurrent snapshot:", _render_summary(report["after"])])
+    lines.extend(["Recorded step states before: " + _recorded_step_states(report["before"]),
+                  report["scope"], "\nCurrent snapshot:", _render_summary(report["after"])])
     return "\n".join(lines)
 
 

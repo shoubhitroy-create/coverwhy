@@ -69,6 +69,88 @@ def _invalid_constant(value: str) -> Any:
     raise ReportWriteError(ERROR)
 
 
+def _digest_field(value: Any, *, revision: bool = False) -> bool:
+    return type(value) is str and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})" if revision else r"[0-9a-f]{64}", value) is not None
+
+
+def _validate_custom_receipt(report: dict) -> None:
+    custom = report.get("custom_report_receipt")
+    external = report.get("external_execution_receipt")
+    if report.get("format") != "custom-json":
+        _need(custom is None and external is None)
+        return
+    _need(set(report["counts"]) == {"changed","outside_changed_lines","outside_patch","unresolved"})
+    receipt = _object(custom)
+    _need(set(receipt) == {"schema", "report_sha256", "neutral_report_sha256", "mapping_sha256",
+                          "source_revision", "configuration_sha256", "declared_inventory_files",
+                          "decoded_report_complete", "report_provenance_verified"})
+    _need(receipt["schema"] == "coverwhy-custom-quality-receipt-v1"
+          and _digest_field(receipt["report_sha256"]) and _digest_field(receipt["neutral_report_sha256"])
+          and receipt["report_provenance_verified"] is False and report.get("report_provenance_verified") is False
+          and type(receipt["decoded_report_complete"]) is bool
+          and report.get("report_complete") is receipt["decoded_report_complete"]
+          and type(report.get("scope_attested_by_caller")) is bool
+          and report.get("checker_receipt") is None)
+    revision, configuration, inventory = (receipt["source_revision"], receipt["configuration_sha256"],
+                                          receipt["declared_inventory_files"])
+    _need(revision is None or _digest_field(revision, revision=True))
+    _need(configuration is None or _digest_field(configuration))
+    _need(inventory is None or 0 <= _int(inventory) <= 50_000)
+    if receipt["decoded_report_complete"]:
+        _need(revision is not None and configuration is not None and inventory is not None)
+    mapping = receipt["mapping_sha256"]
+    if mapping is None:
+        _need(receipt["report_sha256"] == receipt["neutral_report_sha256"])
+    else:
+        _need(_digest_field(mapping) and not receipt["decoded_report_complete"]
+              and revision is None and configuration is None)
+    if external is not None:
+        ext = _object(external)
+        _need(set(ext) == {"kind", "executable_sha256", "argv_sha256", "source_file_count",
+                           "source_scope_sha256", "stdout_sha256", "exit_code", "source_snapshot_verified",
+                           "caller_attested_execution", "report_provenance_verified", "isolation"})
+        _need(ext["kind"] == "explicit_trusted_external_executable"
+              and ext["isolation"] == "copied_sources_not_os_sandbox"
+              and all(_digest_field(ext[key]) for key in ("executable_sha256","argv_sha256","source_scope_sha256","stdout_sha256"))
+              and ext["stdout_sha256"] == receipt["report_sha256"] and
+              type(ext["exit_code"]) is int and ext["exit_code"] in (0,1)
+              and ext["source_snapshot_verified"] is True and ext["caller_attested_execution"] is True
+              and ext["report_provenance_verified"] is False
+              and 0 < _int(ext["source_file_count"]) <= 256)
+        _need(inventory is None or inventory == ext["source_file_count"])
+        _need(ext["exit_code"] == 0 or sum(report["counts"].values()) > 0)
+    counts = report["counts"]
+    complete = report.get("status") == "complete_attested"
+    if complete:
+        _need(receipt["decoded_report_complete"] and inventory is not None and inventory > 0
+              and report["scope_attested_by_caller"] is True and counts["unresolved"] == 0
+              and _int(report.get("ambiguous_paths")) == 0
+              and _int(report.get("changed_files_without_scope_evidence")) == 0
+              and _int(report.get("changed_files_without_source_proof")) == 0
+              and _int(report.get("opaque_files")) == 0
+              and 0 < _int(report.get("source_verified_changed_files")) <= inventory)
+    gate = report.get("changed_quality_gate")
+    if gate is not None:
+        gate = _object(gate)
+        budget = gate["max_changed_findings"]
+        minimum = gate["min_clean_changed_percent"]
+        _need(budget is not None or minimum is not None)
+        failures = []
+        if budget is not None:
+            _need(0 <= _int(budget) <= 50_000)
+            if counts["changed"] > budget:
+                failures.append("observed_changed_finding_budget_exceeded")
+        threshold = None if minimum is None else parse_threshold(minimum,name="saved quality threshold",maximum=100)
+        if not complete:
+            failures.append("insufficient_attested_changed_line_evidence")
+        elif threshold is not None:
+            fraction = report["attested_clean_changed_line_fraction"]
+            if 100 * fraction[0] < threshold * fraction[1]:
+                failures.append("attested_clean_changed_line_percent_below_minimum")
+        _need(gate["complete"] is complete and gate["failures"] == failures
+              and gate["status"] == ("fail" if failures else "pass"))
+
+
 def _quality_validate(report: dict) -> None:
     """Validate saved quality fields actually consumed by the human view."""
     _need(report.get("status") in ("complete_attested", "inconclusive", "no_changed_lines"))
@@ -124,6 +206,7 @@ def _quality_validate(report: dict) -> None:
             _need(gate["complete"] and not gate["failures"] and fraction is not None
                   and (max_count is None or counts["changed"] <= max_count)
                   and (threshold is None or 100 * fraction[0] >= threshold * fraction[1]))
+    _validate_custom_receipt(report)
     receipt = report.get("checker_receipt")
     if receipt is not None:
         receipt = _object(receipt)

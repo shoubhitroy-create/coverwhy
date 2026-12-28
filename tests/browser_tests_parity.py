@@ -226,6 +226,18 @@ def main():
                              ("opposed outcomes", suite(case("a", "<skipped/>", attrs='classname="c" status="failed"'))),
                              ("malformed skip", suite(case("a"), ' skipped="bad"'))):
             check_two("outcome integrity: " + label, good, other.encode())
+        for previous, current in ((failure("same"), failure("same", kind="error")),
+                                  (failure("same", kind="error"), failure("same"))):
+            old, new = [suite(case("one", body)).encode() for body in (previous, current)]
+            evidence = check_two("failure kind without message change", old, new)["ok"]
+            assert evidence["counts"]["still_failing"] == 1 and evidence["status"] == "caution"
+            assert "between failure and error" in evidence["headline"]
+        old = suite(case("one")).encode()
+        for new in (suite(case("other")).encode(), suite("").encode(),
+                    suite(case("one", attrs="")).encode()):
+            evidence = check_two("no exact test identity", old, new)["ok"]
+            assert evidence["matched"] == 0 and evidence["matching_reliable"] is False
+
         # Representative PHPUnit/ParaTest reports. The leading anonymous frame
         # stays in the key, while the class suite and case attrs prove identity.
         def php_run(outcome="", *, wrapper="", cls=r"Shop\CartTest", classname="Shop.CartTest",

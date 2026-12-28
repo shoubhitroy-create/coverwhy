@@ -479,7 +479,8 @@ def _dependents_with_older_copy(base: _Loader, candidate: _Loader, names: frozen
     copies that such a dependent loads, so an unrelated added or removed package is not a decrease.
     """
     left, right = base.snapshot.requirements, candidate.snapshot.requirements
-    pending = [(path, path, names) for path in left.keys() & right.keys()]
+    pending: list[tuple[str, str, Optional[frozenset[str]]]] = [
+        (path, path, names) for path in left.keys() & right.keys()]
     pending += [(base.target(p), candidate.target(p), None) for p in left.keys() & right.keys()
                 if base.target(p) != candidate.target(p)]
     seen: set[tuple[str, str]] = set()
@@ -552,7 +553,8 @@ def _hidden_decreases(base: Snapshot, candidate: Snapshot) -> tuple[int, int]:
 
 def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
             policy: Optional[dict[str, Any]], possible_move_groups: int,
-            hidden: tuple[int, int] = (0, 0)) -> Optional[dict[str, Any]]:
+            hidden: tuple[int, int] = (0, 0),
+            source_possible_move_groups: int = 0) -> Optional[dict[str, Any]]:
     if policy is None:
         return None
     if not isinstance(policy, dict) or set(policy) - _POLICY_FIELDS:
@@ -580,6 +582,7 @@ def _policy(rows: list[dict[str, Any]], counts: dict[str, int], format: str,
             status = (
                 "violated" if any(r["source_change"] in different or r["integrity_change"] in different
                                  or r["link_changed"] for r in paired)
+                else "inconclusive" if not paired or source_possible_move_groups
                 else "inconclusive" if any(r["source_change"] == "not_recorded"
                                           or r["integrity_change"] == "not_recorded" for r in paired)
                 else "satisfied"
@@ -612,6 +615,9 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
     aliases = {name: f"package-{n}" for n, name in enumerate(sorted(names), 1)}
     removed_by_name: dict[str, int] = {}
     added_by_name: dict[str, int] = {}
+    # Source integrity applies to all recorded locations, including workspace definitions.
+    removed_source_names: set[str] = set()
+    added_source_names: set[str] = set()
     counts = dict.fromkeys(_STATUSES, 0)
     location_counts = {"installed_or_pinned": dict.fromkeys(_STATUSES, 0),
                        "workspace_definitions": dict.fromkeys(_STATUSES, 0)}
@@ -631,10 +637,14 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
         # Do not match relocated installs. A same actual package with unmatched
         # locations on both sides can conceal an ordering decrease. A pure
         # addition/removal of different identities is not such an ambiguity.
-        if status == "removed" and left is not None and left.location != "workspace_entry":
-            removed_by_name[left.actual_name] = removed_by_name.get(left.actual_name, 0) + 1
-        if status == "added" and right is not None and right.location != "workspace_entry":
-            added_by_name[right.actual_name] = added_by_name.get(right.actual_name, 0) + 1
+        if status == "removed" and left is not None:
+            removed_source_names.add(left.actual_name)
+            if left.location != "workspace_entry":
+                removed_by_name[left.actual_name] = removed_by_name.get(left.actual_name, 0) + 1
+        if status == "added" and right is not None:
+            added_source_names.add(right.actual_name)
+            if right.location != "workspace_entry":
+                added_by_name[right.actual_name] = added_by_name.get(right.actual_name, 0) + 1
         bucket = "workspace_definitions" if current.location == "workspace_entry" else "installed_or_pinned"
         location_counts[bucket][status] += 1
         paired = left is not None and right is not None
@@ -718,11 +728,13 @@ def compare_snapshots(base: Snapshot, candidate: Snapshot, *, policy: Optional[d
         "changes": [r for r in rows if r["status"] != "unchanged" or r["metadata_changed"]],
         "duplicate_installations": duplicates, "root_declaration_changes": declarations,
         "possible_location_move_groups": possible_moves,
-        "policy": _policy(rows, counts, format, policy, len(possible_moves), hidden),
+        "policy": _policy(rows, counts, format, policy, len(possible_moves), hidden,
+                          len(removed_source_names & added_source_names)),
         "limits": [
             "Recorded locations and workspace definitions, not verified installed packages. A moved location may be added and removed.",
             "Ordering uses a numeric version subset; uncomparable changes are not upgrades or downgrades.",
             "Root declarations do not establish the transitive dependency graph; Python pins have unknown directness.",
+            "Source checks need paired records and cannot certify possible moves of recorded package identities, including workspace definitions.",
             "Source and integrity changes describe recorded fields, not trust, vulnerabilities or exploitability.",
             "Same actual package names at unmatched install locations can conceal downgrades; no move is inferred.",
             "Opt-in package names and supported version strings may be private; review before sharing."

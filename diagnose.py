@@ -112,7 +112,8 @@ def _coverage_headline(x, n, y, m, unit, pct, files_differ, counts_differ):
         return "unchanged", "Total coverage did not change, but the list of measured files did."
     if counts_differ:
         return "unchanged", "Total coverage did not change, but counts within files did."
-    return "unchanged", f"Coverage did not change ({after_pct})."
+    subject = "Coverage counts" if unit in ("executable lines", "lines") else "Coverage"
+    return "unchanged", f"{subject} did not change ({after_pct})."
 
 
 def _case_name(row) -> str:
@@ -361,7 +362,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
         facts += test_facts
         checks += test_checks
         if changed and not rows and (x, n) == (y, m) and not scope_changed and not uncertain:
-            code, headline = "tests_changed_only", "Coverage did not change, but test results did."
+            subject = "Coverage counts" if unit in ("executable lines", "lines") else "Coverage"
+            code, headline = "tests_changed_only", f"{subject} did not change, but test results did."
         if sentences:
             headline = " ".join([headline] + sentences)
         limits += (" Test results are shown alongside coverage; they do not show what caused any "
@@ -378,6 +380,8 @@ def diagnose(report: dict, test_report: Optional[dict] = None) -> dict:
     else:
         severity = "neutral"
 
+    if unit in ("executable lines", "lines") and (x, n) == (y, m) and not rows and not uncertain:
+        checks.append("Check the line reports to see whether the same lines ran. Equal counts alone cannot establish that.")
     return {
         "version": 1,
         "code": code,

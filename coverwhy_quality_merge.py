@@ -122,8 +122,28 @@ def merge_changed_quality(shards: Sequence[QualityShard], patch: bytes, *,
         revisions.add(shard.source_revision)
         total_bytes += len(shard.data)
         _need(total_bytes <= MAX_TOTAL_BYTES)
-        parse_report = parse_more_saved_quality if shard.format in EXTRA_FORMATS else parse_saved_quality
-        report = parse_report(shard.data, shard.format)
+        custom_receipt = None
+        if shard.format == "custom-json":
+            from coverwhy_custom_quality import decode_custom_quality
+            _need(root is None and not normalize_separators)
+            decoded = decode_custom_quality(shard.data)
+            report = decoded.report
+            _need(report.version == shard.producer_version)
+            _need(decoded.source_revision is None or decoded.source_revision == shard.source_revision)
+            _need(decoded.configuration_sha256 is None or decoded.configuration_sha256 == shard.configuration_sha256)
+            embedded_inventory = None if report.inventory is None else {path for _, path in report.inventory}
+            _need(scope is None or scope == embedded_inventory)
+            if shard.scope_complete:
+                _need(decoded.source_revision is not None and decoded.configuration_sha256 is not None
+                      and scope is not None and scope == embedded_inventory)
+            custom_receipt = {"source_revision": decoded.source_revision,
+                              "configuration_sha256": decoded.configuration_sha256,
+                              "declared_inventory_files": None if embedded_inventory is None else len(embedded_inventory),
+                              "decoded_report_complete": report.complete,
+                              "report_provenance_verified": False}
+        else:
+            parse_report = parse_more_saved_quality if shard.format in EXTRA_FORMATS else parse_saved_quality
+            report = parse_report(shard.data, shard.format)
         total_findings += len(report.findings)
         _need(total_findings <= MAX_FINDINGS)
         producer = report.producer.casefold()
@@ -167,6 +187,8 @@ def merge_changed_quality(shards: Sequence[QualityShard], patch: bytes, *,
         receipts.append(dict(report=idx, sha256=shard.report_sha256, group=group,
                              attested_scope_files=len(scope) if scope is not None else None,
                              scope_accepted=valid_scope, finding_count=len(report.findings)))
+        if custom_receipt is not None:
+            receipts[-1]["embedded_custom_receipt"] = custom_receipt
         for finding in report.findings:
             path = mapped[finding.source]
             identity = _identity(finding, path)

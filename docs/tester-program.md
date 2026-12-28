@@ -48,6 +48,8 @@ CoverWhy is looking for honest technical feedback from developers willing to try
 
 4. **Compare the explanation with your native tool.** Check covered and measured counts as well as rounded percentages. Did the measured scope change? Did the result help you decide what to check next? LCOV and Cobertura support line coverage, not branch totals. Upgrade from v0.7.0 for Cobertura gates: duplicate relative filenames under distinct source roots could have overstated coverage. v0.7.1 distinguishes files when the report provides enough evidence and fails affected threshold checks when necessary evidence is missing. v0.7.2 also marks incomplete LCOV line evidence and fails affected coverage thresholds when the report declares missing measured lines. An advisory comparison retains the observed counts. See [the v0.7.2 release notes](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.7.2) and [the v0.7.1 upgrade notes](../CHANGELOG.md#071---2026-12-26). The trial command is advisory; it does not replace your existing CI gate or prove why a test or file is missing.
 
+   **Known limitation in published v0.7.2:** with ambiguous same-named files under multiple Cobertura source roots, contradictory report totals can be masked and a coverage threshold can pass incorrectly. Retain your native coverage gate and corroborate CoverWhy’s advisory result with the native reports. See [the pending stable correction](https://github.com/shoubhitroy-create/coverwhy/pull/80).
+
 ## Reporting Bugs or Feedback
 
 If you want to share feedback, open an issue via [**Bug report**](https://github.com/shoubhitroy-create/coverwhy/issues/new/choose) or post in [**Discussions**](https://github.com/shoubhitroy-create/coverwhy/discussions) with:

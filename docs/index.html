@@ -488,7 +488,7 @@ function coverageHeadline(x,n,y,m,unit,afterPct,filesDiffer,countsDiffer){
   }
   if(filesDiffer)return ["unchanged","Total coverage did not change, but the list of measured files did."];
   if(countsDiffer)return ["unchanged","Total coverage did not change, but counts within files did."];
-  return ["unchanged","Coverage did not change ("+afterPct+")."];
+  return ["unchanged",((unit==="executable lines"||unit==="lines")?"Coverage counts":"Coverage")+" did not change ("+afterPct+")."];
 }
 
 // Must match the conservative line-evidence policy in diagnose.py.
@@ -547,6 +547,8 @@ function diagnose(report){
   if(report.branch_data_ignored)limits+=" Branch coverage is not counted.";
   limits+=" Test results were not compared.";
   const severity=uncertain?"caution":code==="coverage_down"&&!scopeChanged?"worse":scopeChanged?"caution":code==="coverage_up"?"better":"neutral";
+  if((unit==="executable lines"||unit==="lines")&&x===y&&n===m&&!rows.length&&!uncertain)
+    checks.push("Check the line reports to see whether the same lines ran. Equal counts alone cannot establish that.");
   return {version:1,code,severity,headline:cleanText(headline),facts:facts.map(cleanText),checks:checks.map(cleanText),limits};
 }
 // One visible next step for the reader. Page only: diagnose() above stays identical to diagnose.py.
@@ -560,6 +562,8 @@ function nextStep(r,d){
   if(n!==m||both.some(f=>f.before[1]!==f.after[1]))return "Check that both runs used the same tests, settings and tool versions. If they did, open “Show files and packages” to see which files changed size.";
   if(y<x||both.some(f=>f.after[0]<f.before[0]))return "Open “Show files and packages” and look at the files with fewer covered "+unit+". Was a test removed, skipped or changed?";
   if(d.code==="coverage_up")return "Open “Show files and packages” and check that the newly covered files are the ones you meant to test.";
+  if(unit==="executable lines"||unit==="lines")
+    return "The counts match, but that does not show the same lines ran. Check the line reports if you need to confirm.";
   return "The counts match, so there is nothing to fix here. If you expected a change, check that you chose the right two reports.";
 }
 const SEVERITY_LABELS={neutral:"Neutral · counts only",caution:"Caution · check before trusting the percentage",worse:"Worse · less is covered",better:"Better · more is covered"};
@@ -2782,7 +2786,7 @@ function compareRuns(older,newer){
   const lists={newly_failing:[],fixed:[],still_failing:[],message_changed:[],newly_skipped:[],no_longer_skipped:[],missing:[],added:[],ambiguous:[],unknown:[]};
   const regressed=[],absent=[],fresh=[];
   const newErrors=new Map();
-  let matched=0,addedFailing=0,ambiguousWorse=0,ambiguousChanged=0,ambiguousMissing=0,unknownFailing=0,missingRan=0,timed=0;
+  let matched=0,addedFailing=0,ambiguousWorse=0,ambiguousChanged=0,ambiguousMissing=0,unknownFailing=0,missingRan=0,timed=0,kindChanges=0;
   for(const id of [...right.keys(),...[...left.keys()].filter(k=>!right.has(k))]){
     const a=left.get(id)||[],b=right.get(id)||[],before=a.map(i=>older.cases[i]),after=b.map(i=>newer.cases[i]);
     const key=(after[0]||before[0]).key;
@@ -2817,6 +2821,7 @@ function compareRuns(older,newer){
     }
     else if(isFail(x.status)&&isFail(y.status)){
       lists.still_failing.push(row);
+      kindChanges+=x.status!==y.status;
       if(oldSign&&newSign&&signKey(oldSign)!==signKey(newSign))lists.message_changed.push({...row,
         error_before:signTitle(oldSign)+(signTitle(oldSign)===signTitle(newSign)?" (the difference is in a part that is not shown)":"")});
     }else if(isFail(x.status)&&y.status==="passed")lists.fixed.push(row);
@@ -2830,7 +2835,7 @@ function compareRuns(older,newer){
   const vanished=byCount(tally(older.cases.map(c=>groupOf(c.key)))).filter(([name])=>!placesAfter.has(name))
     .map(([name,tests])=>({name,tests}));
   const n=Object.fromEntries(Object.entries(lists).map(([k,rows])=>[k,rows.length]));
-  const smaller=Math.min(left.size,right.size),unreliable=smaller>=2&&2*matched<smaller;
+  const smaller=Math.min(left.size,right.size),unreliable=!matched||2*matched<smaller;
   const failingBefore=beforeCounts.failed+beforeCounts.errors,failingAfter=afterCounts.failed+afterCounts.errors;
   const ranBefore=beforeCounts.passed+failingBefore,ranAfter=afterCounts.passed+failingAfter;
   const integrity=[["older",older],["newer",newer]].flatMap(([run,data])=>completeness(data).notes.map(note=>({run,...note})));
@@ -2843,7 +2848,7 @@ function compareRuns(older,newer){
   if(same)say.push("Both runs are the same report, so there is nothing to compare.");
   else if(!afterCounts.tests||!beforeCounts.tests)say.push("The "+(afterCounts.tests?"older":"newer")+" report contains no tests.");
   else{
-    if(unreliable)say.push(matched?"Only "+matched+" of "+smaller+" tests could be matched between the two reports, so the test changes are not reliable."
+    if(unreliable&&!(smaller===1&&n.ambiguous))say.push(matched?"Only "+matched+" of "+smaller+" tests could be matched between the two reports, so the test changes are not reliable."
       :"No test could be matched between the two reports, so test changes cannot be judged.");
     if(n.newly_failing){
       const count=n.newly_failing,first=Math.max(0,...newErrors.values());
@@ -2869,6 +2874,7 @@ function compareRuns(older,newer){
     if(n.no_longer_skipped)say.push(tN(n.no_longer_skipped,"test")+" "+isAre(n.no_longer_skipped)+" no longer skipped.");
     if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
     if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with different error text.");
+    if(kindChanges)say.push(tN(kindChanges,"test")+" switched between failure and error.");
     if(!say.length){
       if(n.added)say.push(tN(n.added,"test")+" "+(n.added===1?"is":"are")+" listed only in the newer report.");
       const both=n.still_failing;
@@ -2882,7 +2888,7 @@ function compareRuns(older,newer){
   if(noted(["missing_tests","missing_failures"]))say.push("A report's own totals are higher than its list of tests.");
   if(noted(["suite_error","crash_output"]))say.push("A report contains an error or a crash outside its tests.");
   const status=n.newly_failing||addedFailing||ambiguousWorse||unknownFailing?"worse":
-    outcomeUncertain||unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||!afterCounts.tests||!beforeCounts.tests||
+    outcomeUncertain||unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||kindChanges||!afterCounts.tests||!beforeCounts.tests||
       noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
   const steps=[];
   if(unreliable)steps.push("Make both runs with the same test tool, settings and folder names, so that tests keep their names.");

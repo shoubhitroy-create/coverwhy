@@ -39,9 +39,11 @@ CoverWhy can explain one failing test report and review changed-line evidence. T
 - Explicit candidate-only and two-report changed-line gates, native local Git patch scopes, compatible same-scope line shards, conservative missing evidence, and separate branch-outcome metrics.
 - Saved quality diagnostics from supported producer dialects, explicit per-tool scope receipts, safe report projections and opt-in local checker execution. See [the parity and migration review](docs/diff-cover-parity-review.md) for supported routes and intentional differences.
 - Safe bounded multi-output files, typed policy inputs, explicit non-applicable decisions, and local source identity checks. None of these establish report provenance or authorize publication automatically.
+- [Custom checker reports](docs/custom-checker-preview.md): external neutral JSON diagnostics, declarative advisory mappings, and explicitly opted-in, digest-pinned trusted checker execution on supported POSIX systems. Arbitrary repository plugins are not automatically imported or run; trusted execution is not an OS sandbox.
 
 ### Fixed
 - The strict comparison ended with a traceback and exit 1 for reports in a multi-byte encoding such as Shift_JIS. It now exits 2, like other unreadable reports.
+- Wider diagnostics avoid unsupported favorable conclusions: npm source assurance requires comparable direct records without ambiguous moves; changed or unresolved response-header references and incomplete OpenAPI request-body evidence require review; zero candidate benchmark times do not imply speedups. CI text summaries include recorded step states, including timeouts and skipped steps when detailed rows are capped.
 
 ### Changed
 - The page opens with test reports; the coverage view is at `#coverage`.

@@ -541,6 +541,27 @@ def _compare_params(report: _Report, left: Document, right: Document, a_path: di
                 _compare_schema(report, left, right, x.get("schema"), y.get("schema"), "request", op, loc)
 
 
+def _validate_optional_media_schema(report: _Report, doc: Document, media: dict[str, Any],
+                                    op: tuple[str, str]) -> None:
+    """Withhold simple additive classification for unresolved schema evidence.
+
+    Schema is optional on an OpenAPI Media Type Object. If present, traverse
+    only the supported simple-schema positions, within the existing budget.
+    A missing schema is not malformed content and does not turn an explicitly
+    optional request body into a requirement.
+    """
+    def validate(raw: Any, trail: tuple[str, ...], depth: int) -> None:
+        if depth > MAX_REF_DEPTH or not report.consume(op):
+            raise _Unknown("media schema traversal limit")
+        shape = _shape(doc, raw, trail)
+        for child in shape.fields.values():
+            validate(child, shape.trail, depth + 1)
+        if "array" in shape.types:
+            validate(shape.items, shape.trail, depth + 1)
+    if "schema" in media:
+        validate(media["schema"], (), 0)
+
+
 def _content(report: _Report, left: Document, right: Document, a: Any, b: Any, direction: str,
              op: tuple[str, str], loc: tuple[str, ...]) -> None:
     try:
@@ -554,6 +575,13 @@ def _content(report: _Report, left: Document, right: Document, a: Any, b: Any, d
             return
         target = (*loc, "media", media)
         if media not in x:
+            if direction == "request":
+                try:
+                    _validate_optional_media_schema(report, right, _object(y[media]), op)
+                except _Unknown as exc:
+                    report.emit("inconclusive", "request_media_unknown",
+                                str(exc) + "; new media declaration unverified.", op, target)
+                    continue
             report.emit("additive" if direction == "request" else "inconclusive",
                         direction + "_media_added", "New documented media type; negotiation behavior is not verified.", op, target)
         elif media not in y:
@@ -582,15 +610,34 @@ def _request_body(report: _Report, left: Document, right: Document, a: dict[str,
         for node in (x, y):
             if node is not None and type(node.get("required", False)) is not bool:
                 raise _Unknown("invalid request-body requiredness")
+            if node is not None:
+                content = _object(node.get("content"))
+                if (not content or any(not isinstance(item, dict) or "$ref" in item
+                                       for item in content.values())
+                        or any(not re.fullmatch(r"[!#$%&'\*+.^_`|~0-9A-Za-z-]+/[!#$%&'\*+.^_`|~0-9A-Za-z-]+",
+                                                name.partition(";")[0].strip()) for name in content)):
+                    raise _Unknown("invalid or empty request-body content")
     except _Unknown as exc:
         report.emit("inconclusive", "request_body_unknown", str(exc) + "; request body unverified.", op, loc)
         return
     if x is None and y is None:
         return
     if x is None:
-        required = y.get("required", False) if y else False
+        assert y is not None
+        required = y.get("required", False)
+        if not required:
+            try:
+                for media in y["content"].values():
+                    if not report.consume(op):
+                        raise _Unknown("request-body media work limit")
+                    _validate_optional_media_schema(report, right, media, op)
+            except _Unknown as exc:
+                report.emit("inconclusive", "request_body_unknown",
+                            str(exc) + "; new optional request body unverified.", op, loc)
+                return
         report.emit("breaking_candidate" if required else "additive", "request_body_added",
-                    "New required request body." if required else "New optional request body.", op, loc)
+                    "New required request body." if required else
+                    "New optional documented request body; negotiation behavior unverified.", op, loc)
     elif y is None:
         report.emit("inconclusive", "request_body_removed", "Documented request body removed; handling unverified.", op, loc)
     else:
@@ -599,6 +646,61 @@ def _request_body(report: _Report, left: Document, right: Document, a: dict[str,
             report.emit("breaking_candidate" if required else "additive", "request_body_required_changed",
                         "Request body became required." if required else "Request body became optional.", op, loc)
         _content(report, left, right, x.get("content"), y.get("content"), "request", op, loc)
+
+
+def _header_schema_changed(report: _Report, left: Document, right: Document, old: Any, new: Any,
+                           op: tuple[str, str], a_trail: tuple[str, ...] = (),
+                           b_trail: tuple[str, ...] = (), depth: int = 0) -> bool:
+    """Compare supported simple effective schema evidence without declaring
+    compatibility of HTTP header serialization or arbitrary JSON Schema.
+    """
+    if depth > MAX_REF_DEPTH or not report.consume(op):
+        raise _Unknown("header schema traversal limit")
+    a, b = _shape(left, old, a_trail), _shape(right, new, b_trail)
+    if (a.types, a.enum, a.required, a.open_object, a.deprecated, a.fields.keys()) != (
+        b.types, b.enum, b.required, b.open_object, b.deprecated, b.fields.keys()
+    ):
+        return True
+    for name in sorted(a.fields):
+        if _header_schema_changed(report, left, right, a.fields[name], b.fields[name], op,
+                                  a.trail, b.trail, depth + 1):
+            return True
+    return "array" in a.types and _header_schema_changed(
+        report, left, right, a.items, b.items, op, a.trail, b.trail, depth + 1)
+
+
+def _shared_response_headers_changed(report: _Report, left: Document, right: Document,
+                                     raw: Any, op: tuple[str, str]) -> bool:
+    """Same saved header map can reference diverging component declarations."""
+    headers = _object(raw)
+    if len({name.lower() for name in headers}) != len(headers):
+        raise _Unknown("ambiguous response header names")
+    for name, header in headers.items():
+        if name.lower() == "content-type":
+            continue  # OpenAPI Response Object explicitly ignores this header.
+        if not report.consume(op):
+            raise _Unknown("response header work limit")
+        old, new = left.resolve(header, "headers")[0], right.resolve(header, "headers")[0]
+        if old != new:
+            return True
+        # Identical Header Objects may themselves contain schema references.
+        # Compare only simple effective schemas, using one shared global
+        # work budget and the established fail-closed local reference resolver.
+        if (("schema" in old) == ("content" in old) or "name" in old or "in" in old
+                or type(old.get("required", False)) is not bool
+                or type(new.get("required", False)) is not bool):
+            raise _Unknown("invalid or unsupported header representation")
+        if "schema" in old:
+            old_schema, new_schema = old["schema"], new["schema"]
+        else:
+            old_media, new_media = _object(old["content"]), _object(new["content"])
+            if len(old_media) != 1 or len(new_media) != 1:
+                raise _Unknown("invalid header content declaration")
+            old_schema = _object(next(iter(old_media.values()))).get("schema")
+            new_schema = _object(next(iter(new_media.values()))).get("schema")
+        if _header_schema_changed(report, left, right, old_schema, new_schema, op):
+            return True
+    return False
 
 
 def _responses(report: _Report, left: Document, right: Document, a: dict[str, Any], b: dict[str, Any],
@@ -627,6 +729,18 @@ def _responses(report: _Report, left: Document, right: Document, a: dict[str, An
                 p, q = left.resolve(x[code], "responses")[0], right.resolve(y[code], "responses")[0]
                 if p.get("headers") != q.get("headers") or p.get("links") != q.get("links"):
                     report.emit("inconclusive", "response_metadata_changed", "Response headers or links changed; review.", op, loc)
+                # Even when links changed, an otherwise identical header map
+                # must not hide changed effective component declarations.
+                if "headers" in p and p.get("headers") == q.get("headers"):
+                    try:
+                        if _shared_response_headers_changed(report, left, right, p["headers"], op):
+                            report.emit("inconclusive", "response_header_target_changed",
+                                        "Referenced header declaration changed; review consumers.", op, loc)
+                    except _Unknown as exc:
+                        report.emit("inconclusive", "response_header_unknown",
+                                    str(exc) + "; response header unverified.", op, loc)
+                # Header uncertainty must not hide independent response body
+                # findings (e.g. a removed required response field).
                 _content(report, left, right, p.get("content", {}), q.get("content", {}), "response", op, loc)
             except _Unknown as exc:
                 report.emit("inconclusive", "response_unknown", str(exc) + "; response unverified.", op, loc)

@@ -643,6 +643,16 @@ with sync_playwright() as w:
             seen.add(wanted["code"])
     assert seen == {"pct_up_no_more_covered", "pct_down_no_fewer_covered", "coverage_up",
                     "coverage_down", "unchanged"}, seen
+    # Equal measured counts can hide a swap of covered line identities.
+    data = ["SF:swap.py\nDA:1,1\nDA:2,0\nend_of_record\n",
+            "SF:swap.py\nDA:1,0\nDA:2,1\nend_of_record\n"]
+    wanted = diagnose.diagnose(coverwhy.compare(*[coverwhy.parse_profile(x) for x in data]))
+    assert "Coverage counts did not change" in wanted["headline"]
+    assert any("same lines" in text for text in wanted["checks"])
+    assert p.evaluate("d => diagnose(compareProfiles(...d.map(x => parseProfile(x))))", data) == wanted
+    step = p.evaluate("d => { const r=compareProfiles(...d.map(x => parseProfile(x))); return nextStep(r,diagnose(r)); }", data)
+    assert "does not show the same lines ran" in step and "nothing to fix" not in step
+
     # Rounding never hides a change or fakes 0% / 100%
     for pair in ([(99999, 100000), (100000, 100000)], [(0, 100000), (1, 100000)], [(1, 3), (33333, 100000)]):
         data = [go_text([("a", c, n)]) for c, n in pair]

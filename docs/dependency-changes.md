@@ -82,9 +82,12 @@ changes remain an addition and removal, not an inferred correspondence.
 Unrelated package additions/removals do not establish a version downgrade.
 `--deny-source-changes`
 checks paired npm records for changes to recorded sources, hashes or link
-markers; absent recorded fields make that check inconclusive, and Python
-cannot evaluate it. New and removed entries are a different comparison and
-are not checked against previous source/hash fields. Policy evaluation is
+markers. Missing recorded fields, no comparable pairs, or unmatched locations
+on both sides with the same recorded actual package name (including workspace
+definitions) make that check inconclusive unless a paired record already
+shows a violation. No move is inferred. Python cannot evaluate this check.
+Unrelated new and removed entries are a different comparison and are not
+checked against previous source/hash fields. Policy evaluation is
 always advisory and runs only on supported, completely parsed inputs. The
 command exits 0 on a completed report regardless of policy or version changes
 and 2 on input/argument errors. It is not a default CI gate and cannot assert

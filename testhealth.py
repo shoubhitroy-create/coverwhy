@@ -395,6 +395,9 @@ class TimingPolicy:
             if type(value) is not int or not 0 <= value <= 10**22 - 1:
                 raise ReportError("timing policy requires bounded nonnegative fixed-point integers")
 
+    def eligible(self, baseline: int) -> bool:
+        return baseline > 0 and baseline >= self.min_base
+
 
 def _key_json(key: Identity) -> dict:
     suites, classname, file, name = key
@@ -512,7 +515,7 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
     changes: list[dict] = []
     timings: list[dict] = []
     counts: Counter[str] = Counter()
-    matched = timing_measured = timing_unknown = 0
+    matched = timing_measured = timing_unknown = timing_eligible = 0
     for key in sorted(left.keys() | right.keys()):
         b, h = left.get(key, []), right.get(key, [])
         identity = _key_json(key)
@@ -543,9 +546,11 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
             timing_unknown += 1
             continue
         timing_measured += 1
+        if not timing.eligible(x.duration):
+            continue
+        timing_eligible += 1
         delta = y.duration - x.duration
-        if (delta and x.duration > 0 and x.duration >= timing.min_base
-                and abs(delta) >= timing.min_change
+        if (delta and abs(delta) >= timing.min_change
                 and abs(delta) * 100 * SCALE >= x.duration * timing.change_pct):
             timings.append({"identity": identity, "category": "slower" if delta > 0 else "faster",
                             "base_seconds": _decimal(x.duration), "head_seconds": _decimal(y.duration),
@@ -601,6 +606,7 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
                               "min_change_seconds": _decimal(timing.min_change),
                               "min_change_pct": _decimal(timing.change_pct)},
                    "matched_passing_with_durations": timing_measured,
+                   "eligible_matched_passing": timing_eligible,
                    "matched_passing_missing_duration": timing_unknown,
                    "changes": timings}
     }
@@ -618,6 +624,8 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
             reasons.append("missing durations for matched passing tests")
         if not report["timing"]["matched_passing_with_durations"]:
             reasons.append("no measured matched passing tests")
+        elif not report["timing"].get("eligible_matched_passing"):
+            reasons.append("no verified positive baseline duration meeting the timing minimum")
     hidden = []
     if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
         hidden.append("a previously passing record is absent and a new record fails in the same "
@@ -671,7 +679,8 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
     lines.append("Timing: single reported observations; no statistical or causal claim." +
                  ("" if report["scope"]["timing_comparable_asserted"] else " Timing comparability unverified."))
     lines.append(f"Matched passing durations: {report['timing']['matched_passing_with_durations']}; "
-                 f"missing: {report['timing']['matched_passing_missing_duration']}")
+                 f"missing: {report['timing']['matched_passing_missing_duration']}; "
+                 f"eligible positive baselines: {report['timing']['eligible_matched_passing']}")
     for row in report["timing"]["changes"]:
         lines.append("  " + json.dumps(row, ensure_ascii=True, sort_keys=True))
     lines += [f"Decision ({code}): {m}" for m in messages]

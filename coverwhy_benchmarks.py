@@ -666,6 +666,9 @@ def compare(before: Snapshot, after: Snapshot, threshold_percent: Decimal,
             issue = "unavailable_google_thread_count"
         elif first.seconds == 0:
             issue = "zero_baseline_percentage_undefined"
+        elif second.seconds == 0:
+            # The saved result cannot distinguish a sub-resolution measurement.
+            issue = "zero_candidate_duration_unverified"
         if issue:
             unavailable.append({**common, "reason": issue, "before": _entry(first, show_names),
                                 "after": _entry(second, show_names)})

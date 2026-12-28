@@ -5,6 +5,7 @@ import bisect
 import html
 from collections import Counter, defaultdict
 from fractions import Fraction
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -265,6 +266,57 @@ def compare_changed_quality(report: Report, patch: bytes, *, source_root: Option
     return result
 
 
+def review_custom_quality(data: bytes, patch: bytes, *, source_root: Optional[Path],
+                          mapping: Optional[bytes] = None,
+                          analyzed_files: Optional[bytes] = None,
+                          attest_complete_scope: bool = False,
+                          max_changed_findings: Optional[int] = None,
+                          min_clean_changed_percent: Optional[str] = None,
+                          show_identifiers: bool = False,
+                          executed_paths: Optional[set[str]] = None) -> dict[str, Any]:
+    """Canonical neutral diagnostics; mapping is always advisory.
+
+    Caller-supplied inventory never replaces an absent or contradictory
+    embedded inventory. Execution over a selected copy does not certify
+    whole-project analysis, revision claims, or the checker's honesty.
+    """
+    from coverwhy_custom_quality import decode_custom_quality
+    raw = data
+    mapping_sha = None
+    if mapping is not None:
+        from coverwhy_checker_mapping import map_checker_report
+        data = map_checker_report(raw, mapping)
+        mapping_sha = sha256(mapping).hexdigest()
+    decoded = decode_custom_quality(data)
+    report = decoded.report
+    inventory = None if report.inventory is None else {path for _, path in report.inventory}
+    if analyzed_files is not None:
+        _require(inventory is not None and _manifest(analyzed_files, False) == inventory)
+    if mapping is not None:
+        # The mapper cannot assert an analyzed scope or source provenance.
+        _require(not report.complete and decoded.source_revision is None and decoded.configuration_sha256 is None)
+    if executed_paths is not None:
+        _require(all(path in executed_paths for _, path in (f.source for f in report.findings)))
+        _require(inventory is None or inventory == executed_paths)
+    result = compare_changed_quality(report, patch, source_root=source_root,
+        analyzed_files=analyzed_files, attest_complete_scope=attest_complete_scope,
+        max_changed_findings=max_changed_findings, min_clean_changed_percent=min_clean_changed_percent,
+        show_identifiers=show_identifiers)
+    result["report_provenance_verified"] = False
+    result["custom_report_receipt"] = {
+        "schema": "coverwhy-custom-quality-receipt-v1",
+        "report_sha256": sha256(raw).hexdigest(),
+        "neutral_report_sha256": sha256(data).hexdigest(),
+        "mapping_sha256": mapping_sha,
+        "source_revision": decoded.source_revision,
+        "configuration_sha256": decoded.configuration_sha256,
+        "declared_inventory_files": None if inventory is None else len(inventory),
+        "decoded_report_complete": report.complete,
+        "report_provenance_verified": False,
+    }
+    return result
+
+
 def render_quality_output(result: dict[str, Any], output_format: str) -> str:
     """Project our bounded generated report; JSON remains complete machine evidence."""
     if output_format == "json":
@@ -301,8 +353,17 @@ def render_quality_output(result: dict[str, Any], output_format: str) -> str:
     omitted = result["omitted_rows"] + len(result["rows"]) - len(visible)
     if omitted:
         lines.append(f"- {omitted} further findings omitted; use JSON for the recorded evidence.")
+    custom = result.get("custom_report_receipt")
+    if isinstance(custom, dict):
+        if custom.get("mapping_sha256") is not None:
+            lines.extend(["", "Declarative mapped diagnostics: advisory only; complete analysis is not established."])
+        else:
+            lines.extend(["", "Neutral custom diagnostics: revision/configuration and scope are caller assertions, not independently verified provenance."])
+    external = result.get("external_execution_receipt")
     receipt = result.get("checker_receipt")
-    if isinstance(receipt, dict) and receipt.get("tool") in ("ruff", "pyflakes", "flake8", "pycodestyle") and type(receipt.get("source_files")) is int:
+    if isinstance(external, dict) and type(external.get("exit_code")) is int:
+        lines.extend(["", f"Saved receipt records explicit caller-trusted external execution against selected copied sources (exit {external['exit_code']}). This is not an operating-system sandbox or independent report provenance."])
+    elif isinstance(receipt, dict) and receipt.get("tool") in ("ruff", "pyflakes", "flake8", "pycodestyle") and type(receipt.get("source_files")) is int:
         lines.extend(["", f"Fixed {receipt['tool']} checker ran on {receipt['source_files']} selected copied files. Scope is limited to the recorded fixed rules; the runner does not certify the entire project."])
     else:
         lines.extend(["", "This is a saved-report projection, not a historical claim or proof of complete analysis. No checker was run."])
@@ -324,27 +385,39 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = EvidenceArgumentParser(description=__doc__)
     parser.add_argument("report", help="saved checker report (explicit format for new adapters)")
     parser.add_argument("patch", help="saved Git patch")
-    parser.add_argument("--format", choices=FORMATS + ADAPTER_FORMATS + EXTRA_FORMATS, default="auto")
+    parser.add_argument("--format", choices=FORMATS + ADAPTER_FORMATS + EXTRA_FORMATS + ("mapped-json",), default="auto")
     parser.add_argument("--output-format", choices=("json", "markdown", "html"), default="json", help="stdout projection; gate exit code is unchanged")
     parser.add_argument("--source-root", type=Path, help="selected candidate checkout for hunk verification")
     parser.add_argument("--report-root", help="explicit lexical absolute report path prefix")
     parser.add_argument("--normalize-separators", action="store_true")
     parser.add_argument("--analyzed-files", help="explicit JSON array of caller-attested analyzed relative files")
+    parser.add_argument("--checker-map", help="explicit bounded declarative JSON adapter; mapped-json only, never a scope assertion")
     parser.add_argument("--attest-complete-scope", action="store_true")
     parser.add_argument("--max-changed-findings", type=int)
     parser.add_argument("--min-clean-changed-percent", help="exact minimum attested clean changed textual line percent")
     parser.add_argument("--show-identifiers", action="store_true", help="include private untrusted paths/rules in JSON")
     args = parser.parse_args(argv)
     try:
+        _require((args.checker_map is not None) == (args.format == "mapped-json"))
         report_bytes = read_selected_bytes(args.report, MAX_BYTES)
-        parse_report = parse_more_saved_quality if args.format in EXTRA_FORMATS else parse_saved_quality
-        report = parse_report(report_bytes, args.format)
-        result = compare_changed_quality(report, read_selected_bytes(args.patch, MAX_PATCH_BYTES), source_root=args.source_root,
-            report_root=args.report_root, normalize_separators=args.normalize_separators,
-            analyzed_files=read_selected_bytes(args.analyzed_files, MAX_BYTES) if args.analyzed_files is not None else None,
-            attest_complete_scope=args.attest_complete_scope, max_changed_findings=args.max_changed_findings,
-            min_clean_changed_percent=args.min_clean_changed_percent,
-            show_identifiers=args.show_identifiers)
+        patch_bytes = read_selected_bytes(args.patch, MAX_PATCH_BYTES)
+        analyzed = read_selected_bytes(args.analyzed_files, MAX_BYTES) if args.analyzed_files is not None else None
+        if args.format in ("custom-json", "mapped-json"):
+            _require(args.report_root is None and not args.normalize_separators)
+            mapping = read_selected_bytes(args.checker_map, MAX_BYTES) if args.checker_map is not None else None
+            result = review_custom_quality(report_bytes, patch_bytes, source_root=args.source_root,
+                mapping=mapping, analyzed_files=analyzed, attest_complete_scope=args.attest_complete_scope,
+                max_changed_findings=args.max_changed_findings, min_clean_changed_percent=args.min_clean_changed_percent,
+                show_identifiers=args.show_identifiers)
+        else:
+            parse_report = parse_more_saved_quality if args.format in EXTRA_FORMATS else parse_saved_quality
+            report = parse_report(report_bytes, args.format)
+            result = compare_changed_quality(report, patch_bytes, source_root=args.source_root,
+                report_root=args.report_root, normalize_separators=args.normalize_separators,
+                analyzed_files=analyzed, attest_complete_scope=args.attest_complete_scope,
+                max_changed_findings=args.max_changed_findings,
+                min_clean_changed_percent=args.min_clean_changed_percent,
+                show_identifiers=args.show_identifiers)
         output = render_quality_output(result, args.output_format)
     except (ValueError, TypeError, KeyError, OSError, RecursionError, OverflowError):
         print(ERROR, file=sys.stderr)
