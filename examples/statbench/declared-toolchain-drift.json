@@ -1,4 +1,0 @@
-{
-  "before": {"benchmark":"demo workload", "cpu":"fixture CPU", "toolchain":"compiler A", "config":"fixture config"},
-  "after": {"benchmark":"demo workload", "cpu":"fixture CPU", "toolchain":"compiler B", "config":"fixture config"}
-}

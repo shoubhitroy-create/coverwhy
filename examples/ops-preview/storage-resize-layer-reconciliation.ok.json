@@ -1,7 +1,0 @@
-{
-  "schema": "coverwhy-ops-storage-resize-layer-reconciliation-v1",
-  "requested_bytes": 2000,
-  "block_device_bytes": 2000,
-  "filesystem_bytes": 1900,
-  "filesystem_target_bytes": 1900
-}

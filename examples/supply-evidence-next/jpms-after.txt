@@ -1,9 +1,0 @@
-fixture.library@1.0 jar:file:///tmp/cw-link-module-pc.ItnfVo/module-after.jar!/module-info.class
-requires java.base mandated
-requires java.logging
-requires java.sql
-uses fixture.api.Service
-provides fixture.api.Service with fixture.internal.Provider
-qualified exports fixture.api to java.xml
-qualified exports fixture.internal to java.xml
-qualified opens fixture.reflect to java.logging

@@ -1,1 +1,0 @@
-Set-Cookie: __Host-fixture=synthetic; Path=/; SameSite=None; Secure

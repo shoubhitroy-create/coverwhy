@@ -1,4 +1,0 @@
-101 fsync(3</PRIVATE_CANARY_DIR/tmp>) = 0
-101 rename("/PRIVATE_CANARY_DIR/tmp", "/PRIVATE_CANARY_DIR/final") = 0
-101 fsync(4</PRIVATE_CANARY_DIR>) = 0
-101 +++ exited with 0 +++

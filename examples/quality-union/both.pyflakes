@@ -1,2 +1,0 @@
-app.py:1:1: 'os' imported but unused
-app.py:4:12: undefined name 'missing_name'

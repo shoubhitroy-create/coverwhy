@@ -1,2 +1,0 @@
-typed.py:2:10: error: Incompatible types in assignment (expression has type "str", variable has type "int")  [assignment]
-typed.py:3:10: error: Incompatible types in assignment (expression has type "str", variable has type "int")  [assignment]

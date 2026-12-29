@@ -1,1 +1,0 @@
-Set-Cookie: __Host-bad-fixture=synthetic; Domain=fixture.invalid; Path=/sub; SameSite=None

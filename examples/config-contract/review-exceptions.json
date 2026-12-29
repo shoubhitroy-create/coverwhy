@@ -1,7 +1,0 @@
-{
-  "schema": "coverwhy-config-review-exceptions-v1",
-  "scope": "synthetic-service",
-  "exceptions": [
-    {"key": "PORT", "change": "default_changed", "reason": "Synthetic review acknowledged a planned example port change"}
-  ]
-}

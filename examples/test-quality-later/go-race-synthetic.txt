@@ -1,7 +1,0 @@
-==================
-WARNING: DATA RACE
-Write at 0x1 by goroutine 7:
-    private-frame
-Previous read at 0x1 by main goroutine:
-    private-frame
-==================

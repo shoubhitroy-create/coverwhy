@@ -1,3 +1,0 @@
-8 banner.txt example/Provider.class 52
-11 META-INF/versions/11/banner.txt META-INF/versions/11/example/Provider.class 55
-21 META-INF/versions/21/banner.txt META-INF/versions/21/example/Provider.class 65

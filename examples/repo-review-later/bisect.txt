@@ -1,8 +1,0 @@
-git bisect start
-# status: waiting for both 'good' and 'bad' commits
-# bad: [4d34676beb052ff233fd62e4fb782729d6181e2b] empty checkpoint
-git bisect bad 4d34676beb052ff233fd62e4fb782729d6181e2b
-# status: waiting for 'good' commit(s), 'bad' commit known
-# good: [85c6ae5c425cdb078b28d7d4a27b4dcfe67560aa] new patch
-git bisect good 85c6ae5c425cdb078b28d7d4a27b4dcfe67560aa
-# first 'bad' commit: [4d34676beb052ff233fd62e4fb782729d6181e2b] empty checkpoint

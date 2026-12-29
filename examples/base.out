@@ -1,4 +1,0 @@
-mode: set
-app/api/api.go:1.1,2.2 8 1
-app/api/api.go:3.1,4.2 2 0
-app/db/db.go:1.1,2.2 10 0

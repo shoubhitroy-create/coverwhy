@@ -1,9 +1,0 @@
-{
-  "schema": "coverwhy-ops-portable-path-length-budget-v1",
-  "paths": [
-    "src/file.py"
-  ],
-  "base_utf16_units": 40,
-  "max_full_utf16_units": 60,
-  "max_component_utf16_units": 30
-}

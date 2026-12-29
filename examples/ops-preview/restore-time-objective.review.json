@@ -1,7 +1,0 @@
-{
-  "schema": "coverwhy-ops-restore-time-objective-v1",
-  "objective_seconds": 100,
-  "start": 10,
-  "finish": 150,
-  "outcome": "succeeded"
-}

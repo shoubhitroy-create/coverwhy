@@ -1,8 +1,0 @@
-{
-  "schema": "coverwhy-ops-replica-checkpoint-gap-v1",
-  "source_epoch": "e1",
-  "source_position": 100,
-  "replica_epoch": "e1",
-  "replica_position": 95,
-  "max_gap": 10
-}

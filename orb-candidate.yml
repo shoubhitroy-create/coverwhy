@@ -1,0 +1,45 @@
+version: 2.1
+description: Local, advisory comparison of two saved CoverWhy coverage or JUnit reports. Preserve native test gates. Pins CoverWhy 0.8.0.
+commands:
+  compare_saved_reports:
+    description: Optional local CoverWhy 0.8.0 comparison of two saved reports
+    parameters:
+      baseline:
+        type: string
+      candidate:
+        type: string
+      report_kind:
+        type: enum
+        enum:
+        - coverage
+        - junit
+        default: coverage
+    steps:
+    - run:
+        name: Explain changes in saved reports (not a native test gate)
+        when: always
+        environment:
+          CW_BASELINE: << parameters.baseline >>
+          CW_CANDIDATE: << parameters.candidate >>
+          CW_REPORT_KIND: << parameters.report_kind >>
+        command: |
+          set -eu
+          # Resolve relative paths without giving an option-like name to the CLI.
+          case "$CW_BASELINE" in /*) ;; *) CW_BASELINE="$PWD/$CW_BASELINE";; esac
+          case "$CW_CANDIDATE" in /*) ;; *) CW_CANDIDATE="$PWD/$CW_CANDIDATE";; esac
+          if [ ! -f "$CW_BASELINE" ] || [ ! -r "$CW_BASELINE" ] ||
+             [ ! -f "$CW_CANDIDATE" ] || [ ! -r "$CW_CANDIDATE" ]; then
+            echo 'CoverWhy NOT EVALUATED: both readable saved report files are required.' >&2
+            exit 2
+          fi
+          # Isolate the package and install only the exact published wheel.
+          cwtmp="$(mktemp -d)"
+          trap 'rm -rf -- "$cwtmp"' EXIT
+          python3 -m venv "$cwtmp/venv"
+          printf '%s\n' 'coverwhy==0.8.0 --hash=sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b' > "$cwtmp/requirements.txt"
+          "$cwtmp/venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes --no-deps -r "$cwtmp/requirements.txt"
+          case "$CW_REPORT_KIND" in
+            coverage) "$cwtmp/venv/bin/coverwhy" "$CW_BASELINE" "$CW_CANDIDATE" --explain ;;
+            junit) "$cwtmp/venv/bin/coverwhy-tests" compare "$CW_BASELINE" "$CW_CANDIDATE" ;;
+            *) echo 'CoverWhy NOT EVALUATED: unknown report kind.' >&2; exit 2 ;;
+          esac

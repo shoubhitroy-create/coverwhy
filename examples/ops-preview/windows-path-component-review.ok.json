@@ -1,7 +1,0 @@
-{
-  "schema": "coverwhy-ops-windows-path-component-review-v1",
-  "paths": [
-    "src/file.txt",
-    "docs/readme.md"
-  ]
-}

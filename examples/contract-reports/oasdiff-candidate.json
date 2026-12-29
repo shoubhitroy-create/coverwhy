@@ -1,4 +1,0 @@
-[
-  {"id":"request-property-type-changed","level":3,"fingerprint":"012345abcdef","operation":"POST","path":"/example","text":"Synthetic error."},
-  {"id":"endpoint-added","level":1,"fingerprint":"fedcba654321","operation":"GET","path":"/new-example","text":"Synthetic addition."}
-]

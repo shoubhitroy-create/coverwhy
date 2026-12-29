@@ -1,2 +1,0 @@
-   text	   data	    bss	    dec	    hex	filename
-   1280	    532	     32	   1844	    734	app
