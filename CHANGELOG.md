@@ -2,6 +2,14 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased]
+
+### Added
+- `coverwhy-check`: one offline policy run over saved Go, coverage.py JSON, LCOV and Cobertura reports, with separate project and changed-line (patch) thresholds, per-suite flags, path components, shard merging, local baseline snapshots, carryforward marked as stale, and coverage lost on unchanged lines. Missing or ambiguous evidence is `inconclusive` and fails. See [coverage policy](docs/coverage-policy.md).
+- Patch coverage for Go profiles (derived from statement blocks).
+
+Existing commands, their output and exit codes are unchanged.
+
 ## [0.8.0] - 2026-12-28
 
 CoverWhy can explain one failing test report and review changed-line evidence. Published package: [PyPI v0.8.0](https://pypi.org/project/coverwhy/0.8.0/); [GitHub release](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.8.0). No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.

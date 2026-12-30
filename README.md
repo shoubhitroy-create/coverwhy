@@ -23,6 +23,10 @@ $ coverwhy-tests diagnose results.xml
 
 CoverWhy adds an explanation next to your test runner and CI checks. It does not replace them, and it does not claim to know why a test failed.
 
+## Coverage policy (unreleased, source only)
+
+`coverwhy-check` gates project and changed-line coverage per suite and per path from saved reports, with local baselines and visible carryforward. See [coverage policy](docs/coverage-policy.md).
+
 ## Why did coverage change?
 
 A coverage percentage can go up without any more code being tested. Compare two reports and CoverWhy tells you what happened, in plain words.
