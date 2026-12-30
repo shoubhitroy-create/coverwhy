@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import coverwhy_policy as policy
 
@@ -265,6 +266,18 @@ class PolicyTests(Workspace):
         del self.config["project"]
         report, _ = self.check(self.config, code=0)
         self.assertEqual(report["verdict"], "pass")
+
+    def test_windows_separators_and_drive_case(self):
+        config = {"separators": False, "fixes": [("D:\\ci\\build\\", "")]}
+        source = policy.Source(self.root)
+        upper = str(self.root).upper().replace("/", "\\") + "\\web\\w.js"
+        with mock.patch.object(policy, "_WINDOWS", True):
+            for raw, expected in (("api\\a.js", "api/a.js"), (upper, "web/w.js"),
+                                  ("d:\\CI\\build\\api\\a.js", "api/a.js"), ("E:\\other\\a.js", None)):
+                with self.subTest(raw):
+                    self.assertEqual(policy.normalize_path(raw, "lcov", config, source), expected)
+        with mock.patch.object(policy, "_WINDOWS", False):  # a backslash is a name character
+            self.assertEqual(policy.normalize_path("api\\a.js", "lcov", config, source), "api\\a.js")
 
     def test_link_leaving_the_root_is_not_read(self):
         outside = tempfile.NamedTemporaryFile(delete=False)

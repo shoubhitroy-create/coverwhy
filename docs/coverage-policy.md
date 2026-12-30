@@ -91,7 +91,8 @@ from the root `go.mod`. Anything else needs an explicit rule, first match wins:
 "path_fixes": [{"from": "/home/runner/work/app/app/", "to": ""}]
 ```
 
-`normalize_separators: true` treats `\` as `/`. In `ignore` and `paths`, `*`
+On Windows `\` always means `/` and the prefix comparison ignores case. Elsewhere,
+such as checking Windows-made reports on Linux, set `normalize_separators: true`. In `ignore` and `paths`, `*`
 and `?` stay within one directory and `**` crosses directories.
 
 ## Carryforward

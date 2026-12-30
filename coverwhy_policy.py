@@ -16,6 +16,7 @@ import glob
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from fractions import Fraction
@@ -29,6 +30,7 @@ SCHEMA_VERSION = 1
 FORMATS = ("go", "coverage-py", "lcov", "cobertura")
 MAX_REPORTS_PER_FLAG = 64
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
+_WINDOWS = os.sep == "\\"
 DEFAULT_MAX_CARRIED_RUNS = 5
 _NAME = re.compile(r"[\w.\-]{1,45}", re.ASCII)
 _FAMILIES = (
@@ -212,9 +214,17 @@ class Source:
 
 def normalize_path(raw: str, fmt: str, config: dict, source: Source) -> Optional[str]:
     """Repository-relative identity, or None when it cannot be established."""
-    path = raw.replace("\\", "/") if config["separators"] else raw
+    def slashes(value):
+        # On Windows a backslash always separates; elsewhere only on request.
+        return value.replace("\\", "/") if _WINDOWS or config["separators"] else value
+
+    def starts(value, prefix):  # Windows paths ignore case
+        return value.lower().startswith(prefix.lower()) if _WINDOWS else value.startswith(prefix)
+
+    path = slashes(raw)
     for before, after in config["fixes"]:
-        if path.startswith(before):
+        before, after = slashes(before), slashes(after)
+        if starts(path, before):
             path = after + path[len(before):]
             break
     else:
@@ -222,7 +232,7 @@ def normalize_path(raw: str, fmt: str, config: dict, source: Source) -> Optional
         if fmt == "go" and module and path.startswith(module + "/"):
             path = path[len(module) + 1:]
     root = source.root.as_posix().rstrip("/") + "/"
-    if path.startswith(root):
+    if starts(path, root):
         path = path[len(root):]
     while path.startswith("./"):
         path = path[2:]
