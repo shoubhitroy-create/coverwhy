@@ -77,6 +77,11 @@ def hand_cases():
         ["1,234.5", "-1", "abc", "", "1e-05", "0.1234567890125", "0.1234567890135", ".5", "1.", " 2 ", "12,34", "99999999999", "0"])))
     yield "names", suite(case("", attrs="") + "<testcase/>" + case("x" * 3000) + case("a\u202eb\u200bc") + case("\U0001f600" * 700))
     yield "nested", suite(case("a", case("inner")) + "<group>" + case("g") + suite(ok) + "</group>")
+    ctest = Path(ROOT / "tests/fixtures/ctest/failures.junit").read_text(encoding="utf-8")
+    yield "ctest output", ctest
+    yield "ctest very long output", suite(case("a", failure("Failed") + "<system-out>" + "x\n" * 40000 + "</system-out>", 'classname="c" status="fail"'))
+    yield "ctest non-bmp at limit", suite(case("a", failure("Failed") + "<system-out>" + "\U0001f600" * 65536 + "</system-out>", 'classname="c" status="fail"'))
+    yield "ctest unicode spaces", suite(case("a", failure("") + "<system-out>\u00a0\n  padded\u2003error  \n====\n</system-out>", 'classname="c" status="fail"'))
     yield "suite error", suite("<error type='E' message='boom'>x</error>" + ok + "<failure>only body</failure><system-err>x\npanic: no\ny</system-err>")
     yield "wrong totals", suite(ok, ' tests="5" failures="2" errors="x"')
     yield "summed totals", "<testsuites>" + suite(ok, ' tests="1"') + suite(ok + ok, ' tests="4"') + suite(ok) + "</testsuites>"

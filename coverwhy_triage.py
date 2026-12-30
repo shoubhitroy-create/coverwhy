@@ -26,6 +26,7 @@ MAX_CASES = testhealth.MAX_CASES
 MAX_TEXT = 8192  # characters kept of one message or body while it is read
 MAX_LINE = 300
 MAX_EXAMPLE = 1500
+MAX_CTEST_OUTPUT = 65536  # a longer CTest output is not read as the error: part of it could hide a difference
 FAILING = ("failure", "error")
 
 # ---------------------------------------------------------------- text
@@ -329,6 +330,47 @@ def sign(type_attr: str, message: str, body: str, name: str) -> Tuple[Signature,
     return signature, raw
 
 
+_GTEST_MARK = re.compile(r"\[ ?(?:RUN|FAILED|OK|SKIPPED) ?\]|\[(?:-{10}|={10})\]")
+
+_GTEST_FAILURE = re.compile(r":[0-9]{1,7}: Failure\Z")
+
+
+def _ctest_lines(output: str) -> List[str]:
+    """What a CTest test printed, as far as it can stand for the error.
+
+    Without GoogleTest assertions every line is kept, so that only tests that printed
+    the same thing share a group. With them, the text of each assertion is kept.
+    """
+    lines = [line for line in _lines(output) if not _RULE.match(line)]
+    if not any(_GTEST_MARK.match(line) for line in lines):
+        return lines
+    blocks: List[str] = []
+    inside = False
+    for line in lines:
+        if _GTEST_MARK.match(line):
+            inside = False
+        elif _GTEST_FAILURE.search(line):
+            inside = True
+        if inside:
+            blocks.append(line)
+    return blocks or lines
+
+
+def _sign_ctest(lines: List[str]) -> Tuple[Signature, str]:
+    text = " | ".join(lines)
+    masked_text, masked = _mask(text)
+    whole = hashlib.sha256(("ctest\0" + masked_text).encode("utf-8", "replace")).hexdigest()
+    if any(_GTEST_FAILURE.search(line) for line in lines):
+        kind = "assertion"
+    else:
+        kind = _kind(None, masked_text, None)
+        # CTest says "Timeout" itself; the word in a log is not evidence of one.
+        kind = "unclassified" if kind == "timeout" else kind
+    raw = _clip("Test output: " + _condense(text), MAX_LINE)
+    shown = _clip("Test output: " + _condense(masked_text), MAX_LINE)
+    return Signature(None, shown, None, kind, masked, whole), raw
+
+
 def _skip_reason(type_attr: str, message: str, body: str) -> str:
     lines = _lines(message)
     first = lines[0] if lines else ""
@@ -420,6 +462,7 @@ class _Node:
     odd: bool = False
     first: Optional[List[str]] = None  # type, message, body of the first outcome
     text: Optional[List[str]] = None   # where character data of this element goes
+    output: str = ""  # the <system-out> of a test that CTest marked as failed
     room: int = 0
 
 
@@ -532,6 +575,10 @@ class _Collector:
             parent.flaky = parent.flaky or local.startswith("flaky")
             self.stack.append(_Node("text"))
             return
+        # CTest writes <failure message="Failed"/> and puts what went wrong in <system-out>.
+        if parent.kind == "case" and local == "system-out" and parent.attrs.get("status") == "fail":
+            self.stack.append(_Node("text", attrs={"ctest": "1"}, text=[], room=MAX_CTEST_OUTPUT + 1))
+            return
         if parent.kind == "suite" and local in FAILING:
             self.stack.append(_Node("text", attrs={"type": attrs.get("type", ""), "message": attrs.get("message", "")[:MAX_TEXT],
                                                    "suite_error": "1"}, text=[], room=MAX_TEXT))
@@ -553,7 +600,10 @@ class _Collector:
         parent = self.stack[-1] if self.stack else None
         if node.kind == "text":
             body = "".join(node.text or ())
-            if parent is not None and parent.kind == "case" and node.text is not None and parent.first is not None:
+            if node.attrs.get("ctest"):
+                if parent is not None:
+                    parent.output = body
+            elif parent is not None and parent.kind == "case" and node.text is not None and parent.first is not None:
                 parent.first[2] = body
             elif node.attrs.get("suite_error"):
                 signature, raw = sign(node.attrs["type"], node.attrs["message"], body, "")
@@ -637,6 +687,12 @@ class _Collector:
         if status in FAILING:
             error_type, message, body = node.first or ["", "", ""]
             signature, raw = sign(error_type, message, body, name)
+            if (node.output and len(node.output) <= MAX_CTEST_OUTPUT and not error_type and not body.strip()
+                    and message.strip().lower() in ("", "failed")):
+                lines = _ctest_lines(node.output)
+                if lines:
+                    signature, raw = _sign_ctest(lines)
+                    body = node.output
             detail = Detail(signature, raw)
             if signature.key not in run.examples:
                 run.examples[signature.key] = _example(message, body)

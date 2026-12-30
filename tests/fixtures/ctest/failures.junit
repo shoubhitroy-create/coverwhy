@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="10"
+	failures="9"
+	disabled="0"
+	skipped="1"
+	hostname=""
+	time="1"
+	timestamp="2026-12-30T09:27:43"
+	>
+	<testcase name="gtest_a" classname="gtest_a" time="0.00266686" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = Net.A
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Net
+[ RUN      ] Net.A
+/src/demo/m.cc:2: Failure
+Expected equality of these values:
+  1
+  2
+refused 127.0.0.1:15000
+
+[  FAILED  ] Net.A (0 ms)
+[----------] 1 test from Net (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Net.A
+
+ 1 FAILED TEST
+</system-out>
+	</testcase>
+	<testcase name="gtest_b" classname="gtest_b" time="0.00241868" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = Net.B
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Net
+[ RUN      ] Net.B
+/src/demo/m.cc:3: Failure
+Expected equality of these values:
+  3
+  4
+
+[  FAILED  ] Net.B (0 ms)
+[----------] 1 test from Net (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (0 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Net.B
+
+ 1 FAILED TEST
+</system-out>
+	</testcase>
+	<testcase name="assert" classname="assert" time="0.00151118" status="fail">
+		<failure message="Subprocess aborted"/>
+		<properties/>
+		<system-out>a: /src/demo/a.c:5: main: Assertion `1==2' failed.
+</system-out>
+	</testcase>
+	<testcase name="segv" classname="segv" time="0.00125171" status="fail">
+		<failure message="SEGFAULT"/>
+		<properties/>
+		<system-out>start
+</system-out>
+	</testcase>
+	<testcase name="quiet" classname="quiet" time="0.00140553" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="slow" classname="slow" time="1.00357" status="fail">
+		<failure message="Timeout"/>
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="net1" classname="net1" time="0.0136483" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>CMake Error at /src/demo/f.cmake:1 (message):
+  connection refused: db at 127.0.0.1:15000
+
+
+</system-out>
+	</testcase>
+	<testcase name="net2" classname="net2" time="0.00956162" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>CMake Error at /src/demo/f.cmake:1 (message):
+  connection refused: db at 127.0.0.1:25000
+
+
+</system-out>
+	</testcase>
+	<testcase name="missing" classname="missing" time="0" status="notrun">
+		<skipped message="Unable to find executable"/>
+		<properties/>
+		<system-out>Unable to find executable: /nonexistent/x</system-out>
+	</testcase>
+	<testcase name="rx" classname="rx" time="0.00207569" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>hello
+</system-out>
+	</testcase>
+</testsuite>

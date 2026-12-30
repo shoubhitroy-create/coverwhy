@@ -2144,6 +2144,29 @@ function signFailure(typeAttr,message,body,name){
   // "whole" keeps errors apart that only look alike once they are shortened for display.
   return [{type:type||null,text:shown,whole:masked,phase,kind:failureKind(type||null,shown,phase),masked:used},tClip(condense(text),T_LIMITS.line)];
 }
+const MAX_CTEST_OUTPUT=65536,GTEST_MARK=/^(?:\[ ?(?:RUN|FAILED|OK|SKIPPED) ?\]|\[(?:-{10}|={10})\])/;
+const GTEST_FAILURE=/:[0-9]{1,7}: Failure$/;
+function ctestLines(output){
+  const lines=tLines(output).filter(l=>!RULE.test(l)),blocks=[];
+  if(!lines.some(l=>GTEST_MARK.test(l)))return lines;
+  let inside=false;
+  for(const line of lines){
+    if(GTEST_MARK.test(line))inside=false;
+    else if(GTEST_FAILURE.test(line))inside=true;
+    if(inside)blocks.push(line);
+  }
+  return blocks.length?blocks:lines;
+}
+function signCtest(lines){
+  const text=lines.join(" | "),[masked,used]=maskText(text);
+  let kind="assertion";
+  if(!lines.some(l=>GTEST_FAILURE.test(l))){
+    kind=failureKind(null,masked,null);
+    if(kind==="timeout")kind="unclassified";
+  }
+  return [{type:null,text:tClip("Test output: "+condense(masked),T_LIMITS.line),whole:"ctest\0"+masked,phase:null,kind,masked:used},
+    tClip("Test output: "+condense(text),T_LIMITS.line)];
+}
 function skipReason(typeAttr,message,body){
   const lines=tLines(message);
   let first=lines[0]||"";
@@ -2302,7 +2325,7 @@ function collector(run){
     return null;
   };
   const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,outcomeTotals:[null,null,null],recordedOutcomes:[0,0,0],belowTests:0,belowFailing:0,belowKnown:false,
-    attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
+    attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",output:"",...more});
   const reading=(role,attrs)=>make("text",[],{role,text:[],room:T_LIMITS.text,
     first:role==="suite_error"?[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text)]:null});
   function stated(attrs,outcomes){
@@ -2343,7 +2366,11 @@ function collector(run){
     if(node.retried&&(node.flaky||!isFail(status)))status="unknown";
     let detail={signature:null,message:"",reason:""};
     if(isFail(status)){
-      const [type,message,body]=node.first||["","",""],[signature,raw]=signFailure(type,message,body,name);
+      let [type,message,body]=node.first||["","",""],[signature,raw]=signFailure(type,message,body,name);
+      if(node.output&&cpLength(node.output)<=MAX_CTEST_OUTPUT&&!type&&!pyStrip(body)&&["","failed"].includes(pyStrip(message).toLowerCase())){
+        const lines=ctestLines(node.output);
+        if(lines.length){[signature,raw]=signCtest(lines);body=node.output;}
+      }
       detail={signature,message:raw,reason:""};
       const key=signKey(signature);
       if(!run.examples.has(key))run.examples.set(key,exampleOf(message,body));
@@ -2395,6 +2422,10 @@ function collector(run){
         parent.retried=true;parent.flaky=parent.flaky||local.startsWith("flaky");
         stack.push(make("text"));return;
       }
+      // CTest writes <failure message="Failed"/> and puts what went wrong in <system-out>.
+      if(parent.kind==="case"&&local==="system-out"&&parent.attrs.get("status")==="fail"){
+        stack.push(make("text",[],{role:"ctest",text:[],room:MAX_CTEST_OUTPUT+1}));return;
+      }
       if(parent.kind==="suite"&&isFail(local)){stack.push(reading("suite_error",attrs));return;}
       if(parent.kind==="suite"&&(local==="system-out"||local==="system-err")){stack.push(reading("output",attrs));return;}
       const opaque=["properties","system-out","system-err"].includes(local);
@@ -2409,7 +2440,8 @@ function collector(run){
       const node=stack.pop(),parent=stack[stack.length-1];
       if(node.kind==="text"){
         const body=node.text?node.text.join(""):"";
-        if(node.role==="outcome")parent.first[2]=body;
+        if(node.role==="ctest")parent.output=body;
+        else if(node.role==="outcome")parent.first[2]=body;
         else if(node.role==="suite_error"){
           const [signature,raw]=signFailure(node.first[0],node.first[1],body,"");
           problem(run,"suite_error");

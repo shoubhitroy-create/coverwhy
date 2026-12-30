@@ -2,6 +2,11 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- CTest reports: failures no longer show "No error message recorded" when the test printed the error. CTest writes `<failure message="Failed"/>` and puts the output in `<system-out>`, which `coverwhy-tests` and the browser page now read, labelled "Test output:". Only tests whose output matches share a group; output over 65,536 characters is not used.
+
 ## [0.8.0] - 2026-12-28
 
 CoverWhy can explain one failing test report and review changed-line evidence. Published package: [PyPI v0.8.0](https://pypi.org/project/coverwhy/0.8.0/); [GitHub release](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.8.0). No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.
