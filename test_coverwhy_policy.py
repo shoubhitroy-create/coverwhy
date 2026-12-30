@@ -119,6 +119,38 @@ class GoProducerTests(Workspace):
                                                  ("total", "patch", "min"): "fail"})
 
 
+@unittest.skipUnless(HAS_GO, "Go toolchain not installed")
+class GoShardTests(Workspace):
+    """Profiles from separate real test runs of one package."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("go.mod", "module example.com/demo\n\ngo 1.20\n")
+        self.write("calc/calc.go", GO_AFTER)
+        self.write("calc/calc_test.go", GO_TEST + """
+func TestSub(t *testing.T) {
+\tif Sub(3, 2) != 1 {
+\t\tt.Fatal("bad")
+\t}
+}
+""")
+        for name, only in (("add", "TestAdd"), ("sub", "TestSub")):
+            subprocess.run(["go", "test", "-run", only, f"-coverprofile={self.root / name}.out", "./calc"],
+                           cwd=self.root, check=True, capture_output=True,
+                           env=dict(os.environ, GOTOOLCHAIN="local"))
+
+    def flags(self, *reports):
+        return {"flags": {"unit": {"format": "go", "reports": list(reports)}}}
+
+    def test_shards_merge_and_a_dropped_test_shows_as_lost_lines(self):
+        report, _ = self.check({**self.flags("add.out", "sub.out"), "project": {"min": "100"}},
+                               "--save-snapshot", str(self.root / "base.json"), code=0)
+        self.assertEqual(report["scopes"]["total"]["covered"], 2)
+        report, _ = self.check({**self.flags("add.out"), "indirect": {"max_lost_lines": 0}},
+                               "--baseline", str(self.root / "base.json"), code=1)
+        self.assertEqual(report["indirect"]["lost"], {"calc/calc.go": [9]})
+
+
 PY_BEFORE = """def sign(n):
     if n > 0:
         return 1
@@ -320,6 +352,16 @@ class PolicyTests(Workspace):
         report, _ = self.check(self.config, "--baseline", snapshot, "--diff", str(self.root / "change.patch"), code=1)
         self.assertEqual(report["scopes"]["component:web"]["covered"], 0)
         self.assertEqual(self.statuses(report)[("flag:e2e", "patch", "min")], "inconclusive")
+        self.assertIn("absent from every report", self.reasons(report))
+
+    def test_new_file_is_not_missed_when_every_flag_is_carried(self):
+        self.config = {"flags": {"e2e": self.config["flags"]["e2e"]}, "patch": {"min": "0"}}
+        snapshot = self.baseline()
+        os.remove(self.root / "e2e.info")
+        self.write("web/new.js", "n()\n")
+        self.write("change.patch", patch_text("web/new.js", "", "n()\n"))
+        report, _ = self.check(self.config, "--baseline", snapshot,
+                               "--diff", str(self.root / "change.patch"), code=1)
         self.assertIn("absent from every report", self.reasons(report))
 
     def test_no_baseline_means_no_carryforward(self):

@@ -552,10 +552,12 @@ def _not_code(path: str, numbers: list, source: Source) -> bool:
                for n in numbers)
 
 
-def measure_patch(diff: list, files: dict, flags: dict, config: dict, source: Source) -> tuple:
+def measure_patch(diff: list, files: dict, flags: dict, config: dict, source: Source,
+                  known: Optional[dict] = None) -> tuple:
     """Classify every added line. Returns ({path: {state: [lines]}}, problems)."""
     extensions = set()
-    suffixes = {Path(p).suffix for p in files}
+    # "known" includes carried files: they still say which languages are measured.
+    suffixes = {Path(p).suffix for p in (files if known is None else known)}
     for flag in flags.values():
         extensions.update({"go": [".go"], "coverage-py": [".py"]}.get(flag["format"], []))
     for family in _FAMILIES:
@@ -709,7 +711,7 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
         fresh = {n: f for n, f in flags.items() if not f["carried"]}
         fresh_files, _ = union(fresh)
         # Carried hits never count toward new lines.
-        patch, patch_problems = measure_patch(diff, fresh_files, config["flags"], config, source)
+        patch, patch_problems = measure_patch(diff, fresh_files, config["flags"], config, source, files)
         problems.extend(patch_problems)
 
     before: dict = {}

@@ -39,7 +39,8 @@ coverwhy-check --baseline coverwhy-base.json --git-base origin/main
 ```
 
 `--git-base` diffs `HEAD` against its merge base with that local ref, so take the
-snapshot at that commit. `--diff change.patch` accepts a saved Git diff instead.
+snapshot at that commit. It needs `source_root` to be the Git root, and compares
+committed code only: run it on a clean checkout. `--diff change.patch` accepts a saved Git diff instead.
 
 Exit 0 means every configured gate passed and no evidence problem was found.
 Exit 1 means a gate failed or could not be proven. Exit 2 means the
@@ -75,6 +76,8 @@ Percentages are rounded down.
 - a file left the reports although it still exists, or an unchanged file now measures different lines
 - the diff and the baseline disagree, or the baseline is incomplete or was made
   with different flags, `ignore` or `path_fixes`
+
+Report files must sit inside the config directory or the source root.
 
 A verdict of `fail` wins over `inconclusive`; the problems are still listed.
 
