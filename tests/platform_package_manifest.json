@@ -11,7 +11,8 @@
     "coverwhy-platform": "coverwhy_platform:main",
     "coverwhy-merge-lines": "coverwhy_multi_report:main",
     "coverwhy-diff": "coverwhy_candidate_diff:main",
-    "coverwhy-quality-union": "coverwhy_quality_union_cli:main"
+    "coverwhy-quality-union": "coverwhy_quality_union_cli:main",
+    "coverwhy-check": "coverwhy_policy:main"
   },
   "files": {
     "baseline.py": "baseline.py",
@@ -54,6 +55,7 @@
     "coverwhy_migrations.py": "coverwhy_migrations.py",
     "coverwhy_package_artifacts.py": "coverwhy_package_artifacts.py",
     "coverwhy_platform.py": "coverwhy_platform.py",
+    "coverwhy_policy.py": "coverwhy_policy.py",
     "coverwhy_pr_health.py": "coverwhy_pr_health.py",
     "coverwhy_preview_assets/__init__.py": "examples/__init__.py",
     "coverwhy_preview_assets/api-contracts/README.md": "examples/api-contracts/README.md",

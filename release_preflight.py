@@ -23,7 +23,8 @@ SCRIPTS = {"coverwhy": "coverwhy:main", "coverwhy-baseline": "baseline:main",
            "coverwhy-tests": "testhealth:main", "coverwhy-platform": "coverwhy_platform:main",
            "coverwhy-merge-lines": "coverwhy_multi_report:main",
            "coverwhy-diff": "coverwhy_candidate_diff:main",
-           "coverwhy-quality-union": "coverwhy_quality_union_cli:main"}
+           "coverwhy-quality-union": "coverwhy_quality_union_cli:main",
+           "coverwhy-check": "coverwhy_policy:main"}
 # Exact planned matrix, not proof of general operating-system compatibility.
 CELLS = {
     **{f"linux-py{minor}": ("Linux", "x86_64", f"3.{minor}") for minor in range(9, 15)},
@@ -379,6 +380,7 @@ def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, envir
     invoke("coverwhy-merge-lines", "--help")
     invoke("coverwhy-diff", "--help")
     invoke("coverwhy-quality-union", "--help")
+    invoke("coverwhy-check", "--help")
     catalog = json.loads(invoke("coverwhy-platform", "catalog", "--json"))
     if catalog.get("published_release_claim") is not False:
         raise PreflightError("local preview cannot claim publication")
