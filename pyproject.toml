@@ -40,6 +40,7 @@ coverwhy-platform = "coverwhy_platform:main"
 coverwhy-merge-lines = "coverwhy_multi_report:main"
 coverwhy-diff = "coverwhy_candidate_diff:main"
 coverwhy-quality-union = "coverwhy_quality_union_cli:main"
+coverwhy-check = "coverwhy_policy:main"
 
 [tool.setuptools]
 py-modules = [
@@ -98,6 +99,7 @@ py-modules = [
     "coverwhy_migrations",
     "coverwhy_package_artifacts",
     "coverwhy_platform",
+    "coverwhy_policy",
     "coverwhy_pr_health",
     "coverwhy_preview_resources",
     "coverwhy_product_preview",

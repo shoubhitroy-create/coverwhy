@@ -82,7 +82,7 @@ def _valid_detail(tag, value):
     return len(fields) >= 2 and _is_number(fields[0])
 
 
-def _parse_lcov(text):
+def _parse_lcov(text, *, line_checksums=None):
     """Return aggregate profile and the validated line identities."""
     if not isinstance(text, str):
         raise ValueError("expected LCOV text")
@@ -251,6 +251,9 @@ def _parse_lcov(text):
         incomplete=tuple(incomplete),
     )
 
+    if line_checksums is not None:
+        line_checksums.clear()
+        line_checksums.update(checksums)
     return profile, files, frozenset(uncertain)
 
 
@@ -259,6 +262,12 @@ def parse_lcov(text):
     return _parse_lcov(text)[0]
 
 
-def parse_lcov_lines(text):
-    """Return aggregate profile, line hit maps, and potentially ambiguous paths."""
-    return _parse_lcov(text)
+def parse_lcov_lines(text, *, line_checksums=None):
+    """Return profile, line hits, and ambiguous paths (unchanged triple).
+
+    Optionally replace the supplied dictionary with nonempty reported
+    checksums keyed by (literal source path, positive line number), only
+    after a successful parse. Checksums are producer evidence, not verified
+    source hashes; a caller still has to account for ambiguous paths.
+    """
+    return _parse_lcov(text, line_checksums=line_checksums)

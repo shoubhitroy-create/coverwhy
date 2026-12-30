@@ -163,6 +163,7 @@ jobs:
           "$BIN/coverwhy-merge-lines" --help > /dev/null
           "$BIN/coverwhy-diff" --help > /dev/null
           "$BIN/coverwhy-quality-union" --help > /dev/null
+          "$BIN/coverwhy-check" --help > /dev/null
           "$BIN/coverwhy-platform" catalog --json | grep -F '"local_platform_preview"'
           "$BIN/coverwhy-platform" demo | grep -F 'Found 2 usable report(s).'
           "$BIN/coverwhy-platform" diagnostics demo | grep -F 'Synthetic C build evidence'
