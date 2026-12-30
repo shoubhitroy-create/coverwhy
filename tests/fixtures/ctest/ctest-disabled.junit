@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="6"
+	failures="0"
+	disabled="1"
+	skipped="0"
+	hostname=""
+	time="0"
+	timestamp="2026-12-29T13:15:56"
+	>
+	<testcase name="unit_1" classname="unit_1" time="0.00754222" status="run">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="unit_2" classname="unit_2" time="0.00976317" status="run">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="unit_3" classname="unit_3" time="0.00776095" status="run">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="unit_4" classname="unit_4" time="0.0076992" status="run">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="unit_5" classname="unit_5" time="0.00693099" status="run">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="unit_6" classname="unit_6" time="0" status="disabled">
+		<properties>
+			<property name="cmake_labels" value="unit"/>
+		</properties>
+		<system-out>Disabled</system-out>
+	</testcase>
+</testsuite>

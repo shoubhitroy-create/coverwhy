@@ -6,6 +6,7 @@ All notable changes to CoverWhy are documented in this file.
 
 ### Fixed
 - CTest reports: failures no longer show "No error message recorded" when the test printed the error. CTest writes `<failure message="Failed"/>` and puts the output in `<system-out>`, which `coverwhy-tests` and the browser page now read, labelled "Test output:". Only tests whose output matches share a group; output over 65,536 characters is not used.
+- CTest and GoogleTest reports with a disabled test are no longer called possibly incomplete: both count it in `disabled=`, not in `skipped=`.
 
 ## [0.8.0] - 2026-12-28
 

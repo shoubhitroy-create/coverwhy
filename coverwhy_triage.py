@@ -450,6 +450,7 @@ class _Node:
     recorded_failing: int = 0
     outcome_totals: Tuple[Optional[int], Optional[int], Optional[int]] = (None, None, None)
     recorded_outcomes: List[int] = field(default_factory=lambda: [0, 0, 0])
+    disabled: int = 0  # CTest and GoogleTest count these apart from skipped
     # Totals of the suites directly below, for tools that leave them off the root.
     below_tests: int = 0
     below_failing: int = 0
@@ -543,7 +544,8 @@ class _Collector:
             skipped = self.count(attrs, "skipped")
             node = _Node("suite", suites, tests=self.count(attrs, "tests"),
                          failing=None if failures is None and errors is None else (failures or 0) + (errors or 0),
-                         outcome_totals=(failures, errors, skipped))
+                         outcome_totals=(failures, errors, skipped),
+                         disabled=self.count(attrs, "disabled") or 0)
             stamp = attrs.get("timestamp", "")
             if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", stamp) and len(stamp) <= 40:
                 self.run.timestamps.append(stamp)
@@ -634,7 +636,8 @@ class _Collector:
             # count inconsistent declarations, never synthesize missing tests.
             mismatches = [(status, value, actual) for status, value, actual in
                           zip(_COUNTED_OUTCOMES, node.outcome_totals, node.recorded_outcomes)
-                          if value is not None and value != actual]
+                          if value is not None and value != actual
+                          and not (status == "skipped" and node.disabled and actual == value + node.disabled)]
             if mismatches:
                 self.run.problems["outcome_totals"] += 1
                 self.run.outcome_mismatches.extend(mismatches[:max(0, 12 - len(self.run.outcome_mismatches))])

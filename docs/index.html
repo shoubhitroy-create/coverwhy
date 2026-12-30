@@ -2398,7 +2398,7 @@ function collector(run){
         const [name]=nameOf(attrs.get("name")||""),[pack]=nameOf(attrs.get("package")||"");
         if(local==="testsuite"||name||pack)suites=[...suites,[local,name,pack]];
         const failures=countOf(attrs,"failures"),errors=countOf(attrs,"errors"),skipped=countOf(attrs,"skipped");
-        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0),outcomeTotals:[failures,errors,skipped]});
+        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0),outcomeTotals:[failures,errors,skipped],disabled:countOf(attrs,"disabled")||0});
         if(!parent)top=node;
         stack.push(node);
         return;
@@ -2461,7 +2461,7 @@ function collector(run){
       }
       if(node.kind==="suite"){
         if((node.tests!==null&&node.tests!==node.recorded)||(node.failing!==null&&node.failing!==node.recordedFailing))problem(run,"suite_total");
-        const mismatches=node.outcomeTotals.map((value,i)=>[COUNTED_OUTCOMES[i],value,node.recordedOutcomes[i]]).filter(([,value,actual])=>value!==null&&value!==actual);
+        const mismatches=node.outcomeTotals.map((value,i)=>[COUNTED_OUTCOMES[i],value,node.recordedOutcomes[i]]).filter(([status,value,actual])=>value!==null&&value!==actual&&!(status==="skipped"&&node.disabled&&actual===value+node.disabled));
         if(mismatches.length){problem(run,"outcome_totals");run.outcomeMismatches.push(...mismatches.slice(0,Math.max(0,12-run.outcomeMismatches.length)));}
       }
       if(parent){

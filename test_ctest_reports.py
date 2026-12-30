@@ -69,5 +69,24 @@ class CTestOutputTests(unittest.TestCase):
         self.assertEqual(diagnose(case("a", "request timed out"))["clusters"][0]["kind"], "unclassified")
 
 
+class DisabledTestTotalsTests(unittest.TestCase):
+    """CTest and GoogleTest count disabled tests apart from skipped ones."""
+
+    def test_real_reports_are_consistent(self):
+        for name, skipped in (("ctest-disabled.junit", 1), ("gtest-disabled.junit", 2)):
+            with self.subTest(name=name):
+                result = triage.diagnose_run(triage.read_run(FIXTURE.with_name(name)))
+                self.assertEqual(result["counts"]["skipped"], skipped)
+                self.assertNotIn("outcome_totals", [n["code"] for n in result["completeness"]["notes"]])
+
+    def test_wrong_totals_are_still_reported(self):
+        body = '<testsuite tests="1" skipped="0" disabled="3"><testcase name="a" status="disabled"/></testsuite>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "results.xml")
+            path.write_text(body, encoding="utf-8")
+            result = triage.diagnose_run(triage.read_run(path))
+        self.assertIn("outcome_totals", [n["code"] for n in result["completeness"]["notes"]])
+
+
 if __name__ == "__main__":
     unittest.main()
