@@ -25,7 +25,7 @@ CoverWhy adds an explanation next to your test runner and CI checks. It does not
 
 ## Coverage policy (unreleased, source only)
 
-`coverwhy-check` gates project and changed-line coverage per suite and per path from saved reports, with local baselines and visible carryforward. See [coverage policy](docs/coverage-policy.md).
+`coverwhy-check` gates project and changed-line coverage per suite and per path from saved reports, with local baselines and visible historical-only carryforward. See [coverage policy](docs/coverage-policy.md).
 
 ## Why did coverage change?
 

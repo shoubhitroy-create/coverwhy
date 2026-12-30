@@ -27,6 +27,10 @@ import coverwhy
 from coverwhy import MAX_REPORT_BYTES, parse_threshold
 
 SCHEMA_VERSION = 1
+SNAPSHOT_SCHEMA_VERSION = 2  # Separate from configuration and result JSON versions.
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
+_COMMIT_SHA = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z", re.ASCII)
+MAX_CARRIED_RUNS = 2**31 - 1
 FORMATS = ("go", "coverage-py", "lcov", "cobertura")
 MAX_REPORTS_PER_FLAG = 64
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
@@ -99,6 +103,40 @@ def _matches(path: str, patterns: list) -> bool:
     return any(p.match(path) for p in patterns)
 
 
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+
+def _commit_sha(value: Any, where: str, *, optional: bool = False) -> Optional[str]:
+    if value is None and optional:
+        return None
+    if not isinstance(value, str) or not _COMMIT_SHA.fullmatch(value):
+        raise PolicyError(f"{where} must be a full 40/64-character hexadecimal Git commit SHA")
+    return value.lower()
+
+
+def _source_root_digest(root: Path, base: Path) -> str:
+    # Keep checkout relocation portable while binding the effective logical root
+    # (including --root); never persist raw absolute host paths in the identity.
+    try:
+        resolved, anchor = root.resolve(), base.resolve()
+        try:
+            relative = Path(os.path.relpath(resolved, anchor)).as_posix()
+        except ValueError:
+            # Windows can put an explicitly trusted --root on another drive or
+            # UNC share. Keep that allowed path usable; a hash of the resolved
+            # absolute identity is conservative (not relocatable), never raw.
+            return _digest({"absolute_source_root": os.path.normcase(str(resolved))})
+    except (OSError, RuntimeError) as error:
+        raise PolicyError("source root relative to the config cannot be established") from error
+    return _digest(relative)
+
+
+def _bind_source_root(config: dict, base: Path, root: Path) -> None:
+    config["identity"]["effective_source_root_sha256"] = _source_root_digest(root, base)
+    config["digest"] = _digest(config["identity"])
+
+
 def load_config(path: Path) -> dict:
     raw = coverwhy._decode_json(_read(path).decode("utf-8-sig"))
     top = _keys(raw, ("schema_version", "source_root", "flags", "components", "ignore", "path_fixes",
@@ -124,8 +162,8 @@ def load_config(path: Path) -> dict:
             raise PolicyError(f"{where}: list exact reports, or add expected_reports when using a glob")
         carry = flag.get("carryforward", False)
         runs = flag.get("max_carried_runs", DEFAULT_MAX_CARRIED_RUNS)
-        if type(carry) is not bool or type(runs) is not int or runs < 1:
-            raise PolicyError(f"{where}: carryforward is true/false and max_carried_runs is at least 1")
+        if type(carry) is not bool or type(runs) is not int or not 1 <= runs <= MAX_CARRIED_RUNS:
+            raise PolicyError(f"{where}: carryforward is true/false and max_carried_runs is 1..{MAX_CARRIED_RUNS}")
         flags[name] = {"format": flag["format"], "reports": reports, "expected": expected,
                        "carry": carry, "max_runs": runs, "gates": _gates(flag, where)}
     components = {}
@@ -139,7 +177,10 @@ def load_config(path: Path) -> dict:
             raise PolicyError(f"invalid component {name!r}")
         components[name] = {"paths": [glob_regex(p) for p in paths], "gates": _gates(component, where)}
     fixes = []
-    for index, value in enumerate(top.get("path_fixes", [])):
+    raw_fixes = top.get("path_fixes", [])
+    if not isinstance(raw_fixes, list):
+        raise PolicyError("config.path_fixes must be a list")
+    for index, value in enumerate(raw_fixes):
         fix = _keys(value, ("from", "to"), f"path_fixes[{index}]")
         if not isinstance(fix.get("from"), str) or not fix["from"] or not isinstance(fix.get("to"), str):
             raise PolicyError(f"path_fixes[{index}] needs a non-empty 'from' and a 'to'")
@@ -153,13 +194,23 @@ def load_config(path: Path) -> dict:
     if type(separators) is not bool or not isinstance(top.get("source_root", "."), str):
         raise PolicyError("normalize_separators is true/false and source_root is a string")
     ignore = _strings(top.get("ignore", []), "ignore")
-    # Thresholds may change between runs; anything that changes what is measured may not.
-    identity = {"flags": {n: f["format"] for n, f in flags.items()}, "ignore": ignore,
-                "path_fixes": fixes, "normalize_separators": separators}
+    # Bind all declared measurement selection and mapping, not just label/format.
+    # Thresholds, components, and prospective carry bounds do not change an
+    # earlier flag's selected report inventory. Hash path/pattern declarations
+    # rather than duplicating potentially private host paths in snapshots.
+    source_root = top.get("source_root", ".")
+    identity = {
+        "flags": {n: {"format": f["format"],
+                      "report_spec_sha256": _digest({"reports": f["reports"], "expected_reports": f["expected"]}),
+                      "expected_reports": len(f["reports"]) if f["expected"] is None else f["expected"]}
+                  for n, f in flags.items()},
+        "ignore_sha256": _digest(ignore), "path_fixes_sha256": _digest(fixes),
+        "normalize_separators": separators, "source_root_sha256": _digest(source_root),
+        "effective_source_root_sha256": _source_root_digest(path.resolve().parent / source_root, path.resolve().parent),
+    }
     return {"flags": flags, "components": components, "gates": _gates(top, "config"),
             "max_lost": max_lost, "ignore": [glob_regex(p) for p in ignore], "fixes": fixes,
-            "separators": separators, "source_root": top.get("source_root", "."),
-            "digest": hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()}
+            "separators": separators, "source_root": source_root, "identity": identity, "digest": _digest(identity)}
 
 
 # ------------------------------------------------------------- reports, sources
@@ -181,9 +232,9 @@ class Source:
         self.root = root.resolve()
         self._cache: dict = {}
         module = None
-        gomod = self.root / "go.mod"
-        if gomod.is_file():
-            found = re.search(r'^module\s+"?([^\s"]+)', gomod.read_text("utf-8", "replace"), re.M)
+        gomod = self.read("go.mod")
+        if gomod is not None:
+            found = re.search(r'^module\s+"?([^\s"]+)', gomod.decode("utf-8", "replace"), re.M)
             module = found.group(1) if found else None
         self.go_module = module
 
@@ -193,8 +244,8 @@ class Source:
             try:
                 target = (self.root / path).resolve()
                 target.relative_to(self.root)
-                if target.is_file() and target.stat().st_size <= MAX_SOURCE_BYTES:
-                    data = target.read_bytes()
+                if target.is_file():
+                    data = _read(target, MAX_SOURCE_BYTES)
             except (OSError, ValueError, RuntimeError):
                 pass
             self._cache[path] = data
@@ -256,7 +307,7 @@ def _blank_go(data: bytes) -> bytes:
     return _GO_TOKEN.sub(blank, data.replace(b"\r\n", b"\n"))
 
 
-def _parse_report(data: bytes, fmt: str) -> tuple:
+def _parse_report(data: bytes, fmt: str, *, line_checksums: Optional[dict] = None) -> tuple:
     """Return ({raw path: cells}, {raw path or '': problem}).
 
     Cells are {line: hit} for line formats and {(l1, c1, l2, c2): (statements, hit)}
@@ -288,7 +339,7 @@ def _parse_report(data: bytes, fmt: str) -> tuple:
     if fmt == "lcov":
         from lcov import parse_lcov_lines
 
-        parsed, files, uncertain = parse_lcov_lines(data.decode("utf-8-sig"))
+        parsed, files, uncertain = parse_lcov_lines(data.decode("utf-8-sig"), line_checksums=line_checksums)
     else:
         from cobertura import parse_cobertura_lines
 
@@ -300,31 +351,36 @@ def _parse_report(data: bytes, fmt: str) -> tuple:
     return files, problems
 
 
-def _merge(target: dict, path: str, cells: dict, fmt: str) -> Optional[str]:
-    """OR one file's cells into target. Returns why the two are incompatible."""
+def _merge(target: dict, path: str, cells: dict, fmt: str,
+           checksums: Optional[dict] = None) -> Optional[str]:
+    """OR compatible evidence only over the same file's reported identity universe."""
+    unit = "statements" if fmt == "go" else "lines"
+    incoming = checksums or {}
     if path not in target:
-        target[path] = {"unit": "statements" if fmt == "go" else "lines", "cells": dict(cells)}
+        target[path] = {"unit": unit, "cells": dict(cells), "checksums": dict(incoming)}
         return None
     entry = target[path]
-    if entry["unit"] != ("statements" if fmt == "go" else "lines"):
+    if entry["unit"] != unit:
         return "reported by both statement and line formats"
     have = entry["cells"]
-    reason = None
+    if set(have) != set(cells):
+        return ("shards measure different statement blocks (different source or instrumentation)" if fmt == "go"
+                else "reports measure different lines (different source or instrumentation)")
     if fmt == "go":
+        # Native Go blocks may overlap lexically (e.g. nested closures). Equal
+        # identities and weights are sufficient for an OR, not geometric disjointness.
+        if any(have[key][0] != size for key, (size, _) in cells.items()):
+            return "shards disagree on statement counts (different source or toolchain)"
         for key, (size, hit) in cells.items():
-            old = have.get(key)
-            if old and old[0] != size:
-                reason = "shards disagree on statement counts (different source or toolchain)"
-            have[key] = (size, hit or bool(old and old[1]))
-        ordered = sorted(have)
-        if any((b[0], b[1]) < (a[2], a[3]) for a, b in zip(ordered, ordered[1:])):
-            reason = "shards have overlapping, unequal blocks (different source or toolchain)"
+            have[key] = (size, hit or have[key][1])
     else:
-        if set(have) != set(cells):
-            reason = "reports measure different lines (different source or instrumentation)"
+        prior = entry["checksums"]
+        if any(line in prior and prior[line] != value for line, value in incoming.items()):
+            return "conflicting LCOV line checksums for the same reported file"
+        prior.update(incoming)
         for line, hit in cells.items():
-            have[line] = hit or have.get(line, False)
-    return reason
+            have[line] = hit or have[line]
+    return None
 
 
 def _report_paths(flag: dict, base: Path, root: Path) -> tuple:
@@ -333,6 +389,8 @@ def _report_paths(flag: dict, base: Path, root: Path) -> tuple:
     for pattern in flag["reports"]:
         if glob.has_magic(pattern):
             matched = sorted(glob.glob(str(base / pattern), recursive=True))
+            if not matched:
+                missing.append(pattern)
             found.extend(Path(m) for m in matched)
         elif (base / pattern).exists():
             found.append(base / pattern)
@@ -343,36 +401,46 @@ def _report_paths(flag: dict, base: Path, root: Path) -> tuple:
         real = path.resolve()
         if not any(real == top or top in real.parents for top in (base, root)):
             raise PolicyError(f"report path leaves the config directory and source root: {path.name}")
-    return list(dict.fromkeys(found)), missing
+    return found, missing
 
 
 def collect_flag(name: str, flag: dict, config: dict, base: Path, source: Source) -> dict:
     """Merge one flag's shards into {"files", "problems", "reports", "absent"}."""
     paths, missing = _report_paths(flag, base, source.root)
     result: dict = {"format": flag["format"], "files": {}, "problems": [], "reports": [],
-                    "absent": not paths, "carried": None}
+                    "absent": not paths, "carried": None, "report_identities": set()}
 
     def problem(reason, path=None):
         result["problems"].append({"flag": name, "path": path, "reason": reason})
 
     for pattern in missing:
         problem(f"expected report is missing: {pattern}")
-    if flag["expected"] is not None and len(paths) != flag["expected"]:
-        problem(f"expected {flag['expected']} reports, found {len(paths)}")
-    elif not paths and not missing:
+    if not paths and not missing:
         problem("no report matched")
     if len(paths) > MAX_REPORTS_PER_FLAG:
         raise PolicyError(f"flag {name} has more than {MAX_REPORTS_PER_FLAG} reports")
     seen: dict = {}
+    withheld: set = set()
     for report in paths:
+        info = report.stat()
+        identity = ((info.st_dev, info.st_ino) if info.st_ino else os.path.normcase(str(report.resolve())))
+        if identity in result["report_identities"]:
+            problem("same physical report file selected more than once")
+            continue
+        result["report_identities"].add(identity)
         data = _read(report)
         digest = hashlib.sha256(data).hexdigest()
-        result["reports"].append({"file": report.name, "sha256": digest, "bytes": len(data)})
         if digest in seen:
             problem(f"{report.name} and {seen[digest]} are byte-identical (a shard uploaded twice?)")
+            continue
         seen[digest] = report.name
+        if not data:
+            problem("report file is empty")
+            continue
+        result["reports"].append({"file": report.name, "sha256": digest, "bytes": len(data)})
+        line_checksums: dict = {}
         try:
-            files, problems = _parse_report(data, flag["format"])
+            files, problems = _parse_report(data, flag["format"], line_checksums=line_checksums)
         except (ValueError, UnicodeError) as error:
             problem(f"{report.name}: {error}")
             continue
@@ -388,19 +456,42 @@ def collect_flag(name: str, flag: dict, config: dict, base: Path, source: Source
                 continue
             if path in used:
                 problem("two report paths map to one file", path)
+                withheld.add(path)
             used.add(path)
             if raw in problems:
                 problem(problems[raw], path)
+                withheld.add(path)
             text = source.lines(path)
             if text is None:
                 problem("report names a file that is not in the source tree", path)
+                withheld.add(path)
             else:
                 last = max((k[2] if flag["format"] == "go" else k for k in cells), default=0)
                 if last > len(text):
                     problem("report has lines past the end of the source (stale report)", path)
-            reason = _merge(result["files"], path, cells, flag["format"])
+                    withheld.add(path)
+                elif flag["format"] == "go" and any(
+                    not (1 <= l1 <= l2 <= len(text) and 1 <= c1 <= len(text[l1 - 1]) + 1
+                         and 1 <= c2 <= len(text[l2 - 1]) + 1)
+                    or (size and (l1, c1) == (l2, c2))
+                    for (l1, c1, l2, c2), (size, _) in cells.items()
+                ):
+                    # Go positions are byte columns and the end is exclusive.
+                    # A zero-width block with zero statements is legitimate.
+                    problem("Go report byte coordinates disagree with the candidate source (stale report)", path)
+                    withheld.add(path)
+            checksums = {line: line_checksums[raw, line] for line in cells if (raw, line) in line_checksums}
+            reason = _merge(result["files"], path, cells, flag["format"], checksums)
             if reason:
                 problem(reason, path)
+                withheld.add(path)
+    if flag["expected"] is not None and len(result["report_identities"]) != flag["expected"]:
+        problem(f"expected {flag['expected']} reports, found {len(result['report_identities'])}")
+    # Never report aggregate hits from an incompatible or ambiguous source.
+    for path in withheld:
+        result["files"].pop(path, None)
+    if paths and not result["problems"] and not project_counts(result["files"], lambda path: True)[1]:
+        problem("flag has no measured source coverage")
     for path, entry in result["files"].items():
         entry["sha"] = entry["measured"] = source.sha(path)
     return result
@@ -419,40 +510,154 @@ def make_snapshot(config: dict, flags: dict, commit: Optional[str], complete: bo
             files[path] = {"sha": entry["sha"], "measured": entry["measured"], "cells": rows}
         stored[name] = {"format": flag["format"], "files": files, "carried": flag["carried"],
                         "reports": flag["reports"]}
-    return {"schema_version": SCHEMA_VERSION, "kind": "coverwhy-snapshot", "commit": commit,
-            "config_digest": config["digest"], "complete": complete, "flags": stored}
+    # A carried flag is historical evidence only, never a complete current snapshot.
+    complete = complete and not any(f["carried"] is not None for f in flags.values())
+    return {"schema_version": SNAPSHOT_SCHEMA_VERSION, "kind": "coverwhy-snapshot", "commit": commit,
+            "config_identity": config["identity"], "config_digest": config["digest"],
+            "complete": complete, "flags": stored}
+
+
+def _snapshot_object(value: Any, keys: tuple, where: str) -> dict:
+    if not isinstance(value, dict) or set(value) != set(keys):
+        raise PolicyError(f"invalid snapshot {where} fields")
+    return value
+
+
+def _snapshot_digest(value: Any) -> bool:
+    return isinstance(value, str) and _SHA256.fullmatch(value) is not None
+
+
+def _snapshot_path(path: Any, separators: bool) -> bool:
+    return (isinstance(path, str) and path.isprintable() and not path.startswith("/")
+            and not re.match(r"[A-Za-z]:", path) and not ((_WINDOWS or separators) and "\\" in path)
+            and all(part not in ("", ".", "..") for part in path.split("/")))
+
+
+def _snapshot_identity(raw: Any) -> dict:
+    identity = _snapshot_object(raw, ("flags", "ignore_sha256", "path_fixes_sha256", "normalize_separators",
+                                      "source_root_sha256", "effective_source_root_sha256"), "measurement identity")
+    if (not isinstance(identity["flags"], dict) or not identity["flags"]
+            or type(identity["normalize_separators"]) is not bool
+            or not all(_snapshot_digest(identity[k]) for k in ("ignore_sha256", "path_fixes_sha256",
+                                "source_root_sha256", "effective_source_root_sha256"))):
+        raise PolicyError("invalid snapshot measurement identity")
+    for name, value in identity["flags"].items():
+        flag = _snapshot_object(value, ("format", "report_spec_sha256", "expected_reports"), "flag identity")
+        if (not _NAME.fullmatch(name) or flag["format"] not in FORMATS or not _snapshot_digest(flag["report_spec_sha256"])
+                or type(flag["expected_reports"]) is not int or flag["expected_reports"] < 1):
+            raise PolicyError("invalid snapshot flag identity")
+    return identity
+
+
+def _snapshot_reports(raw: Any, expected: int, complete: bool) -> None:
+    if not isinstance(raw, list) or len(raw) > MAX_REPORTS_PER_FLAG:
+        raise PolicyError("invalid snapshot report inventory")
+    digests = set()
+    for item in raw:
+        report = _snapshot_object(item, ("file", "sha256", "bytes"), "report metadata")
+        if (not isinstance(report["file"], str) or not report["file"] or not report["file"].isprintable()
+                or "/" in report["file"] or (_WINDOWS and "\\" in report["file"])
+                or report["file"] in (".", "..") or not _snapshot_digest(report["sha256"])
+                or type(report["bytes"]) is not int or not 0 <= report["bytes"] <= MAX_REPORT_BYTES):
+            raise PolicyError("invalid snapshot report metadata")
+        if complete and (report["sha256"] in digests or report["bytes"] == 0):
+            raise PolicyError("duplicate or empty report in complete snapshot")
+        digests.add(report["sha256"])
+    if complete and len(raw) != expected:
+        raise PolicyError("complete snapshot report inventory differs from expected count")
+
+
+def _snapshot_cells(raw: Any, fmt: str) -> dict:
+    if not isinstance(raw, list):
+        raise PolicyError("invalid snapshot cell list")
+    go = fmt == "go"
+    limit = coverwhy.MAX_POSITION if fmt in ("go", "coverage-py") else 10_000_000
+    cells: dict = {}
+    for row in raw:
+        if (not isinstance(row, list) or len(row) != (6 if go else 2)
+                or not all(type(v) is int for v in row) or row[-1] not in (0, 1)):
+            raise PolicyError("invalid snapshot cell row (hit must be 0 or 1)")
+        value: Any
+        if go:
+            key = tuple(row[:4])
+            if (not all(1 <= v <= limit for v in key) or key[:2] > key[2:]
+                    or not 0 <= row[4] <= 2**63-1):
+                raise PolicyError("invalid snapshot Go block")
+            value = (row[4], bool(row[5]))
+        else:
+            key = row[0]
+            if not 1 <= key <= limit:
+                raise PolicyError("invalid snapshot line number")
+            value = bool(row[1])
+        if key in cells:
+            raise PolicyError("duplicate snapshot cell identity")
+        cells[key] = value
+    if go:
+        ordered = sorted(cells)
+        if any(b[:2] < a[2:] for a, b in zip(ordered, ordered[1:])):
+            raise PolicyError("overlapping snapshot Go blocks")
+    return cells
 
 
 def load_snapshot(path: Path) -> dict:
     try:
         data = coverwhy._decode_json(_read(path).decode("utf-8-sig"))
-        if data["schema_version"] != SCHEMA_VERSION or data["kind"] != "coverwhy-snapshot":
-            raise PolicyError("unsupported snapshot version")
-        if type(data["complete"]) is not bool or not isinstance(data["config_digest"], str):
+        if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                or data["schema_version"] != SNAPSHOT_SCHEMA_VERSION or data.get("kind") != "coverwhy-snapshot"):
+            raise PolicyError("unsupported snapshot version; regenerate with this candidate")
+        _snapshot_object(data, ("schema_version", "kind", "commit", "config_identity", "config_digest", "complete", "flags"), "header")
+        if type(data["complete"]) is not bool or not _snapshot_digest(data["config_digest"]):
             raise PolicyError("invalid snapshot header")
-        for flag in data["flags"].values():
-            go = flag["format"] == "go"
-            for entry in flag["files"].values():
-                cells: dict = {}
-                for row in entry["cells"]:
-                    if len(row) != (6 if go else 2) or not all(type(v) is int and v >= 0 for v in row):
-                        raise PolicyError("invalid snapshot row")
-                    if go:
-                        cells[tuple(row[:4])] = (row[4], bool(row[5]))
-                    else:
-                        cells[row[0]] = bool(row[1])
+        data["commit"] = _commit_sha(data["commit"], "snapshot commit", optional=True)
+        identity = _snapshot_identity(data["config_identity"])
+        if data["config_digest"] != _digest(identity):
+            raise PolicyError("snapshot configuration identity digest mismatch")
+        if not isinstance(data["flags"], dict) or set(data["flags"]) != set(identity["flags"]):
+            raise PolicyError("snapshot flag inventory differs from configuration identity")
+        for name, raw in data["flags"].items():
+            flag = _snapshot_object(raw, ("format", "files", "carried", "reports"), "flag")
+            fmt = flag["format"]
+            spec = identity["flags"][name]
+            if fmt != spec["format"] or not isinstance(flag["files"], dict):
+                raise PolicyError("snapshot flag format/files differ from configuration identity")
+            carried = flag["carried"]
+            if carried is not None:
+                if data["complete"]:
+                    raise PolicyError("complete snapshot cannot contain historical carried evidence")
+                _snapshot_object(carried, ("from_commit", "runs", "changed_files"), "carry record")
+                carried["from_commit"] = _commit_sha(carried["from_commit"], "carried origin commit")
+                if (type(carried["runs"]) is not int or not 1 <= carried["runs"] <= MAX_CARRIED_RUNS
+                        or not isinstance(carried["changed_files"], list)
+                        or any(not _snapshot_path(p, identity["normalize_separators"]) for p in carried["changed_files"])
+                        or len(set(carried["changed_files"])) != len(carried["changed_files"])):
+                    raise PolicyError("invalid carried record (age or changed files)")
+            _snapshot_reports(flag["reports"], spec["expected_reports"], data["complete"])
+            changed = set()
+            measured_any = False
+            for file, value in flag["files"].items():
+                if not _snapshot_path(file, identity["normalize_separators"]):
+                    raise PolicyError("invalid snapshot source path identity")
+                entry = _snapshot_object(value, ("sha", "measured", "cells"), "file entry")
+                for k in ("sha", "measured"):
+                    if not _snapshot_digest(entry[k]) and not (entry[k] is None and not data["complete"] and carried is None):
+                        raise PolicyError("invalid snapshot source digest")
+                cells = _snapshot_cells(entry["cells"], fmt)
+                go = fmt == "go"
+                if entry["sha"] != entry["measured"]:
+                    if carried is None or any((hit if not go else hit[1]) for hit in cells.values()):
+                        raise PolicyError("fresh or changed carried file has inconsistent source/hit evidence")
+                    changed.add(file)
+                measured_any = measured_any or (any(v[0] > 0 for v in cells.values()) if go else bool(cells))
                 entry["cells"] = cells
                 entry["unit"] = "statements" if go else "lines"
-                if not all(isinstance(entry[k], (str, type(None))) for k in ("sha", "measured")):
-                    raise PolicyError("invalid snapshot source digest")
-            carried = flag["carried"]
-            if carried is not None and type(carried["runs"]) is not int:
-                raise PolicyError("invalid carried record")
-        data["commit"]
+            if carried is not None and set(carried["changed_files"]) != changed:
+                raise PolicyError("carried changed-file list does not match source evidence")
+            if data["complete"] and not measured_any:
+                raise PolicyError("complete snapshot flag has no measured coverage")
         return data
     except PolicyError:
         raise
-    except (KeyError, TypeError, AttributeError, ValueError) as error:
+    except (KeyError, TypeError, AttributeError, ValueError, RecursionError, OverflowError) as error:
         raise PolicyError(f"not a CoverWhy snapshot: {path}") from error
 
 
@@ -464,7 +669,9 @@ def carry_forward(name: str, flag: dict, previous: dict, source: Source) -> dict
     """
     old = previous["flags"][name]
     before = old["carried"]
-    carried = {"from_commit": before["from_commit"] if before else previous["commit"],
+    origin = _commit_sha(before["from_commit"] if before else previous["commit"], "carried origin commit")
+    assert origin is not None
+    carried: dict[str, Any] = {"from_commit": origin,
                "runs": (before["runs"] if before else 0) + 1, "changed_files": []}
     files = {}
     for path, entry in old["files"].items():
@@ -482,24 +689,23 @@ def carry_forward(name: str, flag: dict, previous: dict, source: Source) -> dict
 
 
 def union(flags: dict) -> tuple:
-    """Union of several flags, with per-file incompatibilities."""
+    """Union current observations only. Historical carryforward is not coverage evidence."""
     files: dict = {}
     problems = []
-    fresh_first = sorted(flags.items(), key=lambda item: item[1]["carried"] is not None)
-    for name, flag in fresh_first:
+    withheld: set = set()
+    for name, flag in flags.items():
+        if flag["carried"] is not None:
+            continue
         for path, entry in flag["files"].items():
-            # Carried lines of a changed file have stale numbers: never compare them
-            # with fresh evidence for the same file.
-            if flag["carried"] and path in flag["carried"]["changed_files"] and path in files:
-                continue
-            stale = entry["sha"] != entry["measured"]
             first = path not in files
-            reason = _merge(files, path, entry["cells"], flag["format"])
+            reason = _merge(files, path, entry["cells"], flag["format"], entry.get("checksums"))
             if first:
-                # Line numbers of carried, changed files no longer match the source.
-                files[path].update(sha=entry["sha"], measured=entry["measured"], stale=stale)
+                files[path].update(sha=entry["sha"], measured=entry["measured"], stale=False)
             if reason:
                 problems.append({"flag": name, "path": path, "reason": reason})
+                withheld.add(path)
+    for path in withheld:
+        files.pop(path, None)
     return files, problems
 
 
@@ -550,13 +756,79 @@ def _states(path: str, entry: dict, source: Source) -> dict:
     return line_states(entry, source.lines(path), blanked)
 
 
+_GO_FUNC = re.compile(rb"\bfunc\b")
+_GO_NAMED_SIGNATURE = re.compile(rb"func[ \t]+(?:\([^{};]*\)[ \t]*)?[A-Za-z_][A-Za-z0-9_]*\b")
+_GO_TOP_DECLARATION = re.compile(rb"(?:package|import|type|const|var)\b")
+
+
+def _go_ambiguous_unmeasured(data: Optional[bytes], numbers: list) -> list:
+    """Keep unmeasured labels; withhold a gate on potentially executable text.
+
+    This is a conservative lexical check, not a Go AST or instrumentation
+    oracle. Comments, structural punctuation, simple named signatures with
+    no body text, and identifiable top-level declarations are outside the
+    block-derived statement metric. Anything not established stays unknown.
+    """
+    if not numbers:
+        return []
+    if data is None:
+        return numbers
+    blanked = _blank_go(data)
+    wanted = set(numbers)
+    trivial: set = set()
+    safe: set = set()
+    depths = [0, 0, 0]  # braces, parentheses, brackets outside comments/literals
+    declaration: Optional[set] = None
+    declaration_has_func = False
+    signature: Optional[set] = None
+    for number, line in enumerate(blanked.split(b"\n"), 1):
+        text = line.strip()
+        selected = {number} if number in wanted else set()
+        if not text.strip(b"{}()[] \t;,") or re.fullmatch(rb"}[ \t]*else[ \t]*{", text):
+            trivial.update(selected)
+        at_top = not any(depths)
+        has_func = bool(_GO_FUNC.search(text))
+        is_decl = at_top and bool(_GO_TOP_DECLARATION.match(text)) and not has_func
+        if is_decl:
+            # Top-level declarations themselves do not carry Go statement
+            # block counts. Group contents are only safe if no function
+            # literal/type ambiguity occurs in the entire group.
+            safe.update(selected)
+            declaration, declaration_has_func = set(selected), False
+        elif declaration is not None:
+            declaration.update(selected)
+            declaration_has_func |= has_func
+        if at_top and _GO_NAMED_SIGNATURE.match(text):
+            signature = set()
+        if signature is not None:
+            signature.update(selected)
+        for i, (opening, closing) in enumerate(((b"{", b"}"), (b"(", b")"), (b"[", b"]"))):
+            depths[i] += line.count(opening) - line.count(closing)
+        if any(depth < 0 for depth in depths):
+            return sorted(wanted - trivial)
+        if declaration is not None and not any(depths):
+            if not declaration_has_func:
+                safe.update(declaration)
+            declaration = None
+        if signature is not None and (b"{" in text or b"}" in text or b";" in text):
+            # Only a signature terminated by a single opening brace at the
+            # end of the line (and balanced argument/type parameter lists)
+            # is exempt. Inline bodies or ambiguous struct-type signatures
+            # require actual report evidence, never guess an executable line.
+            if (text.endswith(b"{") and text.count(b"{") == 1 and b"}" not in text
+                    and b";" not in text and depths == [1, 0, 0]):
+                safe.update(signature)
+            signature = None
+    if any(depths):
+        return sorted(wanted - trivial)
+    return sorted(wanted - trivial - safe)
+
+
 def _not_code(path: str, numbers: list, source: Source) -> bool:
     """Whether these added lines of an unreported file clearly need no coverage."""
     text = source.lines(path)
     if path.endswith(".go"):
-        data = source.read(path)
-        if data is not None and not re.search(rb"\bfunc\b", _blank_go(data)):
-            return True
+        return not _go_ambiguous_unmeasured(source.read(path), numbers)
     marker = b"#" if path.endswith((".py", ".rb")) else b"//"
     return text is not None and all(n <= len(text) and (not text[n - 1].strip() or text[n - 1].strip().startswith(marker))
                for n in numbers)
@@ -577,7 +849,14 @@ def measure_patch(diff: list, files: dict, flags: dict, config: dict, source: So
     problems = []
     for entry in diff:
         path = entry.new_path
-        if path is None or _matches(path, config["ignore"]) or path.endswith("_test.go"):
+        if path is None:
+            old_path = entry.old_path
+            if (old_path and (old_path in files or Path(old_path).suffix in extensions)
+                    and not _matches(old_path, config["ignore"]) and not old_path.endswith("_test.go")
+                    and source.read(old_path) is not None):
+                problems.append({"flag": None, "path": old_path, "reason": "diff marks a source file deleted but it still exists"})
+            continue
+        if _matches(path, config["ignore"]) or path.endswith("_test.go"):
             continue
         added = [(n, c) for h in entry.hunks for n, c in h.added_lines]
         is_source = path in files or Path(path).suffix in extensions
@@ -586,12 +865,15 @@ def measure_patch(diff: list, files: dict, flags: dict, config: dict, source: So
         if entry.is_binary:
             problems.append({"flag": None, "path": path, "reason": "changed source appears as binary in the diff"})
             continue
+        candidate = added + [(n, c) for h in entry.hunks for _, n, c in h.context_lines]
+        if entry.hunks:
+            text = source.lines(path)
+            if text is None or any(not 1 <= n <= len(text)
+                                   or text[n - 1] != c.rstrip("\r").encode("utf-8", "surrogateescape")
+                                   for n, c in candidate):
+                problems.append({"flag": None, "path": path, "reason": "diff does not match the source tree"})
+                continue
         if not added:
-            continue
-        text = source.lines(path)
-        if text is None or any(n > len(text) or text[n - 1] != c.rstrip("\r").encode("utf-8", "surrogateescape")
-                               for n, c in added):
-            problems.append({"flag": None, "path": path, "reason": "diff does not match the source tree"})
             continue
         if path not in files:
             if not _not_code(path, [n for n, _ in added], source):
@@ -602,6 +884,9 @@ def measure_patch(diff: list, files: dict, flags: dict, config: dict, source: So
         rows: dict = {"covered": [], "uncovered": [], "partial": [], "unmeasured": []}
         for number, _ in added:
             rows[states.get(number, "unmeasured")].append(number)
+        if files[path]["unit"] == "statements" and _go_ambiguous_unmeasured(source.read(path), rows["unmeasured"]):
+            problems.append({"flag": None, "path": path,
+                             "reason": "changed Go lines lack measured statement blocks and are not proven declarative or structural"})
         result[path] = rows
     return result, problems
 
@@ -680,6 +965,25 @@ def _shrunk(path: str, old: dict, new: Optional[dict], source: Source) -> bool:
     return new["sha"] == old["sha"] and not old.get("stale") and set(old["cells"]) - set(new["cells"]) != set()
 
 
+def _flag_scope_changes(name: str, old_files: dict, new_files: dict, source: Source) -> list:
+    """A different suite cannot conceal a missing file or identity in this suite."""
+    problems = []
+    for path, old in old_files.items():
+        if source.sha(path) is None:
+            continue
+        new = new_files.get(path)
+        if new is None:
+            reason = "file measured by this flag in the baseline is now missing from its reports"
+        elif new["sha"] == old["sha"] and (new["unit"] != old["unit"] or set(new["cells"]) != set(old["cells"])
+                or (old["unit"] == new["unit"] == "statements" and any(
+                    old["cells"][key][0] != new["cells"][key][0] for key in old["cells"]))):
+            reason = "unchanged file has different measured identities or statement counts in this flag"
+        else:
+            continue
+        problems.append({"flag": name, "path": path, "reason": reason})
+    return problems
+
+
 def _check(scope: str, kind: str, rule: str, threshold: str, status: str, **extra) -> dict:
     return {"scope": scope, "kind": kind, "rule": rule, "threshold": threshold, "status": status, **extra}
 
@@ -688,9 +992,11 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
              baseline: Optional[dict] = None, commit: Optional[str] = None) -> tuple:
     """Return (report, snapshot). The report's exit_code is 0 only if nothing is unproven."""
     if baseline is not None and baseline["config_digest"] != config["digest"]:
-        baseline_problem = "baseline was made with different flags, ignore rules or path mapping"
-    elif baseline is not None and not baseline["complete"]:
-        baseline_problem = "baseline run was itself incomplete"
+        baseline_problem = "baseline was made with different flags, report inventory, source root, ignore rules or path mapping"
+    elif baseline is not None and (not baseline["complete"] or any(f["carried"] for f in baseline["flags"].values())):
+        baseline_problem = "baseline run was itself incomplete or contains stale historical evidence"
+    elif baseline is not None and union(baseline["flags"])[1]:
+        baseline_problem = "baseline contains incompatible report scopes"
     else:
         baseline_problem = None
     usable = baseline if baseline_problem is None else None
@@ -701,13 +1007,42 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
         if data["absent"] and flag["carry"]:
             # Only a flag with no report at all is carried; a partly uploaded one is broken.
             if usable is not None and name in usable["flags"]:
-                carried = carry_forward(name, flag, usable, source)
-                if carried["carried"]["runs"] <= flag["max_runs"]:
-                    data = carried
-                else:
+                try:
+                    carried = carry_forward(name, flag, usable, source)
+                except PolicyError:
                     data["problems"].append({"flag": name, "path": None, "reason":
-                                             f"carried evidence is older than {flag['max_runs']} runs; rerun it"})
+                                             "historical reference origin is not a valid prior commit"})
+                else:
+                    if carried["carried"]["runs"] <= flag["max_runs"]:
+                        old = usable["flags"][name]
+                        c, n, unit = project_counts(old["files"], lambda p: True)
+                        carried["historical_reference_only"] = {
+                            "from_commit": carried["carried"]["from_commit"], "runs": carried["carried"]["runs"],
+                            "covered": c if unit is not None else None, "measured": n if unit is not None else None,
+                            "unit": unit, "percent": _percent(c, n) if unit is not None else None,
+                            "reports": old["reports"],
+                        }
+                        carried["problems"] = [*data["problems"], {"flag": name, "path": None, "reason":
+                            "no current report; carried coverage is historical reference only"}]
+                        data = carried
+                    else:
+                        data["problems"].append({"flag": name, "path": None, "reason":
+                                                 f"carried evidence is older than {flag['max_runs']} runs; rerun it"})
         flags[name] = data
+
+    # One physically selected report cannot masquerade as two suite uploads.
+    owners: dict = {}
+    for name, flag in flags.items():
+        for identity in sorted(flag.get("report_identities", ()), key=repr):
+            owner = owners.setdefault(identity, name)
+            if owner != name:
+                reason = f"same physical report file selected by multiple flags ({owner}, {name})"
+                for affected in (owner, name):
+                    flags[affected]["problems"].append({"flag": affected, "path": None, "reason": reason})
+    if usable is not None:
+        for name, data in flags.items():
+            if not data["carried"] and name in usable["flags"]:
+                data["problems"].extend(_flag_scope_changes(name, usable["flags"][name]["files"], data["files"], source))
 
     problems = [p for f in flags.values() for p in f["problems"]]
     if baseline_problem:
@@ -718,10 +1053,10 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
     patch: Optional[dict] = None
     patch_problems: list = []
     if diff is not None:
-        fresh = {n: f for n, f in flags.items() if not f["carried"]}
-        fresh_files, _ = union(fresh)
-        # Carried hits never count toward new lines.
-        patch, patch_problems = measure_patch(diff, fresh_files, config["flags"], config, source, files)
+        # Historical paths may identify a language family but never supply
+        # a measured line, hit, or comparison score.
+        known = {path: None for flag in flags.values() for path in flag["files"]}
+        patch, patch_problems = measure_patch(diff, files, config["flags"], config, source, known)
         problems.extend(patch_problems)
 
     before: dict = {}
@@ -729,11 +1064,13 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
     indirect_problems: list = []
     if usable is not None:
         before, _ = union(usable["flags"])
-        indirect, indirect_problems = indirect_changes(diff, files, before, config, source)
-        problems.extend(indirect_problems)
+        if not any(f["carried"] for f in flags.values()):
+            indirect, indirect_problems = indirect_changes(diff, files, before, config, source)
+            problems.extend(indirect_problems)
 
     checks: list = []
     scopes: dict = {}
+    scoped_patch_problems: list = []
 
     def scope(name: str, members: dict, keep, gates: dict, flag_names: set):
         """Measure one of total / component / flag and apply its gates."""
@@ -743,17 +1080,27 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
 
         here, mixed = (members, []) if len(flag_names) == 1 else (files, merge_problems)
         covered, total, unit = project_counts(here, keep)
-        row: dict = {"covered": covered, "measured": total, "unit": unit, "percent": _percent(covered, total)}
+        if len(flag_names) == 1 and not here:
+            unit = "statements" if config["flags"][next(iter(flag_names))]["format"] == "go" else "lines"
+        row: dict = {"covered": covered if unit is not None else None, "measured": total if unit is not None else None,
+                     "unit": unit, "percent": _percent(covered, total) if unit is not None else None,
+                     "status": "observed" if unit is not None and total else "mixed_units" if unit is None else "inconclusive"}
+        scope_patch_problems = []
         if diff is not None and patch is not None:
             selected = patch if len(flag_names) > 1 or len(config["flags"]) == 1 else None
             if selected is None:
                 only = next(iter(flag_names))
-                selected, _ = measure_patch(diff, flags[only]["files"] if not flags[only]["carried"] else {},
+                selected, local_problems = measure_patch(diff, flags[only]["files"] if not flags[only]["carried"] else {},
                                             {only: config["flags"][only]}, config, source)
+                scope_patch_problems = [{**problem, "flag": only} for problem in local_problems]
+                if "min" in gates.get("patch", {}):
+                    scoped_patch_problems.extend(relevant(scope_patch_problems))
+                    problems.extend(relevant(scope_patch_problems))
             counts = {state: sum(len(v[state]) for p, v in selected.items() if keep(p))
                       for state in ("covered", "uncovered", "partial", "unmeasured")}
             measured = counts["covered"] + counts["uncovered"] + counts["partial"]
-            row["patch"] = {**counts, "measured": measured, "percent": _percent(counts["covered"], measured)}
+            row["patch"] = {**counts, "measured": measured, "percent": _percent(counts["covered"], measured),
+                            "status": "observed" if measured else "not_applicable"}
         scopes[name] = row
         blocked = relevant(f for n in flag_names for f in flags[n]["problems"]) + relevant(mixed)
         old_files: dict = {}
@@ -761,6 +1108,10 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
             old_files = before if len(flag_names) > 1 else union(
                 {n: usable["flags"][n] for n in flag_names if n in usable["flags"]})[0]
         shrunk = any(_shrunk(p, old, here.get(p), source) for p, old in old_files.items() if keep(p))
+        if blocked or shrunk:
+            row.update(status="inconclusive", percent=None)
+        if "patch" in row and (blocked or relevant(patch_problems) or relevant(scope_patch_problems)):
+            row["patch"].update(percent=None, status="inconclusive")
         gate = gates.get("project", {})
         if "min" in gate:
             if blocked or shrunk or unit is None or not total:
@@ -789,7 +1140,7 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
             # Carried evidence cannot verify lines written after it was measured.
             unverifiable = all(flags[n]["carried"] for n in flag_names) and any(
                 e.new_path in here and any(h.added_lines for h in e.hunks) for e in diff or [])
-            if got is None or blocked or unverifiable or relevant(patch_problems):
+            if got is None or blocked or unverifiable or relevant(patch_problems) or relevant(scope_patch_problems):
                 status = "inconclusive"
             elif not got["measured"]:
                 status = "not_applicable"
@@ -805,7 +1156,8 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
         scope(f"component:{name}", files, lambda p, c=component: _matches(p, c["paths"]),
               component["gates"], everything)
     for name, flag in config["flags"].items():
-        scope(f"flag:{name}", flags[name]["files"], lambda p: True, flag["gates"], {name})
+        scope(f"flag:{name}", flags[name]["files"] if not flags[name]["carried"] else {},
+              lambda p: True, flag["gates"], {name})
 
     if config["max_lost"] is not None:
         count = None if indirect is None else sum(map(len, indirect["lost"].values()))
@@ -825,11 +1177,13 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
         "verdict": verdict, "exit_code": 0 if verdict == "pass" else 1,
         "gates_configured": len(checks), "commit": commit,
         "baseline_commit": None if baseline is None else baseline["commit"],
-        "flags": {n: {"format": f["format"], "reports": f["reports"], "carried": f["carried"]}
+        "flags": {n: {"format": f["format"], "reports": f["reports"] if not f["carried"] else [],
+                      "carried": f["carried"], "historical_reference_only": f.get("historical_reference_only")}
                   for n, f in flags.items()},
         "scopes": scopes, "checks": checks, "patch_files": patch, "indirect": indirect, "problems": unique,
     }
-    complete = not any(f["problems"] for f in flags.values()) and not merge_problems
+    complete = (not any(f["problems"] for f in flags.values()) and not merge_problems
+                and not patch_problems and not scoped_patch_problems)
     return report, make_snapshot(config, flags, commit, complete)
 
 
@@ -848,20 +1202,37 @@ def _ranges(numbers: list) -> str:
 def render(report: dict) -> str:
     lines = [f"CoverWhy check: {report['verdict'].upper()}"]
     for name, row in report["scopes"].items():
-        unit = row["unit"] or "mixed units: not combined"
-        text = f"  {name}: " + (f"{row['percent']}% ({row['covered']}/{row['measured']} {unit})"
-                                if row["unit"] and row["measured"] else f"no score ({unit})")
+        unit = row["unit"]
+        if row["percent"] is not None and unit and row["measured"]:
+            text = f"  {name}: {row['percent']}% ({row['covered']}/{row['measured']} {unit})"
+        elif row.get("status") == "mixed_units" or (unit is None and row.get("status") is None):
+            text = f"  {name}: no score (mixed units: not combined)"
+        elif unit and row["measured"]:
+            text = (f"  {name}: score unavailable ({row['covered']}/{row['measured']} observed {unit}; "
+                    "incomplete evidence)")
+        else:
+            text = f"  {name}: no current score (incomplete or unmeasured evidence)"
         if "patch" in row:
             patch = row["patch"]
-            text += (f"; patch {patch['percent']}% ({patch['covered']}/{patch['measured']} changed lines)"
-                     if patch["measured"] else "; patch: no measured changed lines")
+            if patch["percent"] is not None and patch["measured"]:
+                text += f"; patch {patch['percent']}% ({patch['covered']}/{patch['measured']} changed lines)"
+            elif patch["measured"]:
+                text += f"; patch score unavailable ({patch['covered']}/{patch['measured']} observed changed lines)"
+            elif patch.get("status") == "inconclusive":
+                text += "; patch score unavailable (incomplete or unmeasured evidence)"
+            else:
+                text += "; patch: no measured changed lines"
         lines.append(text)
     for name, flag in report["flags"].items():
         carried = flag["carried"]
         if carried:
             lines.append(f"  STALE: {name} carried forward from {carried['from_commit'] or 'an unnamed commit'} "
-                         f"({carried['runs']} run(s) old, {len(carried['changed_files'])} changed file(s) "
-                         "counted as uncovered)")
+                         f"({carried['runs']} recorded carry step(s), {len(carried['changed_files'])} changed file(s)); "
+                         "historical reference only, excluded from current gates.")
+            historical = flag.get("historical_reference_only")
+            if historical is not None and historical.get("percent") is not None:
+                lines.append(f"    Historical reported coverage: {historical['percent']}% "
+                             f"({historical['covered']}/{historical['measured']} {historical['unit']}); not current coverage.")
     for check in report["checks"]:
         lines.append(f"  {check['status'].upper():<14}{check['scope']} {check['kind']} {check['rule']} "
                      f"{check['threshold']} (actual {check.get('actual') or 'unknown'})")
@@ -876,46 +1247,93 @@ def render(report: dict) -> str:
     for problem in report["problems"]:
         where = " ".join(str(v) for v in (problem["flag"], problem["path"]) if v)
         lines.append(f"  problem: {where + ': ' if where else ''}{problem['reason']}")
-    return "\n".join("".join(c if c.isprintable() else "?" for c in line) for line in lines)
+    # Report paths and diagnostics are untrusted. Preserve readable escapes
+    # and neutralize runner command tokens, as the existing coverage CLI does.
+    return "\n".join(coverwhy._printable(line) for line in lines)
 
 
 def _run(args: argparse.Namespace) -> int:
     from pydiff import parse_git_diff
 
     config_path = Path(args.config)
+    # A checkout's default config may itself be a symlink supplied by a
+    # change under review. Do not let that silently select an outside project.
+    info = config_path.lstat()
+    import stat
+    if (not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+        raise PolicyError("policy configuration must be a regular non-symlink file")
     config = load_config(config_path)
     base = config_path.resolve().parent
     root = Path(args.root) if args.root else base / config["source_root"]
+    try:
+        root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise PolicyError("source root is not a readable directory") from None
     if not root.is_dir():
-        raise PolicyError(f"source root is not a directory: {root}")
+        raise PolicyError("source root is not a directory")
+    # A config can be edited by an untrusted change. Only the caller's
+    # explicit CLI override may authorize a trusted outside source root.
+    if not args.root:
+        try:
+            root.relative_to(base)
+        except ValueError:
+            raise PolicyError("config source_root must stay inside the config directory; "
+                              "select an external trusted root explicitly with --root") from None
     source = Source(root)
+    _bind_source_root(config, base, source.root)
     baseline = load_snapshot(Path(args.baseline)) if args.baseline else None
-    if args.expect_baseline_commit and (baseline is None or baseline["commit"] != args.expect_baseline_commit):
+    expected_commit = _commit_sha(args.expect_baseline_commit, "--expect-baseline-commit", optional=True)
+    if expected_commit is not None and (baseline is None or baseline["commit"] != expected_commit):
         raise PolicyError("baseline snapshot is not from the expected commit")
     diff = None
-    commit = args.commit
+    commit = _commit_sha(args.commit, "--commit", optional=True)
     if args.git_base:
         from coverwhy_git_diff import acquire_git_diff
 
         patch = acquire_git_diff(root.resolve(), mode="merge-base", base=args.git_base, head="HEAD",
                                  detect_renames=False)
+        if baseline is not None and baseline["commit"] != patch.base_commit:
+            raise PolicyError("baseline snapshot commit differs from the actual Git merge base")
+        if commit is not None and commit != patch.head_commit:
+            raise PolicyError("--commit differs from the actual Git HEAD")
         diff = parse_git_diff(patch.text)
-        commit = commit or patch.head_commit
+        commit = patch.head_commit
     elif args.diff:
         diff = parse_git_diff(_read(Path(args.diff)).decode("utf-8", "surrogateescape"))
     report, snapshot = evaluate(config, base, source, diff=diff, baseline=baseline, commit=commit)
     if args.save_snapshot:
         with open(args.save_snapshot, "x", encoding="utf-8") as handle:
             json.dump(snapshot, handle, sort_keys=True, separators=(",", ":"))
-    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render(report))
+    # GitHub's runner recognizes ##[ commands anywhere on a log line.
+    # JSON escaping preserves the original decoded strings for local consumers.
+    output = (json.dumps(report, indent=2, sort_keys=True).replace("##[", "#\\u0023[")
+              if args.json else render(report))
+    if sys.stdout is None:
+        raise OSError("standard output is closed")
+    from coverwhy_safe_output import stdout_is_pipe, broken_stdout_error, discard_failed_stdout
+
+    pipe = stdout_is_pipe()
+    try:
+        print(output, flush=True)
+    except OSError as error:
+        if not broken_stdout_error(error, pipe):
+            raise
+        # A CI log consumer may stop reading before the policy is reported.
+        # Preserve the already computed verdict, not Python's shutdown code.
+        discard_failed_stdout()
     return 0 if args.advisory else report["exit_code"]
 
 
-def main(argv: Optional[list] = None) -> int:
-    parser = argparse.ArgumentParser(
+def _cli(argv: Optional[list] = None) -> int:
+    class SafeParser(argparse.ArgumentParser):
+        def error(self, message):
+            super().error(coverwhy._printable(message))
+
+    parser = SafeParser(
         prog="coverwhy-check",
         description="Check project, patch, component and flag coverage policy from saved reports, offline.",
-        epilog="Exit 0: every gate passed with complete evidence. 1: failed or inconclusive. 2: unusable input.")
+        epilog="Exit 0: policy pass (or completed advisory evaluation). 1: failed or inconclusive. 2: unusable input/output.")
     parser.add_argument("--config", default="coverwhy.json", help="policy file (default: coverwhy.json)")
     parser.add_argument("--root", help="candidate source root (default: config source_root)")
     group = parser.add_mutually_exclusive_group()
@@ -925,15 +1343,21 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--expect-baseline-commit", metavar="SHA", help="refuse a snapshot of another commit")
     parser.add_argument("--save-snapshot", metavar="FILE", help="write this run as a new snapshot (no overwrite)")
     parser.add_argument("--commit", metavar="SHA", help="commit these reports were produced from")
-    parser.add_argument("--advisory", action="store_true", help="report the verdict but exit 0")
+    parser.add_argument("--advisory", action="store_true",
+                        help="exit 0 for completed evaluations; unusable input/output still exits 2")
     parser.add_argument("--json", action="store_true", help="versioned machine-readable output")
     parser.add_argument("--version", action="version", version=f"coverwhy-check {coverwhy.__version__}")
     args = parser.parse_args(argv)
     try:
         return _run(args)
     except (ValueError, OSError, UnicodeError) as error:
-        print(f"coverwhy-check: error: {error}", file=sys.stderr)
+        print(f"coverwhy-check: error: {coverwhy._printable(error)}", file=sys.stderr)
         return 2
+
+
+def main(argv: Optional[list] = None) -> int:
+    coverwhy._escape_unprintable_output()
+    return coverwhy._exit_code(lambda: _cli(argv), "coverwhy-check: error")
 
 
 if __name__ == "__main__":

@@ -147,7 +147,12 @@ func TestSub(t *testing.T) {
         report, _ = self.check({**self.flags("add.out", "sub.out"), "project": {"min": "100"}},
                                "--save-snapshot", str(self.root / "base.json"), code=0)
         self.assertEqual(report["scopes"]["total"]["covered"], 2)
-        report, _ = self.check({**self.flags("add.out"), "indirect": {"max_lost_lines": 0}},
+        # Preserve the same declared report inventory; a fresh zero-coverage
+        # invocation of the second workload is a comparable observation, whereas
+        # deleting a report from the config changes the measurement identity.
+        subprocess.run(["go", "test", "-run", "^$", f"-coverprofile={self.root / 'sub.out'}", "./calc"],
+                       cwd=self.root, check=True, capture_output=True, env=dict(os.environ, GOTOOLCHAIN="local"))
+        report, _ = self.check({**self.flags("add.out", "sub.out"), "indirect": {"max_lost_lines": 0}},
                                "--baseline", str(self.root / "base.json"), code=1)
         self.assertEqual(report["indirect"]["lost"], {"calc/calc.go": [9]})
 
@@ -348,14 +353,18 @@ class PolicyTests(Workspace):
         os.remove(self.root / "e2e.info")
         del self.config["components"]["api"]
         report, _ = self.check(self.config, "--baseline", snapshot,
-                               "--save-snapshot", str(self.root / "next.json"), code=0)
+                               "--commit", "b" * 40, "--save-snapshot", str(self.root / "next.json"), code=1)
         self.assertEqual(report["flags"]["e2e"]["carried"],
                          {"from_commit": "a" * 40, "runs": 1, "changed_files": []})
-        self.config["flags"]["e2e"]["max_carried_runs"] = 1
+        self.assertEqual(report["flags"]["e2e"]["historical_reference_only"]["covered"], 2)
+        self.assertEqual(report["flags"]["e2e"]["reports"], [])
+        self.assertIsNone(report["scopes"]["flag:e2e"]["percent"])
+        self.assertFalse(json.loads((self.root / "next.json").read_text())["complete"])
         report, _ = self.check(self.config, "--baseline", str(self.root / "next.json"), code=1)
-        self.assertIn("older than 1 runs", self.reasons(report))
+        self.assertIn("itself incomplete", self.reasons(report))
+        self.assertIsNone(report["flags"]["e2e"]["carried"])
 
-    def test_carried_coverage_of_a_changed_file_counts_as_uncovered(self):
+    def test_carried_coverage_of_changed_file_is_not_current_measurement(self):
         snapshot = self.baseline()
         os.remove(self.root / "e2e.info")
         before, after = "x()\ny()\n", "x()\nz()\n"
@@ -364,6 +373,9 @@ class PolicyTests(Workspace):
         self.config["flags"]["e2e"]["patch"] = {"min": "0"}
         report, _ = self.check(self.config, "--baseline", snapshot, "--diff", str(self.root / "change.patch"), code=1)
         self.assertEqual(report["scopes"]["component:web"]["covered"], 0)
+        self.assertEqual(report["scopes"]["component:web"]["measured"], 0)
+        self.assertIsNone(report["scopes"]["component:web"]["percent"])
+        self.assertEqual(report["flags"]["e2e"]["historical_reference_only"]["covered"], 2)
         self.assertEqual(self.statuses(report)[("flag:e2e", "patch", "min")], "inconclusive")
         self.assertIn("absent from every report", self.reasons(report))
 
@@ -438,8 +450,9 @@ class PolicyTests(Workspace):
         git("init", "-q")
         git("add", ".")
         git("commit", "-qm", "base")
-        snapshot = self.baseline()
         first = git("rev-parse", "HEAD")
+        snapshot = str(self.root / "base.json")
+        self.check(self.config, "--save-snapshot", snapshot, "--commit", first, "--advisory", code=0)
         self.write("api/a.js", "a()\nb()\nc()\nd()\n")
         git("commit", "-qam", "head")
         self.lcov("unit.info", {"api/a.js": {1: 1, 2: 1, 3: 0, 4: 1}})

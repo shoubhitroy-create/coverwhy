@@ -381,6 +381,29 @@ def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, envir
     invoke("coverwhy-diff", "--help")
     invoke("coverwhy-quality-union", "--help")
     invoke("coverwhy-check", "--help")
+    # Exercise the installed policy gate itself, not just its entry point.
+    with tempfile.TemporaryDirectory(prefix="policy-smoke-", dir=neutral) as policy_dir:
+        policy_root = Path(policy_dir).resolve()
+        (policy_root / "x.py").write_text("x = 1\n", encoding="utf-8")
+        report = policy_root / "unit.info"
+        config = policy_root / "coverwhy.json"
+        config.write_text(json.dumps({"schema_version": 1, "flags": {"unit": {
+            "format": "lcov", "reports": ["unit.info"]}}, "project": {"min": "100"}}), encoding="utf-8")
+        for hits, verdict, code, percentage, status in (
+                (1, "pass", 0, "100.00", "observed"),
+                (0, "fail", 1, "0.00", "observed"),
+                (None, "inconclusive", 1, None, "inconclusive")):
+            if hits is None:
+                report.unlink()
+            else:
+                report.write_text(f"SF:x.py\nDA:1,{hits}\nLF:1\nLH:{hits}\nend_of_record\n", encoding="utf-8")
+            result = json.loads(invoke("coverwhy-check", "--config", str(config), "--json", expected=code))
+            row = result["scopes"]["total"]
+            if (result["verdict"], result["exit_code"], row["percent"], row["status"]) != (
+                    verdict, code, percentage, status):
+                raise PreflightError("installed policy did not preserve fresh, failing or absent evidence")
+            if hits is not None and (row["covered"], row["measured"], row["unit"]) != (hits, 1, "lines"):
+                raise PreflightError("installed policy did not preserve LCOV line counts")
     catalog = json.loads(invoke("coverwhy-platform", "catalog", "--json"))
     if catalog.get("published_release_claim") is not False:
         raise PreflightError("local preview cannot claim publication")

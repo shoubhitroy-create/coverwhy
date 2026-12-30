@@ -5,7 +5,7 @@ All notable changes to CoverWhy are documented in this file.
 ## [Unreleased]
 
 ### Added
-- `coverwhy-check`: one offline policy run over saved Go, coverage.py JSON, LCOV and Cobertura reports, with separate project and changed-line (patch) thresholds, per-suite flags, path components, shard merging, local baseline snapshots, carryforward marked as stale, and coverage lost on unchanged lines. Missing or ambiguous evidence is `inconclusive` and fails. See [coverage policy](docs/coverage-policy.md).
+- `coverwhy-check`: one offline policy run over saved Go, coverage.py JSON, LCOV and Cobertura reports, with separate project and changed-line (patch) thresholds, per-suite flags, path components, shard merging, local baseline snapshots, carryforward shown as historical only (it never satisfies a current gate), and coverage lost on unchanged lines. Missing or ambiguous evidence is `inconclusive` and fails. See [coverage policy](docs/coverage-policy.md).
 - Patch coverage for Go profiles (derived from statement blocks).
 
 Existing commands, their output and exit codes are unchanged.
