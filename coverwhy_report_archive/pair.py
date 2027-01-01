@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+from pathlib import PurePosixPath
 import re
 import struct
 import subprocess
@@ -36,6 +37,9 @@ MAX_PAIR_ENTRIES = 192
 MAX_ENGINE_SECONDS = 90
 MAX_PAIR_ENGINE_SECONDS = 25
 _CONFIRMATION = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
+# Same narrowly recognized generic ordinal names as the run-pack planner.
+# A copied numbered slot is not a logical source, exporter or job identity.
+_ORDINAL = re.compile(r"report[-_]\d{3,}\.(?:out|json|lcov|xml|cobertura|junit|txt|info|cov)", re.I)
 CONFIRMATION_REQUIRED = "Comparison requires a reviewed current plan digest and explicit comparable scope. Run plan again."
 PLAN_CHANGED = "The archive bytes, pairing plan or scope assertion changed. Review a fresh plan before comparing."
 NO_PAIRS = "No eligible same-name, same-format report pairs. Review the plan and select comparable report-only ZIPs."
@@ -52,7 +56,8 @@ _CHANGE_KEYS = ("regression", "recovered", "newly_skipped", "resumed", "persiste
                 "failure_kind_changed", "baseline_only", "candidate_only", "ambiguous_identity",
                 "unknown_outcome", "unchanged")
 _PRESENCE_KEYS = ("newly_absent_identities", "new_identities", "unmatched_failure_scopes",
-                  "unmatched_skip_scopes", "record_count_changed_identities")
+                  "unmatched_skip_scopes", "unmatched_failure_names", "unmatched_skip_names",
+                  "record_count_changed_identities")
 _COVERAGE_CODES = {
     "pct_up_no_more_covered": "Coverage percentage increased without more recorded covered code.",
     "pct_down_no_fewer_covered": "Coverage percentage decreased without fewer recorded covered measurements.",
@@ -154,6 +159,8 @@ def _pairs(left: _Capture, right: _Capture) -> tuple[_Pair, ...]:
             state = "incompatible_formats"
         elif ar or br:
             state = "repeated_report_bytes"
+        elif _ORDINAL.fullmatch(PurePosixPath(a.name).name):
+            state = "opaque_ordinal_identity_unverified"
         else:
             state = "eligible"
         output.append(_Pair(a, b, state, ar, br))
@@ -214,9 +221,16 @@ def _safe_member(member: Optional[_Member]) -> Optional[dict[str, Any]]:
             "report_status": member.view["status"]}
 
 
+def _same_report_bytes(pair: _Pair) -> bool:
+    a, b = pair.baseline, pair.candidate
+    return (a is not None and b is not None and a.signature is not None
+            and a.signature == b.signature and a.digest == b.digest)
+
+
 def _safe_pair(pair: _Pair) -> dict[str, Any]:
     return {"baseline": _safe_member(pair.baseline), "candidate": _safe_member(pair.candidate),
             "same_relative_member_name": pair.baseline is not None and pair.candidate is not None,
+            "same_report_bytes": _same_report_bytes(pair),
             "state": pair.state, "baseline_repeated_report_bytes": pair.baseline_repeated,
             "candidate_repeated_report_bytes": pair.candidate_repeated, "diagnostic": None}
 
@@ -352,6 +366,10 @@ def _project_comparison(pair: _Pair, raw: dict[str, Any]) -> dict[str, Any]:
             reasons.append("Review the exact covered and measured counts, not just the headline percentage.")
         headline = (f"Recorded {a['unit']}: {baseline[0]}/{baseline[1]} to {candidate[0]}/{candidate[1]}. "
                     + _COVERAGE_CODES[code])
+    # Distinct ZIP bytes need not mean distinct report evidence: container
+    # order, compression or unrelated members may change independently.
+    if _same_report_bytes(pair):
+        reasons.append("These selected report bytes are identical; no distinct execution is established.")
     return {"format": sig[0], "headline": headline, "metrics": projected, "review_reasons": reasons}
 
 

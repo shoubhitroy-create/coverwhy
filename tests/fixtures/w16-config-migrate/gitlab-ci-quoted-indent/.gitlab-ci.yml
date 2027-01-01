@@ -1,0 +1,14 @@
+stages:
+   - test
+
+"quoted#job":
+   stage: test
+   script:
+      - 'echo ''single'' # keep'
+      - "echo \"double\" \u0023 literal"
+   coverage: '/Cov: (\d+)%/'
+   artifacts:
+      reports:
+         coverage_report:
+            coverage_format: cobertura
+            path: "out/cobertura.xml"

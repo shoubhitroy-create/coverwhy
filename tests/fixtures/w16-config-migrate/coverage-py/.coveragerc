@@ -1,0 +1,11 @@
+[run]
+branch = false
+source =
+    src/app
+omit =
+    tests/*
+
+[report]
+fail_under = 75
+exclude_lines =
+    pragma: no cover

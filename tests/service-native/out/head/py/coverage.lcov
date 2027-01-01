@@ -1,0 +1,59 @@
+SF:py/shop/__init__.py
+end_of_record
+SF:py/shop/pricing.py
+DA:3,1
+DA:6,1
+DA:7,1
+DA:8,0
+DA:9,1
+DA:12,1
+DA:13,1
+DA:14,1
+DA:16,1
+DA:17,1
+DA:18,0
+DA:19,1
+DA:20,1
+DA:21,1
+DA:24,1
+DA:25,1
+DA:26,1
+DA:27,1
+DA:28,0
+DA:29,1
+DA:32,1
+DA:33,1
+DA:34,1
+DA:35,1
+DA:36,1
+DA:37,1
+DA:38,1
+LF:27
+LH:24
+FN:7,9,tax
+FNDA:1,tax
+FN:13,21,shipping
+FNDA:1,shipping
+FN:25,29,discount
+FNDA:1,discount
+FN:33,38,refund
+FNDA:1,refund
+FNF:4
+FNH:4
+BRDA:7,0,jump to line 8,0
+BRDA:7,0,jump to line 9,1
+BRDA:14,0,jump to line 16,1
+BRDA:14,0,jump to line 17,1
+BRDA:17,0,jump to line 18,0
+BRDA:17,0,jump to line 19,1
+BRDA:19,0,jump to line 20,1
+BRDA:19,0,jump to line 21,1
+BRDA:25,0,jump to line 26,1
+BRDA:25,0,jump to line 27,1
+BRDA:27,0,jump to line 28,0
+BRDA:27,0,jump to line 29,1
+BRDA:33,0,jump to line 34,1
+BRDA:33,0,jump to line 37,1
+BRF:14
+BRH:11
+end_of_record

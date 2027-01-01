@@ -1,0 +1,96 @@
+# Woodpecker CI v2+ pipeline for CoverWhy offline coverage & JUnit diagnostics.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+# Not published to any Woodpecker plugin registry. Zero cloud upload tokens required.
+#
+# Pinned published package: coverwhy==0.8.0
+#   wheel SHA-256: e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b
+# Offline W16 override: set COVERWHY_REPO_ROOT to the CoverWhy checkout directory.
+
+when:
+  - event: [push, pull_request, manual]
+    branch: [main, "release/*", "feat/*"]
+
+variables:
+  - &python_image "python:3.12-slim"
+  - &artifact_dir "artifacts/woodpecker"
+
+steps:
+  - name: test-shard-core
+    image: *python_image
+    environment:
+      APP_DIR: integrations/woodpecker/sample-app
+      ARTIFACT_DIR: *artifact_dir
+      NATIVE_EXIT_FILE: artifacts/woodpecker/.native-exit-core
+    commands:
+      - mkdir -p "$ARTIFACT_DIR/core"
+      - set +e
+      - |
+        (
+          cd "$APP_DIR"
+          coverage run --data-file=.coverage.core --source=. -m unittest test_ledger.py
+          cov_rc=$?
+          coverage json --data-file=.coverage.core -o "$CI_WORKSPACE/$ARTIFACT_DIR/core/coverage.json"
+          pytest -q --junitxml="$CI_WORKSPACE/$ARTIFACT_DIR/core/junit.xml" test_ledger.py
+          jt_rc=$?
+          [ "$jt_rc" -ne 0 ] && exit "$jt_rc"
+          exit "$cov_rc"
+        )
+      - native_rc=$?
+      - printf '%s\n' "$native_rc" > "$NATIVE_EXIT_FILE"
+      - exit "$native_rc"
+
+  - name: test-shard-extra
+    image: *python_image
+    depends_on: []
+    when:
+      - event: [push, pull_request, manual]
+        evaluate: 'RUN_EXTRA_SHARD != "false"'
+    environment:
+      APP_DIR: integrations/woodpecker/sample-app
+      ARTIFACT_DIR: *artifact_dir
+      NATIVE_EXIT_FILE: artifacts/woodpecker/.native-exit-extra
+    commands:
+      - mkdir -p "$ARTIFACT_DIR/extra"
+      - set +e
+      - |
+        (
+          cd "$APP_DIR"
+          coverage run --data-file=.coverage.extra --source=. -m unittest test_ledger_extra.py
+          cov_rc=$?
+          coverage json --data-file=.coverage.extra -o "$CI_WORKSPACE/$ARTIFACT_DIR/extra/coverage.json"
+          pytest -q --junitxml="$CI_WORKSPACE/$ARTIFACT_DIR/extra/junit.xml" test_ledger_extra.py
+          jt_rc=$?
+          [ "$jt_rc" -ne 0 ] && exit "$jt_rc"
+          exit "$cov_rc"
+        )
+      - native_rc=$?
+      - printf '%s\n' "$native_rc" > "$NATIVE_EXIT_FILE"
+      - exit "$native_rc"
+
+  - name: coverwhy-strict-check
+    image: *python_image
+    depends_on:
+      - test-shard-core
+      - test-shard-extra
+    when:
+      - status: [success, failure]
+    environment:
+      CW_PROVIDER: "local"
+      CW_ENGINE: "ci"
+      CW_REPORT_KIND: "both"
+      CW_FORMAT: "coverage-py"
+      CW_MODE: "strict"
+      CW_STRICT_SCOPE: "true"
+      CW_NORMALIZE_SEPARATORS: "true"
+      CW_BASELINE_KIND: "explicit-user"
+      CW_BASE_MANIFEST: "integrations/woodpecker/sample-app/baseline/manifest.json"
+      CW_HEAD_MANIFEST: "artifacts/woodpecker/manifest.json"
+      CW_EXPECT: "core/coverage.json,extra/coverage.json"
+      CW_EXPECT_JUNIT: "core/junit.xml,extra/junit.xml"
+      CW_MAX_DROP_PP: "0"
+      CW_BRANCH: "${CI_COMMIT_BRANCH}"
+      CW_EXPECTED_BASE_BRANCH: "${CI_COMMIT_TARGET_BRANCH}"
+      CW_NATIVE_EXIT_FILE: "artifacts/woodpecker/.native-exit-core"
+      CW_OUT_DIR: "coverwhy-out/woodpecker-${CI_PIPELINE_NUMBER:-local}"
+    commands:
+      - bash integrations/non-github-kit/run-coverwhy.sh

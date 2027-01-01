@@ -1,6 +1,7 @@
 Found 2 usable report(s).
 - coverage.json (coverage-py, lines)
 - reports/junit.xml (junit, tests)
+Single-report inspection: coverwhy -- examples/workspace-kits/python/head/coverage.json
 Run history unknown. Save these reports separately before the next change. Then run python -m coverwhy_workspace pair BASE HEAD.
 Structural matches only. Verify revisions, test selection, roots, runner settings and complete shards before comparing.
 exact: coverage.json -> coverage.json (same relative path, format, unit and mode)

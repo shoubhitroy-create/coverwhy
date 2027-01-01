@@ -342,6 +342,57 @@ with sync_playwright() as w:
         assert p.evaluate("diagnose(state.lastReport)") == diagnose.diagnose(report), path
         no_overflow()
 
+    # Native coverage.py provides a raw statement percentage separately
+    # from the blended and display percentages. Do not accept conflicting
+    # explicit line-only summary evidence, even after integer counters match.
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path("tests/fixtures/branch-evidence/coveragepy.json")
+        doc = json.loads(source.read_text(encoding="utf-8"))
+        for entry in doc["files"].values():
+            entry["missing_lines"] = []
+            entry["summary"]["missing_lines"] = 0
+            entry["summary"]["num_statements"] = entry["summary"]["covered_lines"]
+        doc["totals"]["missing_lines"] = 0
+        doc["totals"]["num_statements"] = doc["totals"]["covered_lines"]
+        for fix_file in (False, True):
+            if fix_file:
+                for entry in doc["files"].values():
+                    entry["summary"]["percent_statements_covered"] = 100.0
+            path = Path(tmp) / "stale-line-percentage.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            try:
+                cli_parse(path)
+                raise AssertionError("contradictory raw line percent accepted by CLI")
+            except ValueError as exc:
+                assert "summary.percent_statements_covered" in str(exc)
+            got = p.evaluate(js_parse, [list(path.read_bytes()), path.name])
+            assert "summary.percent_statements_covered" in got.get("error", ""), got
+        # If all line-only evidence agrees, do not use the combined branch
+        # percentage to reject the ordinary line metric.
+        doc["totals"]["percent_statements_covered"] = 100.0
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        parity(path)
+
+    # Real coverage.py XML, deliberately remove only its two missed line
+    # rows while retaining the native root denominator. Observed counts
+    # remain 8/8, but missing evidence must stay visible like the CLI.
+    with tempfile.TemporaryDirectory() as tmp:
+        native = Path("tests/fixtures/cobertura/coveragepy.xml").read_text(encoding="utf-8")
+        truncated = re.sub(r'^\s*<line number="(?:8|12)" hits="0"\s*/>\s*$', "", native, flags=re.M)
+        path = Path(tmp) / "single-root-lost-lines.xml"
+        path.write_text(truncated, encoding="utf-8")
+        profile = cli_parse(path)
+        assert list(map(sum, zip(*profile.files.values()))) == [8, 8]
+        assert profile.incomplete and "coverage records may be missing" in profile.incomplete[0][1]
+        parity(path)
+        p.locator("#base").set_input_files("tests/fixtures/cobertura/coveragepy.xml")
+        p.locator("#head").set_input_files(str(path))
+        expected = coverwhy.compare(cli_parse(Path("tests/fixtures/cobertura/coveragepy.xml")), profile)
+        p.wait_for_function("() => state.lastReport && state.lastReport.after[1] === 8 && !!state.lastReport.incomplete",
+                            timeout=3000)
+        assert json.loads(save()) == expected
+        assert p.evaluate("diagnose(state.lastReport)") == diagnose.diagnose(expected)
+
     # Reports from the producers added for 0.7.1
     for path in sorted(Path("tests/fixtures/v071").iterdir()):
         if path.suffix != ".md":
@@ -546,6 +597,24 @@ with sync_playwright() as w:
                         **{key: single[key] for key in ("notes", "incomplete") if key in single}}
             assert recorded == case["cli"], (case["name"], recorded)
             assert page == {"single": single, "pair": pair, "diagnosis": diagnose.diagnose(pair)}, (case["name"], page)
+
+    # Real coverage.py reports: renamed relative source roots share raw
+    # filename labels, even though the native JSON identifies different files.
+    scope_fixtures = Path("tests/fixtures/cobertura-relative-scope")
+    alpha, beta = [(scope_fixtures / name).read_text(encoding="utf-8") for name in ("alpha.xml", "beta.xml")]
+    for data in (
+        [alpha, beta], [alpha, beta.replace(">beta</source>", ">alpha</source>")],
+        [alpha.replace(">alpha</source>", ">./alpha</source>"),
+         beta.replace(">beta</source>", ">alpha/</source>")],
+        [alpha.replace(">alpha</source>", ">/ci/job1</source>"),
+         beta.replace(">beta</source>", ">/ci/job2</source>")],
+    ):
+        report = coverwhy.compare(*[coverwhy.parse_profile(text, "cobertura") for text in data])
+        got = p.evaluate("""data => {
+            const report=compareProfiles(...data.map(x=>parseProfile(x,"cobertura")));
+            return {report, diagnosis:diagnose(report)};
+        }""", data)
+        assert got == {"report": report, "diagnosis": diagnose.diagnose(report)}, got
 
     # Outside the root only space, comments and processing instructions are allowed, as in the CLI,
     # and many of them must not take quadratic time (400 KB of comments once took 15 s)

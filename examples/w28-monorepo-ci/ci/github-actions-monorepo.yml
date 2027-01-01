@@ -1,0 +1,208 @@
+# W28 mixed-language monorepo CI workflow template for GitHub Actions.
+# Status: static_yaml_validated / hosted_unverified (not executed on GitHub-hosted runners).
+# Reuses ONLY commit SHAs already present and verified in this repository.
+# Preserves distinct native_test_exit vs coverage_gate_exit and retains artifacts on failure.
+name: CoverWhy W28 Monorepo CI (Template)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  py-pricing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      native_exit: ${{ steps.run.outputs.native_exit }}
+      report_ready: ${{ steps.run.outputs.report_ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Run py-pricing tests and export coverage.py JSON
+        id: run
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/py-pricing
+          cd services/py-pricing
+          COVERAGE_FILE=../../artifacts/py-pricing/.coverage \
+            coverage run --branch --include=pricing.py -m unittest discover -s . -p 'test_*.py'
+          native_exit=$?
+          if COVERAGE_FILE=../../artifacts/py-pricing/.coverage coverage json -o ../../artifacts/py-pricing/coverage.json; then
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "native_exit=$native_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload py-pricing artifact (always)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monorepo-py-pricing
+          path: artifacts/py-pricing/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Propagate native py-pricing exit code
+        if: always()
+        env:
+          NATIVE_EXIT: ${{ steps.run.outputs.native_exit }}
+        run: |
+          set -euo pipefail
+          exit "${NATIVE_EXIT:-1}"
+
+  go-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.24"
+      - name: Run go-ledger tests with coverprofile and JSON events
+        id: run
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/go-ledger
+          cd services/go-ledger
+          GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+            go test -count=1 -coverprofile=../../artifacts/go-ledger/coverage.out -json . > ../../artifacts/go-ledger/go-test.jsonl
+          native_exit=$?
+          echo "native_exit=$native_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload go-ledger artifact (always)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monorepo-go-ledger
+          path: artifacts/go-ledger/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Propagate native go-ledger exit code
+        if: always()
+        env:
+          NATIVE_EXIT: ${{ steps.run.outputs.native_exit }}
+        run: |
+          set -euo pipefail
+          exit "${NATIVE_EXIT:-1}"
+
+  node-billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run node-billing tests with Node built-in LCOV and JUnit reporters
+        id: run
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/node-billing
+          cd services/node-billing
+          node --test --experimental-test-coverage \
+            --test-coverage-exclude='*.test.js' \
+            --test-reporter=lcov --test-reporter-destination=../../artifacts/node-billing/lcov.info \
+            --test-reporter=junit --test-reporter-destination=../../artifacts/node-billing/junit.xml \
+            billing.test.js
+          native_exit=$?
+          echo "native_exit=$native_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload node-billing artifact (always)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monorepo-node-billing
+          path: artifacts/node-billing/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Propagate native node-billing exit code
+        if: always()
+        env:
+          NATIVE_EXIT: ${{ steps.run.outputs.native_exit }}
+        run: |
+          set -euo pipefail
+          exit "${NATIVE_EXIT:-1}"
+
+  native-calc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, run, and export gcov text for native-calc
+        id: run
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/native-calc/build-c
+          gcc --coverage -O0 -Wall -Wextra -c services/native-calc/calc.c -o artifacts/native-calc/build-c/calc.o
+          gcc --coverage -O0 -Wall -Wextra -c services/native-calc/test_calc.c -o artifacts/native-calc/build-c/test_calc.o
+          gcc --coverage artifacts/native-calc/build-c/calc.o artifacts/native-calc/build-c/test_calc.o -o artifacts/native-calc/build-c/test_calc
+          (cd artifacts/native-calc/build-c && ./test_calc)
+          native_exit=$?
+          (cd artifacts/native-calc/build-c && gcov calc.o)
+          echo "native_exit=$native_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload native-calc artifact (always)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monorepo-native-calc
+          path: artifacts/native-calc/build-c/*.gcov
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Propagate native native-calc exit code
+        if: always()
+        env:
+          NATIVE_EXIT: ${{ steps.run.outputs.native_exit }}
+        run: |
+          set -euo pipefail
+          exit "${NATIVE_EXIT:-1}"
+
+  aggregate-review:
+    needs: [py-pricing, go-ledger, node-billing, native-calc]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PY_RESULT: ${{ needs.py-pricing.result }}
+      GO_RESULT: ${{ needs.go-ledger.result }}
+      NODE_RESULT: ${{ needs.node-billing.result }}
+      NATIVE_RESULT: ${{ needs.native-calc.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: always()
+        with:
+          path: collected-artifacts
+      - name: Verify expected shards and preserve distinct native vs coverage gates
+        run: |
+          set -euo pipefail
+          # Expected shard inventory: never treat missing artifacts as 0%.
+          for f in \
+            collected-artifacts/monorepo-py-pricing/coverage.json \
+            collected-artifacts/monorepo-go-ledger/coverage.out \
+            collected-artifacts/monorepo-node-billing/lcov.info \
+            collected-artifacts/monorepo-native-calc/calc.c.gcov; do
+            if [[ ! -s "$f" ]]; then
+              echo "missing required coverage artifact: $f" >&2
+              exit 2
+            fi
+          done
+          # Distinct gate: passing coverage never masks failed upstream native jobs.
+          for r in "$PY_RESULT" "$GO_RESULT" "$NODE_RESULT" "$NATIVE_RESULT"; do
+            if [[ "$r" != "success" ]]; then
+              echo "upstream native job did not succeed: $r" >&2
+              exit 1
+            fi
+          done
+          echo "All expected monorepo artifacts present; review units separately (never blend Go statements with line counts)."

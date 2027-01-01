@@ -1,0 +1,134 @@
+# W28 mixed-language monorepo CI template for CircleCI 2.1.
+# Status: static_yaml_validated / hosted_unverified (circleci CLI unavailable offline).
+# Note: store_artifacts accepts only path/destination and runs on job success or failure;
+# persist_to_workspace and workflows.requires only run on job success, so monorepo-review
+# will not execute after a failed upstream native job (per-job store_artifacts still uploads).
+version: 2.1
+
+jobs:
+  py-pricing:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Run py-pricing tests and export coverage.py JSON
+          command: |
+            set -uo pipefail
+            mkdir -p artifacts/py-pricing
+            cd services/py-pricing
+            COVERAGE_FILE=../../artifacts/py-pricing/.coverage coverage run --branch --include=pricing.py -m unittest discover -s . -p 'test_*.py'
+            native_exit=$?
+            COVERAGE_FILE=../../artifacts/py-pricing/.coverage coverage json -o ../../artifacts/py-pricing/coverage.json || true
+            exit "$native_exit"
+      - store_artifacts:
+          path: artifacts/py-pricing
+      - persist_to_workspace:
+          root: artifacts
+          paths:
+            - py-pricing
+
+  go-ledger:
+    docker:
+      - image: cimg/go:1.24
+    steps:
+      - checkout
+      - run:
+          name: Run go-ledger tests and retain coverprofile
+          command: |
+            set -uo pipefail
+            mkdir -p artifacts/go-ledger
+            cd services/go-ledger
+            GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -count=1 -coverprofile=../../artifacts/go-ledger/coverage.out -json . > ../../artifacts/go-ledger/go-test.jsonl
+            exit $?
+      - store_artifacts:
+          path: artifacts/go-ledger
+      - persist_to_workspace:
+          root: artifacts
+          paths:
+            - go-ledger
+
+  node-billing:
+    docker:
+      - image: cimg/node:22.0
+    steps:
+      - checkout
+      - run:
+          name: Run node-billing tests with LCOV and JUnit reporters
+          command: |
+            set -uo pipefail
+            mkdir -p artifacts/node-billing
+            cd services/node-billing
+            node --test --experimental-test-coverage \
+              --test-coverage-exclude='*.test.js' \
+              --test-reporter=lcov --test-reporter-destination=../../artifacts/node-billing/lcov.info \
+              --test-reporter=junit --test-reporter-destination=../../artifacts/node-billing/junit.xml \
+              billing.test.js
+            exit $?
+      - store_artifacts:
+          path: artifacts/node-billing
+      - persist_to_workspace:
+          root: artifacts
+          paths:
+            - node-billing
+
+  native-calc:
+    docker:
+      - image: cimg/base:stable
+    steps:
+      - checkout
+      - run:
+          name: Build, run, and export gcov text for native-calc
+          command: |
+            set -uo pipefail
+            mkdir -p artifacts/native-calc/build-c
+            gcc --coverage -O0 -Wall -Wextra -c services/native-calc/calc.c -o artifacts/native-calc/build-c/calc.o
+            gcc --coverage -O0 -Wall -Wextra -c services/native-calc/test_calc.c -o artifacts/native-calc/build-c/test_calc.o
+            gcc --coverage artifacts/native-calc/build-c/calc.o artifacts/native-calc/build-c/test_calc.o -o artifacts/native-calc/build-c/test_calc
+            (cd artifacts/native-calc/build-c && ./test_calc)
+            native_exit=$?
+            (cd artifacts/native-calc/build-c && gcov calc.o) || true
+            exit "$native_exit"
+      - store_artifacts:
+          path: artifacts/native-calc/build-c
+      - persist_to_workspace:
+          root: artifacts
+          paths:
+            - native-calc
+
+  monorepo-review:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - attach_workspace:
+          at: artifacts
+      - run:
+          name: Verify expected monorepo shard artifacts
+          when: always
+          command: |
+            set -euo pipefail
+            for f in \
+              artifacts/py-pricing/coverage.json \
+              artifacts/go-ledger/coverage.out \
+              artifacts/node-billing/lcov.info \
+              artifacts/native-calc/build-c/calc.c.gcov; do
+              if [[ ! -s "$f" ]]; then
+                echo "missing required shard artifact: $f" >&2
+                exit 2
+              fi
+            done
+
+workflows:
+  monorepo-ci:
+    jobs:
+      - py-pricing
+      - go-ledger
+      - node-billing
+      - native-calc
+      - monorepo-review:
+          requires:
+            - py-pricing
+            - go-ledger
+            - node-billing
+            - native-calc

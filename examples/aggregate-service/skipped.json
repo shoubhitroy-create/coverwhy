@@ -1,0 +1,34 @@
+{
+  "identity": {
+    "branch": "main",
+    "commit": "2222222222222222222222222222222222222222",
+    "project": "calc",
+    "repository": "example/calc",
+    "run_id": "run-3"
+  },
+  "kind": "coverwhy-aggregate-evidence",
+  "native": {
+    "exit_code": null,
+    "status": "skipped"
+  },
+  "observed_at": "2026-01-02T11:00:00Z",
+  "policy": null,
+  "schema_version": 1,
+  "scopes": [
+    {
+      "carried_from": null,
+      "covered": null,
+      "measured": null,
+      "name": "total",
+      "state": "missing",
+      "unit": null
+    }
+  ],
+  "shards": {
+    "expected": null,
+    "received": 0,
+    "state": "unknown"
+  },
+  "sources": [],
+  "tests": null
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ci-manifest-v1",
+  "provider": "local",
+  "branch": "main",
+  "expected_reports": [
+    {"name": "pricing/lcov.info", "kind": "coverage", "format": "lcov", "required": true},
+    {"name": "extra/lcov.info", "kind": "coverage", "format": "lcov", "required": true},
+    {"name": "pricing/junit.xml", "kind": "junit", "required": true},
+    {"name": "extra/junit.xml", "kind": "junit", "required": true}
+  ],
+  "reports": [
+    {"name": "pricing/lcov.info", "path": "pricing/lcov.info", "kind": "coverage", "format": "lcov"},
+    {"name": "extra/lcov.info", "path": "extra/lcov.info", "kind": "coverage", "format": "lcov"},
+    {"name": "pricing/junit.xml", "path": "pricing/junit.xml", "kind": "junit"},
+    {"name": "extra/junit.xml", "path": "extra/junit.xml", "kind": "junit"}
+  ]
+}

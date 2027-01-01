@@ -1,0 +1,8 @@
+{
+  "coverageDirectory": "../../outside-root",
+  "coverageReporters": ["lcov"],
+  "coverageThreshold": {
+    "global": { "lines": 75 },
+    "../shared/": { "lines": 85 }
+  }
+}

@@ -1,0 +1,16 @@
+[project]
+name = "demo-py"
+version = "0.1.0"
+
+[tool.coverage.run]
+branch = true
+source = ["src/demo", "${ALT_SRC}/extra"]
+omit = ["*/tests/*", "*/migrations/*"]
+
+[tool.coverage.report]
+fail_under = 82.5
+show_missing = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+]

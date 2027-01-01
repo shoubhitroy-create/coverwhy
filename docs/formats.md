@@ -31,6 +31,15 @@ Details and hashes: [0.7.1 additions](../tests/fixtures/v071/README.md), [LCOV](
 - `lcov -a` can drop checksums. A merged tracefile with `DA:0` and no checksum is still rejected.
 - Cobertura from coverage.py with several source roots names files relative to each root. Same-named files are counted separately and shown as one row when the report's totals show they are separate. If the totals do not decide, thresholds fail; use JSON or LCOV, or one source root. coverage.py before 7.18.0 writes only one of the files, which cannot be recovered; when the report totals more lines than it lists under several roots, thresholds fail.
 - In such a report, deleting one of two same-named files leaves the file list unchanged, so `--strict-scope` alone does not fail; a warning is printed.
+- In a Cobertura comparison, if each report explicitly declares one unambiguous relative
+  source root and those roots differ while relative file labels overlap, shared labels
+  do not establish shared files. The observed counts and original filenames are retained,
+  but the comparison is cautioned as incomplete and scope changed; explicit gates fail.
+  For example, coverage.py with `relative_files=True` can label both
+  `alpha/calcs.py` and `beta/calcs.py` as `calcs.py` in different XML reports.
+  Use matching source roots or JSON/LCOV with project-relative file identities.
+  This check does not resolve source paths, infer equivalence for absent or multiple roots,
+  detect all scope changes, or treat a different absolute checkout directory as a new scope.
 - Cobertura from other producers: classes with the same filename under several source roots are merged, with a note.
 - UTF-16 is read only for Cobertura XML. Save other reports as UTF-8.
 - Coverlet file names are relative to the common folder of the loaded modules. Adding a project can rename every file, so all of them look removed and added.

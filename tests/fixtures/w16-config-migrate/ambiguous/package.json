@@ -1,0 +1,7 @@
+{
+  "name": "dup-jest",
+  "jest": {
+    "coverageReporters": ["lcov"],
+    "coverageThreshold": { "global": { "lines": 60 } }
+  }
+}

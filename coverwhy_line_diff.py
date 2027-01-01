@@ -84,7 +84,9 @@ def _checked_source_bytes(root: Path, path: str, entry: DiffFile,
         raw = read_selected_bytes(target, _MAX_SOURCE_BYTES)
         if b"\x00" in raw:
             return None
-        text = raw.decode("utf-8-sig").replace("\r\n", "\n")
+        # Git preserves a first-line BOM. Compare it literally before
+        # stripping it for Python tokenization and source display.
+        text = raw.decode("utf-8").replace("\r\n", "\n")
     except (EvidenceIOError, UnicodeError):
         return None
     if "\r" in text:
@@ -98,7 +100,7 @@ def _checked_source_bytes(root: Path, path: str, entry: DiffFile,
                 raise ValueError("source does not match candidate Git hunk coordinates")
     if known and max(known) > len(source):
         raise ValueError("reported line numbers exceed supplied candidate source")
-    return raw, text
+    return raw, text.removeprefix("\ufeff")
 
 
 def _checked_source(root: Path, path: str, entry: DiffFile, known: dict[int, bool]) -> bool:
@@ -292,3 +294,307 @@ def _compare_profile(profile: Profile, raw_lines: dict[str, dict[int, bool]],
         result["immutable_source_non_code_verified"] = bool(immutable_proved and counts["non_code"] > 0)
         result["limits"].append("Plain Python non-code additions require whole-file AST/token evidence; explicit producer exclusions and other unmeasured text remain unresolved.")
     return result
+
+
+# The paired review deliberately has its own evidence contract. Candidate-only
+# changed-line coverage cannot tell whether an existing line lost coverage.
+_MAX_INDIRECT_PATHS = 256
+_MAX_INDIRECT_LINES = 250_000
+_MAX_INDIRECT_SOURCE_TOTAL = 32 * 1024 * 1024
+_MAX_INDIRECT_SOURCE_LINES = 500_000
+
+
+def compare_indirect_coverage(base_data: bytes, head_data: bytes, fmt: str, *,
+                              acquisition, repo_root: Path,
+                              base_report_root: Optional[str] = None,
+                              head_report_root: Optional[str] = None,
+                              normalize_separators: bool = False) -> dict[str, Any]:
+    """Review surviving measured identities against immutable local Git blobs.
+
+    No source text is returned: the two saved reports are caller-supplied and
+    neither their producing commits nor the completeness of unreported files
+    is independently attested. The strict result covers only the union of the
+    explicitly reported line identities, never unobserved repository coverage.
+    """
+    import time
+    from coverwhy_git_diff import GitPatch, RenameGitPatch, _Git, _SHA, MAX_SECONDS, acquire_git_diff
+    from pydiff import _LineMapper, _validate_hunks_and_build_mapper, _prevalidate_source_path
+
+    if (not isinstance(acquisition, GitPatch) or isinstance(acquisition, RenameGitPatch)
+            or acquisition.mode not in ("committed", "merge-base")
+            or acquisition.untracked_paths_omitted
+            or not isinstance(acquisition.base_commit, str) or not _SHA.fullmatch(acquisition.base_commit)
+            or not isinstance(acquisition.head_commit, str) or not _SHA.fullmatch(acquisition.head_commit)):
+        raise ValueError("indirect coverage requires immutable native Git scope without rename detection")
+    # Reacquire against the already resolved immutable endpoints. This also
+    # prevents a hand-crafted or substituted GitPatch object from concealing
+    # real changed lines when this helper is called outside the CLI.
+    exact = acquire_git_diff(repo_root, mode="committed", base=acquisition.base_commit,
+                             head=acquisition.head_commit)
+    if exact.sha256 != acquisition.sha256 or exact.text != acquisition.text:
+        raise ValueError("indirect coverage patch does not match immutable Git endpoints")
+
+    def parse(data):
+        checksums = {}
+        if fmt == "lcov":
+            profile, lines, ambiguous = parse_lcov_lines(data.decode("utf-8-sig"), line_checksums=checksums)
+            roots = ()
+        elif fmt == "cobertura":
+            from cobertura import parse_cobertura_line_evidence
+            profile, lines, ambiguous, roots = parse_cobertura_line_evidence(data)
+        else:
+            raise ValueError("indirect coverage supports only explicit LCOV and Cobertura reports")
+        return profile, lines, ambiguous, roots, checksums
+
+    bp, raw_b, ambiguous_b, roots_b, checksums_b = parse(base_data)
+    hp, raw_h, ambiguous_h, roots_h, checksums_h = parse(head_data)
+    if sum(len(lines) for lines in raw_b.values()) + sum(len(lines) for lines in raw_h.values()) > _MAX_INDIRECT_LINES:
+        raise ValueError("indirect coverage exceeds its measured line bound")
+    if len(raw_b) + len(raw_h) > 2 * _MAX_INDIRECT_PATHS:
+        raise ValueError("indirect coverage exceeds its report path bound")
+
+    def mapped_report(lines, ambiguous, roots, prefix, checksums):
+        # Source roots are producer path evidence, not trusted filesystem paths.
+        # Only lexically combine each declaration with relative class filenames.
+        # An absolute source root may be anchored to the selected repository
+        # root exactly, or to the explicit per-report checkout prefix. Distinct
+        # potential targets remain unresolved; never choose by suffix/existence.
+        result, withheld, mapping = {}, set(), {}
+        local_prefix = Path(repo_root).resolve().as_posix()
+        for raw, items in lines.items():
+            filename = _path(raw, normalize_separators)
+            candidates = set()
+            for root in roots or ("",):
+                selected = filename
+                anchor = prefix
+                root_form = root.replace("\\", "/") if normalize_separators else root
+                if not _absolute(filename) and root_form not in ("", ".", "./"):
+                    root_path = _path(root, normalize_separators, allow_root=True)
+                    selected = root_path.rstrip("/") + "/" + filename
+                    if anchor is None and _absolute(root_path):
+                        anchor = local_prefix
+                one, _ = _report_paths({selected: items}, frozenset(), anchor, normalize_separators)
+                candidates.update(one if one else (None,))
+            if len(candidates) != 1 or None in candidates:
+                continue
+            key = next(iter(candidates))
+            if key in result:
+                raise ValueError("report path normalization collision")
+            result[key] = items
+            mapping[raw] = key
+            if raw in ambiguous:
+                withheld.add(key)
+        mapped_checksums = {(mapping[path], number): value for (path, number), value in checksums.items()
+                            if path in mapping}
+        return result, withheld, mapped_checksums
+
+    b, withheld_b, b_checksums = mapped_report(raw_b, ambiguous_b | {p for p, _ in bp.incomplete},
+                                              roots_b, base_report_root, checksums_b)
+    h, withheld_h, h_checksums = mapped_report(raw_h, ambiguous_h | {p for p, _ in hp.incomplete},
+                                              roots_h, head_report_root, checksums_h)
+    paths = sorted(b.keys() | h.keys())
+    if len(paths) > _MAX_INDIRECT_PATHS:
+        raise ValueError("indirect coverage exceeds its report path bound")
+    unmapped = len(raw_b) - len(b) + len(raw_h) - len(h)
+    # Reject any lossy parser alteration. Producer warnings can be legitimate,
+    # but no such report certifies the strict absence of indirect loss.
+    report_uncertain = bool(bp.notes or hp.notes or bp.incomplete or hp.incomplete
+                            or ambiguous_b or ambiguous_h or unmapped
+                            or set(bp.files) != set(raw_b) or set(hp.files) != set(raw_h)
+                            or any(bp.files.get(p) != (sum(bool(v) for v in data.values()), len(data))
+                                   for p, data in raw_b.items())
+                            or any(hp.files.get(p) != (sum(bool(v) for v in data.values()), len(data))
+                                   for p, data in raw_h.items()))
+    entries = {}
+    for diff_entry in parse_git_diff(acquisition.text):
+        path = diff_entry.new_path if diff_entry.new_path is not None else diff_entry.old_path
+        assert path is not None
+        if diff_entry.old_path is not None and diff_entry.new_path is not None and diff_entry.old_path != diff_entry.new_path:
+            raise ValueError("indirect coverage does not infer rename or copy identities")
+        if path in entries:
+            raise ValueError("duplicate native Git diff path")
+        entries[path] = diff_entry
+
+    # Literal tree queries use only validated report paths. The local Git
+    # helper disables lazy network fetches and ambient external Git commands.
+    git = _Git(Path(repo_root).resolve(strict=True), time.monotonic() + MAX_SECONDS)
+    for path in paths:
+        _relative(_path(path, False))
+        _prevalidate_source_path(Path(repo_root), Path(path))
+
+    def tree(commit):
+        if not paths:
+            return {}
+        _, raw = git.run("ls-tree", "--full-tree", "-z", commit, "--", *[":(literal)" + p for p in paths],
+                         reject_stderr=True)
+        if raw and not raw.endswith(b"\0"):
+            raise ValueError("incomplete native Git tree evidence")
+        result = {}
+        for record in raw.split(b"\0")[:-1]:
+            meta, name = record.split(b"\t", 1)
+            mode, kind, oid = meta.split()
+            path = name.decode("utf-8")
+            if path not in paths or path in result or not _SHA.fullmatch(oid.decode("ascii")):
+                raise ValueError("unexpected native Git tree identity")
+            # Non-regular tree entries (symlinks/gitlinks/directories) are
+            # retained as unknown, not mistaken for absent source files.
+            result[path] = oid.decode("ascii") if mode in (b"100644", b"100755") and kind == b"blob" else None
+        return result
+
+    bt, ht = tree(acquisition.base_commit), tree(acquisition.head_commit)
+    # No-rename mode expands renames into deletion + introduction. If at
+    # least one such endpoint is reported and the opposite kind exists,
+    # avoid certifying a complete existing-line result: a moved identity
+    # might have lost coverage (including a missing destination report).
+    any_added = any(entry.old_path is None for entry in entries.values())
+    any_deleted = any(entry.new_path is None for entry in entries.values())
+    cross_path_uncertain = bool((any_added and any(p in bt and p not in ht for p in b))
+                                or (any_deleted and any(p in ht and p not in bt for p in h)))
+    cache: dict[str, Optional[list[str]]] = {}
+    remaining = _MAX_INDIRECT_SOURCE_TOTAL
+    remaining_lines = _MAX_INDIRECT_SOURCE_LINES
+
+    def lines_for(oid: str) -> Optional[list[str]]:
+        nonlocal remaining, remaining_lines
+        if oid not in cache:
+            if remaining <= 0:
+                raise ValueError("indirect coverage exceeds its total source byte bound")
+            _, raw = git.run("cat-file", "blob", oid, limit=min(remaining, _MAX_SOURCE_BYTES), reject_stderr=True)
+            remaining -= len(raw)
+            try:
+                decoded = raw.decode("utf-8-sig").replace("\r\n", "\n")
+                if "\0" in decoded or "\r" in decoded:
+                    cache[oid] = None
+                else:
+                    physical_count = decoded.count("\n") + (not decoded.endswith("\n"))
+                    if not decoded:
+                        physical_count = 0
+                    remaining_lines -= physical_count
+                    if remaining_lines < 0:
+                        raise ValueError("indirect coverage exceeds its total source line bound")
+                    pieces = decoded.split("\n")
+                    if pieces[-1] == "":
+                        pieces.pop()
+                    cache[oid] = pieces
+            except UnicodeError:
+                cache[oid] = None
+        return cache[oid]
+
+    counts = dict(compared=0, lost=0, gained=0, no_longer_measured=0, newly_measured=0,
+                  deleted_reported=0, added_reported=0, unknown_files=0,
+                  unmapped_report_paths=unmapped)
+    rows = []
+    for path in paths:
+        old, new = b.get(path, {}), h.get(path, {})
+        entry = entries.get(path)
+        old_present, new_present = path in bt, path in ht
+        old_oid, new_oid = bt.get(path), ht.get(path)
+        reason = None
+        if path in withheld_b or path in withheld_h:
+            reason = "report line identities are ambiguous or incomplete"
+        elif ((path in b and not old_oid) or (path in h and not new_oid)
+              or (old_present and not old_oid) or (new_present and not new_oid)):
+            reason = "reported path is not an exact regular source in its selected revision"
+        elif entry is not None and entry.is_binary:
+            reason = "native patch does not expose text identities"
+        elif old_present != new_present and (entry is None or entry.status != ("added" if new_present else "deleted")):
+            reason = "native patch does not account for the source scope change"
+        elif old_present and new_present and (entry is None or not entry.hunks) and old_oid != new_oid:
+            reason = "source changed but native patch has no usable line mapping"
+        if reason is not None:
+            counts["unknown_files"] += 1
+            rows.append({"path": path, "status": "unknown", "reason": reason})
+            continue
+        old_source = lines_for(old_oid) if old_oid else []
+        new_source = lines_for(new_oid) if new_oid else []
+        if (old_source is None or new_source is None
+                or (old and max(old) > len(old_source)) or (new and max(new) > len(new_source))):
+            counts["unknown_files"] += 1
+            rows.append({"path": path, "status": "unknown", "reason": "unavailable text or report line outside selected source"})
+            continue
+        if not old_present or not new_present:
+            counts["deleted_reported"] += len(old)
+            counts["added_reported"] += len(new)
+            rows.append({"path": path, "status": "introduced" if new_present else "removed",
+                         "deleted_reported": len(old), "added_reported": len(new)})
+            continue
+        # All observed hunk identities must match the pinned source blobs,
+        # including added/deleted lines that the surviving-line mapper omits.
+        if entry is not None:
+            def matches(source, number, text):
+                if number == 1:
+                    text = text.removeprefix("\ufeff")
+                return 1 <= number <= len(source) and source[number - 1] == text
+            if any(not matches(old_source, number, text) for hunk in entry.hunks
+                       for number, text in hunk.deleted_lines) or any(
+                       not matches(new_source, number, text) for hunk in entry.hunks
+                       for number, text in hunk.added_lines) or any(
+                       not matches(old_source, old_number, text) or not matches(new_source, new_number, text)
+                       for hunk in entry.hunks for old_number, new_number, text in hunk.context_lines):
+                counts["unknown_files"] += 1
+                rows.append({"path": path, "status": "unknown", "reason": "native patch hunk disagrees with pinned source"})
+                continue
+        mapper = (_validate_hunks_and_build_mapper(entry.hunks, path) if entry and entry.hunks
+                  else _LineMapper([], 1, 0))
+        lost, gained, no_longer, newly = [], [], [], []
+        compared = deleted = added = 0
+        bad_mapping = False
+        checksum_conflict = False
+        for old_ln, hit in sorted(old.items()):
+            new_ln = mapper.map_old_to_new(old_ln)
+            if new_ln is None:
+                deleted += 1
+                continue
+            if (not 1 <= new_ln <= len(new_source) or mapper.map_new_to_old(new_ln) != old_ln
+                    or old_source[old_ln - 1] != new_source[new_ln - 1]):
+                bad_mapping = True
+                break
+            pair = {"old_line": old_ln, "new_line": new_ln}
+            if new_ln not in new:
+                no_longer.append(pair)
+            else:
+                old_checksum = b_checksums.get((path, old_ln))
+                new_checksum = h_checksums.get((path, new_ln))
+                if old_checksum and new_checksum and old_checksum != new_checksum:
+                    checksum_conflict = True
+                    break
+                compared += 1
+                if hit and not new[new_ln]:
+                    lost.append(pair)
+                elif not hit and new[new_ln]:
+                    gained.append(pair)
+        if not bad_mapping and not checksum_conflict:
+            for new_ln in sorted(new):
+                old_ln = mapper.map_new_to_old(new_ln)
+                if old_ln is None:
+                    added += 1
+                    continue
+                if (not 1 <= old_ln <= len(old_source) or mapper.map_old_to_new(old_ln) != new_ln
+                        or old_source[old_ln - 1] != new_source[new_ln - 1]):
+                    bad_mapping = True
+                    break
+                if old_ln not in old:
+                    newly.append({"old_line": old_ln, "new_line": new_ln})
+        if bad_mapping or checksum_conflict:
+            report_uncertain |= checksum_conflict
+            counts["unknown_files"] += 1
+            rows.append({"path": path, "status": "unknown", "reason": (
+                "mapped surviving LCOV line has conflicting producer checksums" if checksum_conflict
+                else "mapped source text or coordinates disagree")})
+            continue
+        row = {"path": path, "status": "compared", "compared": compared,
+               "lost": lost, "gained": gained, "no_longer_measured": no_longer,
+               "newly_measured": newly, "deleted_reported": deleted, "added_reported": added}
+        rows.append(row)
+        counts["compared"] += compared
+        counts["deleted_reported"] += deleted
+        counts["added_reported"] += added
+        for key in ("lost", "gained", "no_longer_measured", "newly_measured"):
+            counts[key] += len(row[key])
+    complete = bool(counts["compared"] and not report_uncertain and not cross_path_uncertain and not counts["unknown_files"]
+                    and not counts["no_longer_measured"] and not counts["newly_measured"])
+    return {"format": fmt, "status": "complete" if complete else "inconclusive",
+            "scope": "surviving_reported_line_identities", "report_provenance_verified": False,
+            "report_uncertain": report_uncertain, "cross_path_identity_uncertain": cross_path_uncertain, "counts": counts,
+            "complete_loss_count": counts["lost"] if complete else None, "files": rows,
+            "limitation": "No report-to-commit provenance or coverage of files absent from both reports is established."}

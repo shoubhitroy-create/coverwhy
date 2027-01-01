@@ -1,0 +1,5 @@
+producer=go test
+command=go test -count=1 -coverprofile=coverage.out -json .
+env=GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+unit=statements
+service=go-ledger

@@ -4,6 +4,9 @@ from copy import deepcopy
 from hashlib import sha256
 import io
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -148,6 +151,291 @@ class MultiReport(unittest.TestCase):
             self.merge([a, a], "lcov")
         with patch("coverwhy_multi_report.MAX_MERGED_IDENTITIES", 1), self.assertRaises(ValueError):
             self.merge([a, a], "lcov")
+
+
+class FlaggedReportInventory(unittest.TestCase):
+    def merge(self, reports, observed, expected, fmt="lcov", **kwargs):
+        return merge_line_reports(reports, fmt, report_flags=observed,
+                                  expected_flags=expected,
+                                  same_revision_and_config=True, **kwargs)
+
+    def test_missing_shard_with_identical_file_and_line_universe(self):
+        # Old unlabeled merge passes: both present reports are complete in
+        # the same universe; there is no evidence of the missing third job.
+        a = lcov("src/a.py", {1: 1, 2: 0})
+        b = lcov("src/a.py", {1: 0, 2: 1})
+        old = merge_line_reports([a, b], "lcov", same_revision_and_config=True)
+        self.assertEqual((old["exact_covered"], old["exact_measured"]), (2, 2))
+        self.assertTrue(old["complete"])
+        self.assertNotIn("flag_inventory", old)
+        result = self.merge([a, b], ["unit", "integration"],
+                            ["unit", "integration", "browser"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertIsNone(result["exact_covered"])
+        self.assertIsNone(result["exact_measured"])
+        self.assertEqual(result["observed_covered_lower_bound"], 2)
+        self.assertEqual(result["scope_disagreement_lines"], 0)
+        inv = result["flag_inventory"]
+        self.assertEqual(inv["missing_flags"], ["browser"])
+        self.assertFalse(inv["complete"])
+        self.assertFalse(inv["independently_verified"])
+        self.assertEqual(inv["carryforward_policy"], "disabled")
+        rows = {row["flag"]: row for row in inv["per_flag"]}
+        self.assertEqual(rows["unit"]["observed_covered_lines"], 1)
+        self.assertEqual(rows["integration"]["observed_distinct_lines"], 2)
+        self.assertEqual(rows["browser"]["status"], "missing")
+        self.assertIsNone(rows["browser"]["observed_covered_lines"])
+        self.assertIsNone(rows["browser"]["observed_distinct_lines"])
+
+    def test_complete_all_three_formats_and_order_invariance(self):
+        a, b = {1: 1, 2: 0, 3: 0}, {1: 0, 2: 1, 3: 0}
+        def p(hits):
+            return py_profile({"a.py": ([n for n,h in hits.items() if h],
+                                      [n for n,h in hits.items() if not h], [])})
+        for fmt, producer in (("coverage-py", p), ("lcov", lambda h: lcov("a.py", h)),
+                              ("cobertura", lambda h: cobre("a.py", h))):
+            with self.subTest(fmt=fmt):
+                x, y = producer(a), producer(b)
+                result = self.merge([x,y], ["z-unit","a-integration"], ["a-integration","z-unit"], fmt)
+                self.assertTrue(result["complete"])
+                self.assertTrue(result["flag_inventory"]["complete"])
+                self.assertEqual((result["exact_covered"], result["exact_measured"]), (2,3))
+                self.assertEqual(result, self.merge([y,x],
+                    ["a-integration","z-unit"], ["z-unit","a-integration"], fmt))
+                self.assertEqual([r["flag"] for r in result["flag_inventory"]["per_flag"]],
+                                 ["a-integration","z-unit"])
+                self.assertEqual([r["observed_covered_lines"] for r in result["flag_inventory"]["per_flag"]],
+                                 [1,1])
+
+    def test_single_present_report_is_missing_not_zero(self):
+        report = lcov("a.py", {1:1})
+        r = self.merge([report], ["unit"], ["unit","integration"])
+        self.assertFalse(r["complete"])
+        self.assertEqual(r["flag_inventory"]["missing_flags"], ["integration"])
+        self.assertEqual(r["common_measured_lines"], 1)
+        self.assertIsNone(r["exact_measured"])
+        with self.assertRaises(ValueError):
+            merge_line_reports([report], "lcov", same_revision_and_config=True)
+
+    def test_inventory_success_does_not_override_scope_or_parser_uncertainty(self):
+        a = lcov("a.py", {1:1,2:0})
+        b = lcov("a.py", {1:1})
+        r = self.merge([a,b], ["unit","integration"], ["unit","integration"])
+        self.assertTrue(r["flag_inventory"]["complete"])
+        self.assertFalse(r["complete"])
+        self.assertIsNone(r["exact_covered"])
+        self.assertIn("shards have different measured line universes", r["reasons"])
+        valid = cobre("a.py", {1:1,2:0})
+        bad = valid.replace('lines-valid="2"', 'lines-valid="3"')
+        r = self.merge([valid,bad], ["good","bad"], ["good","bad"], fmt="cobertura")
+        self.assertTrue(r["flag_inventory"]["complete"])
+        self.assertFalse(r["complete"])
+        self.assertFalse(r["flag_inventory"]["per_flag"][0]["line_evidence_complete"])
+        self.assertIsNone(r["exact_measured"])
+
+    def test_missing_flags_and_no_attestation_independently_block_gate(self):
+        report = lcov("a.py",{1:1})
+        r = merge_line_reports([report],"lcov",
+                report_flags=["unit"],expected_flags=["unit","browser"])
+        self.assertFalse(r["complete"])
+        self.assertIn("one or more expected report flags are missing", r["reasons"])
+        self.assertIn("same revision and coverage configuration were not attested", r["reasons"])
+        r = merge_line_reports([report,report],"lcov",
+                report_flags=["unit","browser"],expected_flags=["unit","browser"])
+        self.assertTrue(r["flag_inventory"]["complete"])
+        self.assertFalse(r["complete"])
+
+    def test_invalid_inventory_rejected_before_parsing(self):
+        cases = [
+            (["unit", "unit"], ["unit", "browser"]),
+            (["unit", "browser"], ["unit", "unit"]),
+            (["unit", "extra"], ["unit", "browser"]),
+            (["unit"], ["unit", "browser"]),
+            (None, ["unit", "browser"]),
+            (["unit", "browser"], None),
+            (["unit", "browser"], ["unit"]),
+            (["unit", "browser"], ["unit", "browser", *[str(x) for x in range(31)]]),
+            (["unit", "browser"], ["unit", "browser", ""]),
+            (["unit", "browser"], ["unit", "browser", "x"*46]),
+            (["unit", "browser"], ["unit", "browser", "line\nbreak"]),
+            (["unit", "browser"], ["unit", "browser", "unit/relative"]),
+            (["unit", "browser"], ["unit", "browser", "ünit"]),
+            (["unit", "browser"], ["unit", "browser", 7]),
+            ("unit,browser", ["unit","browser"]),
+        ]
+        for observed, expected in cases:
+            with self.subTest(observed=observed,expected=expected):
+                with patch("coverwhy_multi_report._parse") as parse:
+                    with self.assertRaises(ValueError):
+                        self.merge(["invalid","invalid"], observed, expected)
+                    parse.assert_not_called()
+
+    def cli(self, paths, *opts):
+        # Real CLI process and return code; no monkeypatch of argument handling.
+        return subprocess.run(
+            [sys.executable, "-m", "coverwhy_multi_report", *map(str,paths),
+             "--format", "lcov", *opts], cwd=Path(__file__).parent,
+            capture_output=True, text=True, check=False)
+
+    def test_cli_exact_threshold_missing_flags_and_input_immutability(self):
+        with tempfile.TemporaryDirectory() as root:
+            unit, integration = Path(root)/"unit.info", Path(root)/"integration.info"
+            unit.write_text(lcov("a.py",{1:1,2:0}),encoding="utf-8")
+            integration.write_text(lcov("a.py",{1:0,2:0}),encoding="utf-8")
+            before = [sha256(path.read_bytes()).hexdigest() for path in (unit,integration)]
+            flags = ["--report-flag","unit","--report-flag","integration",
+                     "--expected-flag","unit","--expected-flag","integration",
+                     "--same-revision-and-config"]
+            run = self.cli([unit,integration], *flags, "--min-coverage","50","--json")
+            self.assertEqual(run.returncode,0,run.stderr)
+            self.assertEqual(json.loads(run.stdout)["gate"]["status"],"pass")
+            run = self.cli([unit,integration], *flags, "--min-coverage","50.0001","--json")
+            self.assertEqual(run.returncode,1,run.stderr)
+            self.assertTrue(json.loads(run.stdout)["flag_inventory"]["complete"])
+            run = self.cli([unit,integration], *flags, "--expected-flag","browser",
+                           "--min-coverage","0","--json")
+            self.assertEqual(run.returncode,1,run.stderr)
+            result=json.loads(run.stdout)
+            self.assertEqual(result["gate"]["status"],"fail")
+            self.assertFalse(result["gate"]["complete"])
+            self.assertIsNone(result["coverage_percent"])
+            self.assertEqual(result["flag_inventory"]["missing_flags"],["browser"])
+            self.assertEqual(self.cli([unit,integration], *flags,
+                             "--expected-flag","browser").returncode,1)
+            text_run = self.cli([unit],"--report-flag","unit",
+                                "--expected-flag","unit","--expected-flag","browser",
+                                "--same-revision-and-config")
+            self.assertEqual(text_run.returncode,1)
+            self.assertIn("browser: missing (coverage unknown)",text_run.stdout)
+            self.assertIn("1/2 observed",text_run.stdout)
+            self.assertEqual(before,[sha256(path.read_bytes()).hexdigest() for path in (unit,integration)])
+
+    def test_cli_duplicate_file_not_two_flags_but_equal_distinct_bytes_valid(self):
+        with tempfile.TemporaryDirectory() as root:
+            a,b = Path(root)/"a.info",Path(root)/"b.info"
+            a.write_text(lcov("a.py",{1:1}),encoding="utf-8")
+            b.write_bytes(a.read_bytes())
+            opts = ["--report-flag","unit","--report-flag","integration",
+                    "--expected-flag","unit","--expected-flag","integration",
+                    "--same-revision-and-config","--json"]
+            run = self.cli([a,a],*opts)
+            self.assertEqual(run.returncode,2,run.stdout)
+            self.assertIn("report file cannot be reused",run.stderr)
+            run = self.cli([a,b],*opts)
+            self.assertEqual(run.returncode,0,run.stderr)
+            self.assertTrue(json.loads(run.stdout)["complete"])
+
+    def test_cli_hardlink_alias_not_two_flags(self):
+        with tempfile.TemporaryDirectory() as root:
+            a,b = Path(root)/"a.info",Path(root)/"b.info"
+            a.write_text(lcov("a.py",{1:1}),encoding="utf-8")
+            try:
+                os.link(a,b)
+            except (OSError,NotImplementedError):
+                self.skipTest("hard links unavailable")
+            run = self.cli([a,b],"--report-flag","unit","--report-flag","integration",
+                           "--expected-flag","unit","--expected-flag","integration",
+                           "--same-revision-and-config")
+            self.assertEqual(run.returncode,2,run.stdout)
+            self.assertIn("report file cannot be reused",run.stderr)
+
+    def test_cli_validation_before_missing_file_can_be_read(self):
+        run = self.cli(["no-such-file.info"], "--report-flag","unit",
+                       "--expected-flag","unit","--expected-flag","unit")
+        self.assertEqual(run.returncode,2)
+        self.assertIn("duplicate report or expected flag",run.stderr)
+        self.assertNotIn("regular report file",run.stderr)
+
+
+class LcovChecksumShardContradictions(unittest.TestCase):
+    # Existing coverage.py fixture-style 22-character, unpadded base64
+    # checksums, from two different source lines. Values are never emitted.
+    FIRST = '4/SU+fpaq/+jE6SShCX6TA'
+    OTHER = 'Ro176RhJvDYGuBP1DF9bzA'
+    SAME = 'qN9VrsLtcGuvvqLQ1ePQVg'
+
+    def report(self, path, first_hit, checksum):
+        report = lcov(path, {1: first_hit, 2: int(not first_hit)})
+        if checksum is not None:
+            report = report.replace(f'DA:1,{first_hit}\n',
+                                    f'DA:1,{first_hit},{checksum}\n')
+        return report.replace('DA:2,0\n', f'DA:2,0,{self.SAME}\n').replace(
+            'DA:2,1\n', f'DA:2,1,{self.SAME}\n')
+
+    def test_canonical_conflict_withholds_path_in_flagged_and_legacy_merge(self):
+        a = self.report('/unit/src/a.py', 1, self.FIRST) + lcov('/unit/src/b.py', {1:1})
+        b = self.report('/integ/src/a.py', 0, self.OTHER) + lcov('/integ/src/b.py', {1:0})
+        for flags in ({}, {'report_flags':['unit','integ'], 'expected_flags':['unit','integ']}):
+            with self.subTest(flags=flags):
+                r = merge_line_reports([a,b], 'lcov', report_roots=['/unit','/integ'],
+                                       same_revision_and_config=True, **flags)
+                self.assertFalse(r['complete'])
+                self.assertIsNone(r['exact_measured'])
+                self.assertIsNone(r['exact_covered'])
+                self.assertEqual(r['withheld_files'], ['src/a.py'])
+                self.assertEqual(r['line_hits'], {'src/b.py': {1: True}})
+                self.assertEqual(r['observed_covered_lower_bound'], 1)
+                self.assertEqual(r['observed_distinct_lines'], 1)
+                self.assertEqual(r['common_measured_lines'], 1)
+                self.assertIn('same canonical source path has conflicting LCOV line checksums across shards', r['reasons'])
+                self.assertNotIn(self.FIRST, json.dumps(r))
+                self.assertNotIn(self.OTHER, json.dumps(r))
+                if flags:
+                    self.assertTrue(r['flag_inventory']['complete'])
+                    self.assertEqual([v['observed_distinct_lines'] for v in r['flag_inventory']['per_flag']], [3,3])
+
+    def test_equal_and_missing_checksums_accepted_without_provenance_claim(self):
+        a = self.report('src/a.py', 1, self.FIRST)
+        for checksum in (self.FIRST, None):
+            b = self.report('src/a.py', 0, checksum)
+            r = merge_line_reports([a,b], 'lcov', same_revision_and_config=True,
+                                   report_flags=['unit','integ'], expected_flags=['unit','integ'])
+            self.assertTrue(r['complete'])
+            self.assertEqual((r['exact_covered'],r['exact_measured']), (2,2))
+            self.assertFalse(r['flag_inventory']['independently_verified'])
+
+    def test_absent_checksum_between_contradictory_reports_cannot_hide_conflict(self):
+        a = self.report('src/a.py',1,self.FIRST)
+        b = self.report('src/a.py',0,None)
+        c = self.report('src/a.py',0,self.OTHER)
+        options = dict(same_revision_and_config=True,expected_flags=['a','b','c'])
+        r = merge_line_reports([a,b,c], 'lcov', report_flags=['a','b','c'], **options)
+        self.assertFalse(r['complete'])
+        self.assertEqual(r['withheld_files'], ['src/a.py'])
+        self.assertEqual(r['observed_distinct_lines'], 0)
+        self.assertEqual(r['common_measured_lines'], 0)
+        r2 = merge_line_reports([c,b,a], 'lcov', report_flags=['c','b','a'], **options)
+        self.assertEqual(r, r2)
+
+    def test_optional_parser_metadata_retains_public_tuple(self):
+        from lcov import parse_lcov_lines
+        report = self.report('src/a.py', 1, self.FIRST)
+        evidence = {('stale.py', 3): 'stale'}
+        parsed = parse_lcov_lines(report, line_checksums=evidence)
+        self.assertEqual(parsed, parse_lcov_lines(report))
+        self.assertEqual(len(parsed), 3)
+        self.assertEqual(evidence, {('src/a.py',1): self.FIRST, ('src/a.py',2): self.SAME})
+        with self.assertRaises(ValueError):
+            parse_lcov_lines(report.replace('end_of_record', ''), line_checksums=evidence)
+        self.assertEqual(evidence, {('src/a.py',1): self.FIRST, ('src/a.py',2): self.SAME})
+
+    def test_cli_conflict_fails_even_zero_min_coverage(self):
+        with tempfile.TemporaryDirectory() as root:
+            a,b = Path(root)/'a.info', Path(root)/'b.info'
+            a.write_text(self.report('src/a.py', 1, self.FIRST), encoding='utf-8')
+            b.write_text(self.report('src/a.py', 0, self.OTHER), encoding='utf-8')
+            run = subprocess.run([sys.executable,'-m','coverwhy_multi_report',str(a),str(b),
+                '--format','lcov','--same-revision-and-config','--min-coverage','0','--json',
+                '--report-flag','unit','--report-flag','integ','--expected-flag','unit','--expected-flag','integ'],
+                cwd=Path(__file__).parent, capture_output=True, text=True, check=False)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            result = json.loads(run.stdout)
+            self.assertFalse(result['gate']['complete'])
+            self.assertEqual(result['gate']['status'], 'fail')
+            self.assertIsNone(result['coverage_percent'])
+            self.assertNotIn(self.FIRST, run.stdout + run.stderr)
+            self.assertNotIn(self.OTHER, run.stdout + run.stderr)
 
 
 class DisjointModuleReports(unittest.TestCase):

@@ -127,6 +127,70 @@ class PythonCoverageSupport(unittest.TestCase):
         html_out = render_html(single)
         self.assertIn("executable-line coverage only", html_out)
 
+    def test_explicit_line_only_percent_cannot_conceal_missing_rows(self):
+        native = ROOT / "tests/fixtures/branch-evidence/coveragepy.json"
+        raw = json.loads(native.read_text(encoding="utf-8"))
+        original = parse_coverage_py_json(json.dumps(raw))
+        self.assertEqual(original.files["calc.py"][0], raw["files"]["calc.py"]["summary"]["covered_lines"])
+        expected_counts = [raw["totals"][k] for k in ("covered_lines", "num_statements")]
+        self.assertNotEqual(raw["totals"]["percent_covered"], raw["totals"]["percent_statements_covered"])
+        self.assertEqual(inspect_profile(original)["total"], expected_counts)
+        # Synthetic omission of missed rows in a genuine report. Update only
+        # integer count summaries, leaving the native line percentage stale.
+        for entry in raw["files"].values():
+            entry["missing_lines"] = []
+            entry["summary"]["missing_lines"] = 0
+            entry["summary"]["num_statements"] = entry["summary"]["covered_lines"]
+        raw["totals"]["missing_lines"] = 0
+        raw["totals"]["num_statements"] = raw["totals"]["covered_lines"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            head = Path(tmp) / "head.json"
+            head.write_text(json.dumps(raw), encoding="utf-8")
+            for args in ((head, "--min-coverage", "100"),
+                         (native, head, "--min-coverage", "100", "--max-drop-pp", "0", "--strict-scope")):
+                outcome = subprocess.run(CLI + list(map(str, args)) + ["--json"], capture_output=True, text=True)
+                self.assertEqual(outcome.returncode, 2, outcome.stderr)
+                self.assertIn("summary.percent_statements_covered", outcome.stderr)
+                self.assertNotIn("Traceback", outcome.stderr)
+        # A stale top-level line-only percentage must also fail independently.
+        for entry in raw["files"].values():
+            entry["summary"]["percent_statements_covered"] = 100.0
+        with self.assertRaisesRegex(ValueError, r"totals: summary.percent_statements_covered"):
+            parse_coverage_py_json(json.dumps(raw))
+        # If every explicit line field is mutually consistent there is no
+        # independent source proof; still use lines, not blended branches.
+        raw["totals"]["percent_statements_covered"] = 100.0
+        profile = parse_coverage_py_json(json.dumps(raw))
+        self.assertEqual(inspect_profile(profile)["total"], [expected_counts[0]]*2)
+        # Omitted optional line-only fields are still legal older-format data.
+        for entry in raw["files"].values():
+            entry["summary"].pop("percent_statements_covered")
+        raw["totals"].pop("percent_statements_covered")
+        self.assertEqual(parse_coverage_py_json(json.dumps(raw)), profile)
+
+    def test_line_only_percent_is_raw_numeric_with_float_tolerance(self):
+        native = ROOT / "tests/fixtures/branch-evidence/coveragepy.json"
+        raw = json.loads(native.read_text(encoding="utf-8"))
+        original = parse_coverage_py_json(json.dumps(raw))
+        field = "percent_statements_covered"
+        expected = raw["totals"][field]
+        raw["totals"][field] = expected + 1e-12
+        self.assertEqual(parse_coverage_py_json(json.dumps(raw)), original)
+        for malformed in (None, True, "100", -1, 101, expected + 0.01):
+            raw["totals"][field] = malformed
+            with self.subTest(value=malformed), self.assertRaisesRegex(ValueError, field):
+                parse_coverage_py_json(json.dumps(raw))
+        # Valid JSON scientific notation can decode to infinity; refuse.
+        raw["totals"][field] = 99.123456
+        overflow = json.dumps(raw).replace('"percent_statements_covered": 99.123456',
+                                          '"percent_statements_covered": 1e309')
+        with self.assertRaisesRegex(ValueError, field):
+            parse_coverage_py_json(overflow)
+        # Actual coverage.py convention: zero-statement file reports 100.0.
+        p = read_profile(PY_BASE)
+        self.assertEqual(p.files["app/__init__.py"], (0, 0))
+
     def test_malformed_and_invalid_json_rejected(self):
         bad_payloads = [
             "",

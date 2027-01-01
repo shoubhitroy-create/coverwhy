@@ -1,0 +1,13 @@
+diff --git a/py/tests/test_a.py b/py/tests/test_a.py
+index 7ab6173..14d9002 100644
+--- a/py/tests/test_a.py
++++ b/py/tests/test_a.py
+@@ -4,7 +4,7 @@ from shop.pricing import tax
+ 
+ 
+ def test_tax_standard():
+-    assert tax(200) == 40
++    assert tax(200) == 41
+ 
+ 
+ @pytest.mark.skip(reason="fixture: a genuinely skipped test")

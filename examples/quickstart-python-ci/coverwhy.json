@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "flags": {
+    "unit": {
+      "format": "coverage-py",
+      "reports": ["reports/head-improved/coverage.json"],
+      "project": {
+        "min": "80"
+      },
+      "branches": {
+        "project": {
+          "min": "70"
+        }
+      }
+    }
+  }
+}

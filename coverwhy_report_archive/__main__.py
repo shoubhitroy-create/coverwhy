@@ -54,6 +54,7 @@ def render_pair(report: dict[str, Any]) -> str:
               "candidate_only": "only in candidate archive", "ambiguous_name_unmatched": "possible case/Unicode name alias; unmatched",
               "unrecognized_members": "neither member recognized as a supported report", "unusable_or_partial": "one or both reports unusable or partial",
               "incompatible_formats": "incompatible report formats, units or Go modes", "repeated_report_bytes": "repeated report bytes; comparison withheld",
+              "opaque_ordinal_identity_unverified": "opaque ordinal report name; stable report identity unverified; comparison withheld",
               "diagnosis_unavailable": "diagnosis unavailable; no comparison result", "compared": "compared saved observations",
               "compared_with_notes": "compared saved observations with review notes"}
     for row in report["rows"]:
@@ -62,6 +63,8 @@ def render_pair(report: dict[str, Any]) -> str:
         left = "-" if a is None else f"{a['slot']:03d} ({a['format'] or 'unknown'})"
         right = "-" if b is None else f"{b['slot']:03d} ({b['format'] or 'unknown'})"
         lines.append(f"Baseline {left} -> candidate {right}: {labels[row['state']]}")
+        if report["mode"] == "plan" and row.get("same_report_bytes"):
+            lines.append("  These selected report bytes are identical; no distinct execution is established.")
         if row["diagnostic"] is not None:
             lines.append("  " + row["diagnostic"]["headline"])
             lines.extend("  " + reason for reason in row["diagnostic"]["review_reasons"])

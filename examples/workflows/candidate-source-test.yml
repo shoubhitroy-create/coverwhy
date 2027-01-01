@@ -1,0 +1,46 @@
+# CANDIDATE / SOURCE TESTING WORKFLOW ONLY.
+# This workflow is intentionally SEPARATE from the version-pinned v0.8.0
+# release workflows in this directory. It executes summary.py directly from
+# the checked-out CoverWhy source tree to validate unreleased action inputs
+# (mode, native-test-status, native-exit-code) and outputs (tests_read_failed,
+# native_failed, effective_mode, diagnostic_status).
+name: CoverWhy Candidate Source Test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout candidate CoverWhy source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify hardening suite on candidate source
+        run: |
+          set -euo pipefail
+          python3 -m unittest test_v070_action test_baseline test_gh_actions_hardening -v
+
+      - name: Exercise candidate summary.py advisory + native failure contract
+        id: candidate_summary
+        if: always()
+        env:
+          COVER_BASE: examples/base.out
+          COVER_HEAD: examples/head.out
+          COVER_FORMAT: go
+          COVER_MODE: advisory
+          COVER_NATIVE_TEST_STATUS: success
+          COVER_NATIVE_EXIT_CODE: '0'
+        run: |
+          set -euo pipefail
+          python3 -I summary.py

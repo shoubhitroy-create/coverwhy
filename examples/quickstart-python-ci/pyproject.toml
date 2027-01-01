@@ -1,0 +1,17 @@
+[project]
+name = "quickstart-python-ci"
+version = "0.1.0"
+description = "Tiny offline pricing and shipping sample for the CoverWhy Python quickstart"
+requires-python = ">=3.9"
+
+[tool.coverage.run]
+branch = true
+relative_files = true
+source = ["pricing", "shipping"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["."]

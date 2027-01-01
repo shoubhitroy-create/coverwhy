@@ -75,6 +75,7 @@ class Inventory:
     manifest_sha: Optional[str] = field(default=None, repr=False)
     run: dict[str, Any] = field(default_factory=dict, repr=False)
     manifest_matches: bool = True
+    manifest_material_omissions: dict[str, int] = field(default_factory=dict)
 
     @property
     def reports(self) -> list[dict[str, Any]]:
@@ -93,7 +94,8 @@ class Inventory:
         # Known unrelated report-name policy exclusions (such as an inventory
         # JSON) are explicit but not an indication of an attempted report
         # parse. All other omissions prevent an all-selected-evidence result.
-        return any(n for code,n in self.omissions.items() if code != "outside_report_name_policy")
+        return bool(self.manifest_material_omissions) or any(
+            n for code,n in self.omissions.items() if code != "outside_report_name_policy")
 
 
 @dataclass
@@ -193,6 +195,12 @@ def _manifest(path: str, inventory: Inventory) -> None:
     # Compare exact canonical inventory with actual discovered reports. No
     # filename from this metadata is opened or used as a discovery directive.
     inventory.run = metadata(**doc["run"])
+    # A saved inventory may remember malformed or empty report evidence
+    # no longer visible in the freshly scanned directory. Report-list equality
+    # does not erase that recorded uncertainty. Keep the two counts separate;
+    # they may refer to the same omitted entries, or different ones.
+    inventory.manifest_material_omissions = {OMISSIONS[key]: count for key, count in doc["omitted"].items()
+                                             if count and key != "outside report name policy"}
     inventory.manifest_matches = (json.dumps(doc["reports"],sort_keys=True,allow_nan=False) ==
                                   json.dumps(inventory.reports,sort_keys=True,allow_nan=False))
     inventory.manifest_path = target
@@ -357,6 +365,7 @@ def _base(mode: str,status: str,only: Sequence[str],invs: Sequence[Inventory],
             "inventories":[{"side":("current" if len(invs)==1 else ("baseline","candidate")[n]),
                             "recognized_report_count":len(inv.reports),
                             "scan_partial":inv.raw["partial"],"omitted":inv.omissions,
+                            "manifest_material_omissions":inv.manifest_material_omissions,
                             "inventory_manifest":"matches_selected_scan" if inv.manifest_path and inv.manifest_matches else
                             "mismatch" if inv.manifest_path else "not_supplied",
                             **({"local_root":inv.root} if local else {})} for n,inv in enumerate(invs)],
@@ -552,6 +561,9 @@ def _human(result: dict[str,Any]) -> str:
         lines.append(f"{inv['side'].title()}: {inv['recognized_report_count']} recognized report(s).")
         if inv["omitted"]:
             lines.append("  Excluded/unchecked: "+", ".join(f"{k.replace('_',' ')} ({v})" for k,v in sorted(inv["omitted"].items())))
+        if inv["manifest_material_omissions"]:
+            lines.append("  Saved inventory excluded/unchecked (may overlap current exclusions): "+", ".join(
+                f"{k.replace('_',' ')} ({v})" for k,v in sorted(inv["manifest_material_omissions"].items())))
         if "local_root" in inv:
             # Local-view text uses JSON quoting to avoid interpreting paths as
             # shell commands or workflow markup, even for explicit display.

@@ -95,10 +95,19 @@ class Acquisition(unittest.TestCase):
                                      "XDG_CONFIG_HOME": str(home)}):
             for name in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"):
                 os.environ.pop(name, None)
+            # Neutralize ambient text/eol attributes so this phase really
+            # exercises core.autocrlf, not a host-specific path policy.
+            attributes = self.repo / ".git/info/attributes"
+            attributes.write_text("main.py !text !eol\n", encoding="utf-8")
             self.git("config", "--unset", "core.autocrlf")
             path = self.repo / "main.py"
-            path.write_bytes(b"a = 2\r\nb = 1\r\n")
+            # Seed the index with literal LF, independent of any version-
+            # specific automatic normalization during staging.
+            path.write_bytes(b"a = 2\nb = 1\n")
             self.git("add", "main.py")
+            index_bytes = subprocess.check_output(
+                ["git", "show", ":main.py"], cwd=self.repo, timeout=15)
+            self.assertEqual(index_bytes, b"a = 2\nb = 1\n")
             path.write_bytes(b"a = 2\r\nb = 3\r\n")
             native = self.git("diff")
             self.assertNotIn("+a = 2", native)
@@ -110,7 +119,16 @@ class Acquisition(unittest.TestCase):
             self.assertIn("+b = 3", captured)
             self.assertNotIn("+a = 2", captured)
             self.git("config", "core.autocrlf", "false")
+            # An explicit per-path policy disables conversion even when
+            # the installed Git has default text/line-ending attributes.
+            attributes.write_text("main.py -text !eol\n", encoding="utf-8")
+            index_bytes = subprocess.check_output(
+                ["git", "show", ":main.py"], cwd=self.repo, timeout=15)
+            self.assertEqual(index_bytes, b"a = 2\nb = 1\n")
+            native_raw = subprocess.check_output(
+                ["git", "diff", "--no-color"], cwd=self.repo, timeout=15)
             unnormalized = acquire_git_diff(self.repo, mode="unstaged").text
+            self.assertEqual(unnormalized.encode("utf-8"), native_raw)
             # Explicit no-conversion policy must retain genuine CR bytes,
             # rather than silently suppressing a potentially meaningful diff.
             self.assertIn("+a = 2\r\n", unnormalized)

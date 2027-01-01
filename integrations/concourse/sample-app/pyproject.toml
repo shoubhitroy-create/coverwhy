@@ -1,0 +1,9 @@
+[tool.coverage.run]
+branch = true
+relative_files = true
+source = ["."]
+omit = ["test_*.py"]
+
+[tool.pytest.ini_options]
+addopts = "-o cache_dir=.pytest_cache"
+testpaths = ["."]

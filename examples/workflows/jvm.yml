@@ -1,0 +1,117 @@
+# Hardened JVM PR workflow using CoverWhy v0.8.0 (stable release).
+# IMPORTANT: CoverWhy's action.yml accepts ONLY Cobertura XML for JVM reports
+# (format: cobertura). Raw JaCoCo XML is NOT accepted directly by action.yml;
+# if your build produces JaCoCo XML, add a pinned conversion step to Cobertura
+# XML before the CoverWhy step.
+# Uses the runner's preinstalled Java/Gradle toolchain; add a SHA-pinned
+# setup-java action if your repository requires a specific JDK version.
+name: CoverWhy JVM Cobertura (v0.8.0)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Checkout PR head commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          persist-credentials: false
+
+      - name: Run base JVM tests and emit Cobertura XML
+        id: base_tests
+        run: |
+          set -uo pipefail
+          cd base
+          # Replace with your Gradle/Maven task that outputs build/reports/cobertura/coverage.xml.
+          ./gradlew --no-daemon test coberturaReport
+          base_exit=$?
+          if [[ -f build/reports/cobertura/coverage.xml ]]; then
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "exit_code=$base_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Run head JVM tests and emit Cobertura XML
+        id: head_tests
+        run: |
+          set -uo pipefail
+          cd head
+          ./gradlew --no-daemon test coberturaReport
+          head_exit=$?
+          if [[ -f build/reports/cobertura/coverage.xml ]]; then
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "exit_code=$head_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload Cobertura and JUnit XML artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jvm-cobertura-and-junit
+          path: |
+            base/build/reports/cobertura/coverage.xml
+            head/build/reports/cobertura/coverage.xml
+            base/build/test-results/test/
+            head/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Explain Cobertura diff and JUnit diagnostics (v0.8.0)
+        if: always() && steps.base_tests.outputs.report_ready == 'true' && steps.head_tests.outputs.report_ready == 'true'
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
+        with:
+          base: base/build/reports/cobertura/coverage.xml
+          head: head/build/reports/cobertura/coverage.xml
+          format: cobertura
+          tests-base: base/build/test-results/test
+          tests-head: head/build/test-results/test
+          by-package: 'true'
+
+      - name: Propagate native test exit codes and require coverage reports
+        if: always()
+        env:
+          BASE_EXIT: ${{ steps.base_tests.outputs.exit_code }}
+          HEAD_EXIT: ${{ steps.head_tests.outputs.exit_code }}
+          BASE_REPORT_READY: ${{ steps.base_tests.outputs.report_ready }}
+          HEAD_REPORT_READY: ${{ steps.head_tests.outputs.report_ready }}
+        run: |
+          set -euo pipefail
+          if [[ "${HEAD_EXIT:-1}" != "0" ]]; then
+            echo "Head JVM tests failed with exit code ${HEAD_EXIT}" >&2
+            exit "${HEAD_EXIT:-1}"
+          fi
+          if [[ "${BASE_EXIT:-1}" != "0" ]]; then
+            echo "Base JVM tests failed with exit code ${BASE_EXIT}" >&2
+            exit "${BASE_EXIT:-1}"
+          fi
+          # Both PR revisions explicitly produce required coverage in this recipe.
+          # Do not let a skipped comparison (or a leftover file after export failed) look green.
+          if [[ "${BASE_REPORT_READY:-}" != "true" || "${HEAD_REPORT_READY:-}" != "true" ]]; then
+            echo "No coverage comparison: base or head report export failed or was skipped." >&2
+            exit 2
+          fi
+          for report in "base/build/reports/cobertura/coverage.xml" "head/build/reports/cobertura/coverage.xml"; do
+            if [[ ! -f "$report" || ! -s "$report" ]]; then
+              echo "No coverage comparison: required coverage report missing or empty: $report" >&2
+              exit 2
+            fi
+          done

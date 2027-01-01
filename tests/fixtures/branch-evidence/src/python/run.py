@@ -1,0 +1,10 @@
+import calc, plain, excl, nb
+calc.classify(5)
+calc.both(True)
+calc.both(False)
+calc.compound(True, True)
+calc.total([1, 2])
+plain.one()
+excl.f(1)
+excl.g(1)
+excl.h(1)

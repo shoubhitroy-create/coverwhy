@@ -31,4 +31,45 @@ This command supports two to 32 saved coverage.py JSON, LCOV or Cobertura report
 
 Without attestation, equal line universes alone do not prove provenance. Incomplete evidence reports literal observed counts with null exact counts and no exact percentage, and exits 1 whether or not a threshold was requested. `--min-coverage` checks the exact merged line ratio. Aggregate branch, method, statement or function counts are not merged. JSON marks branch metadata present but not merged, rather than inventing a combined branch percentage.
 
+### Expected report flags for partial CI runs
+
+Equal line universes in the reports that happened to arrive do **not** show
+that every planned CI shard produced a report. Declare the expected flags
+from your actual CI matrix and associate exactly one saved report with each
+observed flag, in positional input order. For example, a run with unit and
+integration reports but no browser report is incomplete:
+
+```bash
+coverwhy-merge-lines unit.info integration.info --format lcov --same-revision-and-config \
+  --report-flag unit --report-flag integration \
+  --expected-flag unit --expected-flag integration --expected-flag browser \
+  --min-coverage 0 --json
+```
+
+Even if the observed union covers every measured line, this exits 1:
+`flag_inventory.missing_flags` names `browser`, its observed counts are
+null (unknown, not zero), and exact overall coverage and the gate are
+inconclusive. One received report is permitted in flag-inventory mode so a
+partially delivered CI matrix can still be diagnosed. Each expected and
+observed flag must be distinct, 1–45 ASCII letters, digits, underscores,
+hyphens or dots (case-sensitive); unanticipated names and reused input files
+are rejected with exit 2. Separate files with equal bytes may legitimately
+be the outcomes of different tests. This mode still requires two to 32
+expected flags. With all flags present, the existing line-universe,
+exclusion, provenance attestation and parser-evidence checks still apply.
+When multiple LCOV shards supply different nonempty checksums for the same
+canonical source line, the affected source path is withheld and the exact
+union/gate is inconclusive, even if all flags are present. This applies to
+legacy unlabeled merges too. Missing or matching checksums do not prove
+source provenance and are accepted only under the existing caller
+attestation and scope checks. Per-flag counts describe each parsed report
+individually; the merged observed union omits conflicting paths.
+The JSON inventory's `complete` means all **declared labels** are present;
+it does not imply that the overall report is complete. Per-flag counts are
+only observed literal line identities, not additive totals. No prior result
+is carried forward, and neither a flag label nor file identity proves CI
+execution, report authenticity, or that the declared inventory is exhaustive.
+Disjoint monorepo/module scopes, branch or function merging, stored history,
+and component/path filters are outside this flag mode.
+
 The examples and commands in this document are preview-source experiments, not a released product promise. No native macOS usability evidence is asserted here.

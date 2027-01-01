@@ -1,0 +1,4 @@
+producer=node --test --experimental-test-coverage
+command=node --test --experimental-test-coverage --test-coverage-exclude=*.test.js --test-reporter=lcov --test-reporter-destination=lcov.info --test-reporter=junit --test-reporter-destination=junit.xml billing.test.js
+unit=lines
+service=node-billing

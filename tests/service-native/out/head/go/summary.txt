@@ -1,0 +1,5 @@
+example.test/svc/go/calc/calc.go:4:	Clamp		66.7%
+example.test/svc/go/calc/calc.go:13:	Sign		75.0%
+example.test/svc/go/calc/calc.go:24:	Sum		77.8%
+example.test/svc/go/calc/step.go:4:	Step		50.0%
+total:					(statements)	69.6%

@@ -1,0 +1,115 @@
+# Hardened Go PR workflow using CoverWhy v0.8.0 (stable release).
+# Produces go test -coverprofile reports for base and head, uploads artifacts
+# with if: always(), writes the CoverWhy summary, and propagates the native
+# go test exit code so a failing test suite is never masked as passing.
+# Optional: if your repository generates JUnit XML (e.g., via gotestsum),
+# add tests-base and tests-head inputs to the CoverWhy step.
+name: CoverWhy Go (v0.8.0)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Checkout PR head commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          persist-credentials: false
+
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.23"
+
+      - name: Run base Go tests and capture coverprofile
+        id: base_tests
+        run: |
+          set -uo pipefail
+          cd base
+          go test -coverprofile=../base-coverage.out ./...
+          base_exit=$?
+          if [[ -f ../base-coverage.out ]]; then
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "exit_code=$base_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Run head Go tests and capture coverprofile
+        id: head_tests
+        run: |
+          set -uo pipefail
+          cd head
+          go test -coverprofile=../head-coverage.out ./...
+          head_exit=$?
+          if [[ -f ../head-coverage.out ]]; then
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "exit_code=$head_exit" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload Go coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-coverage
+          path: |
+            base-coverage.out
+            head-coverage.out
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Explain Go coverage diff (v0.8.0)
+        if: always() && steps.base_tests.outputs.report_ready == 'true' && steps.head_tests.outputs.report_ready == 'true'
+        uses: shoubhitroy-create/coverwhy@7c06e37141d3890e4bc4a6b336314a750ff4a35e # v0.8.0
+        with:
+          base: base-coverage.out
+          head: head-coverage.out
+          format: go
+          by-package: 'true'
+
+      - name: Propagate native test exit codes and require coverage reports
+        if: always()
+        env:
+          BASE_EXIT: ${{ steps.base_tests.outputs.exit_code }}
+          HEAD_EXIT: ${{ steps.head_tests.outputs.exit_code }}
+          BASE_REPORT_READY: ${{ steps.base_tests.outputs.report_ready }}
+          HEAD_REPORT_READY: ${{ steps.head_tests.outputs.report_ready }}
+        run: |
+          set -euo pipefail
+          if [[ "${HEAD_EXIT:-1}" != "0" ]]; then
+            echo "Head go test failed with exit code ${HEAD_EXIT}" >&2
+            exit "${HEAD_EXIT:-1}"
+          fi
+          if [[ "${BASE_EXIT:-1}" != "0" ]]; then
+            echo "Base go test failed with exit code ${BASE_EXIT}" >&2
+            exit "${BASE_EXIT:-1}"
+          fi
+          # Both PR revisions explicitly produce required coverage in this recipe.
+          # Do not let a skipped comparison (or a leftover file after export failed) look green.
+          if [[ "${BASE_REPORT_READY:-}" != "true" || "${HEAD_REPORT_READY:-}" != "true" ]]; then
+            echo "No coverage comparison: base or head report export failed or was skipped." >&2
+            exit 2
+          fi
+          for report in "base-coverage.out" "head-coverage.out"; do
+            if [[ ! -f "$report" || ! -s "$report" ]]; then
+              echo "No coverage comparison: required coverage report missing or empty: $report" >&2
+              exit 2
+            fi
+          done

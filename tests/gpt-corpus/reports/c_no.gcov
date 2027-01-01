@@ -1,0 +1,15 @@
+        -:    0:Source:price.c
+        -:    0:Graph:price.gcno
+        -:    0:Data:price.gcda
+        -:    0:Runs:1
+        1:    1:int price(int n) {
+        1:    2:    if (n > 0)
+    #####:    3:        return 15;
+        1:    4:    return 8;
+        -:    5:}
+    #####:    6:int unused(void) { return 3; }
+        1:    7:int main(int argc, char **argv) {
+        1:    8:    if (argc == 1)
+        1:    9:        return price(0) != 8;
+    #####:   10:    return price(1) != 15;
+        -:   11:}

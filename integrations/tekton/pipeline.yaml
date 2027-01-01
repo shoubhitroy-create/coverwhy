@@ -1,0 +1,68 @@
+# Tekton Pipelines v1 Pipeline for CoverWhy offline Node 22 LCOV & JUnit diagnostics.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+# Zero cloud upload tokens required. Uses explicit local baseline in shared workspace.
+#
+# Pinned published package: coverwhy==0.8.0
+#   wheel SHA-256: e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b
+# Offline W16 override: set COVERWHY_REPO_ROOT to the CoverWhy checkout directory.
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: coverwhy-node-verify
+spec:
+  params:
+    - name: branch
+      type: string
+      default: "main"
+    - name: expected-branch
+      type: string
+      default: "main"
+    - name: run-extra-shard
+      type: string
+      default: "true"
+    - name: out-dir
+      type: string
+      default: "coverwhy-out/tekton-local"
+  workspaces:
+    - name: source
+  tasks:
+    - name: test-shard-pricing
+      taskRef:
+        name: coverwhy-run-node-tests
+      params:
+        - name: shard-name
+          value: "pricing"
+        - name: test-file
+          value: "pricing.test.js"
+      workspaces:
+        - name: source
+          workspace: source
+    - name: test-shard-extra
+      when:
+        - input: "$(params.run-extra-shard)"
+          operator: in
+          values: ["true"]
+      taskRef:
+        name: coverwhy-run-node-tests
+      params:
+        - name: shard-name
+          value: "extra"
+        - name: test-file
+          value: "pricing_shard2.test.js"
+      workspaces:
+        - name: source
+          workspace: source
+  finally:
+    - name: coverwhy-strict-check
+      taskRef:
+        name: coverwhy-strict-check
+      params:
+        - name: branch
+          value: "$(params.branch)"
+        - name: expected-branch
+          value: "$(params.expected-branch)"
+        - name: out-dir
+          value: "$(params.out-dir)"
+      workspaces:
+        - name: source
+          workspace: source

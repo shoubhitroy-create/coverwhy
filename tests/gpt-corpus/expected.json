@@ -1,0 +1,6 @@
+{
+  "c_yes": {"path": "price.c", "measured": [1,2,3,4,6,7,8,9,10], "hits": [1,2,3,7,8,10], "exit": 0},
+  "c_no":  {"path": "price.c", "measured": [1,2,3,4,6,7,8,9,10], "hits": [1,2,4,7,8,9], "exit": 0},
+  "js_yes": {"path": "choice.mjs", "measured": [1,2,3,4,5,6,7,8,9,10], "hits": [1,2,3,4,7,8], "exit": 0},
+  "js_no": {"path": "choice.mjs", "measured": [1,2,3,4,5,6,7,8,9,10], "hits": [1,2,4,5,6,7,8], "exit": 1}
+}

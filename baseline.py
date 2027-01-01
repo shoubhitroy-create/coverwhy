@@ -43,21 +43,37 @@ MAX_REPORT_BYTES = 50 * 1024 * 1024
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 8
+MAX_DECOMPRESSION_RATIO = 100
+DECOMPRESSION_RATIO_MIN_BYTES = 1024 * 1024
 MAX_ARTIFACT_PAGES = 10
 DEFAULT_MAX_AGE_DAYS = 14
 MAX_FUTURE_SKEW_SECONDS = 300
 
+BASELINE_KINDS = (
+    "base-tip",
+    "merge-base",
+    "previous-successful-run",
+    "last-comparable",
+    "explicit-user",
+)
+
 FORMAT_TO_LANGUAGE = {
     "go": "go",
     "coverage-py": "python",
+    "lcov": "mixed",
+    "cobertura": "mixed",
 }
 FORMAT_TO_METRIC = {
     "go": "statement-coverage",
     "coverage-py": "executable-line-coverage",
+    "lcov": "line-coverage",
+    "cobertura": "line-coverage",
 }
 FORMAT_TO_EXT = {
     "go": ".out",
     "coverage-py": ".json",
+    "lcov": ".info",
+    "cobertura": ".xml",
 }
 ALLOWED_FORMATS = tuple(FORMAT_TO_METRIC.keys())
 
@@ -299,6 +315,7 @@ def create_baseline_manifest(
     exclude: Sequence[str] = (),
     extra: Optional[Dict[str, str]] = None,
     test_status: str = "passed",
+    baseline_kind: Optional[str] = None,
     copy_report_to_dir: Optional[Path] = None,
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
@@ -308,6 +325,8 @@ def create_baseline_manifest(
             "failed_tests",
             f"refusing to cache baseline because test_status is {test_status!r} (expected 'passed')",
         )
+    if baseline_kind is not None and baseline_kind not in BASELINE_KINDS:
+        raise ValueError(f"unsupported baseline_kind {baseline_kind!r}; expected one of {', '.join(BASELINE_KINDS)}")
     if not report_path.is_file() or os.path.islink(report_path):
         raise ValueError(f"report must be a regular non-symlink file: {report_path}")
 
@@ -381,6 +400,8 @@ def create_baseline_manifest(
             "file_count": len(parsed.files),
         },
     }
+    if baseline_kind is not None:
+        manifest["baseline_kind"] = baseline_kind
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write_bytes(manifest_path, (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"))
@@ -489,6 +510,13 @@ def _validate_manifest_schema(manifest: Dict[str, Any]) -> None:
         raise BaselineError("corrupt", "manifest.workflow must be a string")
     if "branch_data_present" in manifest and type(manifest["branch_data_present"]) is not bool:
         raise BaselineError("corrupt", "manifest.branch_data_present must be a boolean")
+    if "baseline_kind" in manifest:
+        if not isinstance(manifest["baseline_kind"], str) or manifest["baseline_kind"] not in BASELINE_KINDS:
+            raise BaselineError(
+                "corrupt",
+                f"invalid manifest.baseline_kind: {manifest['baseline_kind']!r} "
+                f"(expected one of {', '.join(BASELINE_KINDS)})",
+            )
 
 
 def verify_baseline(
@@ -502,6 +530,7 @@ def verify_baseline(
     expected_config_hash: Optional[str] = None,
     expected_branch: Optional[str] = None,
     expected_workflow: Optional[str] = None,
+    expected_baseline_kind: Optional[str] = None,
     report_path_override: Optional[Path] = None,
     max_age_days: Optional[int] = DEFAULT_MAX_AGE_DAYS,
     now: Optional[datetime] = None,
@@ -512,6 +541,10 @@ def verify_baseline(
     exp_tree = _validate_commit_sha(expected_tree, "--expected-tree") if expected_tree else None
     if expected_config_hash is not None and not SHA256_RE.fullmatch(expected_config_hash.strip().lower()):
         raise ValueError(f"--expected-config-hash must be a 64-char hex SHA-256, got {expected_config_hash!r}")
+    if expected_baseline_kind is not None and expected_baseline_kind not in BASELINE_KINDS:
+        raise ValueError(
+            f"--expected-baseline-kind must be one of {', '.join(BASELINE_KINDS)}, got {expected_baseline_kind!r}"
+        )
     exp_cfg = expected_config_hash.strip().lower() if expected_config_hash else None
     if max_age_days is not None and max_age_days < 0:
         raise ValueError("--max-age-days must be >= 0")
@@ -572,6 +605,12 @@ def verify_baseline(
         mismatches.append(f"branch mismatch: manifest={manifest.get('branch', '')!r}, expected={expected_branch!r}")
     if expected_workflow and manifest.get("workflow", "") != expected_workflow:
         mismatches.append(f"workflow mismatch: manifest={manifest.get('workflow', '')!r}, expected={expected_workflow!r}")
+    if expected_baseline_kind is not None:
+        m_kind = manifest.get("baseline_kind")
+        if m_kind is None:
+            mismatches.append(f"baseline_kind missing in manifest (expected {expected_baseline_kind!r})")
+        elif m_kind != expected_baseline_kind:
+            mismatches.append(f"baseline_kind mismatch: manifest={m_kind!r}, expected={expected_baseline_kind!r}")
     if mismatches:
         return {
             "verified": False,
@@ -742,6 +781,13 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
                     limit = MAX_MANIFEST_BYTES if name == "manifest.json" else MAX_REPORT_BYTES
                     if info.file_size > limit:
                         raise BaselineError("corrupt", f"artifact entry exceeds maximum size ({limit}): {name!r}")
+                    if info.file_size > DECOMPRESSION_RATIO_MIN_BYTES and (
+                        info.compress_size <= 0 or info.file_size > info.compress_size * MAX_DECOMPRESSION_RATIO
+                    ):
+                        raise BaselineError(
+                            "corrupt",
+                            f"artifact entry exceeds maximum decompression ratio ({MAX_DECOMPRESSION_RATIO}x): {name!r}",
+                        )
                     total_uncompressed += info.file_size
                     if total_uncompressed > MAX_ARCHIVE_BYTES:
                         raise BaselineError("corrupt", f"artifact archive exceeds maximum uncompressed size ({MAX_ARCHIVE_BYTES})")
@@ -762,6 +808,14 @@ def _safe_extract_bundle_zip(zip_path: Path, dest_dir: Path) -> Path:
                             member_copied += len(chunk)
                             if total_copied > MAX_ARCHIVE_BYTES or member_copied > limit:
                                 raise BaselineError("corrupt", "artifact archive expanded beyond size limit")
+                            if member_copied > DECOMPRESSION_RATIO_MIN_BYTES and (
+                                info.compress_size <= 0
+                                or member_copied > info.compress_size * MAX_DECOMPRESSION_RATIO
+                            ):
+                                raise BaselineError(
+                                    "corrupt",
+                                    f"artifact entry expanded beyond maximum decompression ratio ({MAX_DECOMPRESSION_RATIO}x): {name!r}",
+                                )
                             dst.write(chunk)
             manifest = _load_strict_json(staged / "manifest.json")
             _validate_manifest_schema(manifest)
@@ -1245,6 +1299,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_create.add_argument("--exclude", action="append", default=[])
     p_create.add_argument("--extra", action="append", default=[])
     p_create.add_argument("--test-status", default="passed", help="must be 'passed' to create a cached baseline")
+    p_create.add_argument("--baseline-kind", choices=BASELINE_KINDS, default=None,
+                          help="optional baseline selection provenance label")
     p_create.add_argument("--json", action="store_true")
 
     # verify
@@ -1259,6 +1315,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_ver.add_argument("--expected-config-hash", default=None)
     p_ver.add_argument("--expected-branch", default=None)
     p_ver.add_argument("--expected-workflow", default=None)
+    p_ver.add_argument("--expected-baseline-kind", choices=BASELINE_KINDS, default=None,
+                       help="require manifest.baseline_kind to match this value")
     p_ver.add_argument("--max-age-days", type=int, default=DEFAULT_MAX_AGE_DAYS)
     p_ver.add_argument("--emit-fallback-output", action="store_true",
                        help="write verified=false/needs_fallback=true and exit 0 so a fallback step can measure base.sha")
@@ -1335,6 +1393,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 exclude=args.exclude,
                 extra=_parse_kv_pairs(args.extra),
                 test_status=args.test_status,
+                baseline_kind=args.baseline_kind,
                 copy_report_to_dir=args.bundle_dir,
             )
             _write_github_output([
@@ -1363,6 +1422,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 expected_config_hash=args.expected_config_hash,
                 expected_branch=args.expected_branch,
                 expected_workflow=args.expected_workflow,
+                expected_baseline_kind=args.expected_baseline_kind,
                 report_path_override=args.report,
                 max_age_days=args.max_age_days,
             )

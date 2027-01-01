@@ -41,6 +41,10 @@ captured producer fixtures under `tests/fixtures/v071` and `tests/fixtures/junit
 - A candidate report with malformed, incomplete or unsupported content is
   `unusable` unless the existing reader supports a clearly marked partial
   observation. The tool never suppresses it as an apparent successful run.
+  Conventional candidate names such as `*.coverprofile`, `coverage`,
+  `coverprofile`, `coverage.txt`, `cover.txt` and `lcov` remain unavailable
+  report evidence even when their contents are empty or damaged. Names
+  indicate candidates only, not a verified report format or run identity.
 - Unrecognized unrelated members are listed as `not_recognized`; no report
   contents, names or guesses about their meaning are printed.
 
@@ -122,6 +126,13 @@ supported report signatures must agree (including coverage format/unit and
 Go mode). The viewer never matches by slot number, basename, suffix,
 case-folding or guessed job name; reversing ZIP member order does not change
 which exact names pair. Case/Unicode alias candidates remain unmatched.
+As in run-pack planning, known generic ordinal filenames such as
+`report-001.xml` and `report_002.out` remain unresolved (`opaque_ordinal_identity_unverified`) even
+if their paths match; a numbered label alone does not establish stable
+source or job identity, and does not prove the reports are unrelated either.
+The archive planner has no per-member override. If you independently know
+which two saved reports correspond, explicitly select those actual report files
+with the existing direct doctor after verifying their provenance locally.
 The individual ZIP validation still rejects duplicate or ambiguous paths,
 unsafe metadata, nested archives, links, invalid checksums and private-name
 patterns. Plan output shows eligible pairs, old-only/new-only members,
@@ -177,6 +188,12 @@ native pytest-cov fixture pair changes from 16/19 to 17/23; the native pytest
 JUnit fixture pair contains a matched newly skipped test. These are local
 fixture observations, not evidence of real adoption or guaranteed project
 coverage.
+
+A same-name report pair with byte-identical members across the two ZIPs
+exposes `same_report_bytes: true` in the plan and comparison, even if the
+containers differ in layout, compression or unrelated members. It can still
+be compared as two copies of saved observations, but retains a review note;
+identical bytes do not establish distinct executions.
 
 Repeated identical report bytes under multiple member names in either ZIP
 (including a copy under an unfamiliar suffix) withhold affected pairs; the

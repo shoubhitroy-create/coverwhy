@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1" clover="4.4.1"><project timestamp="1" name="controlled"><metrics statements="1" coveredstatements="1" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0" elements="1" coveredelements="1"/><file name="app.py" path="app.py"><line num="1" count="1" type="stmt"/></file></project></coverage>

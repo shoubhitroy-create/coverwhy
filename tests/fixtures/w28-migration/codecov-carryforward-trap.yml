@@ -1,0 +1,26 @@
+# Focused carryforward trap fixture: missing integration flag must NOT masquerade as fresh green.
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: 75%
+    patch:
+      default:
+        target: 90%
+flag_management:
+  individual_flags:
+    - name: unit
+      carryforward: false
+      statuses:
+        - type: project
+          target: 80%
+    - name: integration
+      carryforward: true
+      statuses:
+        - type: project
+          target: 80%
+comment:
+  layout: "reach,diff,flags"
+  behavior: default

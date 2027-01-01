@@ -275,6 +275,53 @@ class RunPackTests(unittest.TestCase):
         b.write_bytes(b'{"schema":1,"schema":1}')
         self.run_cli("plan",self.base,self.head,*args,expected=2)
 
+    def test_saved_manifest_retains_material_omissions_after_bad_report_disappears(self):
+        self.put(self.base,"junit.xml",junit("one","failure"))
+        self.put(self.head,"junit.xml",junit("one"))
+        bad=self.put(self.head,"extra-junit.xml",b"<testsuite")
+        empty=self.put(self.head,"empty-junit.xml",b"")
+        unrelated=self.put(self.head,"package.json",b"{}")
+        manifest=self.dir/"head.cw.json"
+        def save(path):
+            proc=subprocess.run([sys.executable,"-B","-m","coverwhy_workspace","manifest",str(self.head),
+                                 "--output",str(path),"--json"],cwd=ROOT,capture_output=True,text=True,timeout=20)
+            self.assertEqual(proc.returncode,0,proc.stderr+proc.stdout)
+            return json.loads(path.read_text())["omitted"]
+        self.assertEqual(save(manifest),{"unrecognized or invalid":1,"empty":1,"outside report name policy":1})
+        args=("--head-manifest",manifest)
+        initial=self.plan(*args)
+        self.assertEqual(initial["status"],"plan_ready_with_unknown")
+        bad.unlink();empty.unlink();unrelated.unlink()
+        plan=self.plan(*args)
+        inv=plan["inventories"][1]
+        self.assertEqual(inv["inventory_manifest"],"matches_selected_scan")
+        self.assertEqual(inv["omitted"],{})
+        self.assertEqual(plan["status"],"plan_ready_with_unknown")
+        self.assertEqual(inv["manifest_material_omissions"],{"unrecognized_or_invalid_candidate":1,"empty_candidate":1})
+        self.assertEqual(plan["ready_pairs"],1)
+        comparison=self.compare(plan["plan_digest"],*args)
+        self.assertEqual(comparison["status"],"evidence_incomplete")
+        self.assertEqual(comparison["counts"]["compared_report_pairs"],1)
+        self.assertEqual(comparison["inventories"][1]["manifest_material_omissions"],inv["manifest_material_omissions"])
+        current=self.run_cli("inspect",self.head,"--manifest",manifest)
+        self.assertEqual(current["status"],"evidence_incomplete")
+        self.assertEqual(current["counts"]["current_report_observations"],1)
+        # A fresh scan and a new inventory containing only intended selected
+        # reports are not tied to the old omitted evidence. A mere known
+        # outside-report-name exclusion does not make evidence incomplete.
+        plain=self.plan()
+        self.assertEqual(plain["status"],"plan_ready")
+        self.assertEqual(self.compare(plain["plan_digest"])["status"],"compared_selected_pairs")
+        unrelated=self.put(self.head,"package.json",b"{}")
+        fresh=self.dir/"fresh.cw.json"
+        self.assertEqual(save(fresh),{"outside report name policy":1})
+        unrelated.unlink()
+        fresh_args=("--head-manifest",fresh)
+        new_plan=self.plan(*fresh_args)
+        self.assertEqual(new_plan["status"],"plan_ready")
+        self.assertEqual(new_plan["inventories"][1]["manifest_material_omissions"],{})
+        self.assertEqual(self.compare(new_plan["plan_digest"],*fresh_args)["status"],"compared_selected_pairs")
+
     def test_partial_discovery_and_recognized_budget_and_worker_limit(self):
         self.simple()
         with mock.patch.object(pack,"LIMITS",Limits(depth=8,entries=1,size=8*MIB,probes=32,seconds=15)):

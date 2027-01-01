@@ -95,12 +95,14 @@ def _check_hash(snapshot: Snapshot, fingerprint: str) -> None:
         raise DoctorError("changed", "A selected report no longer matches its reviewed bytes. Run the doctor again.")
 
 
-def _junit(data: bytes, *, strict: bool = True) -> Any:
+def _junit(data: bytes, *, strict: bool = True, include_count_details: bool = False,
+           suite_hostname_is_project: bool = False) -> Any:
     # Exact same strict in-memory adapter and token guard as workspace formats.
     # A relaxed re-read is used ONLY to describe an explicit partial current report.
     import testhealth
 
-    reader = testhealth._Reader(file_root=None, strict_totals=strict)
+    reader = testhealth._Reader(file_root=None, strict_totals=strict,
+                                suite_hostname_is_project=suite_hostname_is_project)
     try:
         reader.parser.XmlDeclHandler = formats._check_encoding
         for start in range(0, len(data), 65536):
@@ -113,7 +115,10 @@ def _junit(data: bytes, *, strict: bool = True) -> Any:
     finally:
         del reader.parser
     return testhealth.Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
-                             reader.unchecked_suites, reader.summary_mismatches)
+                             reader.unchecked_suites, reader.summary_mismatches,
+                             suite_hostname_is_project=suite_hostname_is_project,
+                             test_total_mismatches=tuple(reader.test_total_mismatches) if include_count_details else (),
+                             test_total_mismatches_omitted=reader.test_total_mismatches_omitted if include_count_details else 0)
 
 
 def _coverage(data: bytes, fmt: str) -> Any:
@@ -587,23 +592,169 @@ def _validate_args(p: _Parser, args: argparse.Namespace) -> None:
         p.error("expected full lower-case SHA-256 fingerprints")
 
 
+def _fmt_size(size: Any) -> str:
+    if not isinstance(size, int) or size < 0:
+        return "?"
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KiB"
+    return f"{size / (1024 * 1024):.1f} MiB"
+
+
+def _fmt_metrics(metrics: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    if "covered" in metrics and "measured" in metrics:
+        unit = metrics.get("unit") or "units"
+        line = f"  Coverage: {metrics['covered']}/{metrics['measured']} {unit} covered"
+        if "file_count" in metrics:
+            line += f" across {metrics['file_count']} file(s)"
+        if metrics.get("files_with_no_covered_measurements"):
+            line += f" ({metrics['files_with_no_covered_measurements']} with 0 covered)"
+        out.append(line)
+        if metrics.get("excluded") is not None:
+            out.append(f"  Excluded lines: {metrics['excluded']}")
+        if metrics.get("branch_data_ignored"):
+            out.append("  Branch data: present in report, not counted in line/statement summary")
+    elif isinstance(metrics.get("baseline"), list) and isinstance(metrics.get("candidate"), list):
+        a, b = metrics["baseline"], metrics["candidate"]
+        unit = metrics.get("unit") or "units"
+        out.append(f"  Baseline -> Candidate: {a[0]}/{a[1]} -> {b[0]}/{b[1]} {unit}")
+        scope_text = "yes" if metrics.get("scope_changed") else "no"
+        out.append(
+            f"  File scope changed: {scope_text} "
+            f"(baseline-only: {metrics.get('files_only_baseline', 0)}, "
+            f"candidate-only: {metrics.get('files_only_candidate', 0)}, "
+            f"changed in both: {metrics.get('files_with_changed_counts', 0)})"
+        )
+        if metrics.get("diagnosis_code"):
+            out.append(f"  Diagnosis code: {metrics['diagnosis_code']}")
+    elif isinstance(metrics.get("outcomes"), dict) and "records" in metrics:
+        o = metrics["outcomes"]
+        out.append(
+            f"  Tests: {metrics['records']} recorded "
+            f"({o.get('passed', 0)} passed, {o.get('failure', 0)} failed, "
+            f"{o.get('error', 0)} errors, {o.get('skipped', 0)} skipped, {o.get('unknown', 0)} unknown)"
+        )
+        if metrics.get("summary_mismatches"):
+            out.append(f"  Declared suite total mismatches: {metrics['summary_mismatches']}")
+    elif isinstance(metrics.get("baseline"), dict) and isinstance(metrics.get("candidate"), dict):
+        b_rec = metrics["baseline"].get("records", 0)
+        c_rec = metrics["candidate"].get("records", 0)
+        cc = metrics.get("change_counts") or {}
+        if isinstance(cc, dict) and cc:
+            out.append(f"  Tests: {b_rec} -> {c_rec} recorded (matched: {metrics.get('matched_identities', 0)})")
+            out.append(
+                f"  Changes: {cc.get('regression', 0)} regressions, {cc.get('recovered', 0)} recovered, "
+                f"{cc.get('newly_skipped', 0)} newly skipped, {cc.get('baseline_only', 0)} baseline-only, "
+                f"{cc.get('candidate_only', 0)} candidate-only"
+            )
+        else:
+            for side_label, side_key in (("Baseline", "baseline"), ("Candidate", "candidate")):
+                side = metrics[side_key]
+                if "covered" in side and "measured" in side:
+                    unit = side.get("unit") or "units"
+                    out.append(f"  {side_label}: {side['covered']}/{side['measured']} {unit} covered")
+                elif "records" in side:
+                    out.append(f"  {side_label}: {side['records']} test records")
+                else:
+                    out.append(f"  {side_label}: {json.dumps(side, ensure_ascii=True, sort_keys=True)}")
+    elif "selectable_pairs" in metrics:
+        statuses = metrics.get("pair_statuses") or {}
+        summary = ", ".join(f"{k}: {v}" for k, v in sorted(statuses.items())) or "none"
+        out.append(f"  Selectable exact pairs: {metrics['selectable_pairs']} ({summary})")
+    elif "recognized_reports" in metrics:
+        out.append(f"  Recognized reports: {metrics['recognized_reports']}")
+    else:
+        out.append("  " + json.dumps(metrics, ensure_ascii=True, sort_keys=True))
+    return out
+
+
+def _fmt_report_row(item: dict[str, Any]) -> str:
+    fmt = FORMATS.get(str(item.get("format") or ""), str(item.get("format") or "unknown"))
+    unit = item.get("unit") or ""
+    mode = f", {item['mode']}" if item.get("mode") else ""
+    parts = [f"#{item.get('id', '?')} [{fmt}, {unit}{mode}] {_fmt_size(item.get('size'))}"]
+    if item.get("path"):
+        parts.append(str(item["path"]))
+    if item.get("sha256"):
+        parts.append(f"sha256: {item['sha256']}")
+    return "  - " + " | ".join(parts)
+
+
+def _fmt_selected_row(item: dict[str, Any]) -> str:
+    sig = item.get("signature")
+    if isinstance(sig, list) and sig:
+        fmt = FORMATS.get(str(sig[0]), str(sig[0]))
+        sig_text = f"{fmt} ({sig[1]})"
+    else:
+        sig_text = "unrecognized"
+    parts = [f"[{sig_text}] {_fmt_size(item.get('size'))}"]
+    if item.get("path"):
+        parts.append(str(item["path"]))
+    if item.get("sha256"):
+        parts.append(f"sha256: {item['sha256']}")
+    return "  - " + " | ".join(parts)
+
+
+def _fmt_pair_row(item: dict[str, Any]) -> str:
+    tag = "selectable" if item.get("selectable") else str(item.get("status") or "blocked")
+    base = item.get("baseline") or {}
+    cand = item.get("candidate") or {}
+    b_label = base.get("path") or base.get("format") or "(missing)"
+    c_label = cand.get("path") or cand.get("format") or "(missing)"
+    line = f"  - Pair #{item.get('id', '?')} [{tag}]: {b_label} -> {c_label} ({item.get('reason', '')})"
+    if base.get("sha256") and cand.get("sha256"):
+        if item.get("selectable"):
+            line += (
+                f"\n    Confirm: --select {item.get('id', '?')} --confirm-scope "
+                f"--verify {base['sha256']} {cand['sha256']}"
+            )
+        else:
+            line += f"\n    sha256: {base['sha256']} -> {cand['sha256']}"
+    return line
+
+
 def _render(result: dict[str, Any]) -> str:
     lines = [result["headline"], f"Status: {result['status']} (advisory only)."]
     if result["metrics"]:
-        lines.append("Observed counts: " + json.dumps(result["metrics"], ensure_ascii=True, sort_keys=True))
-    for heading in ("reports", "pairs", "selected"):
+        lines.append("Summary:")
+        lines.extend(_fmt_metrics(result["metrics"]))
+    for heading, label, fmt_fn in (
+        ("reports", "Discovered reports", _fmt_report_row),
+        ("pairs", "Candidate pairs", _fmt_pair_row),
+        ("selected", "Selected inputs", _fmt_selected_row),
+    ):
         rows = result.get(heading, [])
-        for item in rows[:8]:
-            lines.append(heading.capitalize() + ": " + json.dumps(item, ensure_ascii=True, sort_keys=True))
-        if len(rows) > 8:
-            lines.append(f"{len(rows) - 8} additional {heading} not shown here; --json lists all retained observations.")
-    if result.get("omissions"):
-        lines.append("Discovery omissions: " + json.dumps(result["omissions"], ensure_ascii=True, sort_keys=True))
-    if result.get("producer_hints"):
-        lines.append("Producer hints (static, not executed): " + json.dumps(result["producer_hints"], ensure_ascii=True, sort_keys=True))
-    lines.extend("Review: " + x for x in result["review_reasons"])
-    lines.extend("Next: " + x for x in result["next_steps"])
-    lines.append(result["limitations"])
+        if rows:
+            lines.append(f"{label}:")
+            for item in rows[:8]:
+                lines.append(fmt_fn(item))
+            if len(rows) > 8:
+                lines.append(f"  ... {len(rows) - 8} additional {heading} omitted; pass --json for all retained observations.")
+    omissions = result.get("omissions")
+    if isinstance(omissions, dict) and omissions:
+        omitted = ", ".join(f"{k}: {v}" for k, v in sorted(omissions.items()))
+        lines.append(f"Discovery omissions: {omitted}")
+    elif isinstance(omissions, list):
+        for side_label, group in zip(("base", "head"), omissions):
+            if isinstance(group, dict) and group:
+                omitted = ", ".join(f"{k}: {v}" for k, v in sorted(group.items()))
+                lines.append(f"Discovery omissions ({side_label}): {omitted}")
+    hints = result.get("producer_hints")
+    if isinstance(hints, dict) and hints:
+        cmds = ", ".join(hints.get("commands") or ()) or "none detected"
+        fmts = ", ".join(hints.get("output_formats") or ()) or "none detected"
+        lines.append(f"Static config hints (not executed): commands={cmds}; formats={fmts}")
+        for note in (hints.get("guidance") or ())[:4]:
+            lines.append("  - " + str(note))
+    if result["review_reasons"]:
+        lines.append("Review:")
+        lines.extend("  - " + x for x in result["review_reasons"])
+    if result["next_steps"]:
+        lines.append("Next:")
+        lines.extend("  - " + x for x in result["next_steps"])
+    lines.append("Limits: " + result["limitations"])
     return "\n".join(lines)
 
 
@@ -632,7 +783,10 @@ def _emit(output: str, status: int) -> int:
     # user explicitly asked for local paths. JSON remains valid and reversible.
     output = output.replace("##[", r"\u0023#[").replace("::", r"\u003a:")
     try:
-        print(output, flush=True)
+        try:
+            print(output, flush=True)
+        except UnicodeEncodeError:
+            print(output.encode("ascii", "backslashreplace").decode("ascii"), flush=True)
     except OSError as error:
         _quarantine_stdout()
         if not (isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE

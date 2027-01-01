@@ -189,7 +189,7 @@ def _compare_lines(out: _Out, result: dict, heading: bool = True) -> None:
                 out.item(f"and {len(timing[name]) - out.tests} more {name}{out.hint}")
         eligible = timing.get("eligible_tests")
         if eligible is not None and eligible < timing["tests_with_times_in_both"]:
-            out.item(f"{triage._n(timing['tests_with_times_in_both'] - eligible, 'test')} below the 0.1 s baseline minimum.")
+            out.item(f"{triage._n(timing['tests_with_times_in_both'] - eligible, 'test')} below the 0.1 s baseline minimum or with a zero candidate time.")
         if eligible and not timing["slower"] and not timing["faster"]:
             out.item(f"No difference of at least 50% and 0.1 s in {triage._n(eligible, 'eligible test')}.")
     _footer(out, result)
@@ -199,39 +199,64 @@ def _history_lines(out: _Out, result: dict) -> None:
     out.headline(result["headline"])
     out.section("Runs, oldest first")
     for number, run in enumerate(result["runs"], 1):
-        out.item(f"{out.text(run['label'])}: {_totals(run)}", 1, f"{number}.")
+        duplicate = f" (same bytes as run {run['duplicate_of_run']}; excluded from trend evidence)" if "duplicate_of_run" in run else ""
+        out.item(f"{out.text(run['label'])}: {_totals(run)}{duplicate}", 1, f"{number}.")
     for name, title in (("mixed", "Passed and failed, changing more than once"), ("started_failing", "Started to fail"),
-                        ("always_failing", "Failed in every run with a known result"), ("stopped_failing", "Stopped failing"),
+                        ("always_failing", "Failed in every distinct report with a known result"), ("stopped_failing", "Stopped failing"),
+                        ("ambiguous_transitions", "Transition uncertain (later duplicate disagrees)"),
                         ("missing_from_last_run", "Missing from the last run")):
-        rows = result[name]
+        rows = result.get(name, [])
         if not rows:
             continue
         out.section(f"{title}: {len(rows)}")
         for row in rows[:out.tests]:
             extra = f", since run {row['since']}" if "since" in row else f", last seen in run {row['last_seen']}" if "last_seen" in row else ""
-            out.item(f"{row['outcomes']}  {out.text(row['test'])} (failed {row['failed'] + row['errors']} of {row['observations']} runs{extra})")
+            if name == "ambiguous_transitions":
+                extra = (f", last known supplied outcome {row['latest_known_outcome']} in run {row['latest_known_run']}; "
+                         f"last distinct known outcome {row['latest_distinct_known_outcome']} in run {row['latest_distinct_known_run']}")
+            evidence = row.get("trend_evidence")
+            if evidence:
+                failed = evidence["distinct_report_failures"] + evidence["distinct_report_errors"]
+                observed = evidence["distinct_report_observations"]
+                frequency = f"failed {failed} of {observed} distinct report observations"
+            else:
+                frequency = f"failed {row['failed'] + row['errors']} of {row['observations']} runs"
+            out.item(f"{row['outcomes']}  {out.text(row['test'])} ({frequency}{extra})")
             for error in row["signatures"][:2]:
                 out.item(out.text(error), 2)
         if len(rows) > out.tests:
             out.item(f"and {len(rows) - out.tests} more{out.hint}")
     out.lines += ["", "P passed, F failed, E error, S skipped, U unknown, . not in that run"]
+    frequency = result.get("observed_failure_frequency", [])
+    if frequency:
+        out.section("Observed failure frequency (distinct report contents, not a prediction)")
+        for row in frequency[:out.tests]:
+            failed = row["distinct_report_failures"] + row["distinct_report_errors"]
+            out.item(f"{out.text(row['test'])}: {row['observed_failure_pct']}% ({failed}/{row['distinct_report_observations']} known outcomes)")
+        if len(frequency) > out.tests:
+            out.item(f"and {len(frequency) - out.tests} more{out.hint}")
     if result["failed_in_only_observation"] or result["ambiguous_tests"]:
         out.section("Not enough evidence")
         if result["failed_in_only_observation"]:
-            out.item(f"{triage._n(result['failed_in_only_observation'], 'test')} failed, but ran only once")
+            out.item(f"{triage._n(result['failed_in_only_observation'], 'test')} failed in only one distinct report observation")
         if result["ambiguous_tests"]:
             out.item(f"{triage._n(result['ambiguous_tests'], 'test name')} used more than once or incomplete, so not followed")
     timing = result["timing"]
     out.section("Time")
     for name in ("slower", "faster"):
         for row in timing[name][:out.tests]:
-            out.item(f"{name}: {out.text(row['test'])}, median {row['early_median_seconds']} s ({row['early_samples']} runs) -> "
-                     f"{row['late_median_seconds']} s ({row['late_samples']} runs)")
+            out.item(f"{name}: {out.text(row['test'])}, median {row['early_median_seconds']} s ({row['early_samples']} distinct reports) -> "
+                     f"{row['late_median_seconds']} s ({row['late_samples']} distinct reports)")
     if not timing["slower"] and not timing["faster"]:
         out.item("No clear change." if timing["tests_with_enough_samples"] else
-                 f"Not judged: a test needs {timing['minimum_samples_per_half']} passing times in each half of the runs.")
+                 f"Not judged: a test needs {timing['minimum_samples_per_half']} positive passing times in each half of the ordered distinct reports.")
     elif timing["tests_with_too_few_samples"]:
         out.item(f"{triage._n(timing['tests_with_too_few_samples'], 'test')} had too few passing times to judge")
+    if timing.get("excluded_zero_duration_samples"):
+        out.item(f"Timing not judged for {triage._n(timing['tests_with_zero_duration_samples'], 'test')} with "
+                 f"{triage._n(timing['excluded_zero_duration_samples'], 'zero-duration observation')}.")
+    if timing.get("tests_with_ambiguous_identity"):
+        out.item(f"Timing not judged for {triage._n(timing['tests_with_ambiguous_identity'], 'test')} with ambiguous identities.")
     if result["notes"]:
         out.section("Check before you rely on this")
         for note in result["notes"]:

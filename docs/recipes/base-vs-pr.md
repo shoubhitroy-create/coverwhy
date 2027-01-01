@@ -78,3 +78,6 @@ python3 -m pip install coverwhy==0.8.0
 ```
 
 Suggested project README or workflows README text: “Open the PR’s **Coverage diff** Actions run and read its **Summary**. Reporting uses local Go profiles and needs no service token. To adopt a hosted coverage service later, keep the profile-generation steps and configure that service separately.”
+
+Have `covmeta.*` and `covcounters.*` rather than `-coverprofile` text?
+[Compare two Go integration-run directories locally](go-integration-counters.md).

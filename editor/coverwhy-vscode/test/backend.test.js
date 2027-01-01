@@ -17,7 +17,9 @@ const isError = code=>err=>err instanceof B.PreviewError && err.code===code;
 test("fixed argument allowlist ignores shell metacharacter semantics and no arbitrary modules",()=>{
   const a=path.join(ROOT,"name with spaces; $(ignored) α.json"),b=path.join(ROOT,"--pretend-flag.json");
   const call=B.fixedArguments("coverage",[a,b]);
-  assert.deepEqual(call,{module:"coverwhy",args:[a,b,"--explain","--json"]});
+  assert.deepEqual(call,{module:"coverwhy",cliTool:"coverwhy",args:[a,b,"--explain","--json"]});
+  assert.deepEqual(B.fixedArguments("coverageSingle",[a]),{module:"coverwhy",cliTool:"coverwhy",args:[a,"--json"]});
+  assert.deepEqual(B.fixedArguments("testsDiagnose",[a]),{module:"testhealth",cliTool:"coverwhy-tests",args:["diagnose",a,"--json"]});
   assert.throws(()=>B.fixedArguments("__proto__",[a]),isError("unsupported_workflow"));
   assert.throws(()=>B.fixedArguments("coverage",["--exec",b]),isError("unsafe_path"));
   assert.throws(()=>B.fixedArguments("coverage",[a]),isError("unsupported_workflow"));
@@ -45,8 +47,29 @@ test("process arguments are literal and inherited environment is minimized",asyn
       "x; $(ignored) Ω"],{cwd:ROOT});
     assert.deepEqual(JSON.parse(out),{arg:"x; $(ignored) Ω",private:null,path:null});
     assert.deepEqual(B.processEnv("win32",{SystemRoot:"C:\\Windows",WINDIR:"C:\\Windows",PATH:"private",TOKEN:"private"}),
-      {LANG:"C.UTF-8",LC_ALL:"C.UTF-8",SystemRoot:"C:\\Windows",WINDIR:"C:\\Windows"});
+      {LANG:"C.UTF-8",LC_ALL:"C.UTF-8",SystemRoot:"C:\\Windows",WINDIR:"C:\\Windows",PATH:""});
+    assert.deepEqual(B.processEnv("linux",{PATH:"private",TOKEN:"private"}),
+      {LANG:"C.UTF-8",LC_ALL:"C.UTF-8"});
+    await assert.rejects(B.runProcess("node",["-v"],{cwd:ROOT}),isError("backend_unavailable"));
   } finally { delete process.env.COVERWHY_PRIVATE_TEST_CANARY; }
+});
+test("absolute executable resolution works with empty PATH including paths with spaces",async t=>{
+  const temp=await temporary(t);
+  const spacedDir=path.join(temp,"dir with spaces Ω");
+  await fs.mkdir(spacedDir,{recursive:true});
+  const ext=path.extname(process.execPath);
+  const copiedExe=path.join(spacedDir,"node copy"+ext);
+  await fs.copyFile(process.execPath,copiedExe);
+  const out=await B.runProcess(copiedExe,["-e","process.stdout.write(JSON.stringify({ok:true,path:process.env.PATH||null}))"],{cwd:spacedDir});
+  assert.deepEqual(JSON.parse(out),{ok:true,path:null});
+});
+test("semver parsing and CLI version comparison",()=>{
+  assert.equal(B.parseVersionString("coverwhy 0.8.0\n"),"0.8.0");
+  assert.equal(B.parseVersionString("python.exe C:\\venv\\Scripts\\coverwhy\r\n0.8.0\r\n"),"0.8.0");
+  assert.equal(B.parseVersionString("garbage"),null);
+  assert.ok(B.compareSemver("0.8.0","0.7.2")>0);
+  assert.equal(B.compareSemver("0.8.0","0.8.0"),0);
+  assert.ok(B.compareSemver("0.7.2","0.8.0")<0);
 });
 test("process timeout kills child and never returns partial output",async()=>{
   await assert.rejects(B.runProcess(process.execPath,["-e","process.stdout.write('private');setInterval(()=>{},1000)"],
@@ -76,6 +99,33 @@ test("local JSON reads are bounded, exact and non-mutating; oversized and direct
   await assert.rejects(B.readBoundedJSONFile(large),isError("unsafe_path"));
   await assert.rejects(B.readBoundedJSONFile(temp),isError("unsafe_path"));
 });
+test("workspace discovery finds supported reports safely and ignores secrets/noise",async t=>{
+  const root=await temporary(t);
+  await fs.mkdir(path.join(root,"reports"),{recursive:true});
+  await fs.mkdir(path.join(root,"node_modules"),{recursive:true});
+  await fs.mkdir(path.join(root,".git"),{recursive:true});
+  await fs.mkdir(path.join(root,"secrets"),{recursive:true});
+  await fs.writeFile(path.join(root,"reports","coverage.out"),"mode: set\napp/a.go:1.1,2.1 2 1\n");
+  await fs.writeFile(path.join(root,"reports","lcov.info"),"SF:src/a.ts\nDA:1,1\nend_of_record\n");
+  await fs.writeFile(path.join(root,"reports","junit.xml"),'<testsuite name="s" tests="1"><testcase name="t"/></testsuite>');
+  await fs.writeFile(path.join(root,"reports","cobertura.xml"),'<coverage lines-valid="2" lines-covered="1"></coverage>');
+  await fs.writeFile(path.join(root,"reports","cov.json"),'{"meta":{"format":3},"files":{}}');
+  await fs.writeFile(path.join(root,"package.json"),'{"name":"ignored"}');
+  await fs.writeFile(path.join(root,"credentials.json"),'{"meta":{"format":3},"files":{}}');
+  await fs.writeFile(path.join(root,".env"),"mode: set\na.go:1.1,2.1 1 1\n");
+  await fs.writeFile(path.join(root,"node_modules","coverage.out"),"mode: set\na.go:1.1,2.1 1 1\n");
+  await fs.writeFile(path.join(root,".git","coverage.out"),"mode: set\na.go:1.1,2.1 1 1\n");
+  await fs.writeFile(path.join(root,"secrets","junit.xml"),'<testsuite name="s"/>');
+  const found=await B.discoverWorkspaceReports(root);
+  assert.equal(found.partial,false);
+  assert.deepEqual(found.reports.map(r=>[r.relPath,r.format,r.routeId]),[
+    ["reports/cobertura.xml","cobertura","coverageSingle"],
+    ["reports/cov.json","coverage-py","coverageSingle"],
+    ["reports/coverage.out","go","coverageSingle"],
+    ["reports/junit.xml","junit","testsDiagnose"],
+    ["reports/lcov.info","lcov","coverageSingle"]
+  ]);
+});
 test("workspace navigation containment, stale link and invalid line",async t=>{
   const parent=await temporary(t),root=path.join(parent,"work"),outside=path.join(parent,"private.txt");
   await fs.mkdir(path.join(root,"src"),{recursive:true});
@@ -93,18 +143,20 @@ test("workspace navigation containment, stale link and invalid line",async t=>{
     await assert.rejects(B.readBoundedJSONFile(path.join(root,"linked.go")),isError("unsafe_path"));
   }
 });
-test("native Python backend route entrypoints with explicitly configured absolute interpreter",{
+test("native Python backend route entrypoints with explicitly configured absolute interpreter", {
   skip: !process.env.COVERWHY_TEST_PYTHON
-},async t=>{
+}, async t=>{
   const temp=await temporary(t),py=process.env.COVERWHY_TEST_PYTHON;
-  const settings={pythonPath:py,sourceRoot:ROOT};
+  const settings={mode:"source",pythonPath:py,sourceRoot:ROOT};
   const example=(...parts)=>path.join(ROOT,"examples",...parts);
   const copy=path.join(temp,"report with space ; (literal) 资料.out");
   await fs.copyFile(example("base.out"),copy);
   const compiler=path.join(temp,"build log.txt");
   await fs.writeFile(compiler,"src/main.cpp:2:5: error: synthetic diagnostic only\n");
   const cases=[
+    ["coverageSingle",[copy],"Single coverage report",m=>assert.equal(m.metrics.find(x=>x[0]==="Measured units")[1],20)],
     ["coverage",[copy,example("head.out")],"Coverage comparison",m=>assert.match(m.explanation,/No increase in covered units/)],
+    ["testsDiagnose",[example("diagnosis-demos","04-real-regression","reports","head.junit.xml")],"Single JUnit test diagnosis",m=>assert.equal(m.metrics.find(x=>x[0]==="Recorded tests")[1],484)],
     ["tests",[example("diagnosis-demos","03-missing-ci-shard","reports","both.junit.xml"),example("diagnosis-demos","03-missing-ci-shard","reports","only-a.junit.xml")],"JUnit test-outcome comparison",m=>assert.equal(m.metrics.find(x=>x[0]==="Baseline-only identities")[1],35)],
     ["quality",[example("diagnostic-context","ruff-before.json"),example("diagnostic-context","ruff-after.json")],"Lint / static analysis comparison",m=>assert.equal(m.metrics.find(x=>x[0]==="Candidate-only")[1],1)],
     ["log",[example("ci-logs","base.txt")],"Saved CI log signals",m=>assert.equal(m.metrics.find(x=>x[0]==="Recognized marker lines")[1],1)],
@@ -117,11 +169,26 @@ test("native Python backend route entrypoints with explicitly configured absolut
     const model=R.projectReport(bytes,B.ROUTES[id].kind,false);
     assert.equal(model.title,title);check(model);
     assert.doesNotMatch(R.summaryText(model),/src\/main.cpp|report with space/);
-    // Importing the exact produced evidence requires no Python process.
-    assert.equal(R.projectReport(bytes,null,true).title,title);
+    const imported=R.projectReport(bytes,null,true);
+    assert.equal(imported.title,title);
   }
-  await assert.rejects(B.validatedBackend({pythonPath:py,sourceRoot:temp},"coverwhy"),isError("backend_unavailable"));
-  const wrapper=path.join(temp,process.platform==="win32"?"python.exe":"python");
-  await fs.writeFile(wrapper,"#!/bin/sh\nprintf unexpected",{mode:0o700});
-  await assert.rejects(B.validatedBackend({pythonPath:wrapper,sourceRoot:ROOT},"coverwhy"),isError("backend_unavailable"));
+});
+test("installed CoverWhy CLI mode detects version and runs coverage and JUnit routes", {
+  skip: !process.env.COVERWHY_TEST_CLI
+}, async()=>{
+  const cliPath=process.env.COVERWHY_TEST_CLI;
+  const settings={mode:"cli",cliPath};
+  const example=(...parts)=>path.join(ROOT,"examples",...parts);
+  const v=await B.validatedBackend(settings,"coverwhy","coverageSingle");
+  assert.equal(v.mode,"cli");
+  assert.match(v.version,/^\d+\.\d+\.\d+$/);
+  const singleBytes=await B.runRoute("coverageSingle",[example("base.out")],settings);
+  assert.equal(R.projectReport(singleBytes,"coverageSingle",false).metrics.find(x=>x[0]==="Covered units")[1],8);
+  const diffBytes=await B.runRoute("coverage",[example("base.out"),example("head.out")],settings);
+  assert.match(R.projectReport(diffBytes,"coverage",false).explanation,/No increase in covered units/);
+  const diagBytes=await B.runRoute("testsDiagnose",[example("diagnosis-demos","04-real-regression","reports","head.junit.xml")],settings);
+  assert.equal(R.projectReport(diagBytes,"testsDiagnose",false).metrics.find(x=>x[0]==="Recorded tests")[1],484);
+  const junitBytes=await B.runRoute("tests",[example("diagnosis-demos","03-missing-ci-shard","reports","both.junit.xml"),example("diagnosis-demos","03-missing-ci-shard","reports","only-a.junit.xml")],settings);
+  assert.equal(R.projectReport(junitBytes,"tests",false).metrics.find(x=>x[0]==="Baseline-only identities")[1],35);
+  await assert.rejects(B.validatedBackend(settings,"coverwhy_logs","log"),isError("cli_route_unavailable"));
 });

@@ -1,8 +1,9 @@
 # Review all selected reports for one saved run
 
-Source-only future preview; no change to the installed/published CLI or
-existing diagnostics. This adds **one run-pack workflow**, not another
-coverage or test engine and not a new rule for every report format.
+Experimental source/local preview-wheel workflow; this is not a claim of
+support in the published v0.8.0 package or a change to its stable diagnostics.
+This adds **one run-pack workflow**, not another coverage or test engine and
+not a new rule for every report format.
 
 A developer often has both a coverage file and a JUnit report from a saved
 CI run. The existing doctor can inspect/compare one chosen report; PR-health
@@ -39,7 +40,8 @@ observed, not proof of how the workload changed. A coverage increase beside
 recorded new skips/failures remains two separate observations, never a
 passing verdict or an assertion that one caused the other.
 
-Use --json for a stable structured report. Use --local-view only when
+Use --json for the versioned `coverwhy-run-pack-v1` structured preview result;
+the schema identifier does not make this a stable released workflow. Use --local-view only when
 inspecting private paths and fingerprints. Default output has no source
 names, test names, paths, raw excerpts, report hashes or plan digest. If you
 only need one raw report and no whole-pack confirmation, the existing doctor
@@ -81,6 +83,12 @@ test report or shard exists.
   opened as selectors. A mismatch, malformed inventory or contradictory
   declared tool/config blocks comparison. Equal labels/hashes are not
   producer authentication.
+  Material omissions recorded in the supplied inventory remain separately
+  visible as `manifest_material_omissions`, even if those entries disappear
+  before the fresh scan. They keep evidence incomplete but do not block
+  otherwise eligible per-report observations. Do not add the saved and
+  current omission counts: they may refer to the same records. Known outside
+  report-name-policy exclusions alone do not imply missing report evidence.
 
 For independently created saved snapshot packs, use the snapshot creator's
 explicit verification first and select the verified PACK/reports

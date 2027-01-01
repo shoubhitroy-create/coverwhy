@@ -1,0 +1,21 @@
+== gcc
+  lines......: 81.8% (27 of 33 lines)
+  branches...: 58.3% (7 of 12 branches)
+== gcc-shard2
+  lines......: 44.8% (13 of 29 lines)
+  branches...: 16.7% (2 of 12 branches)
+== gcc-lcov-merged
+  lines......: 87.9% (29 of 33 lines)
+  branches...: 75.0% (9 of 12 branches)
+== gxx
+  lines......: 75.0% (9 of 12 lines)
+  branches...: 40.0% (4 of 10 branches)
+== coveragepy
+  lines......: 79.2% (38 of 48 lines)
+  branches...: 58.8% (10 of 17 branches)
+== c8
+  lines......: 90.0% (27 of 30 lines)
+  branches...: no data found
+== nyc
+  lines......: 87.5% (14 of 16 lines)
+  branches...: 75.0% (6 of 8 branches)

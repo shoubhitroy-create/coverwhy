@@ -1,6 +1,8 @@
 # CoverWhy
 
-**Find out what changed in your tests.** Give CoverWhy the report your test runner wrote. It groups failures that share an error, shows tests that went missing, and checks what a coverage percentage really means. It runs on your computer, needs no account, and uses no AI.
+**Find out what changed in your tests and coverage.** Give CoverWhy the reports your test runner and coverage tools wrote. It groups related failures, reports missing evidence and explains changes in coverage counts. It runs locally, needs no account, and uses no AI.
+
+**Release boundary:** this source checkout contains the reviewed next-major package candidate. The v0.8.0 links, Action pins and installation examples below refer to the already published historical release; verify the [release tag](https://github.com/shoubhitroy-create/coverwhy/releases) and [PyPI package](https://pypi.org/project/coverwhy/) before installing or advertising a newer public version. The candidate feature set is not evidence that a new package, hosted dashboard, editor extension or live demo has been published.
 
 ```text
 $ coverwhy-tests diagnose results.xml
@@ -22,6 +24,33 @@ $ coverwhy-tests diagnose results.xml
 **Experimental local product capabilities in v0.8.0:** the package contains an optional offline `coverwhy-platform` launcher, doctor, saved CI/PR evidence workflows, selected browser previews and specialist saved-report diagnostics. [Start here](docs/product-platform-preview.md) · [50 additional use cases](docs/50-local-use-cases.md) · [Support and release boundaries](docs/product-support-and-release.md). These are experimental local capabilities. The separate VS Code extension still requires source and is not installed by pip; this release does not announce a new Marketplace listing or guarantee every specialist workflow is available on the live web page.
 
 CoverWhy adds an explanation next to your test runner and CI checks. It does not replace them, and it does not claim to know why a test failed.
+
+## Local coverage policy and CI evidence (next package candidate)
+
+`coverwhy-check` evaluates local project and changed-line coverage gates per suite and per path from saved Go, coverage.py JSON, LCOV, Cobertura or JaCoCo reports. It uses local baseline snapshots and shows carryforward as historical evidence only, never as current coverage. Separate opt-in branch-outcome and function-entry gates require their own supported evidence. An LCOV source section without branch records is unknown for branch gates, even if another file contains branch records. [Coverage policy](docs/coverage-policy.md) · [Trusted policy in CI](docs/policy-trust.md) · [Dry-run Codecov configuration migration](docs/codecov-migration.md).
+
+The reviewed next-major package candidate declares the `coverwhy-check`, `coverwhy-migrate` and `coverwhy-ci` console commands. They are not part of the historical published v0.8.0 package. Use the matching trusted candidate wheel or source checkout until a corresponding newer published artifact is confirmed. Keep your native test result and existing CI gates. The migration translator reports unsupported/approximate settings; it is not a hosted Codecov replacement or a parity claim.
+
+The candidate also declares packaged commands for [local coverage and test history](docs/local-history.md) (`coverwhy-history`), [advisory GNU gcov text and explicit JSON v1/v2 comparison](docs/gcov-text-preview.md) (`coverwhy-gcov`), [local CI workflows](examples/workflows/README.md) (`coverwhy-ci`), and grouped JaCoCo report review (`coverwhy-jacoco-groups`). The [fully-covered changed-line preview](docs/fully-covered-changed-lines.md) remains separately bounded. The latter does not infer branchlessness from LCOV zero-only branch summaries: selected sections without branch records leave its full-line score unavailable, even when ordinary line coverage is known.
+
+## Local portfolio and PR review (next package candidate)
+
+The candidate includes five separate portfolio analysis commands and a preparation command:
+`coverwhy-portfolio-coverage`, `coverwhy-portfolio-trend`,
+`coverwhy-portfolio-tests`, `coverwhy-portfolio-timing`,
+`coverwhy-portfolio` and `coverwhy-portfolio-prepare`.
+They use explicit caller-selected local observations; missing or incompatible
+evidence is withheld, not converted into a passing result. Coverage formats and
+measurement units remain distinct. The local
+`coverwhy-pr-check-preview` and `coverwhy-pr-local-summary` commands prepare
+review evidence without posting a hosted check or executing a native test run.
+
+Some additional workflows remain source-only previews, including the separate
+VS Code extension, local service reader and other specialist adapters. They are
+not implied by a Python package installation. The reviewed package inventory
+is defined by [pyproject.toml](pyproject.toml) and the [wheel manifest](tests/platform_package_manifest.json).
+See [support boundaries](docs/product-support-and-release.md) for release and
+hosted-verification limits. Keep your native tests and CI authoritative.
 
 ## Why did coverage change?
 
@@ -56,7 +85,7 @@ The included Go example (`examples/base.out`, `examples/head.out`) is the 40% to
     by-package: 'true'
 ```
 
-*(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI](https://pypi.org/project/coverwhy/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). Go mode is statement-count only — no changed-line diff or branch coverage.)*
+*(Live on [GitHub Marketplace](https://github.com/marketplace/actions/coverwhy-coverage-diff) · [PyPI](https://pypi.org/project/coverwhy/) · [Offline Browser Demo](https://shoubhitroy-create.github.io/coverwhy/). The published v0.8.0 Go comparison is statement-count only — no changed-line diff or branch coverage in that route.)*
 
 See [which report producers were checked, and how](https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/formats.md) and [five worked examples on real projects](https://github.com/shoubhitroy-create/coverwhy/blob/main/examples/diagnosis-demos/README.md), including where another tool is the better choice.
 
@@ -95,7 +124,7 @@ The browser and CLI both compare Go, coverage.py JSON, LCOV and Cobertura report
 
 ## Install the CLI
 
-With Python 3.9+ in a virtual environment (zero runtime dependencies), use `0.8.0`, the current release. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
+With Python 3.9+ in a virtual environment (zero runtime dependencies), the following reproducible example installs the historical published `0.8.0` release. It does not install the expanded next-major candidate. For a reviewed newer local wheel, follow the [local build and installation guide](docs/product-platform-preview.md); do not assume that a new public tag exists until its publication is verified. Do not use the optional `coverwhy-baseline fetch-artifact` command below v0.6.3; the standalone coverage comparison Action and local report comparison do not use that command.
 
 ```bash
 # From PyPI (recommended):
@@ -236,6 +265,7 @@ Limits:
 | `--json` | Emit machine-readable JSON (`compare()` on plain Go dicts preserves exact v0.3.0 keys `before`, `after`, `delta_pp`, `scope_changed`, `files`) |
 | `--by-package` | Include weighted per-package/directory deltas (`packages` key in JSON) whose `impact_pp` sums exactly to `delta_pp` (count-only mode) |
 | `--exclude GLOB` | Exclude matching files before scoring (repeatable, e.g. `--exclude '*.pb.go' --exclude 'tests/*'`) |
+| `--component NAME=PREFIX` | Preview-source: named virtual path subset; repeatable, fail closed on inconclusive scope ([details below](#preview-source-named-components)) |
 | `--normalize-separators` | Compare `\` and `/` as equivalent (fails exit 2 on collisions within either profile) |
 | `--strict-scope` | Exit 1 when file lists (or directory profile lists) differ |
 | `--min-coverage PCT` | Exit 1 if coverage percent is below `PCT` (`0..100`, exact `Fraction` math) |
@@ -245,9 +275,53 @@ Limits:
 | `--source-root DIR` | Optional candidate Python source root for AST multiline continuation mapping (with `--diff`) |
 | `--version` | Print version and exit |
 
-Exit codes: `0` pass, `1` `--strict-scope` or threshold failure, `2` invalid input, incompatible metrics, or argument error.
+Exit codes: `0` pass, `1` `--strict-scope`, threshold failure or inconclusive opt-in component evidence, `2` invalid input, incompatible metrics, or argument error.
 
 Thresholds use exact fractions. If rounding would hide a failure, the error displays more digits or the exact fractions. With `--diff`, `--min-coverage` applies to overall candidate coverage. Closing a pipe early (for example, with `head`) preserves the coverage exit code.
+
+### Preview-source named components
+
+```bash
+coverwhy base.info head.info --format lcov \
+  --component service=src/service --component api=src/service/api --component api=src/shared \
+  --json
+```
+
+This opt-in local view (not a published release promise) groups a **single
+saved report or compatible base/head report pair** into named virtual
+subsets. A path prefix matches the entire reported file path or a directory
+boundary (`src/api` matches `src/api/a.py`, not `src/apis/a.py`). Repeat the
+same name with different prefixes to form a union; a file in several
+prefixes of one component is counted once. Different components may overlap,
+so never add their counts or percentages. The `component_evidence` JSON
+records the component's literal observed counts, unmatched/unmeasured
+prefixes, small samples of base-only and head-only mapped files, and per-side
+counts of overlapping, unassigned and unresolved paths.
+
+A missing prefix, missing measurement, path ambiguity, parser caution, changed
+file list or changed per-file measured/excluded counts withholds that
+component's scores and comparison delta (`null`), and exits 1 even if an
+ordinary project threshold passes. Observed counts can still be inspected;
+absence is never reported as zero coverage. This is an intentionally
+conservative report-scope check: legitimate added/removed files or changed
+measurement counts can make a comparison inconclusive. Without `--component`,
+all project outputs and thresholds retain their ordinary semantics.
+
+Selectors are case-sensitive literal report paths (no globs/regex); use exact
+absolute prefixes for absolute report paths, not guessed repository roots.
+Leading `./` and a trailing selector slash are lexical conveniences; use
+`--normalize-separators` explicitly for backslashes. Unresolvable paths or
+canonical alias collisions make the view inconclusive, not silently merged.
+Global `--exclude` applies before grouping. At most 32 names, 64 selectors,
+512 characters per prefix, and 100,000 reported files per side are supported.
+JSON, text and HTML display the view; it does not alter global coverage gates.
+
+This does not merge split uploads, mix formats/units, model flags or history,
+inspect source files, infer renames, compare Git patch scopes, or establish
+that every CI job ran. Use a saved compatible report pair for each split
+module; directory comparisons and Git/diff component combinations are not
+supported. Even matching file names and aggregate counts do not prove the
+same line identities or that files absent from both reports were measured.
 
 ### Multiple profiles / directories
 
@@ -281,7 +355,7 @@ Directory scans skip unrelated JSON such as `package.json` and warn on stderr. S
     max-drop-pp: '1.0'
 ```
 
-The examples pin the Action to the [v0.8.0 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/7c06e37141d3890e4bc4a6b336314a750ff4a35e).
+The examples intentionally retain the immutable historical Action pin at the [v0.8.0 release commit](https://github.com/shoubhitroy-create/coverwhy/commit/7c06e37141d3890e4bc4a6b336314a750ff4a35e).
 
 Requires Bash and Python 3.9+. Runs safely on fork PRs with `contents: read` and writes bounded, `html.escape()`'d Markdown tables (max 30 rows, 200-char paths) to `$GITHUB_STEP_SUMMARY`.
 

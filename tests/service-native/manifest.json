@@ -1,0 +1,2206 @@
+{
+ "commands": [
+  {
+   "argv": [
+    "git",
+    "init",
+    "-q",
+    "-b",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "add",
+    "-A"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "commit",
+    "-q",
+    "-m",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.a",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/base/py/junit-a.xml",
+    "py/tests/test_a.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.a",
+    "-o",
+    "/work/out/base/py/shard-a.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.b",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/base/py/junit-b.xml",
+    "py/tests/test_b.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.b",
+    "-o",
+    "/work/out/base/py/shard-b.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "combine",
+    "--keep",
+    "--data-file=/work/full",
+    "/work/shard.a",
+    "/work/shard.b"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/base/py/coverage.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "lcov",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/base/py/coverage.lcov"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "xml",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/base/py/coverage.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "report",
+    "--data-file=/work/full"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/base/py/summary.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "--include=py/shop/__init__.py",
+    "-o",
+    "/work/out/base/py/empty.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "c8",
+    "--include=js/lib/**",
+    "--temp-directory=/work/v8-base",
+    "--reports-dir=/work/out/base/js",
+    "--reporter=lcovonly",
+    "--reporter=json-summary",
+    "node",
+    "--test",
+    "--test-reporter=junit",
+    "--test-reporter-destination=/work/out/base/js/junit.xml",
+    "js/test/a.test.js",
+    "js/test/b.test.js"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/base/go/cover.out",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/base/go/shard-a.out",
+    "-run=Clamp",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/base/go/shard-b.out",
+    "-run=Sum|Sign|Step",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/base/go/empty.out",
+    "./types"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "tool",
+    "cover",
+    "-func=/work/out/base/go/cover.out"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0,
+   "stdout": "/work/out/base/go/summary.txt"
+  },
+  {
+   "argv": [
+    "cmake",
+    "-S",
+    "c",
+    "-B",
+    "/work/cbuild-base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "cmake",
+    "--build",
+    "/work/cbuild-base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "ctest",
+    "--test-dir",
+    "/work/cbuild-base",
+    "--output-junit",
+    "/work/out/base/c/junit.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "gcov",
+    "-r",
+    "-s",
+    "/work/repo",
+    "/work/cbuild-base/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/base/c",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "gcov",
+    "-b",
+    "-c",
+    "-r",
+    "-s",
+    "/work/repo",
+    "/work/cbuild-base/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/base/c",
+   "exit": 0,
+   "stdout": "/work/out/base/c/summary.txt"
+  },
+  {
+   "argv": [
+    "gcov",
+    "-b",
+    "-c",
+    "-r",
+    "-s",
+    "/work/repo",
+    "--json-format",
+    "--stdout",
+    "/work/cbuild-base/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/base/c",
+   "exit": 0,
+   "stdout": "/work/out/base/c/stock.gcov.json"
+  },
+  {
+   "argv": [
+    "lcov",
+    "--capture",
+    "--directory",
+    "/work/cbuild-base",
+    "--include",
+    "*/c/src/*",
+    "--rc",
+    "branch_coverage=1",
+    "--output-file",
+    "/work/out/base/c/stock.info"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "mvn",
+    "-B",
+    "-ntp",
+    "-Dmaven.repo.local=/work/m2",
+    "test"
+   ],
+   "cwd": "/work/repo/java",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "dotnet",
+    "test",
+    "dotnet/Stock.Tests",
+    "--collect:XPlat Code Coverage",
+    "--logger:junit;LogFilePath=/work/out/base/dotnet/junit.xml",
+    "--results-directory=/work/dotnet-base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "clean",
+    "-fdxq"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "checkout",
+    "-q",
+    "-B",
+    "head",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "add",
+    "-A"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "commit",
+    "-q",
+    "-m",
+    "head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "-M",
+    "base",
+    "head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/head/change.diff"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.a",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/head/py/junit-a.xml",
+    "py/tests/test_a.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.a",
+    "-o",
+    "/work/out/head/py/shard-a.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.b",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/head/py/junit-b.xml",
+    "py/tests/test_b.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.b",
+    "-o",
+    "/work/out/head/py/shard-b.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "combine",
+    "--keep",
+    "--data-file=/work/full",
+    "/work/shard.a",
+    "/work/shard.b"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/head/py/coverage.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "lcov",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/head/py/coverage.lcov"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "xml",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/head/py/coverage.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "report",
+    "--data-file=/work/full"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/head/py/summary.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "--include=py/shop/__init__.py",
+    "-o",
+    "/work/out/head/py/empty.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "c8",
+    "--include=js/lib/**",
+    "--temp-directory=/work/v8-head",
+    "--reports-dir=/work/out/head/js",
+    "--reporter=lcovonly",
+    "--reporter=json-summary",
+    "node",
+    "--test",
+    "--test-reporter=junit",
+    "--test-reporter-destination=/work/out/head/js/junit.xml",
+    "js/test/a.test.js",
+    "js/test/b.test.js"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/head/go/cover.out",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/head/go/shard-a.out",
+    "-run=Clamp",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/head/go/shard-b.out",
+    "-run=Sum|Sign|Step",
+    "./calc"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "test",
+    "-covermode=count",
+    "-coverprofile=/work/out/head/go/empty.out",
+    "./types"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "go",
+    "tool",
+    "cover",
+    "-func=/work/out/head/go/cover.out"
+   ],
+   "cwd": "/work/repo/go",
+   "exit": 0,
+   "stdout": "/work/out/head/go/summary.txt"
+  },
+  {
+   "argv": [
+    "cmake",
+    "-S",
+    "c",
+    "-B",
+    "/work/cbuild-head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "cmake",
+    "--build",
+    "/work/cbuild-head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "ctest",
+    "--test-dir",
+    "/work/cbuild-head",
+    "-E",
+    "reorder"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "lcov",
+    "--capture",
+    "--directory",
+    "/work/cbuild-head",
+    "--include",
+    "*/c/src/*",
+    "--rc",
+    "branch_coverage=1",
+    "--output-file",
+    "/work/out/head/c/uncalled.info"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "lcov",
+    "--zerocounters",
+    "--directory",
+    "/work/cbuild-head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "ctest",
+    "--test-dir",
+    "/work/cbuild-head",
+    "--output-junit",
+    "/work/out/head/c/junit.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "gcov",
+    "-r",
+    "-s",
+    "/work/repo",
+    "/work/cbuild-head/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/head/c",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "gcov",
+    "-b",
+    "-c",
+    "-r",
+    "-s",
+    "/work/repo",
+    "/work/cbuild-head/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/head/c",
+   "exit": 0,
+   "stdout": "/work/out/head/c/summary.txt"
+  },
+  {
+   "argv": [
+    "gcov",
+    "-b",
+    "-c",
+    "-r",
+    "-s",
+    "/work/repo",
+    "--json-format",
+    "--stdout",
+    "/work/cbuild-head/CMakeFiles/test_stock.dir/src/stock.c.gcda"
+   ],
+   "cwd": "/work/out/head/c",
+   "exit": 0,
+   "stdout": "/work/out/head/c/stock.gcov.json"
+  },
+  {
+   "argv": [
+    "lcov",
+    "--capture",
+    "--directory",
+    "/work/cbuild-head",
+    "--include",
+    "*/c/src/*",
+    "--rc",
+    "branch_coverage=1",
+    "--output-file",
+    "/work/out/head/c/stock.info"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "mvn",
+    "-B",
+    "-ntp",
+    "-Dmaven.repo.local=/work/m2",
+    "test"
+   ],
+   "cwd": "/work/repo/java",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "dotnet",
+    "test",
+    "dotnet/Stock.Tests",
+    "--collect:XPlat Code Coverage",
+    "--logger:junit;LogFilePath=/work/out/head/dotnet/junit.xml",
+    "--results-directory=/work/dotnet-head"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "clean",
+    "-fdxq"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "checkout",
+    "-q",
+    "-B",
+    "inflated",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "add",
+    "-A"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "commit",
+    "-q",
+    "-m",
+    "inflated"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "-M",
+    "base",
+    "inflated"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/inflated/change.diff"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.a",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/inflated/py/junit-a.xml",
+    "py/tests/test_a.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.a",
+    "-o",
+    "/work/out/inflated/py/shard-a.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.b",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/inflated/py/junit-b.xml",
+    "py/tests/test_b.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.b",
+    "-o",
+    "/work/out/inflated/py/shard-b.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "combine",
+    "--keep",
+    "--data-file=/work/full",
+    "/work/shard.a",
+    "/work/shard.b"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/inflated/py/coverage.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "lcov",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/inflated/py/coverage.lcov"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "xml",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/inflated/py/coverage.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "report",
+    "--data-file=/work/full"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/inflated/py/summary.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "--include=py/shop/__init__.py",
+    "-o",
+    "/work/out/inflated/py/empty.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "clean",
+    "-fdxq"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "checkout",
+    "-q",
+    "-B",
+    "renamed",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "add",
+    "-A"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "commit",
+    "-q",
+    "-m",
+    "renamed"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "-M",
+    "base",
+    "renamed"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/renamed/change.diff"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.a",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/renamed/py/junit-a.xml",
+    "py/tests/test_a.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.a",
+    "-o",
+    "/work/out/renamed/py/shard-a.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.b",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/renamed/py/junit-b.xml",
+    "py/tests/test_b.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.b",
+    "-o",
+    "/work/out/renamed/py/shard-b.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "combine",
+    "--keep",
+    "--data-file=/work/full",
+    "/work/shard.a",
+    "/work/shard.b"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/renamed/py/coverage.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "lcov",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/renamed/py/coverage.lcov"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "xml",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/renamed/py/coverage.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "report",
+    "--data-file=/work/full"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/renamed/py/summary.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "--include=py/shop/__init__.py",
+    "-o",
+    "/work/out/renamed/py/empty.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "clean",
+    "-fdxq"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "checkout",
+    "-q",
+    "-B",
+    "failing",
+    "base"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "add",
+    "-A"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "commit",
+    "-q",
+    "-m",
+    "failing"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "-M",
+    "base",
+    "failing"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/failing/change.diff"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.a",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/failing/py/junit-a.xml",
+    "py/tests/test_a.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 1
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.a",
+    "-o",
+    "/work/out/failing/py/shard-a.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "run",
+    "--branch",
+    "--source=py/shop",
+    "--data-file=/work/shard.b",
+    "-m",
+    "pytest",
+    "-q",
+    "--junitxml=/work/out/failing/py/junit-b.xml",
+    "py/tests/test_b.py"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/shard.b",
+    "-o",
+    "/work/out/failing/py/shard-b.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "combine",
+    "--keep",
+    "--data-file=/work/full",
+    "/work/shard.a",
+    "/work/shard.b"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/failing/py/coverage.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "lcov",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/failing/py/coverage.lcov"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "xml",
+    "--data-file=/work/full",
+    "-o",
+    "/work/out/failing/py/coverage.xml"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "report",
+    "--data-file=/work/full"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0,
+   "stdout": "/work/out/failing/py/summary.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "-m",
+    "coverage",
+    "json",
+    "--data-file=/work/full",
+    "--include=py/shop/__init__.py",
+    "-o",
+    "/work/out/failing/py/empty.json"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  },
+  {
+   "argv": [
+    "git",
+    "clean",
+    "-fdxq"
+   ],
+   "cwd": "/work/repo",
+   "exit": 0
+  }
+ ],
+ "commits": {
+  "base": "d48284ad1fb477716cff36ddff56dd2c186345b6",
+  "failing": "f28cf68dc70c3b3bb103ed2e304dbc2ab89f939e",
+  "head": "ea6ce89bfcd3ee9a1d81aca4ccd22da535cd8265",
+  "inflated": "8f0ef6848be46af777cfc6068e76cddf6178babd",
+  "renamed": "30903b8bbaef6ff80f340366a89bffa2fc87c8d9"
+ },
+ "files": {
+  "out/base/c/junit.xml": {
+   "raw_sha256": "5236d701c478afcfde3710877f91e8f95bd8063b2bc86713951f8183cfe5c00d",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "c8728900e0f9c464abad314b76752ca30e45d136ca2dddc1721c08a1f927d524"
+  },
+  "out/base/c/stock.c.gcov": {
+   "raw_sha256": "59674966ba544cb58d1877a6ef956ae68391c9e6629622c03380d1bf1264a1ed",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 2,
+   "sha256": "b47afc9087f9886a56451b8deee394c22c2cb6eafc2a80cba714f492a3fedec0"
+  },
+  "out/base/c/stock.gcov.json": {
+   "raw_sha256": "dc810ff4245f8f998a0477b2fe7ed6598fe838bcf02f8ffe30d1e9ed8067115c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 3,
+   "sha256": "da6947ee29c7f981a95ee17ecfa98e4e6a7dd20efe6a8c09bc2351fa14b431b6"
+  },
+  "out/base/c/stock.info": {
+   "raw_sha256": "ed30d08aa3e550efedb7f51a559e483e4a04f3f25225dbc8fed5c90adbc0b91c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "13f5881a4710015c0c760292f59315caa982182a62c8f7a222cdb933edfa6613"
+  },
+  "out/base/c/stock.plain.gcov": {
+   "raw_sha256": "ba851a1ae666c56ce7a01008b21685d1ba7b5e2d30fdb9dea144ffdde7bd9b0f",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 2,
+   "sha256": "e51bb00221147d82f8b18388e294a33942ef17a1aa7d5f17ab6b87082473cdf3"
+  },
+  "out/base/c/summary.txt": {
+   "raw_sha256": "e850bf849c2951f3802b9462e72e2142b95e29f76bdd6dff32590d021f83d8f1",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "e850bf849c2951f3802b9462e72e2142b95e29f76bdd6dff32590d021f83d8f1"
+  },
+  "out/base/dotnet/coverage.cobertura.xml": {
+   "raw_sha256": "3eb0b299b762eb0b5e054a5ea95cb61886cdb85a14eca07bf3a9bfc8878ada78",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "68b7e2c944fdd4c437b003eea4b894ac7af4c72a2b5c6db84a8e3929b27f91d0"
+  },
+  "out/base/dotnet/junit.xml": {
+   "raw_sha256": "0eb5d69a59177e266bbdb04ac006e312dc81d9a10baec742895248b48426253d",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "6029ac1c0ff5f25cfec014a106f3be3ba54f08be3131bacb191a7ec336f5c8b9"
+  },
+  "out/base/go/cover.out": {
+   "raw_sha256": "18cb0d2ef0f85847f85c998e2e2598dc947ad5ab18cf36007954153014befb8e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "18cb0d2ef0f85847f85c998e2e2598dc947ad5ab18cf36007954153014befb8e"
+  },
+  "out/base/go/empty.out": {
+   "raw_sha256": "f8a010ea0de2fe07acf4057a954a6f37767a3d9b394abc61e7e6276cea74c89e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "f8a010ea0de2fe07acf4057a954a6f37767a3d9b394abc61e7e6276cea74c89e"
+  },
+  "out/base/go/shard-a.out": {
+   "raw_sha256": "1575fca5e7cfe08b0b579b4ac63fc24262f4390f2bb9274bb3ee6e4c729be1de",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "1575fca5e7cfe08b0b579b4ac63fc24262f4390f2bb9274bb3ee6e4c729be1de"
+  },
+  "out/base/go/shard-b.out": {
+   "raw_sha256": "e5978e0d5e8ee1f93a032dda91ffe96d5761ec7e3cd5ab7dac1157ab6d5827e9",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "e5978e0d5e8ee1f93a032dda91ffe96d5761ec7e3cd5ab7dac1157ab6d5827e9"
+  },
+  "out/base/go/summary.txt": {
+   "raw_sha256": "8ebb41a22b834becc07283e7f1def017dff623a7eac0cf846e863af548b2bfe9",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "8ebb41a22b834becc07283e7f1def017dff623a7eac0cf846e863af548b2bfe9"
+  },
+  "out/base/java/jacoco.xml": {
+   "raw_sha256": "e333de183a2b097765e279e2c46b206eadb471e35af8e6da138ed95ae9daf53c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "e333de183a2b097765e279e2c46b206eadb471e35af8e6da138ed95ae9daf53c"
+  },
+  "out/base/java/junit.xml": {
+   "raw_sha256": "a72b09e43e3b9e7c2c723b49082938a6717aa9226ba15f39161661be49051aad",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 1,
+   "scrubbed_work_paths": 27,
+   "sha256": "369b2ff775f0218e2ee75a13995f4fc4c74a96a8184e7a69e1918e40e360357c"
+  },
+  "out/base/java/summary.csv": {
+   "raw_sha256": "3469a332eb31d3024724aa59fe79fda93714906542fc3e99b9eaa9b5bef68293",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "3469a332eb31d3024724aa59fe79fda93714906542fc3e99b9eaa9b5bef68293"
+  },
+  "out/base/js/coverage-summary.json": {
+   "raw_sha256": "bc18a726623924e64ee5a283aa60ebcbd8a3aeb570bb519151cbe257855e6b26",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "2ec84decb3e194d4a8c25b59d5068adf54e6b1dfdf765302e76dae51901295d8"
+  },
+  "out/base/js/junit.xml": {
+   "raw_sha256": "dad1afc6d7d9d93acd46859810ad242b407e7e809088827cdee683e9f18e7d87",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "dad1afc6d7d9d93acd46859810ad242b407e7e809088827cdee683e9f18e7d87"
+  },
+  "out/base/js/lcov.info": {
+   "raw_sha256": "b35de7ec099b90ccb82051450c89a69f07f45746c553c7ecb5b70911d0f9febe",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "b35de7ec099b90ccb82051450c89a69f07f45746c553c7ecb5b70911d0f9febe"
+  },
+  "out/base/py/coverage.json": {
+   "raw_sha256": "83dc087bc38203dd67f30cc3d9bcf754ec61b572228707b1755f87a04f6cd21e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "83dc087bc38203dd67f30cc3d9bcf754ec61b572228707b1755f87a04f6cd21e"
+  },
+  "out/base/py/coverage.lcov": {
+   "raw_sha256": "9cf7ecd88172b2f6de1ccd958703a49a402fc29fc7b6d78d6f7ab1c043578fc4",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "9cf7ecd88172b2f6de1ccd958703a49a402fc29fc7b6d78d6f7ab1c043578fc4"
+  },
+  "out/base/py/coverage.xml": {
+   "raw_sha256": "27b6d3fdf9dddd50d3852de2643cce5a4604e4bd22bb280556f3d53d06696103",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "ad7e8ff612585decd83a91698e630b20be8c64b9e92af64480607028c7a793c4"
+  },
+  "out/base/py/empty.json": {
+   "raw_sha256": "3a14c6ca5bf7b9519c6179787b6cb1d07afa7b8b2111d63443ee9cef0f323341",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "3a14c6ca5bf7b9519c6179787b6cb1d07afa7b8b2111d63443ee9cef0f323341"
+  },
+  "out/base/py/junit-a.xml": {
+   "raw_sha256": "9160a2bd3200c2a1e405b5190c2a6f596c4e5a2064a224941d9b119721926298",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "a982bde5c2163878b34c4b3e98ea0f70820b6e73c075c40e325e0af16efb8e3e"
+  },
+  "out/base/py/junit-b.xml": {
+   "raw_sha256": "139d56ef61784c0fbf4dc67ee08ec1e5642cd4af827391192e70404da834c8ab",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "782c320deb94006fc2a862f5da185c664b9ea86d4b56a195a12607acfbca165b"
+  },
+  "out/base/py/shard-a.json": {
+   "raw_sha256": "d0ee905bebbf0536afe6d0d7ee5865a0550460d241d8692d98557a6cb78c7b32",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "d0ee905bebbf0536afe6d0d7ee5865a0550460d241d8692d98557a6cb78c7b32"
+  },
+  "out/base/py/shard-b.json": {
+   "raw_sha256": "a88d674f2d14b2c380ede90bfaea2475f676b3184744770558e7a1c8d9385fbd",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "a88d674f2d14b2c380ede90bfaea2475f676b3184744770558e7a1c8d9385fbd"
+  },
+  "out/base/py/summary.txt": {
+   "raw_sha256": "bc965d14f2fc1d8acfe12079df16348363fc8e3ec0099825471895a0a4629dba",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "bc965d14f2fc1d8acfe12079df16348363fc8e3ec0099825471895a0a4629dba"
+  },
+  "out/failing/change.diff": {
+   "raw_sha256": "d4f30e0062380ce4b415125b104974a3708a75096d09e9081211c737c32f9e30",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "d4f30e0062380ce4b415125b104974a3708a75096d09e9081211c737c32f9e30"
+  },
+  "out/failing/py/coverage.json": {
+   "raw_sha256": "023f90585feb7251fbc4c5173362158a2c033578a7ae1cb0c5c36b4bcdc51191",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "023f90585feb7251fbc4c5173362158a2c033578a7ae1cb0c5c36b4bcdc51191"
+  },
+  "out/failing/py/coverage.lcov": {
+   "raw_sha256": "9cf7ecd88172b2f6de1ccd958703a49a402fc29fc7b6d78d6f7ab1c043578fc4",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "9cf7ecd88172b2f6de1ccd958703a49a402fc29fc7b6d78d6f7ab1c043578fc4"
+  },
+  "out/failing/py/coverage.xml": {
+   "raw_sha256": "1a4482455c04c48b145128610472ac75a1a9e1a75ff75b4008eae5e114d7e4f2",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "4ab2d6df5b94f334fe2dfde596c0291003ce16431a7cd2aa8207eca9a11f313b"
+  },
+  "out/failing/py/empty.json": {
+   "raw_sha256": "a1c897ce02e950ec0b25086ce2f164f1c292164970197260e2587eb48c4997f8",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "a1c897ce02e950ec0b25086ce2f164f1c292164970197260e2587eb48c4997f8"
+  },
+  "out/failing/py/junit-a.xml": {
+   "raw_sha256": "17e52c3468806c8e0bbb72a359bbc994d3cc386511e28a67580db08a442eedd7",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "ae1037a859880d23f86dffa41d175f48dfcc90c738c8bcfddb4bd18e4196d918"
+  },
+  "out/failing/py/junit-b.xml": {
+   "raw_sha256": "0413f642cadbf4f7ec61804af16a8a274e61d176757f384d0e947819f7708fbd",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "7e201e84d83d1c5d46573cfb4ab017c9a958c3f8cd788564bedcac9176cfc05e"
+  },
+  "out/failing/py/shard-a.json": {
+   "raw_sha256": "9a18901d60396bece2d2a721cf4bb4de6044804984b20aefc1c7f4bec2088d59",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "9a18901d60396bece2d2a721cf4bb4de6044804984b20aefc1c7f4bec2088d59"
+  },
+  "out/failing/py/shard-b.json": {
+   "raw_sha256": "82f7a8c47922a88e4d917e6edd94aab4273bcaf1be3d7040e52a0b906ddada7a",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "82f7a8c47922a88e4d917e6edd94aab4273bcaf1be3d7040e52a0b906ddada7a"
+  },
+  "out/failing/py/summary.txt": {
+   "raw_sha256": "bc965d14f2fc1d8acfe12079df16348363fc8e3ec0099825471895a0a4629dba",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "bc965d14f2fc1d8acfe12079df16348363fc8e3ec0099825471895a0a4629dba"
+  },
+  "out/head/c/junit.xml": {
+   "raw_sha256": "77094fe58bba7763da8dd8c9236b78d16bada8eea99e4d8c5267cfa52d2c3d78",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "7518869c1dd8fb78d465b04139121ebf1b126fceecfa86f360b51916c8c8d818"
+  },
+  "out/head/c/stock.c.gcov": {
+   "raw_sha256": "3d14a09d1820c65c4398bbd4959df88ce6a4ebf016b9187e1d54dcc189ae77cf",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 2,
+   "sha256": "0146ef551b3790369e3b4811c25717a7c86682712ebbe1e922e6bacc6d03a78b"
+  },
+  "out/head/c/stock.gcov.json": {
+   "raw_sha256": "a7d467869d8a76329963fa1e22a510f63ca7decd1c889232dbfde03dfffda1a4",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 3,
+   "sha256": "0e4a8c389cede09c22416a213d6d7a93bad426fc0a1f584af5208ca959ff9090"
+  },
+  "out/head/c/stock.info": {
+   "raw_sha256": "0e68b36393814b2ff712f9cb4d45f643271499cd9daa0923c92ac2cf69f37f4d",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "5d0c7976bd7cc50c3ab4d597ce6a9b46496115c00e0f32ad0ea5a6ca657ad6e7"
+  },
+  "out/head/c/stock.plain.gcov": {
+   "raw_sha256": "15db04ffb4818386510a2e3556626fa4d54e54c905abcc7fcb0881b05d532734",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 2,
+   "sha256": "db488505458512570b75464a2cde3c4752ac9c97aaf6d6c7a30ada5442bfcb86"
+  },
+  "out/head/c/summary.txt": {
+   "raw_sha256": "cd069824345cc18d9e8aeb0750243825faea9a65e9a11dfd8d4c85e41f951ab8",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "cd069824345cc18d9e8aeb0750243825faea9a65e9a11dfd8d4c85e41f951ab8"
+  },
+  "out/head/c/uncalled.info": {
+   "raw_sha256": "47f0d22a709a08843653d76060d17dc842274b38d13f4c38dfadeb5813cab292",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "333f2152656b5d89c479411e1619dff0802a3111b0d2847f08c3c86a7f2167b8"
+  },
+  "out/head/change.diff": {
+   "raw_sha256": "a5a9bbf1759b01ae23fdb70a35877704002b4a8e5224b84e4bf1d0a5f21e71e4",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "a5a9bbf1759b01ae23fdb70a35877704002b4a8e5224b84e4bf1d0a5f21e71e4"
+  },
+  "out/head/dotnet/coverage.cobertura.xml": {
+   "raw_sha256": "7442606b64a076798b471495b147e3072a781c216275f171af2dc3cd1bc1a05b",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "fd2079ff3048267b2581a1b7a5a88025ad777367b4ae2aeac2ce8e2c5ee6b576"
+  },
+  "out/head/dotnet/junit.xml": {
+   "raw_sha256": "eb9bbdc26828e6eb5d82a301198226a9c56148692f69963cbdab8c8750a4f504",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "756a38b935d6e92523f089d8210bd147e59b649829163de43eee297bedba66f0"
+  },
+  "out/head/go/cover.out": {
+   "raw_sha256": "0703985160c382648b40ab30dbf84d6b14cd6c7ab20499a95fc20d45abb9d4a0",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "0703985160c382648b40ab30dbf84d6b14cd6c7ab20499a95fc20d45abb9d4a0"
+  },
+  "out/head/go/empty.out": {
+   "raw_sha256": "f8a010ea0de2fe07acf4057a954a6f37767a3d9b394abc61e7e6276cea74c89e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "f8a010ea0de2fe07acf4057a954a6f37767a3d9b394abc61e7e6276cea74c89e"
+  },
+  "out/head/go/shard-a.out": {
+   "raw_sha256": "3f76055231ccfb4142d8e9cf3323abb9c045ea860fe80671db44d7580cafa778",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "3f76055231ccfb4142d8e9cf3323abb9c045ea860fe80671db44d7580cafa778"
+  },
+  "out/head/go/shard-b.out": {
+   "raw_sha256": "05fc578c130a11c088f41b14663db4eb37608c27bf9a3976d1486c2c6458602c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "05fc578c130a11c088f41b14663db4eb37608c27bf9a3976d1486c2c6458602c"
+  },
+  "out/head/go/summary.txt": {
+   "raw_sha256": "0dc5b06ee46a04ad6768970223a32035575d6e589efed1929f4adb5608a36ee5",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "0dc5b06ee46a04ad6768970223a32035575d6e589efed1929f4adb5608a36ee5"
+  },
+  "out/head/java/jacoco.xml": {
+   "raw_sha256": "125ba58245e646aa068236220c20a4a98918944f3f1da2fd4501500c628a7a13",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "125ba58245e646aa068236220c20a4a98918944f3f1da2fd4501500c628a7a13"
+  },
+  "out/head/java/junit.xml": {
+   "raw_sha256": "3d142d6d3a33f3f132b9fd65f4265894dca4a3034abb2f5930875714f565bbe9",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 1,
+   "scrubbed_work_paths": 27,
+   "sha256": "7acbbdb4b61cd9a8319372604739e565508d9c217253a822f3c2f8cdc46c8c00"
+  },
+  "out/head/java/summary.csv": {
+   "raw_sha256": "62db5b2e1c44a18870bb8d256fc0dc2e87c8b3c764e8805a10530b2c63cc9249",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "62db5b2e1c44a18870bb8d256fc0dc2e87c8b3c764e8805a10530b2c63cc9249"
+  },
+  "out/head/js/coverage-summary.json": {
+   "raw_sha256": "a742a9dcc1f3707362332a24b9a502ca12146df7b0255237e5b51dd570c45cbb",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "c909c9cec37d30ee9f4ddcbb9b6ed4d2ac73ec0863f6ee98379de749faac7e21"
+  },
+  "out/head/js/junit.xml": {
+   "raw_sha256": "094e73e0cdef20c3b80ccd333ea864e4c93c6a3fc1a02c3e96359f62bf85769c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "094e73e0cdef20c3b80ccd333ea864e4c93c6a3fc1a02c3e96359f62bf85769c"
+  },
+  "out/head/js/lcov.info": {
+   "raw_sha256": "d08f98c7b261a0c29779483ab138deb8dd430c85ef96dbe169b9f286fa04de9d",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "d08f98c7b261a0c29779483ab138deb8dd430c85ef96dbe169b9f286fa04de9d"
+  },
+  "out/head/py/coverage.json": {
+   "raw_sha256": "b0ffbea6a1068cf38e5c8f2902d6cb0fd819f12f24c6d44143e080ffb311742b",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "b0ffbea6a1068cf38e5c8f2902d6cb0fd819f12f24c6d44143e080ffb311742b"
+  },
+  "out/head/py/coverage.lcov": {
+   "raw_sha256": "d2357ad2279ad96f74d90eeef8a31d6f67a7511dd62c0b31869f4967ad44ecfb",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "d2357ad2279ad96f74d90eeef8a31d6f67a7511dd62c0b31869f4967ad44ecfb"
+  },
+  "out/head/py/coverage.xml": {
+   "raw_sha256": "b4a2d9a778022efa2e84091142615ec7695c66bdd87fddf90628dc92caf99384",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "fb738b90c69e1272517b27b801a54d5bb1a1287913e1f1b6bcb49c52561a0495"
+  },
+  "out/head/py/empty.json": {
+   "raw_sha256": "122a0ce0d5916d7f779a2737d4737c11b2dc03579d7445ea850e0061e8a11afb",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "122a0ce0d5916d7f779a2737d4737c11b2dc03579d7445ea850e0061e8a11afb"
+  },
+  "out/head/py/junit-a.xml": {
+   "raw_sha256": "32ff9e552af23e6d3cd995b90deb9ff6d1dd51bc1a6e2c40589bbb576179659b",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "c64ade0b4ebfdf76c80a94a3b52af9cdb064ddbeee67b34fa95d1c1ea8723ac8"
+  },
+  "out/head/py/junit-b.xml": {
+   "raw_sha256": "852f6684155f3fd1170d6d08f358bf3bdbef9e3036bb177dd1df60ae6efd20c0",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "2e8414e71f897e562c54bc893be00587fe5747b369462a047027c72b67309dc3"
+  },
+  "out/head/py/shard-a.json": {
+   "raw_sha256": "1a2a34479d2d2b1f288075433e204a47ca76ec852428bedd4a81f3ff5d39c98c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "1a2a34479d2d2b1f288075433e204a47ca76ec852428bedd4a81f3ff5d39c98c"
+  },
+  "out/head/py/shard-b.json": {
+   "raw_sha256": "8daadc61f63a0ade911f5308eff07e91c25bbffd9b15eeece2e27a876a714f70",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "8daadc61f63a0ade911f5308eff07e91c25bbffd9b15eeece2e27a876a714f70"
+  },
+  "out/head/py/summary.txt": {
+   "raw_sha256": "df6995efc603e89c8c11221d43f6f3d4ff0ff2b2485478181a3afefc118cf8cf",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "df6995efc603e89c8c11221d43f6f3d4ff0ff2b2485478181a3afefc118cf8cf"
+  },
+  "out/inflated/change.diff": {
+   "raw_sha256": "75da2936e7ff624f9d408ec780884b23fda52ac076089aab9f011baa7162c11f",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "75da2936e7ff624f9d408ec780884b23fda52ac076089aab9f011baa7162c11f"
+  },
+  "out/inflated/py/coverage.json": {
+   "raw_sha256": "4922eb8ece3aa6ea6ed8dacbd26c28694b44b807428540fbf08cfa7010988bde",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "4922eb8ece3aa6ea6ed8dacbd26c28694b44b807428540fbf08cfa7010988bde"
+  },
+  "out/inflated/py/coverage.lcov": {
+   "raw_sha256": "187cb218a89862d12e764ae248d36dab316bcd4efa30ec47feb3aa18235f294e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "187cb218a89862d12e764ae248d36dab316bcd4efa30ec47feb3aa18235f294e"
+  },
+  "out/inflated/py/coverage.xml": {
+   "raw_sha256": "43afc39548330bdf15ac8252a6e00782b1bd3520b3180ff6f1fc09ac06306424",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "848321b1a6762d57a7513b1a857c2a29d66a68c041217fe4cfc34b6401647f5f"
+  },
+  "out/inflated/py/empty.json": {
+   "raw_sha256": "a5bb3c65f261ed2514134103ecb632f05e636e14dc201b1cc2be6ff45352bb27",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "a5bb3c65f261ed2514134103ecb632f05e636e14dc201b1cc2be6ff45352bb27"
+  },
+  "out/inflated/py/junit-a.xml": {
+   "raw_sha256": "32b91aab2c7a408193f811c822b6523e771217f459db2dd5d22b8cb095775710",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "674c64343198dc9251dc1439a33681d0407f53aeb46ef952727ab3c8c8b74c23"
+  },
+  "out/inflated/py/junit-b.xml": {
+   "raw_sha256": "e762242090df5c4bf98118651d8dd3d7c59b63b56501841f9d1cdc4802353e6c",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "5dbcb11ca9dc41aa3353db1ef20fb4df16f4723fcd6594b2ce49cc4270981854"
+  },
+  "out/inflated/py/shard-a.json": {
+   "raw_sha256": "17911de53e6e68615597ded18a0d25bf2a88fdc5f411c90352c12ca54f541a5a",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "17911de53e6e68615597ded18a0d25bf2a88fdc5f411c90352c12ca54f541a5a"
+  },
+  "out/inflated/py/shard-b.json": {
+   "raw_sha256": "ded8272d47301a43ac6b5a2bb9e7ed380e7822246e8ab4c07fd9786aea41338c",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "ded8272d47301a43ac6b5a2bb9e7ed380e7822246e8ab4c07fd9786aea41338c"
+  },
+  "out/inflated/py/summary.txt": {
+   "raw_sha256": "b0fc22b3b43d5fcdfa2c2b51a5d4a4bb75e7fab2e82f093895a56adcbfd9d4cb",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "b0fc22b3b43d5fcdfa2c2b51a5d4a4bb75e7fab2e82f093895a56adcbfd9d4cb"
+  },
+  "out/renamed/change.diff": {
+   "raw_sha256": "aa827e47f236e7547b17895331ca1ff98a45c56c0673badcc262b7d2b55fbf1f",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "aa827e47f236e7547b17895331ca1ff98a45c56c0673badcc262b7d2b55fbf1f"
+  },
+  "out/renamed/py/coverage.json": {
+   "raw_sha256": "d888a11053081b110007afab2234e858cc19e42e05620bb11af07340d4c2238e",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "d888a11053081b110007afab2234e858cc19e42e05620bb11af07340d4c2238e"
+  },
+  "out/renamed/py/coverage.lcov": {
+   "raw_sha256": "58a969350ef711ba51a18ffd124b6fd92039c9b53491854d7d573cce1b28c020",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "58a969350ef711ba51a18ffd124b6fd92039c9b53491854d7d573cce1b28c020"
+  },
+  "out/renamed/py/coverage.xml": {
+   "raw_sha256": "1e63f80f7735c435f6fa9eced8490c6bbf06575a6fdffa5f538099a3ac3349e8",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "2575b81e436a3cd850af6493e9041e869277cb4d88dc24bb02ab757ea7f74b30"
+  },
+  "out/renamed/py/empty.json": {
+   "raw_sha256": "5b969ca64f51414051d450230e2afe63c8ff3b38ae6bb66d24a6691a70847c68",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "5b969ca64f51414051d450230e2afe63c8ff3b38ae6bb66d24a6691a70847c68"
+  },
+  "out/renamed/py/junit-a.xml": {
+   "raw_sha256": "12e972c43036b441002a9d4c6207a40ff8f051d6f82c7a0749b30472b8fb2289",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 1,
+   "sha256": "77e1fdbe9072a50f9e0dab2dd7f3bcc75817c86a4f195798246d4d98c75d2122"
+  },
+  "out/renamed/py/junit-b.xml": {
+   "raw_sha256": "0e131ffd22b9092f6651aab0feaf472a1dcfc911f2ca36e78dc59fd25aa76e57",
+   "scrubbed_hostnames": 1,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "4742f84d40ec09daa71f26d0cadf795d9e2624ad4b620b3aa2bd1eabcde1e308"
+  },
+  "out/renamed/py/shard-a.json": {
+   "raw_sha256": "a2975c658ee931c417716955a20690ddd0717218aa02cb666fac4e356f6cfd07",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "a2975c658ee931c417716955a20690ddd0717218aa02cb666fac4e356f6cfd07"
+  },
+  "out/renamed/py/shard-b.json": {
+   "raw_sha256": "7bc79e7251e31239a0566c4ee91a23b5d3f3c0f9009ebd87d1b45d4d0ad6d31b",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "7bc79e7251e31239a0566c4ee91a23b5d3f3c0f9009ebd87d1b45d4d0ad6d31b"
+  },
+  "out/renamed/py/summary.txt": {
+   "raw_sha256": "e98bdbb6fa9704dc3a776562ea6dcbf6b2ea8b77f0a8fa42a632a5d080c27400",
+   "scrubbed_hostnames": 0,
+   "scrubbed_properties": 0,
+   "scrubbed_work_paths": 0,
+   "sha256": "e98bdbb6fa9704dc3a776562ea6dcbf6b2ea8b77f0a8fa42a632a5d080c27400"
+  },
+  "src/base/c/CMakeLists.txt": {
+   "sha256": "aca58b8199e15732a712db60d93ebd35583adf268c7024b6699e76e237351fd8"
+  },
+  "src/base/c/src/stock.c": {
+   "sha256": "a9bc9828071fc7840ac96cdcff210d3c25b13f221f1dfb6a06a5f3eeed166bda"
+  },
+  "src/base/c/src/stock.h": {
+   "sha256": "c5427e8dd3993d752c2b2f464f93a3b50c3781a38082e2cb1c542fdb0a7109bb"
+  },
+  "src/base/c/test/test_stock.c": {
+   "sha256": "220a8a2f939f176830c4033572f28c95af0c8cd46bce5c4e52a039ddc693b098"
+  },
+  "src/base/dotnet/Stock.Tests/ShelfTests.cs": {
+   "sha256": "f89c01e5cba10739368b6e243b3dcbfffe077c2927a093f24fa3c4a136500260"
+  },
+  "src/base/dotnet/Stock.Tests/Stock.Tests.csproj": {
+   "sha256": "a0dbfe0f195a06eda6b1e13d8a8c0272016d22192de794c9c2be365b62558387"
+  },
+  "src/base/dotnet/Stock/Shelf.cs": {
+   "sha256": "c26dfb3f42f91f9421fb22a80584a7fc94996d626bcb8ccf7bd7768dbf8570e3"
+  },
+  "src/base/dotnet/Stock/Stock.csproj": {
+   "sha256": "e44c6aa5d69d0526c6b7961331a2020122c313ee9ea087d1daa3f4e7cab34bad"
+  },
+  "src/base/go/calc/calc.go": {
+   "sha256": "1d9b791bd5a6cc22fb86030280898d7864fb759aeec9968d9d74953425fe016d"
+  },
+  "src/base/go/calc/calc_test.go": {
+   "sha256": "b5b92448b47e17762d1a053e22fe4aa1e47ae30a88a7b5eda28840fcb51292ec"
+  },
+  "src/base/go/calc/step.go": {
+   "sha256": "4e95990b267e8371fafb310b4d3abefc8c96a0b9041df7e25c274e461fd5ee49"
+  },
+  "src/base/go/go.mod": {
+   "sha256": "7fb066cd344bf8b64651037dfff51759dda07ef43f4e2bf3427e72528bfc1a70"
+  },
+  "src/base/go/types/types.go": {
+   "sha256": "11e44a9389b244096ac8cfc5604d19df14ab943984cd4eb4154447e459dcad6c"
+  },
+  "src/base/go/types/types_test.go": {
+   "sha256": "a1f6d240b5f8d2f30450624c9f10fb1c24f9e88e0bdef7a851f9e82d26c77aaa"
+  },
+  "src/base/java/pom.xml": {
+   "sha256": "b06d15b6ea257b806f4b0aff641c2c2be9075825bffd460efdaad56d7c0db804"
+  },
+  "src/base/java/src/main/java/com/example/shop/Invoice.java": {
+   "sha256": "da9c765d5591fbd894537c0ed570ee7f70786333f621c4556a6f2cda8881efb8"
+  },
+  "src/base/java/src/test/java/com/example/shop/InvoiceTest.java": {
+   "sha256": "32b512c25d4fe8c4db65986eade5597bb3ee8b49b4fd6e17fe320328c1884789"
+  },
+  "src/base/js/lib/cart.js": {
+   "sha256": "a674df159af96e726d06c15e8f013672fc512902dfa531ae9729f4c288080505"
+  },
+  "src/base/js/test/a.test.js": {
+   "sha256": "ecfaad7efb7b1b627679df690ea09ee1615dc486ba916c6054f466c937279af4"
+  },
+  "src/base/js/test/b.test.js": {
+   "sha256": "e2f43f4624cd5f84a4631cc9c0bac2539e7e2d60230d36aea0ab6fcde3403c52"
+  },
+  "src/base/py/shop/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "src/base/py/shop/pricing.py": {
+   "sha256": "1243fe61c09c2612a1fc308fe9d1b127a1e9a38782b9c8163aa116b7759d8c5f"
+  },
+  "src/base/py/tests/test_a.py": {
+   "sha256": "259c2ac19dee905d243bd8642915f2d4603c6882ff24e0f0ce2be517326e64bc"
+  },
+  "src/base/py/tests/test_b.py": {
+   "sha256": "880b3724ac15535dfd00dbc9e95490cb72df9880f7f50c6bd308f5c2cbb23b05"
+  },
+  "src/failing/py/shop/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "src/failing/py/shop/pricing.py": {
+   "sha256": "1243fe61c09c2612a1fc308fe9d1b127a1e9a38782b9c8163aa116b7759d8c5f"
+  },
+  "src/failing/py/tests/test_a.py": {
+   "sha256": "6cdbf226b120a472cffd713d1c75e3ea769d4c851b780e8235baebd1c24ecd8b"
+  },
+  "src/failing/py/tests/test_b.py": {
+   "sha256": "880b3724ac15535dfd00dbc9e95490cb72df9880f7f50c6bd308f5c2cbb23b05"
+  },
+  "src/head/c/CMakeLists.txt": {
+   "sha256": "bb288583ba97a32e97333e29586d1ea7ac1bdf7c39308386672b805aa480014a"
+  },
+  "src/head/c/src/stock.c": {
+   "sha256": "331edd9324cb111fff14645846fbc2156ee97a2c01533066775f558b8220bdfe"
+  },
+  "src/head/c/src/stock.h": {
+   "sha256": "eed0d0e547d9807bdbe1ba2ff6f0dd86230c92551c9886f2da087db0821279a7"
+  },
+  "src/head/c/test/test_stock.c": {
+   "sha256": "8f175755c7122d11d50973f9ed01ede1da12e5b0e18765fed91921fd7e6f3190"
+  },
+  "src/head/dotnet/Stock.Tests/ShelfTests.cs": {
+   "sha256": "62720a269fb27e620b1a1172b1c53eafbf074a24b58262794073f37f19bb017e"
+  },
+  "src/head/dotnet/Stock.Tests/Stock.Tests.csproj": {
+   "sha256": "a0dbfe0f195a06eda6b1e13d8a8c0272016d22192de794c9c2be365b62558387"
+  },
+  "src/head/dotnet/Stock/Shelf.cs": {
+   "sha256": "f5c94e0be0e7df4bbdb1b6ff49569e613d2a1c2d94a974b707c004c72c4c5ce4"
+  },
+  "src/head/dotnet/Stock/Stock.csproj": {
+   "sha256": "e44c6aa5d69d0526c6b7961331a2020122c313ee9ea087d1daa3f4e7cab34bad"
+  },
+  "src/head/go/calc/calc.go": {
+   "sha256": "316d55fbbc6e0a83304d3d0c12dcfb1c9215d21fe02a8fab1fa72404435856c0"
+  },
+  "src/head/go/calc/calc_test.go": {
+   "sha256": "a3182b7e8c7e8af510c1df541d639102cf9250fa3839764fd0616e44b653843a"
+  },
+  "src/head/go/calc/step.go": {
+   "sha256": "36d70b5108fe87e4fb08eee13eabb3e75ef716679322df6639e60872ba7dbdd4"
+  },
+  "src/head/go/go.mod": {
+   "sha256": "7fb066cd344bf8b64651037dfff51759dda07ef43f4e2bf3427e72528bfc1a70"
+  },
+  "src/head/go/types/types.go": {
+   "sha256": "11e44a9389b244096ac8cfc5604d19df14ab943984cd4eb4154447e459dcad6c"
+  },
+  "src/head/go/types/types_test.go": {
+   "sha256": "a1f6d240b5f8d2f30450624c9f10fb1c24f9e88e0bdef7a851f9e82d26c77aaa"
+  },
+  "src/head/java/pom.xml": {
+   "sha256": "b06d15b6ea257b806f4b0aff641c2c2be9075825bffd460efdaad56d7c0db804"
+  },
+  "src/head/java/src/main/java/com/example/shop/Invoice.java": {
+   "sha256": "087b0f53a2d6a2ed9a25db1193aed960442f0d650b438577e31a9c3945322a52"
+  },
+  "src/head/java/src/test/java/com/example/shop/InvoiceTest.java": {
+   "sha256": "fd1ee4a3bde08e3fc8df321261927ba05832a57f7f36fc79ba1f482d3418621b"
+  },
+  "src/head/js/lib/cart.js": {
+   "sha256": "b89881143d02995a958b2eff1271d71b428d6dd40276ba8fdde06507e7b46948"
+  },
+  "src/head/js/test/a.test.js": {
+   "sha256": "96d66e2ae97d103a8692730c9d8a89137cfc83d6fc9f3502d452a7b303874885"
+  },
+  "src/head/js/test/b.test.js": {
+   "sha256": "e910b2a3b1ec1d661646550cc42211fc448d34f2219c2cc6326890080bada7aa"
+  },
+  "src/head/py/shop/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "src/head/py/shop/pricing.py": {
+   "sha256": "bbeb51ee6fa8801a90bc8112637a4f34d5e6e8158dec761a92b7a49ecd094e4c"
+  },
+  "src/head/py/tests/test_a.py": {
+   "sha256": "4d03510aecdc46fa9a194792a941453c763418adffbcd16a9f2df6bf9276069b"
+  },
+  "src/head/py/tests/test_b.py": {
+   "sha256": "b1e3c006168053f931b6e61282162e89226263851e352ef307b5e801ade0d615"
+  },
+  "src/inflated/py/shop/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "src/inflated/py/shop/pricing.py": {
+   "sha256": "25511393737cf55f2a9c4b09961c99bdf5c988c206c21c68cd55b7d6bb3a9eeb"
+  },
+  "src/inflated/py/tests/test_a.py": {
+   "sha256": "259c2ac19dee905d243bd8642915f2d4603c6882ff24e0f0ce2be517326e64bc"
+  },
+  "src/inflated/py/tests/test_b.py": {
+   "sha256": "118c9ca13bc5c1dbd03b04e8f389fb93704ecad944d8aea7b511a684ca5f361c"
+  },
+  "src/renamed/py/shop/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "src/renamed/py/shop/price.py": {
+   "sha256": "561c06ae7cbc403d4b7d728db142040635f2c7ba67c90ec71c827828170ec631"
+  },
+  "src/renamed/py/tests/test_a.py": {
+   "sha256": "52d32db82160570da52aed91a8c8c69a9c40830684e1c3c31fd5e17e8b63c54c"
+  },
+  "src/renamed/py/tests/test_b.py": {
+   "sha256": "174b494fb4f44e9d4d4fdb5a98d0c04384fa235ff615d2b88bf1bf51e10a478d"
+  }
+ },
+ "kind": "coverwhy-service-native-fixtures",
+ "missing": {
+  "go-junit": "go test has no JUnit writer and no third-party converter was used"
+ },
+ "schema_version": 1,
+ "versions": {
+  "c8": "1.0.0",
+  "cmake/ctest": "ctest version 3.28.3",
+  "coverage.py": "7.18.1",
+  "dotnet-sdk": "8.0.134",
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "gcov": "gcov (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "git": "git version 2.43.0",
+  "go": "go version go1.27.5 linux/amd64",
+  "javac": "javac 21.0.13.1",
+  "lcov": "lcov: LCOV version 2.0-1",
+  "maven": "Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)",
+  "node": "v22.24.0",
+  "pinned-dotnet": "coverlet.collector 6.0.4, JunitXml.TestLogger 7.1.0, xunit 2.9.3, xunit.runner.visualstudio 3.1.5, Microsoft.NET.Test.Sdk 17.14.1 (Stock.Tests.csproj)",
+  "pinned-java": "jacoco 0.8.16, junit-jupiter 5.14.5, surefire 3.6.1 (java/pom.xml)",
+  "pytest": "9.2.0",
+  "python": "Python 3.13.18"
+ }
+}

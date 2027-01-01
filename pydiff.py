@@ -1,6 +1,7 @@
 """Optional source-aware Python coverage comparison using a Git unified diff and coverage.py JSON."""
 import ast
 import heapq
+import hashlib
 import io
 import os
 import re
@@ -537,12 +538,57 @@ def _git_prefixes(paths: Tuple[str, str], metadata: Dict[str, str]) -> Tuple[str
     )
 
 
+_EMPTY_BLOBS = (hashlib.sha1(b"blob 0\0").hexdigest(), hashlib.sha256(b"blob 0\0").hexdigest())
+_MODE_VALUES = {"100644", "100755", "120000", "160000"}
+
+
+def _validate_no_content_git_entry(action: str, metadata: Dict[str, str], records: Dict[str, str]) -> None:
+    """A no-hunk text entry needs evidence of a legitimate metadata-only change.
+
+    A common truncated saved diff stops at the Git index record before the
+    unified file headers. Do not call that empty or mode-only. This checks
+    structural metadata, not the authenticity or completeness of a patch.
+    """
+    error = "Git diff entry has no content evidence or complete metadata (truncated diff?)"
+    index = records.get("index")
+    match = None if index is None else re.fullmatch(
+        r"([0-9a-fA-F]{4,64})\.\.([0-9a-fA-F]{4,64})(?: ([0-9]{6}))?", index)
+    if index is not None and (match is None or (match[3] is not None and match[3] not in _MODE_VALUES)):
+        raise ValueError(error)
+    ids = None if match is None else (match[1].lower(), match[2].lower())
+    old_mode, new_mode = records.get("old mode"), records.get("new mode")
+    mode_change = old_mode is not None or new_mode is not None
+    if mode_change and (old_mode not in _MODE_VALUES or new_mode not in _MODE_VALUES or old_mode == new_mode
+                        or (match is not None and match[3] is not None)):
+        raise ValueError(error)
+    if "dissimilarity index" in records:
+        raise ValueError(error)
+    if action in ("new", "deleted"):
+        raw_mode = metadata.get(action, "").rsplit(" ", 1)[-1]
+        if (mode_change or raw_mode not in _MODE_VALUES or ids is None
+                or (match is not None and match[3] is not None) or "similarity index" in records):
+            raise ValueError(error)
+        absent, present = ids if action == "new" else ids[::-1]
+        if any(c != "0" for c in absent) or not any(blob.startswith(present) for blob in _EMPTY_BLOBS):
+            raise ValueError(error)
+        return
+    if ids is not None and (ids[0] != ids[1] or not int(ids[0], 16)):
+        raise ValueError(error)
+    if action in ("rename", "copy"):
+        if records.get("similarity index") != "100%":
+            raise ValueError(error)
+        return
+    if not mode_change or "similarity index" in records:
+        raise ValueError(error)
+
+
 def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     """Return one file, its copy flag (also for binary copies), and the next index."""
     line = lines[idx]
     headers = None
     paths = None
     metadata: Dict[str, str] = {}
+    records: Dict[str, str] = {}
     binary = False
     hunks: List[Hunk] = []
     header = ""
@@ -596,8 +642,14 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
             while idx < len(lines) and not lines[idx].startswith("diff --git "):
                 idx += 1
             break
-        elif not cur.startswith(("old mode ", "new mode ", "index ", "similarity index ", "dissimilarity index ")):
-            raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
+        else:
+            prefix = next((p for p in ("old mode", "new mode", "index", "similarity index", "dissimilarity index")
+                           if cur.startswith(p + " ")), None)
+            if prefix is None:
+                raise ValueError(f"unexpected line in diff on line {idx + 1}: {cur!r}")
+            if prefix in records:
+                raise ValueError(f"duplicate Git metadata on line {idx + 1}")
+            records[prefix] = cur[len(prefix) + 1:]
         idx += 1
 
     if paths is not None:
@@ -624,6 +676,10 @@ def _parse_diff_entry(lines: List[str], idx: int) -> Tuple[DiffFile, bool, int]:
     if old is None and new is None:
         raise ValueError("diff entry has neither old nor new path")
 
+    if headers is not None and not hunks:
+        raise ValueError("diff entry has ---/+++ headers but no hunk (truncated diff?)")
+    if headers is None and not hunks and not binary:
+        _validate_no_content_git_entry(action, metadata, records)
     if binary:
         status = "binary"
     elif old is None:
@@ -1109,8 +1165,12 @@ def _added_lines(
             )
         except SyntaxError as exc:
             warnings.append(f"{new_key}: could not parse source for multiline mapping ({exc})")
-    for ln, content in unresolved:
-        if ln in non_code or not content.strip():
+    for ln, _ in unresolved:
+        # An empty physical line can still be data inside a multiline literal.
+        # Only tokenized candidate source can establish that it is non-code;
+        # otherwise let the existing statement mapper (or unknown category)
+        # retain that changed line.
+        if ln in non_code:
             result["changed_skipped_non_code"].append(ln)
         elif ln in ast_map and head is not None:
             target = ast_map[ln]

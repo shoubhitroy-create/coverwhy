@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "name": "w28-local-ci-journey-default",
+  "description": "Explicit caller-selected expected job inventory for the W28 local CI journey (Python 2 shards + Go unit).",
+  "pinned_minimums": {
+    "python": "3.9",
+    "coverage_py": "6.0",
+    "pytest": "7.0",
+    "go": "1.20",
+    "git": "2.25"
+  },
+  "expected_jobs": ["py-shard-a", "py-shard-b", "go-unit"],
+  "expected_junit_shards": ["py-shard-a", "py-shard-b"],
+  "jobs": {
+    "py-shard-a": {
+      "format": "coverage-py",
+      "unit": "lines",
+      "configuration_file": "settings/python-coverage-settings.txt",
+      "sources": ["pyapp/calc.py"],
+      "junit_shard": true
+    },
+    "py-shard-b": {
+      "format": "coverage-py",
+      "unit": "lines",
+      "configuration_file": "settings/python-coverage-settings.txt",
+      "sources": ["pyapp/calc.py"],
+      "junit_shard": true
+    },
+    "go-unit": {
+      "format": "go",
+      "unit": "statements",
+      "configuration_file": "settings/go-coverage-settings.txt",
+      "sources": ["goapp/ledger.go"],
+      "junit_shard": false
+    }
+  },
+  "path_fixes": [
+    {
+      "from": "example.org/w28journey/",
+      "to": ""
+    }
+  ],
+  "local_pr_review_contract": {
+    "example": "examples/local-pr-review/README.md",
+    "reproducer": "examples/local-pr-review/reproduce.py",
+    "doc": "docs/pr-local-summary.md",
+    "module": "coverwhy_pr_local_summary",
+    "saved_report_doctor": "coverwhy_doctor",
+    "note": "Link and consume W28's existing local PR review contract; do not create a second PR publisher."
+  }
+}

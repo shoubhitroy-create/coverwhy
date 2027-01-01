@@ -1,0 +1,4 @@
+demo/app.go:3:	Used		100.0%
+demo/app.go:7:	Unused		0.0%
+demo/app.go:11:	Empty		0.0%
+total:		(statements)	50.0%

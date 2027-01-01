@@ -118,6 +118,38 @@ class Fixture(unittest.TestCase):
                          len(gate.SDIST_SOURCE_EXTRAS) + 1)
         self.assertEqual(set(gate.read_dist(self.dist, VERSION)), {WHEEL, SDIST})
 
+    def test_history_entrypoint_is_required_by_both_reviewed_inventories(self):
+        # Literal checks prevent a dropped command in both inventories from
+        # silently making the controlled wheel fixture accept the omission.
+        reviewed = wheel_verifier.load_manifest()
+        self.assertEqual(reviewed["scripts"], gate.SCRIPTS)
+        self.assertEqual(reviewed["scripts"]["coverwhy-history"], "coverwhy_history:main")
+        self.assertEqual(reviewed["files"]["coverwhy_history.py"], "coverwhy_history.py")
+
+    def test_rehashed_missing_or_rebound_history_entrypoint_rejected(self):
+        entry = b"coverwhy-history = coverwhy_history:main\n"
+        self.assertIn(entry, ENTRIES)
+        for replacement in (b"", b"coverwhy-history = coverwhy:main\n"):
+            self.wheel(lambda files: files.update({DISTINFO + "entry_points.txt": ENTRIES.replace(entry, replacement)}))
+            with (self.subTest(replacement=replacement), patch.object(wheel_verifier, "ROOT", self.root),
+                  self.assertRaisesRegex(ValueError, "Unexpected installed console scripts")):
+                wheel_verifier.verify(self.dist / WHEEL)
+
+    def test_gcov_entrypoint_is_required_by_both_reviewed_inventories(self):
+        reviewed = wheel_verifier.load_manifest()
+        self.assertEqual(reviewed["scripts"], gate.SCRIPTS)
+        self.assertEqual(reviewed["scripts"]["coverwhy-gcov"], "coverwhy_gcov:main")
+        self.assertEqual(reviewed["files"]["coverwhy_gcov.py"], "coverwhy_gcov.py")
+
+    def test_rehashed_missing_or_rebound_gcov_entrypoint_rejected(self):
+        entry = b"coverwhy-gcov = coverwhy_gcov:main\n"
+        self.assertIn(entry, ENTRIES)
+        for replacement in (b"", b"coverwhy-gcov = coverwhy:main\n"):
+            self.wheel(lambda files: files.update({DISTINFO + "entry_points.txt": ENTRIES.replace(entry, replacement)}))
+            with (self.subTest(replacement=replacement), patch.object(wheel_verifier, "ROOT", self.root),
+                  self.assertRaisesRegex(ValueError, "Unexpected installed console scripts")):
+                wheel_verifier.verify(self.dist / WHEEL)
+
     def test_rehashed_wrong_module_extra_missing_and_record(self):
         for edit, bad_record in (
             (lambda f: f.update({"coverwhy.py": b"substituted code"}), False),

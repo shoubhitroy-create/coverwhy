@@ -1,0 +1,20 @@
+{
+  "coverageDirectory": "coverage",
+  "coverageReporters": ["text", "lcov", "cobertura"],
+  "coverageThreshold": {
+    "global": {
+      "lines": 80,
+      "branches": 70,
+      "functions": 75,
+      "statements": 82
+    },
+    "./src/auth/": {
+      "lines": 95,
+      "branches": 90
+    },
+    "src/utils/**/*.ts": {
+      "lines": 60,
+      "statements": 65
+    }
+  }
+}

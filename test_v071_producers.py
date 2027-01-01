@@ -236,6 +236,22 @@ class ProducerGapTests(unittest.TestCase):
             with self.subTest(data[:90]):
                 self.assertEqual(cobertura.parse_cobertura(data).incomplete, ())
 
+    def test_single_root_missing_rows_requires_corroborated_numerator(self):
+        named = [klass([(1, 1)], "a.py", "a.py")]
+        for source_count in (0, 1):
+            for declared in (None, "x", "1.0", "-1", 0, 2, 8, 1):
+                with self.subTest(sources=source_count, declared=declared):
+                    data = report(named, 9, declared, sources=source_count)
+                    if declared is None:
+                        data = data.replace(b' lines-covered="None"', b'')
+                    profile = cobertura.parse_cobertura(data)
+                    self.assertEqual(counts(profile), (1, 1))
+                    self.assertEqual(bool(profile.incomplete), declared == 1)
+                    self.assertTrue(any("lines-valid" in note for note in profile.notes))
+        # The corroborated count can legitimately be zero.
+        missed = [klass([(1, 0)], "a.py", "a.py")]
+        self.assertTrue(cobertura.parse_cobertura(report(missed, 2, 0, sources=1)).incomplete)
+
     def test_excluding_the_listed_file_lifts_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "c.xml"

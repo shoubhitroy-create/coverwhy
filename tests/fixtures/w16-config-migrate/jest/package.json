@@ -1,0 +1,13 @@
+{
+  "name": "sample-jest-pkg",
+  "version": "1.0.0",
+  "jest": {
+    "coverageReporters": ["text-summary", "lcov"],
+    "coverageThreshold": {
+      "global": {
+        "lines": -10,
+        "branches": 85
+      }
+    }
+  }
+}

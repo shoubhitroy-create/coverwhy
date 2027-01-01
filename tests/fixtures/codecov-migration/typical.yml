@@ -1,0 +1,19 @@
+# A common starting configuration: defaults, a regex ignore and a threshold.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: auto
+ignore:
+  - "test_.*.py"
+flags:
+  unit:
+    paths:
+      - src/
+    carryforward: true
+comment:
+  layout: "diff, flags, files"

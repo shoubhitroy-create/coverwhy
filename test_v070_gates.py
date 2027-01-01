@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import coverwhy
 
@@ -76,18 +77,109 @@ class LcovDetection(Case):
 
     def test_real_producer_reports_are_never_called_incomplete(self):
         fixtures = sorted(p for p in (ROOT / "tests/fixtures").rglob("*") if p.suffix in (".info", ".xml"))
-        self.assertGreater(len(fixtures), 25)
+        checked = 0
         for path in fixtures:
-            with self.subTest(path=path.name):
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                # The mixed fixture corpus now also includes native JaCoCo
+                # XML. Its report root is not Cobertura's coverage root.
+                # It is checked separately through its explicit native reader.
+                if path.suffix == ".xml":
+                    producer = ET.parse(path).getroot().tag
+                    if producer == "report":
+                        continue
+                    self.assertEqual(producer, "coverage")
                 profile = coverwhy.read_profile(path)
+                self.assertEqual(profile.format, "lcov" if path.suffix == ".info" else "cobertura")
+                checked += 1
                 if path.parent == ROOT / "tests/fixtures/diagnosis-integrity" and path.name in ("base.xml", "head.xml"):
                     # These genuine old-producer reports intentionally omit a same-named file.
                     self.assertTrue(profile.incomplete)
                 else:
                     self.assertEqual(profile.incomplete, ())
+        self.assertGreater(checked, 25)
+
+    def test_native_jacoco_xml_fixtures_follow_explicit_report_routes(self):
+        from coverwhy_java_line_profiles import parse_java_line_profile
+        from coverwhy_jacoco_group_aliases import analyze
+
+        fixtures = ROOT / "tests/fixtures"
+        native = {p.relative_to(fixtures).as_posix(): p
+                  for p in fixtures.rglob("*.xml") if ET.parse(p).getroot().tag == "report"}
+        # Independently known native report-level line counts. The grouped
+        # display labels with spaces use the checked-in caller alias map.
+        expected = {
+            "ingest-native-extensions/native-jacoco-grouped.xml": (10, 14),
+            "jacoco-display-aliases/native-display-groups.xml": (8, 12),
+            "jacoco-display-aliases/native-display-groups-head.xml": (10, 12),
+            "jacoco-display-aliases/native-display-groups-expanded.xml": (10, 13),
+            "jacoco-display-aliases/native-display-groups-one.xml": (5, 6),
+            "jacoco-portfolio-shipping/base.xml": (9, 13),
+            "jacoco-portfolio-shipping/head.xml": (11, 13),
+        }
+        self.assertEqual(set(native), set(expected))
+        for relative, path in sorted(native.items()):
+            with self.subTest(path=relative):
+                raw = path.read_bytes()
+                line_counter = ET.fromstring(raw).find("counter[@type='LINE']")
+                self.assertIsNotNone(line_counter)
+                covered = int(line_counter.attrib["covered"])
+                measured = covered + int(line_counter.attrib["missed"])
+                self.assertEqual((covered, measured), expected[relative])
+                if path.parent.name == "jacoco-display-aliases":
+                    mapping = json.loads((path.parent / "mapping.json").read_bytes())
+                    if path.name == "native-display-groups-one.xml":
+                        mapping["groups"] = [g for g in mapping["groups"] if g["display"][0] == "Billing Core"]
+                    result = analyze(raw, json.dumps(mapping).encode("utf-8"))
+                    self.assertEqual(result["totals"]["lines"],
+                                     {"covered": covered, "measured": measured, "status": "observed"})
+                    self.assertTrue(result["advisory_only"])
+                    self.assertFalse(result["policy_evaluated"])
+                else:
+                    result = parse_java_line_profile(raw, "jacoco", grouped_paths=True)
+                    self.assertEqual(result.profile.format, "jacoco")
+                    self.assertEqual(result.profile.incomplete, ())
+                    self.assertEqual(result.profile.notes, ())
+                    self.assertFalse(result.uncertain)
+                    self.assertEqual((sum(c for c, _ in result.profile.files.values()),
+                                      sum(n for _, n in result.profile.files.values())), expected[relative])
 
 
 class Gates(Case):
+    def test_unique_file_named_single_root_report_cannot_hide_declared_missing_lines(self):
+        native = ROOT / "tests/fixtures/cobertura/coveragepy.xml"
+        original = coverwhy.read_profile(native)
+        self.assertEqual(sum(n for _, n in original.files.values()), 10)
+        self.assertEqual(original.incomplete, ())
+        xml = ET.fromstring(native.read_bytes())
+        self.assertEqual(xml.get("lines-valid"), "10")
+        dropped = []
+        for lines in xml.findall(".//class/lines"):
+            for row in list(lines):
+                if row.get("hits") == "0":
+                    dropped.append(row.get("number"))
+                    lines.remove(row)
+        self.assertEqual(dropped, ["8", "12"])
+        head = self.tmp / "reduced.xml"
+        head.write_bytes(ET.tostring(xml, encoding="utf-8"))
+        profile = coverwhy.read_profile(head)
+        self.assertEqual(sum(n for _, n in profile.files.values()), 8)
+        self.assertEqual(sum(c for c, _ in profile.files.values()), 8)
+        self.assertTrue(profile.incomplete)
+        self.assertIn("lines-valid declares 10 lines but only 8", profile.incomplete[0][1])
+        for args in ((head, "--min-coverage", "100"),
+                     (native, head, "--strict-scope", "--min-coverage", "100", "--max-drop-pp", "0")):
+            result = self.run_cli(*args, "--json")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("coverage records may be missing", result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data.get("total", data.get("after")), [8, 8])
+            self.assertTrue(data.get("incomplete"))
+        # A producer with several classes/instances per physical source line
+        # can legitimately declare a different root denominator. Do not
+        # apply the file-named, unique class assumption to linked Coverlet.
+        linked = ROOT / "tests/fixtures/cobertura/producers/coverlet-linked.xml"
+        self.assertEqual(coverwhy.read_profile(linked).incomplete, ())
+
     def test_late_records_are_still_gated(self):
         for side, hits in (("base", 1), ("head", 0)):
             self.put(f"{side}/web/l.info", lcov(hits, "#" + "x" * 9000 + "\n"))

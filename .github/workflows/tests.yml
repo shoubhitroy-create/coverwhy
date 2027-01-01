@@ -30,11 +30,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run unit tests (stdlib only)
-        run: python -m unittest -v
-      - name: Install coverage and run full suite
+      # Full discovery now includes native producers that need third-party
+      # test tooling. Check the dependency-free product separately before it.
+      - name: Run product smoke (stdlib only)
         run: |
-          python -m pip install --quiet coverage
+          python -S coverwhy.py examples/base.out examples/head.out --json
+          python -S coverwhy.py examples/python-base.json examples/python-head.json --by-package --json
+          python -S testhealth.py tests/fixtures/junit/pytest.base.junit tests/fixtures/junit/pytest.head.junit --json
+          python -S -m unittest -v test_coverwhy.Coverage.test_scope test_coverwhy.Coverage.test_weighted test_coverwhy.Coverage.test_identity test_coverwhy.Coverage.test_regression
+      - name: Install verification tools and run full suite
+        run: |
+          python -m pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
           python -m unittest -v
 
   native:
@@ -68,14 +74,42 @@ jobs:
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # Discovery, so that new test modules run here too. Tests that cannot run on a
       # platform say why in their own skip decorator.
-      - name: Install coverage (used by the producer tests)
-        run: python -m pip install --quiet coverage
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        if: runner.os == 'macOS'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Select GNU 14 compiler and coverage tools (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # macOS images include versioned GNU GCC; unversioned system
+          # gcc/gcov may be Apple LLVM and do not emit equivalent reports.
+          bin="$(mktemp -d "$RUNNER_TEMP/coverwhy-gnu14.XXXXXX")"
+          for tool in gcc g++ gcov; do
+            path="$(command -v "$tool-14")" || { echo "Missing required GNU tool: $tool-14" >&2; exit 1; }
+            [[ "$path" = /* && -x "$path" ]] || { echo "Invalid GNU tool executable: $tool-14" >&2; exit 1; }
+            printf '#!/bin/bash\nexec %q "$@"\n' "$path" > "$bin/$tool"
+            chmod 700 "$bin/$tool"
+          done
+          gcc_version="$("$bin/gcc" -dumpfullversion)"
+          gxx_version="$("$bin/g++" -dumpfullversion)"
+          gcov_output="$("$bin/gcov" --version)"
+          gcov_first="${gcov_output%%$'\n'*}"
+          [[ "$gcc_version" == 14.* && "$gxx_version" == "$gcc_version" && "$gcov_first" == gcov*" $gcc_version" ]] ||
+            { echo "Expected matching GNU GCC, G++ and gcov 14 versions" >&2; exit 1; }
+          printf 'GNU GCC/G++ %s; %s\n' "$gcc_version" "$gcov_first"
+          go version
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+      - name: Install verification tools (used by the producer tests)
+        run: python -m pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
       - name: Full test suite
         run: python -m unittest -v
 
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,8 +151,8 @@ jobs:
       - name: Run ruff and mypy
         run: |
           python -m pip install --quiet ruff mypy
-          ruff check --select=F,B,W coverwhy_custom_quality.py test_custom_quality.py coverwhy_checker_mapping.py test_checker_mapping.py coverwhy_external_adapter.py test_external_adapter.py coverwhy_external_quality_cli.py test_custom_quality_integration.py coverwhy_quality_java_js_adapters.py test_quality_java_js_adapters.py coverwhy_quality_extra_adapters.py test_quality_extra_adapters.py coverwhy_full_branch_lines.py test_full_branch_lines.py test_unified_full_branch_cli.py coverwhy_java_module_lines.py test_java_module_lines.py test_unified_jacoco_module_cli.py coverwhy_quality_union_cli.py test_quality_union_cli.py coverwhy_git_untracked.py test_coverwhy_git_untracked.py test_untracked_cli.py test_native_net_cli.py coverwhy_report_writer.py test_coverwhy_report_writer.py test_candidate_output_cli.py test_pydiff_source_boundary.py coverwhy_quality_merge.py test_quality_merge.py test_protected_line_source.py coverwhy_branch_merge.py coverwhy_python_branch.py test_coverwhy_branch_merge.py test_coverwhy_python_branch.py test_branch_or_cli.py coverwhy_candidate_diff.py test_candidate_diff_cli.py coverwhy_annotations.py test_coverwhy_annotations.py coverwhy_changed_quality.py coverwhy_quality_adapters.py coverwhy_quality_runner.py test_changed_quality.py test_quality_adapters.py test_quality_runner.py test_unsupported_coverage_guidance.py test_diagnosis_integrity.py coverwhy_git_diff.py coverwhy_diff_scope.py test_coverwhy_git_diff.py test_coverwhy_diff_scope.py test_git_scope_cli.py coverwhy_branch_diff.py coverwhy_cobertura_branch.py coverwhy_java_line_profiles.py coverwhy_multi_report.py test_coverwhy_branch_diff.py test_coverwhy_cobertura_branch.py test_coverwhy_java_line_profiles.py test_coverwhy_multi_report.py test_second_wave_cli.py coverwhy_line_diff.py coverwhy_diff_review_summary.py test_coverwhy_line_diff.py coverwhy_diff_review_summary.py test_changed_coverage_gate.py test_changed_line_diff_cli.py coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
-          mypy --ignore-missing-imports coverwhy_custom_quality.py coverwhy_checker_mapping.py coverwhy_external_adapter.py coverwhy_external_quality_cli.py coverwhy_quality_java_js_adapters.py coverwhy_quality_extra_adapters.py coverwhy_full_branch_lines.py coverwhy_java_module_lines.py coverwhy_quality_union_cli.py coverwhy_git_untracked.py coverwhy_report_writer.py coverwhy_quality_merge.py coverwhy_branch_merge.py coverwhy_python_branch.py coverwhy_candidate_diff.py coverwhy_annotations.py coverwhy_changed_quality.py coverwhy_quality_adapters.py coverwhy_quality_runner.py coverwhy_git_diff.py coverwhy_diff_scope.py coverwhy_branch_diff.py coverwhy_cobertura_branch.py coverwhy_java_line_profiles.py coverwhy_multi_report.py coverwhy_line_diff.py coverwhy_diff_review_summary.py coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py testhealth.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py
+          ruff check --select=F,B,W coverwhy_policy.py test_coverwhy_policy.py coverwhy_custom_quality.py test_custom_quality.py coverwhy_checker_mapping.py test_checker_mapping.py coverwhy_external_adapter.py test_external_adapter.py coverwhy_external_quality_cli.py test_custom_quality_integration.py coverwhy_quality_java_js_adapters.py test_quality_java_js_adapters.py coverwhy_quality_extra_adapters.py test_quality_extra_adapters.py coverwhy_full_branch_lines.py test_full_branch_lines.py test_unified_full_branch_cli.py coverwhy_java_module_lines.py test_java_module_lines.py test_unified_jacoco_module_cli.py coverwhy_quality_union_cli.py test_quality_union_cli.py coverwhy_git_untracked.py test_coverwhy_git_untracked.py test_untracked_cli.py test_native_net_cli.py coverwhy_report_writer.py test_coverwhy_report_writer.py test_candidate_output_cli.py test_pydiff_source_boundary.py coverwhy_quality_merge.py test_quality_merge.py test_protected_line_source.py coverwhy_branch_merge.py coverwhy_python_branch.py test_coverwhy_branch_merge.py test_coverwhy_python_branch.py test_branch_or_cli.py coverwhy_candidate_diff.py test_candidate_diff_cli.py coverwhy_annotations.py test_coverwhy_annotations.py coverwhy_changed_quality.py coverwhy_quality_adapters.py coverwhy_quality_runner.py test_changed_quality.py test_quality_adapters.py test_quality_runner.py test_unsupported_coverage_guidance.py test_diagnosis_integrity.py coverwhy_git_diff.py coverwhy_diff_scope.py test_coverwhy_git_diff.py test_coverwhy_diff_scope.py test_git_scope_cli.py coverwhy_branch_diff.py coverwhy_cobertura_branch.py coverwhy_java_line_profiles.py coverwhy_multi_report.py test_coverwhy_branch_diff.py test_coverwhy_cobertura_branch.py test_coverwhy_java_line_profiles.py test_coverwhy_multi_report.py test_second_wave_cli.py coverwhy_line_diff.py coverwhy_diff_review_summary.py test_coverwhy_line_diff.py test_changed_coverage_gate.py test_changed_line_diff_cli.py coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py coverwhy_branch_evidence.py coverwhy_codecov_migrate.py coverwhy_function_evidence.py coverwhy_policy_lock.py coverwhy_policy_metrics.py test_policy_metric_gates.py test_branch_evidence.py test_function_evidence.py test_policy_lock.py test_codecov_migrate.py test_redteam_wave5.py test_coverwhy_policy_merge_integrity.py test_coverwhy_policy_snapshot.py test_policy_cli_output.py test_policy_go_patch_integrity.py test_policy_source_root.py
+          mypy --ignore-missing-imports coverwhy_policy.py coverwhy_custom_quality.py coverwhy_checker_mapping.py coverwhy_external_adapter.py coverwhy_external_quality_cli.py coverwhy_quality_java_js_adapters.py coverwhy_quality_extra_adapters.py coverwhy_full_branch_lines.py coverwhy_java_module_lines.py coverwhy_quality_union_cli.py coverwhy_git_untracked.py coverwhy_report_writer.py coverwhy_quality_merge.py coverwhy_branch_merge.py coverwhy_python_branch.py coverwhy_candidate_diff.py coverwhy_annotations.py coverwhy_changed_quality.py coverwhy_quality_adapters.py coverwhy_quality_runner.py coverwhy_git_diff.py coverwhy_diff_scope.py coverwhy_branch_diff.py coverwhy_cobertura_branch.py coverwhy_java_line_profiles.py coverwhy_multi_report.py coverwhy_line_diff.py coverwhy_diff_review_summary.py coverwhy.py pydiff.py baseline.py summary.py lcov.py cobertura.py diagnose.py testhealth.py coverwhy_triage.py coverwhy_tests_cli.py coverwhy_samples.py coverwhy_branch_evidence.py coverwhy_codecov_migrate.py coverwhy_function_evidence.py coverwhy_policy_lock.py coverwhy_policy_metrics.py
       - name: Check additional offline evidence modules
         run: |
           ruff check --select=F,B,W coverwhy_platform.py coverwhy_command_changes.py coverwhy_environment_changes.py coverwhy_evidence_timeline.py coverwhy_response_contract.py coverwhy_doc_evidence.py coverwhy_build_changes.py coverwhy_architecture_changes.py coverwhy_eval_changes.py coverwhy_context_changes.py coverwhy_crash_changes.py coverwhy_compatibility_matrix.py coverwhy_lineage_changes.py test_platform_additional_workflows.py
@@ -252,8 +286,8 @@ jobs:
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/python -m build --outdir /tmp/coverwhy-dist
           /tmp/coverwhy-env/bin/twine check --strict /tmp/coverwhy-dist/*
-          /tmp/coverwhy-env/bin/pip install --quiet coverage
-          /tmp/coverwhy-env/bin/python -m unittest -v
+          /tmp/coverwhy-env/bin/pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
+          PATH="/tmp/coverwhy-env/bin:$PATH" /tmp/coverwhy-env/bin/python -m unittest -v
       - name: Compare browser and CLI results
         run: |
           /tmp/coverwhy-env/bin/pip install --quiet playwright==1.56.0

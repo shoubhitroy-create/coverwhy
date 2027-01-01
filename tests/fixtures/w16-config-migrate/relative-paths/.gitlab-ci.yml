@@ -1,0 +1,9 @@
+cov_job:
+  script: [echo test]
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path:
+          - "$CI_PROJECT_DIR/coverage/cobertura.xml"
+          - "/abs/path/cobertura.xml"

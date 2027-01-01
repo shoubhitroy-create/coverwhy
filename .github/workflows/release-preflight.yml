@@ -85,9 +85,37 @@ jobs:
           python release_preflight.py candidate --commit "$CANDIDATE_COMMIT" --tree "$CANDIDATE_TREE" \
             --version "$CANDIDATE_VERSION" --production-commit "$PRODUCTION_COMMIT" \
             --production-version "$PRODUCTION_VERSION" --cell "$CELL"
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        if: runner.os == 'macOS'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Select GNU 14 compiler and coverage tools (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # macOS images include versioned GNU GCC; unversioned system
+          # gcc/gcov may be Apple LLVM and do not emit equivalent reports.
+          bin="$(mktemp -d "$RUNNER_TEMP/coverwhy-gnu14.XXXXXX")"
+          for tool in gcc g++ gcov; do
+            path="$(command -v "$tool-14")" || { echo "Missing required GNU tool: $tool-14" >&2; exit 1; }
+            [[ "$path" = /* && -x "$path" ]] || { echo "Invalid GNU tool executable: $tool-14" >&2; exit 1; }
+            printf '#!/bin/bash\nexec %q "$@"\n' "$path" > "$bin/$tool"
+            chmod 700 "$bin/$tool"
+          done
+          gcc_version="$("$bin/gcc" -dumpfullversion)"
+          gxx_version="$("$bin/g++" -dumpfullversion)"
+          gcov_output="$("$bin/gcov" --version)"
+          gcov_first="${gcov_output%%$'\n'*}"
+          [[ "$gcc_version" == 14.* && "$gxx_version" == "$gcc_version" && "$gcov_first" == gcov*" $gcc_version" ]] ||
+            { echo "Expected matching GNU GCC, G++ and gcov 14 versions" >&2; exit 1; }
+          printf 'GNU GCC/G++ %s; %s\n' "$gcc_version" "$gcov_first"
+          go version
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
       - name: Install verification tools (not product runtime dependencies)
         shell: bash
-        run: python -m pip install --quiet coverage 'setuptools>=77' wheel build twine
+        run: python -m pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3 'setuptools>=77' wheel build twine
       - name: Run full source suite
         shell: bash
         run: python -m unittest -v

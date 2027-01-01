@@ -88,6 +88,24 @@ small.eyebrow{font:600 11px monospace;letter-spacing:.09em;color:#41635f;text-tr
 .verdict{background:#eef2f6;color:#1f3347;padding:12px;border-radius:9px;margin:12px 0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
 #err,.err{color:#9c301a;font-size:14px;min-height:1.2em;margin-top:8px;overflow-wrap:anywhere}
 .file{border-top:1px solid #dae6de;padding:11px 0;overflow-wrap:anywhere}
+.file-evidence{border:1px solid #d6e0d9;border-radius:9px;margin:8px 0 1px;padding:0 9px}
+.file-evidence>summary{font-size:14px}
+.evidence-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;padding-bottom:10px}
+.evidence-side{background:#f7faf7;border:1px solid #dae6de;border-radius:7px;padding:9px;min-width:0}
+.evidence-side h3{font-size:14px;margin:0 0 5px}
+.evidence-side p{margin:5px 0;overflow-wrap:anywhere}
+.evidence-numbers{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.source-overlay{border-top:1px solid #d6e0d9;margin-top:8px;padding-top:4px}
+.source-overlay label{display:block;font-size:14px;font-weight:600}
+.source-overlay input{display:block;width:100%;max-width:100%;font-size:14px}
+.source-log{list-style:none;padding:0;font:13px/1.4 ui-monospace,monospace}
+.source-log li{border-left:3px solid #b0babc;padding:2px 4px;margin:2px 0}
+.source-log .source-covered{border-color:#357451;background:#edf7ef}
+.source-log .source-missed{border-color:#aa390c;background:#fff0e7}
+.source-log .source-excluded{border-color:#79639a;background:#f5f1fa}
+.source-log code{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.source-log small{font-family:system-ui,sans-serif}
+.source-nav{display:flex;flex-wrap:wrap;gap:4px}
 .file code{font-size:13px;display:block;margin-bottom:2px}
 .meta{font-size:13px;color:#41635f}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
@@ -128,7 +146,8 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
   #try{width:100%}
   nav.links{gap:10px}
   button,select,input::file-selector-button,details>summary,.ctrl-row label.inline{min-height:44px}
-  nav.links a,.hero a{min-height:44px;align-content:center}
+  nav.links a,.hero a,footer a{min-height:44px;align-content:center}
+  footer a{display:inline-block}
   details>summary{align-content:center}
 }
 </style>
@@ -136,7 +155,7 @@ footer{margin:24px 0;font-size:13px;color:#41635f}
 <p class="sr-only" id="sr-status" role="status"></p>
 <header>
   <strong class="brand">CoverWhy</strong>
-  <nav class="links">
+  <nav class="links" aria-label="Documentation">
     <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/try-it.md">How to try it</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy/blob/main/docs/quickstart.md">5-min Quickstart</a>
     <a href="https://github.com/shoubhitroy-create/coverwhy">GitHub ↗</a>
@@ -273,6 +292,7 @@ coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre
     <b id="change"></b>
   </div>
   <p class="notice" id="notes" hidden></p>
+  <p class="notice" id="incomplete-notes" hidden></p>
   <div class="kpis" id="kpis"></div>
   <div id="bars"></div>
   <p class="notice" id="branch-notice" hidden>Branch data is present in these reports. CoverWhy v1 measures executable-line coverage only.</p>
@@ -288,6 +308,7 @@ coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre
       </div>
       <label class="inline" id="lbl-scope"><input type="checkbox" id="f-scope"> Only in one report</label>
       <label class="inline" id="lbl-reg"><input type="checkbox" id="f-reg"> Negative impact only</label>
+      <label class="inline" id="lbl-all"><input type="checkbox" id="f-all"> Include unchanged counts</label>
       <div class="grow">
         <input type="text" id="search" placeholder="Filter paths…" aria-label="Filter paths">
       </div>
@@ -316,7 +337,7 @@ coverwhy-tests changes --tests old.xml new.xml --coverage old.json new.json</pre
     <span class="hint" id="head-hint"></span>
   </label>
 </section>
-<div id="err" role="alert"></div>
+<div id="err" role="alert" tabindex="-1"></div>
 <button type="button" class="secondary" id="jump-to-result" hidden>View this report’s totals</button>
 <button type="button" class="secondary" id="clear">Clear uploads</button>
 
@@ -662,6 +683,10 @@ function parse(text){
     if(!match)throw Error("Invalid block on line "+(i+2));
     if(match[6].length>19||match[7].length>19)
       throw Error("statement or hit count on line "+(i+2)+" has more than 19 digits; Go cannot produce it");
+    // Compare equal-length decimal strings before any lossy Number conversion.
+    if((match[6].length===19&&match[6]>"9223372036854775807")||
+       (match[7].length===19&&match[7]>"9223372036854775807"))
+      throw Error("statement or hit count on line "+(i+2)+" exceeds signed 64-bit range");
     const name=match[1], nums=match.slice(2,7).map(Number),[a,b,c,d,n]=nums;
     if(!nums.every(Number.isSafeInteger)||Math.min(a,b,c,d)<1||a>c||(a===c&&b>d)||/[\p{C}\p{Z}]/u.test(name.replaceAll(" ","")))
       throw Error("Invalid location or count on line "+(i+2));
@@ -704,6 +729,20 @@ function checkSummaryCount(summary,field,expected,label){
   }
 }
 
+
+// The producer's raw line-only percentage is not the blended percent_covered
+// or a rounded display string. Mirror the CLI's tolerance and error contract.
+function checkStatementPercent(summary,covered,measured,label){
+  const field="percent_statements_covered";
+  if(!Object.prototype.hasOwnProperty.call(summary,field))return;
+  const actual=summary[field];
+  if(typeof actual!=="number"||!Number.isFinite(actual)||actual<0||actual>100)
+    throw Error(label+": summary."+field+" must be a finite number from 0 to 100");
+  const expected=measured?100*covered/measured:100;
+  if(Math.abs(actual-expected)>1e-9)
+    throw Error(label+": summary."+field+" disagrees with line data");
+}
+
 const COV_PY_VER_RE=/^(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc|\.dev)\d*)?(?:\.[a-zA-Z0-9]+|\+[a-zA-Z0-9._-]+)?$/;
 function isLegacyCoveragePyVersion(meta){
   if(typeof meta.version!=="string")return false;
@@ -731,7 +770,20 @@ function otherJsonHint(data){
   return "";
 }
 
-function parseCoveragePyJson(text){
+// Internal browser-only report evidence. Weak keys keep the downloadable
+// JSON and HTML contracts unchanged and release old reports when replaced.
+const profileLineEvidence=new WeakMap();
+const reportFileEvidence=new WeakMap();
+const identicalSelectedReports=new WeakSet();
+const IDENTICAL_REPORT_NOTE="The selected files are identical byte for byte. Unchanged reports and selecting the same saved file again can both produce this result; identical bytes do not establish separate executions. Check that each intended run wrote its own report.";
+const visibleCoverageHeadline=(headline,branchesIgnored)=>headline+(branchesIgnored?" Executable-line coverage only; branch coverage is not compared.":"");
+const EVIDENCE_LINE_LIMIT=80;
+function evidencePrefix(numbers){
+  const result=[];
+  for(const number of numbers){if(result.length>=EVIDENCE_LINE_LIMIT)break;result.push(number);}
+  return result;
+}
+function parseCoveragePyJson(text,capture=null){
   const stripped=text.replace(/^\uFEFF/,"");
   if(!stripped.trim())throw Error("Empty JSON report.");
   let data;
@@ -760,7 +812,7 @@ function parseCoveragePyJson(text){
   const fileEntries=Object.entries(rawFiles);
   if(!fileEntries.length)throw Error("No measurable executable lines.");
 
-  const files=new Map(), excluded=new Map();
+  const files=new Map(), excluded=new Map(), lineEvidence=new Map();
   let allHaveExcluded=true, totalCov=0, totalStmts=0, totalMiss=0, totalExcl=0;
   for(const [filePath,entry] of fileEntries){
     if(!filePath||/[\p{C}\p{Z}]/u.test(filePath.replaceAll(" ","")))
@@ -806,10 +858,20 @@ function parseCoveragePyJson(text){
       if(!legacy)checkSummaryCount(entry.summary,"covered_lines",cov,JSON.stringify(filePath));
       checkSummaryCount(entry.summary,"num_statements",tot,JSON.stringify(filePath));
       checkSummaryCount(entry.summary,"missing_lines",miss,JSON.stringify(filePath));
+      checkStatementPercent(entry.summary,cov,tot,JSON.stringify(filePath));
       if(hasExcl)checkSummaryCount(entry.summary,"excluded_lines",exclCount,JSON.stringify(filePath));
     }
     files.set(filePath,[cov,tot]);
     excluded.set(filePath,exclCount);
+    // Old coverage.py versions can give exact covered counts but ambiguous
+    // per-line identities. Never display those identities as established.
+    if(!legacy&&capture?.path===filePath){
+      for(const n of execLines)capture.mark(n,1);
+      for(const n of missLines)capture.mark(n,2);
+      for(const n of exclLines)capture.mark(n,3);
+    }
+    if(!legacy)lineEvidence.set(filePath,{path:filePath,covered:evidencePrefix(execLines),
+      missed:evidencePrefix(missLines),excluded:hasExcl?evidencePrefix(exclLines):null});
     totalCov+=cov;totalStmts+=tot;totalMiss+=miss;totalExcl+=exclCount;
   }
   if(Object.prototype.hasOwnProperty.call(data,"totals")&&data.totals!==null){
@@ -817,10 +879,13 @@ function parseCoveragePyJson(text){
     checkSummaryCount(data.totals,"covered_lines",totalCov,"totals");
     checkSummaryCount(data.totals,"num_statements",totalStmts,"totals");
     checkSummaryCount(data.totals,"missing_lines",totalMiss,"totals");
+    checkStatementPercent(data.totals,totalCov,totalStmts,"totals");
     if(allHaveExcluded)checkSummaryCount(data.totals,"excluded_lines",totalExcl,"totals");
   }
   if(!totalStmts)throw Error("No measurable executable lines.");
-  return {files,format:"coverage-py",unit:UNITS["coverage-py"],excluded,branchDataPresent};
+  const profile={files,format:"coverage-py",unit:UNITS["coverage-py"],excluded,branchDataPresent};
+  if(!legacy)profileLineEvidence.set(profile,{kind:"python",files:lineEvidence});
+  return profile;
 }
 
 // Mirrors lcov.py: same records, limits, merging and errors.
@@ -829,7 +894,7 @@ function lcovSourcePathStyle(path){
   if(path.startsWith("\\")||/^[A-Za-z]:|^[A-Za-z][A-Za-z0-9+.\-]*:\/\//.test(path))return null;
   return "relative";
 }
-function parseLcov(text){
+function parseLcov(text,capture=null){
   if(text.length>MAX_REPORT_BYTES)throw Error("LCOV report exceeds "+MAX_REPORT_BYTES+" bytes");
   if(text.startsWith("\uFEFF"))text=text.slice(1);
   const rows=text.split("\n");
@@ -845,12 +910,15 @@ function parseLcov(text){
   };
   const joinedComment=new RegExp("[^#"+PY_SPACE+"](?:SF:(?!:)|DA:[0-9]+,[0-9]+(?:,|$))");
   const files=new Map(), checksums=new Map(), declared=new Set(), noted=new Set(), notes=[], incomplete=[];
-  let repeatedRelative=false;
+  const versions=new Map(), conflictingVersions=new Set();
+  let repeatedRelative=false, uncertainLineEvidence=false;
   let dropped=0, branches=false, path=null, section=new Map(), summary=new Map(), records=0, zeroHit=false;
   const note=(key,message)=>{
     const id=JSON.stringify(key);
     if(noted.has(id))return;
     noted.add(id);
+    // A presentation cap must not erase facts used to authorize an overlay.
+    if(UNCERTAIN_COVERAGE_NOTES.some(phrase=>message.includes(phrase)))uncertainLineEvidence=true;
     if(notes.length<20)notes.push(message);else dropped++;
   };
   for(let index=0;index<rows.length;index++){
@@ -910,7 +978,11 @@ function parseLcov(text){
     }else if(tag==="LF"||tag==="LH"){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!isNum(value))throw Error("invalid "+tag+" record on line "+number+": expected a non-negative integer");
-      if(summary.has(tag))note([path,"repeat",tag],path+": repeated "+tag+" record; checking the last one");
+      if(summary.has(tag)){
+        const choice=tag==="LF"?"largest":"last";
+        note([path,"repeat",tag],path+": repeated "+tag+" record; checking the "+choice+" one");
+        if(tag==="LF"&&BigInt(value)<BigInt(summary.get(tag)))continue;
+      }
       // Kept as digits: a Number would round values above 2^53.
       summary.set(tag,value.replace(/^0+(?=[0-9])/,""));
       if(Number(value)>(zeroHit?1:0))declared.add(path);
@@ -918,23 +990,41 @@ function parseLcov(text){
       if(path===null)throw Error(tag+" record outside an SF section on line "+number);
       if(!validDetail(tag,value))note(["detail",tag],"ignored malformed "+tag+" record (first on line "+number+")");
       else if(tag==="BRDA"||(tag==="BRF"&&/[^0]/.test(value)))branches=true;
-    }else if(!["TN","VER","MCDC","MCF","MCH"].includes(tag)){
+    }else if(tag==="VER"){
+      // VER identifies the source file version, not the test run. Keep
+      // matching shards usable, but never project two revisions onto one file.
+      if(path!==null&&value){
+        if(!versions.has(path))versions.set(path,value);
+        else if(versions.get(path)!==value)conflictingVersions.add(path);
+      }
+    }else if(!["TN","MCDC","MCF","MCH"].includes(tag)){
       if(!(/^[A-Z0-9]+$/.test(tag)&&/[A-Z]/.test(tag))||tag.endsWith("SF"))throw Error("invalid or truncated LCOV record on line "+number);
       note(["unknown",tag],"ignored unknown record type "+tag.slice(0,20)+" (first on line "+number+")");
     }
   }
   if(path!==null)throw Error("truncated LCOV report: missing end_of_record for "+JSON.stringify(path));
-  const counts=new Map();
+  const counts=new Map(), lineEvidence=new Map();
   let total=0;
   for(const [name,lines] of files){
     if(declared.has(name)&&!lines.size)throw Error(JSON.stringify(name)+": summary declares measured lines but there are no DA records");
-    counts.set(name,[[...lines.values()].filter(Boolean).length,lines.size]);
+    let hitCount=0;const covered=[],missed=[];
+    for(const [line,hit] of lines){
+      if(capture?.path===name)capture.mark(line,hit?1:2);
+      if(hit){hitCount++;if(covered.length<EVIDENCE_LINE_LIMIT)covered.push(line);}
+      else if(missed.length<EVIDENCE_LINE_LIMIT)missed.push(line);
+    }
+    counts.set(name,[hitCount,lines.size]);
+    lineEvidence.set(name,{path:name,covered,missed,excluded:null,conflictingVersions:conflictingVersions.has(name)});
     total+=lines.size;
   }
   if(!total)throw Error("no measurable lines");
   if(repeatedRelative)note(["relative-repeat"],"Repeated relative source paths were merged by line number. This is expected for runs of the same file. If combining packages, give each file a project-relative path that includes its package before merging.");
   if(dropped)notes.push(dropped+" further notes omitted");
-  return {files:counts,format:"lcov",unit:UNITS.lcov,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
+  const profile={files:counts,format:"lcov",unit:UNITS.lcov,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
+  // Keep at most 80 numbers per status per file, from the same
+  // deduplicated DA records used for totals. Never retain full parsed maps.
+  profileLineEvidence.set(profile,{kind:"lcov",files:lineEvidence,uncertainLineEvidence});
+  return profile;
 }
 
 // Mirrors cobertura.py. DTDs are checked and removed before the XML is parsed.
@@ -1018,7 +1108,22 @@ const namedAfterFile=(classname,filename)=>{
 function resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},files){
   const rootNotes=[];
   let incomplete=[];
-  if(sources<=1)return {rootNotes,incomplete};
+  if(sources<=1){
+    // Corroborate a larger root denominator with the observed numerator.
+    // An absent or contradictory root numerator stays a summary warning,
+    // not evidence of missing rows in a single-root report.
+    const valid=root.getAttribute("lines-valid")||"";
+    const covered=root.getAttribute("lines-covered")||"";
+    let listed=0,observedCovered=0;
+    for(const [c,n] of files.values()){listed+=n;observedCovered+=c;}
+    const uniqueFileNamed=files.size>0&&[...files.keys()].every(name=>fileNamed.has(name)&&classes.get(name)===1);
+    if(uniqueFileNamed&&/^[0-9]{1,20}$/.test(valid)&&BigInt(valid)>BigInt(listed)
+          &&/^[0-9]{1,20}$/.test(covered)&&BigInt(covered)===BigInt(observedCovered)){
+      const reason="lines-valid declares "+valid+" lines but only "+listed+" lines are listed under unique file-named classes; coverage records may be missing";
+      incomplete=[...files.keys()].sort(byCodePoint).map(name=>[name,reason]);
+    }
+    return {rootNotes,incomplete};
+  }
   let separate=null, unsure;
   if(untracked){
     // <source> came after some classes, so their names were not recorded.
@@ -1071,6 +1176,15 @@ function resolveRoots({root,sources,classes,shared,keys,untracked,fileNamed},fil
   return {rootNotes,incomplete};
 }
 
+function relativeCoberturaLabel(value){
+  if(!value||value!==pyStrip(value)||!isPrintable(value)||value.includes(":"))return "";
+  value=value.replace(/\\/g,"/");
+  const parts=value.split("/");
+  if(value.startsWith("/")||parts.includes(".."))return "";
+  return parts.filter(p=>p!==""&&p!==".").join("/")||".";
+}
+const COBERTURA_ROOT_CONFLICT="Cobertura reports name different relative source roots but share relative filenames. Those labels cannot establish the same files; use matching roots or project-relative coverage JSON/LCOV before interpreting the comparison or applying coverage thresholds.";
+
 function parseCobertura(bytes){
   if(bytes.length>MAX_REPORT_BYTES)xmlFail("report exceeds the "+MAX_REPORT_BYTES+"-byte limit");
   let text=decodeXml(bytes);
@@ -1104,7 +1218,7 @@ function parseCobertura(bytes){
   // (package, class, filename) -> [classes, covered, measured]; only with several roots.
   const keys=new Map(), fileNamed=new Set();
   let packageName="", untracked=false; // untracked: a class ended before a second <source> was seen
-  let elements=0,sources=0,hasPackages=false,branches=false,current=null;
+  let elements=0,sources=0,hasPackages=false,branches=false,current=null,relativeCoberturaRoot="";
   const line=(el,target)=>{
     const number=el.getAttribute("number")||"", hits=el.getAttribute("hits")||"";
     if(!/^[0-9]{1,20}$/.test(number)||Number(number)<1||Number(number)>10000000)xmlFail("<line> number must be an integer from 1 to 10000000");
@@ -1129,7 +1243,15 @@ function parseCobertura(bytes){
         current={filename,classname:child.getAttribute("name")||"",own:new Map(),method:new Map()};
       }else if(local==="package")packageName=child.getAttribute("name")||"";
       else if(local==="packages")hasPackages=true;
-      else if(local==="source")sources++;
+      else if(local==="source"){
+        sources++;
+        relativeCoberturaRoot="";
+        if(sources===1&&!child.children.length){
+          const label=child.textContent;
+          if(label.length<=8192&&Array.from(label).length<=4096)
+            relativeCoberturaRoot=relativeCoberturaLabel(label);
+        }
+      }
       walk(child,local,depth+1,local==="class"||local==="method"?local:owner);
       if(local==="class")endClass();
     }
@@ -1157,7 +1279,8 @@ function parseCobertura(bytes){
   };
   elements=1;
   walk(root,"coverage",1,null);
-  if(!hasPackages)xmlFail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)");
+  if(!hasPackages)xmlFail("no <packages> element; not a Cobertura report (Clover also uses <coverage>)",
+    "This XML has no <packages> element, so it is not a Cobertura report. Clover XML is not supported here. For Jest or Vitest, choose lcov.info instead.");
   const counts=new Map();
   for(const [name,lines] of files)counts.set(name,[[...lines.values()].filter(Boolean).length,lines.size]);
   const shared=new Set([...classes].filter(([,count])=>count>1).map(([name])=>name));
@@ -1190,7 +1313,7 @@ function parseCobertura(bytes){
     incomplete.push(...[...shared].filter(name=>!alreadyIncomplete.has(name)).sort(byCodePoint).map(name=>[name,name+": classes share a filename under several source roots and the report's totals disagree with the merged line records. Export unambiguous paths or use a single source root before applying coverage thresholds"]));
   }
   notes.push(...rootNotes);
-  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete};
+  return {files:counts,format:"cobertura",unit:UNITS.cobertura,excluded:new Map(),branchDataPresent:branches,notes,incomplete,relativeCoberturaRoot};
 }
 
 function isLcovStart(text){
@@ -1219,17 +1342,17 @@ function detectFormat(text,name=""){
   throw Error("Expected a Go coverprofile (mode: set, count or atomic), Python coverage.py JSON, LCOV tracefile or Cobertura XML.");
 }
 
-function parseProfile(text,fmt="auto",name=""){
+function parseProfile(text,fmt="auto",name="",capture=null){
   const chosen=fmt==="auto"?detectFormat(text,name):fmt;
-  if(chosen==="coverage-py")return parseCoveragePyJson(text);
-  if(chosen==="lcov")return parseLcov(text);
+  if(chosen==="coverage-py")return parseCoveragePyJson(text,capture);
+  if(chosen==="lcov")return parseLcov(text,capture);
   if(chosen==="cobertura")return parseCobertura(new TextEncoder().encode(text));
   if(chosen==="go")return {files:parse(text),format:"go",unit:UNITS.go,excluded:new Map(),branchDataPresent:false};
   throw Error("Unsupported format "+JSON.stringify(fmt));
 }
 
 // Entry point for uploaded files: XML keeps its own encoding, everything else is UTF-8.
-function parseBytes(bytes,fmt="auto",name=""){
+function parseBytes(bytes,fmt="auto",name="",capture=null){
   if(String.fromCharCode(...bytes.subarray(0,16))==="SQLite format 3\0")
     throw Error("This is a database file, such as coverage.py’s .coverage, not a report. Run “coverage json” and choose coverage.json.");
   let i=0;
@@ -1245,7 +1368,7 @@ function parseBytes(bytes,fmt="auto",name=""){
   catch(e){throw Error("The report is not valid UTF-8 text.");}
   // Same line endings as the CLI: CRLF and a lone CR both end a line.
   if(/\r(?!\n)/.test(text))text=text.replace(/\r\n?/g,"\n");
-  return parseProfile(text,fmt,name);
+  return parseProfile(text,fmt,name,capture);
 }
 
 function normalizeMap(map,side,exclMap=null){
@@ -1335,14 +1458,14 @@ function aggregateExcluded(exclMap){
   return pkgs;
 }
 
-function diffEntries(left,right,x,n,m,keyName,leftExcl=null,rightExcl=null){
+function diffEntries(left,right,x,n,m,keyName,leftExcl=null,rightExcl=null,includeUnchanged=false){
   const rows=[];
   for(const name of [...new Set([...left.keys(),...right.keys()])].sort(byCodePoint)){
     const [a,b]=left.get(name)||[0,0],[c,d]=right.get(name)||[0,0];
     const eb=leftExcl?(leftExcl.get(name)||0):0;
     const eh=rightExcl?(rightExcl.get(name)||0):0;
     const scope=!left.has(name)?"head-only":!right.has(name)?"base-only":"both";
-    if(scope==="both"&&a===c&&b===d&&eb===eh)continue;
+    if(!includeUnchanged&&scope==="both"&&a===c&&b===d&&eb===eh)continue;
     // Integer numerator first, so equal impacts stay equal and sort like the CLI.
     const row={[keyName]:name,scope,before:[a,b],after:[c,d],impact_pp:100*((c-a)*n-x*(d-b))/(n*m)};
     if(leftExcl&&rightExcl){row.excluded_before=eb;row.excluded_after=eh;}
@@ -1395,6 +1518,21 @@ function pathNotes(left,right){
   return notes;
 }
 
+// Retain only visible scope: use exactly the already-normalized and
+// filtered maps that generated the report. Preserve original raw line records
+// under the same normalized key; collisions have already been rejected.
+function fileEvidenceSide(profile,files,excluded,norm){
+  const evidence=profileLineEvidence.get(profile), lines=new Map();
+  const key=name=>norm?name.replaceAll("\\","/"):name;
+  if(evidence)for(const [name,raw] of evidence.files){
+    const shown=key(name);
+    if(files.has(shown))lines.set(shown,raw);
+  }
+  const incomplete=new Set((profile.incomplete||[]).map(([name])=>key(name)));
+  return {files,excluded,lines,kind:evidence?.kind||null,format:profile.format,
+    incomplete,hasNotes:Boolean(profile.notes?.length),
+    uncertainNotes:evidence?.uncertainLineEvidence||(profile.notes||[]).some(note=>UNCERTAIN_COVERAGE_NOTES.some(phrase=>note.includes(phrase)))};
+}
 function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!==rightP.format||leftP.unit!==rightP.unit){
     throw Error("Incompatible coverage metrics: cannot compare "+LABELS[leftP.format]+" ("+leftP.unit+") with "+LABELS[rightP.format]+" ("+rightP.unit+"). Choose two reports of the same type.");
@@ -1419,7 +1557,9 @@ function compareProfiles(leftP,rightP,opts={}){
   const before=sumPair(lf),after=sumPair(rf),[x,n]=before,[y,m]=after;
   if(!n||!m||![n,m].every(Number.isSafeInteger))throw Error("No measurable "+leftP.unit+".");
   const files=diffEntries(lf,rf,x,n,m,"file",isPy?le:null,isPy?re:null);
-  const scope_changed=lf.size!==rf.size||[...lf.keys()].some(k=>!rf.has(k));
+  const rootConflict=Boolean(leftP.format==="cobertura"&&leftP.relativeCoberturaRoot&&rightP.relativeCoberturaRoot&&
+    leftP.relativeCoberturaRoot!==rightP.relativeCoberturaRoot&&[...lf.keys()].some(k=>rf.has(k)&&relativeCoberturaLabel(k)));
+  const scope_changed=rootConflict||lf.size!==rf.size||[...lf.keys()].some(k=>!rf.has(k));
   const report={before,after,delta_pp:100*(y*n-x*m)/(n*m),scope_changed,files};
   if(leftP.format!=="go"){report.format=leftP.format;report.unit=leftP.unit;}
   if(isPy){
@@ -1429,17 +1569,24 @@ function compareProfiles(leftP,rightP,opts={}){
   if(leftP.format!=="go"&&(leftP.branchDataPresent||rightP.branchDataPresent))report.branch_data_ignored=true;
   const notes=[...(leftP.notes||[]).map(t=>"base: "+t),...(rightP.notes||[]).map(t=>"head: "+t)];
   notes.push(...pathNotes(lf,rf));
+  if(rootConflict)notes.push(COBERTURA_ROOT_CONFLICT);
   if(leftP.format==="cobertura"&&lf.size&&rf.size&&![...lf.keys()].some(name=>rf.has(name)))
     notes.push("No file paths match between these Cobertura reports. Check that both runs included the same projects and used the same source roots before interpreting files as added or missing. CoverWhy does not match paths by suffix.");
   if(notes.length)report.notes=notes;
-  const incomplete=[["base",incompleteReasons(leftP,lf)],["head",incompleteReasons(rightP,rf)]].filter(([,reasons])=>reasons.length);
-  if(incomplete.length)report.incomplete=Object.fromEntries(incomplete);
+  const incomplete=[["base",incompleteReasons(leftP,lf)],["head",incompleteReasons(rightP,rf)]];
+  if(rootConflict)for(const [,reasons] of incomplete){reasons.unshift(COBERTURA_ROOT_CONFLICT);reasons.splice(5);}
+  const nonempty=incomplete.filter(([,reasons])=>reasons.length);
+  if(nonempty.length)report.incomplete=Object.fromEntries(nonempty);
   if(byPackage){
     report.packages=diffEntries(
       aggregatePackages(lf),aggregatePackages(rf),x,n,m,"package",
       isPy?aggregateExcluded(le):null,isPy?aggregateExcluded(re):null
     );
   }
+  reportFileEvidence.set(report,{
+    before:fileEvidenceSide(leftP,lf,le,norm),
+    after:fileEvidenceSide(rightP,rf,re,norm)
+  });
   return report;
 }
 
@@ -1477,6 +1624,7 @@ function inspectProfileData(profile,opts={}){
   if(profile.notes&&profile.notes.length)report.notes=[...profile.notes];
   const reasons=incompleteReasons(profile,map);
   if(reasons.length)report.incomplete={head:reasons};
+  reportFileEvidence.set(report,{before:null,after:fileEvidenceSide(profile,map,excl,norm)});
   return report;
 }
 
@@ -1486,6 +1634,24 @@ function inspectProfile(map,opts={}){
 
 // A loop: spreading a very long list into Math.max overflows the call stack.
 const maxImpact=rows=>rows.reduce((max,r)=>Math.max(max,Math.abs(r.impact_pp)),0);
+
+function incompleteNoteLines(report){
+  const raw=report&&report.incomplete;
+  if(!raw)return [];
+  const base=raw.base||[],head=raw.head||[];
+  const baseSet=new Set(base),headSet=new Set(head),lines=[];
+  if(report.mode==="single"){
+    for(const reason of [...new Set([...head,...base])])lines.push("Incomplete report evidence: "+cleanText(reason));
+    return lines;
+  }
+  for(const reason of base){
+    lines.push((headSet.has(reason)?"Incomplete report evidence (both reports): ":"Incomplete report evidence (previous report): ")+cleanText(reason));
+  }
+  for(const reason of head){
+    if(!baseSet.has(reason))lines.push("Incomplete report evidence (current report): "+cleanText(reason));
+  }
+  return lines;
+}
 
 function buildStaticHtml(report){
   const unit=report.unit||"statements";
@@ -1515,21 +1681,29 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
 <body><main>${body}<footer>Generated by the CoverWhy web page (published CLI: v${esc(RELEASED_VERSION)}) · Static offline report.</footer></main></body>
 </html>\n`;
 
+  const incompleteLines=incompleteNoteLines(report);
+  const incompleteHtml=incompleteLines.map(t=>`<p class="notice">${esc(t)}</p>`).join("");
   const branchNote=(report.branch_data_ignored?'<p class="notice">Branch data is present. CoverWhy v1 measures executable-line coverage only.</p>':"")+
-    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(pageNote(t))}</p>`).join("");
+    (report.notes||[]).map(t=>`<p class="notice">Note: ${esc(pageNote(t))}</p>`).join("")+
+    (identicalSelectedReports.has(report)?`<p class="notice">Note: ${esc(IDENTICAL_REPORT_NOTE)}</p>`:"")+
+    incompleteHtml;
   if(report.mode==="single"){
     const [cov,tot]=report.total;
     const hasExcl=Object.prototype.hasOwnProperty.call(report,"excluded_total");
     const exclTh=hasExcl?"<th>Excluded</th>":"";
+    const uncertainSingle=coverageEvidenceUncertain(report);
+    const singleWarn=uncertainSingle?`<p class="notice"><strong>${esc(SEVERITY_LABELS.caution)}</strong> — ${esc(COVERAGE_EVIDENCE_WARNING)}</p>`:"";
+    const singleLimits=uncertainSingle?"One report cannot show a change. Incomplete or inconsistent evidence means the observed counts may be unreliable.":"One report cannot show a change.";
     const makeRows=(rows,k)=>rows.map(r=>`<tr><td><code>${esc(r[k])}</code></td><td class="num">${r.covered}/${r.total}</td>${hasExcl?`<td class="num">${r.excluded||0}</td>`:""}<td class="num">${fmtPct(r.pct)}</td><td>${r.pct===null?"":`<div class="track"><div class="fill" style="width:${r.pct.toFixed(1)}%"></div></div>`}</td></tr>`).join("");
     return shell("CoverWhy · Coverage Report",
-      `<h1>CoverWhy · Coverage Report</h1><section><div class="kpis">`+
+      `<h1>CoverWhy · Coverage Report</h1><section>${singleWarn}<div class="kpis">`+
       `<div class="kpi"><small>Total</small><strong>${countText(...report.total)}%</strong></div>`+
       `<div class="kpi"><small>${esc(unit)}</small><strong>${cov}/${tot}</strong></div>`+
       (hasExcl?`<div class="kpi"><small>Excluded</small><strong>${report.excluded_total}</strong></div>`:"")+
       `<div class="kpi"><small>Packages</small><strong>${report.packages.length}</strong></div>`+
       `<div class="kpi"><small>Files</small><strong>${report.files.length}</strong></div></div>`+
       branchNote+
+      `<p class="verdict">Limits: ${esc(singleLimits)}</p>`+
       `<h2>By package</h2><div class="wrap"><table><thead><tr><th>Package</th><th>${esc(unit)}</th>${exclTh}<th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.packages,"package")}</tbody></table></div>`+
       `<h2>By file</h2><div class="wrap"><table><thead><tr><th>File</th><th>${esc(unit)}</th>${exclTh}<th>Coverage</th><th>Bar</th></tr></thead><tbody>${makeRows(report.files,"file")}</tbody></table></div></section>`
     );
@@ -1552,7 +1726,7 @@ footer{margin:20px 0;font-size:12px;color:#41635f}
   const [x,n]=report.before,[y,m]=report.after;
   const cls=TONES[d.severity];
   return shell("CoverWhy · Coverage Diff",
-    `<h1>CoverWhy · Coverage Diff</h1><section><div class="${d.severity==="caution"?"notice":"verdict"}"><p><strong>${esc(SEVERITY_LABELS[d.severity])}</strong></p><p><strong>${esc(d.headline)}</strong></p>`+
+    `<h1>CoverWhy · Coverage Diff</h1><section><div class="${d.severity==="caution"?"notice":"verdict"}"><p><strong>${esc(SEVERITY_LABELS[d.severity])}</strong></p><p><strong>${esc(visibleCoverageHeadline(d.headline,report.branch_data_ignored))}</strong></p>`+
     `<ul>${d.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`+
     (d.checks.length?`<p>Next checks:</p><ul>${d.checks.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:"")+
     `<p>Limits: ${esc(d.limits)}</p></div><div class="kpis">`+
@@ -1589,6 +1763,141 @@ function downloadBlob(content,filename,type){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
+// Counts use every validated record; only a bounded prefix of each
+// category is retained for display. Do not align numbers across revisions.
+function evidenceNumbers(parent,label,numbers,count){
+  const shown=numbers.slice().sort((a,b)=>a-b);
+  const note=count>shown.length?" (showing "+shown.length+" of "+count+" recorded lines)":"";
+  add(parent,"p",label+" ("+count+")"+note+": "+(shown.length?shown.join(", "):"none"),"evidence-numbers");
+}
+// One report side and one explicitly chosen local file. Coverage reports do
+// not authenticate the checkout; a basename check is only a typo guard.
+function addSourceOverlay(card,side,name,raw,input){
+  const box=add(card,"details","","source-overlay");
+  add(box,"summary","Preview line coverage on local source");
+  add(box,"p","Choose "+name+" from this report’s exact revision. Only the filename is checked, not the directory or revision. No source is uploaded or exported.","meta");
+  const label=add(box,"label","Choose local source file"),picker=add(label,"input");
+  picker.type="file";
+  const status=add(box,"p","","source-status");
+  status.setAttribute("role","status");
+  const content=add(box,"div");
+  const byteLimit=512*1024,lineLimit=20000,pageSize=40;
+  let version=0;
+  picker.onchange=async()=>{
+    const token=++version,file=picker.files[0];
+    content.replaceChildren();status.textContent="";
+    if(!file)return;
+    try{
+      if(file.name!==name.split(/[\\/]/).pop())throw Error("Filename does not match the report. Choose the file named "+name.split(/[\\/]/).pop()+".");
+      if(file.size>byteLimit)throw Error("Source preview limit: 512 KiB per file.");
+      const buffer=await file.arrayBuffer();
+      if(token!==version||!box.isConnected)return;
+      let text;
+      try{text=new TextDecoder("utf-8",{fatal:true}).decode(buffer);}
+      catch(e){throw Error("Choose a UTF-8 source file.");}
+      if(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text))throw Error("Choose a text source file, not binary data.");
+      const lines=text.split(/\r\n|\n|\r/);
+      if(lines.at(-1)==="")lines.pop(); // A terminating newline does not create another source line.
+      if(lines.length>lineLimit)throw Error("Source preview limit: 20,000 lines per file.");
+      if(!lines.length)throw Error("The selected source file has no lines.");
+      const marks=new Uint8Array(lines.length+1);
+      function mark(n,state){
+        if(n>lines.length)throw Error("Report line "+n+" is beyond the end of this file. Check the path and revision; no overlay shown.");
+        marks[n]=state;
+      }
+      const [covered,total]=side.files.get(name),excluded=side.excluded.get(name)||0;
+      if(raw.covered.length===covered&&raw.missed.length===total-covered&&(raw.excluded?.length||0)===excluded){
+        for(const [i,nums] of [raw.covered,raw.missed,raw.excluded||[]].entries())for(const n of nums)mark(n,i+1);
+      }else{
+        // The drilldown retains only a small prefix. Replay the validated
+        // parser on the same report bytes, capturing just the selected path.
+        if(!input)throw Error("The original report is required for a complete source preview.");
+        parseBytes(input.bytes,side.format,input.name,{path:raw.path,mark});
+      }
+      add(content,"p","Revision unverified. Labels come from this report only. “No record” means unknown, not missed; branch outcomes are not shown.","meta");
+      const nav=add(content,"div","","source-nav");
+      const btn=caption=>{const b=add(nav,"button",caption);b.type="button";return b;};
+      const back=btn("Previous lines"),next=btn("Next lines"),miss=btn("Next missed line"),remove=btn("Remove source");
+      const log=add(content,"ol","","source-log");
+      log.setAttribute("aria-label","Source lines and recorded coverage");
+      let start=1,selectedMiss=0;
+      function draw(){
+        const end=Math.min(lines.length,start+pageSize-1);
+        log.replaceChildren();log.start=start;
+        status.textContent="Lines "+start+"–"+end+" of "+lines.length+(selectedMiss?". Selected missed line "+selectedMiss+".":".");
+        for(let n=start;n<=end;n++){
+          const kind=["unknown","covered","missed","excluded"][marks[n]],li=add(log,"li","","source-"+kind);
+          const caption=["No record","Covered","Missed","Excluded"][marks[n]];
+          add(li,"small",n+" · "+caption+(n===selectedMiss?" · selected":""));
+          // HTML never runs. Reveal bidi controls rather than letting a
+          // source file visually reorder code or a coverage label.
+          const display=lines[n-1].replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,c=>"\\u{"+c.codePointAt(0).toString(16)+"}");
+          add(li,"code",display||" ");
+        }
+        back.disabled=start===1;next.disabled=end===lines.length;miss.disabled=!marks.includes(2);
+      }
+      back.onclick=()=>{start=Math.max(1,start-pageSize);selectedMiss=0;draw();};
+      next.onclick=()=>{start+=pageSize;selectedMiss=0;draw();};
+      miss.onclick=()=>{
+        const from=selectedMiss||start-1;
+        selectedMiss=marks.indexOf(2,from+1);if(selectedMiss<0)selectedMiss=marks.indexOf(2,1);
+        start=1+pageSize*Math.floor((selectedMiss-1)/pageSize);draw();
+      };
+      remove.onclick=()=>{version++;picker.value="";content.replaceChildren();status.textContent="Source removed.";picker.focus();};
+      draw();
+    }catch(e){
+      if(token!==version||!box.isConnected)return;
+      picker.value="";content.replaceChildren();status.textContent=e.message||"Could not read the selected source.";
+    }
+  };
+}
+function renderFileEvidenceSide(parent,label,side,name,unit,input){
+  const card=add(parent,"div","","evidence-side");
+  add(card,"h3",label);
+  if(!side.files.has(name)){
+    add(card,"p","Not present in this report. This is not measured zero coverage.","notice");
+    return;
+  }
+  const [covered,measured]=side.files.get(name);
+  add(card,"p",covered+" covered / "+measured+" measured "+unit+(measured?" ("+countText(covered,measured)+"%)":" (not measurable)"));
+  add(card,"p",(measured-covered)+" measured but not covered.");
+  const raw=side.lines.get(name);
+  if(side.format==="coverage-py"){
+    if(raw&&raw.excluded===null)add(card,"p","Excluded line list was not supplied.");
+    else add(card,"p",(side.excluded.get(name)||0)+" reported excluded lines (where supplied).");
+  }
+  if(side.incomplete.has(name))add(card,"p","Input marked incomplete for this file. These are recorded counts only; do not treat them as complete coverage.","notice");
+  else if(side.hasNotes)add(card,"p","This report has parser notes. Check the notices above before using its evidence.","meta");
+  if(!raw){
+    const reason=side.format==="go"?"Go coverprofile reports statement blocks, not one status per source line."
+      :side.format==="coverage-py"?"This report version has potentially ambiguous line identities."
+      :side.format==="cobertura"?"Cobertura filename/class/root attribution can be ambiguous; inspect the native report for individual lines."
+      :"No individual line records are available.";
+    add(card,"p",reason,"meta");
+    return;
+  }
+  evidenceNumbers(card,"Covered line numbers",raw.covered,covered);
+  evidenceNumbers(card,"Missed line numbers",raw.missed,measured-covered);
+  if(raw.excluded)evidenceNumbers(card,"Excluded line numbers",raw.excluded,side.excluded.get(name)||0);
+  if(raw.conflictingVersions)add(card,"p","No source overlay: this file has conflicting LCOV source versions.","meta");
+  else if(side.incomplete.has(name)||side.uncertainNotes)add(card,"p","No source overlay: this report has incomplete or conflicting evidence.","meta");
+  else addSourceOverlay(card,side,name,raw,input);
+}
+function addFileEvidence(row,report,item){
+  const evidence=reportFileEvidence.get(report);
+  if(!evidence)return;
+  const detail=add(row,"details","","file-evidence");
+  const summary=add(detail,"summary","Inspect recorded evidence");
+  summary.setAttribute("aria-label","Inspect recorded evidence for "+item.file);
+  const body=add(detail,"div");
+  detail.addEventListener("toggle",()=>{
+    if(!detail.open||body.hasChildNodes())return;
+    add(body,"p","Report-relative counts and line numbers only. No source diff or line identity mapping between revisions; branch outcomes are not shown.","meta");
+    const sides=add(body,"div","","evidence-sides"), unit=report.unit||"statements";
+    if(evidence.before)renderFileEvidenceSide(sides,"Previous report",evidence.before,item.file,unit,state.rawBase);
+    renderFileEvidenceSide(sides,evidence.before?"Current report":"Selected report",evidence.after,item.file,unit,evidence.before?state.rawHead:(state.rawHead||state.rawBase));
+  });
+}
 function renderList(){
   const r=state.lastReport;
   if(!r)return;
@@ -1603,11 +1912,19 @@ function renderList(){
   $("view-pkg").setAttribute("aria-pressed",String(isPkg));
   $("lbl-scope").hidden=isSingle;
   $("lbl-reg").hidden=isSingle;
+  $("lbl-all").hidden=isSingle||isPkg||!reportFileEvidence.has(r);
   const q=$("search").value.trim().toLowerCase();
   const scopeOnly=!isSingle&&$("f-scope").checked;
   const regOnly=!isSingle&&$("f-reg").checked;
   const key=isPkg?"package":"file";
-  const source=isPkg?(r.packages||[]):r.files;
+  const evidence=reportFileEvidence.get(r);
+  const showAll=!isSingle&&!isPkg&&$("f-all").checked&&evidence;
+  let source=isPkg?(r.packages||[]):r.files;
+  if(showAll){
+    const [x,n]=r.before,[,m]=r.after;
+    source=diffEntries(evidence.before.files,evidence.after.files,x,n,m,"file",
+      hasExcl?evidence.before.excluded:null,hasExcl?evidence.after.excluded:null,true);
+  }
   $("list-heading").textContent=isSingle?(isPkg?"Coverage by package":"Coverage by file"):(isPkg?"Impact by package":"Impact by file");
   const filtered=source.filter(item=>{
     if(q&&!item[key].toLowerCase().includes(q))return false;
@@ -1616,7 +1933,8 @@ function renderList(){
     return true;
   });
   if(!filtered.length){
-    add(list,"p",source.length?"No entries match the current filters.":"No changes in totals.","meta");
+    add(list,"p",source.length?"No entries match the current filters.":!isSingle&&!isPkg&&evidence?
+      "No changes in totals. Include unchanged counts to inspect recorded file evidence.":"No changes in totals.","meta");
     return;
   }
   const max=isSingle?100:(maxImpact(filtered)||1);
@@ -1633,10 +1951,12 @@ function renderList(){
     }else{
       const eb=item.excluded_before||0, eh=item.excluded_after||0;
       const exclTxt=hasExcl&&(eb||eh)?(" · excl "+eb+" → "+eh):"";
-      add(row,"div",item.scope+" · "+item.before.join("/")+" → "+item.after.join("/")+exclTxt+" · "+pp(item.impact_pp),"meta");
+      const same=item.scope==="both"&&item.before[0]===item.after[0]&&item.before[1]===item.after[1]&&eb===eh;
+      add(row,"div",(same?"same counts (line identity unknown)":item.scope)+" · "+item.before.join("/")+" → "+item.after.join("/")+exclTxt+" · "+pp(item.impact_pp),"meta");
       const bar=add(add(row,"div","","track"),"div","","fill"+barTone(r.mode==="single"?"neutral":state.severity,item.impact_pp));
       bar.style.width=100*Math.abs(item.impact_pp)/max+"%";
     }
+    if(!isPkg)addFileEvidence(row,r,item);
   }
   if(filtered.length>100)add(list,"p","Showing 100 entries. Download JSON or HTML for the full report.","meta");
 }
@@ -1659,19 +1979,33 @@ function renderReport(r,label){
   };
   $("bars").replaceChildren();
   $("branch-notice").hidden=!r.branch_data_ignored;
-  $("notes").textContent=(r.notes||[]).map(t=>"Note: "+pageNote(t)).join(" ");
-  $("notes").hidden=!(r.notes||[]).length;
+  const pageNotes=(r.notes||[]).map(t=>"Note: "+pageNote(t));
+  if(identicalSelectedReports.has(r))pageNotes.push("Note: "+IDENTICAL_REPORT_NOTE);
+  $("notes").textContent=pageNotes.join(" ");
+  $("notes").hidden=!pageNotes.length;
+  const incLines=incompleteNoteLines(r);
+  $("incomplete-notes").textContent=incLines.join(" ");
+  $("incomplete-notes").hidden=!incLines.length;
   const v=$("verdict");
   let d;
   if(isSingle){
-    d={code:"single",severity:"neutral",headline:countText(...r.total)+"% of measured "+(r.unit||"statements")+" are covered. Add a second report to see why coverage changed.",
-      facts:["Covered "+(r.unit||"statements")+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
+    const unitName=r.unit||"statements";
+    if(coverageEvidenceUncertain(r)){
+      d={code:"single",severity:"caution",headline:COVERAGE_EVIDENCE_WARNING,
+        facts:["Observed coverage: "+countText(...r.total)+"% ("+r.total[0]+" of "+r.total[1]+" "+unitName+")."],
+        checks:["Regenerate a complete coverage report before relying on the observed counts."],
+        limits:"One report cannot show a change. Incomplete or inconsistent evidence means the observed counts may be unreliable."};
+    }else{
+      d={code:"single",severity:"neutral",headline:countText(...r.total)+"% of measured "+unitName+" are covered. Add a second report to see why coverage changed.",
+        facts:["Covered "+unitName+": "+r.total[0]+" of "+r.total[1]+"."],checks:[],limits:"One report cannot show a change."};
+    }
   }else d=diagnose(r);
   state.severity=d.severity;
   const box=$("diagnosis");
   box.dataset.code=d.code;box.dataset.severity=d.severity;
-  $("severity").textContent=isSingle?"Single report":SEVERITY_LABELS[d.severity];
-  $("headline").textContent=d.headline;
+  $("severity").textContent=isSingle?(d.severity==="caution"?"Single report · "+SEVERITY_LABELS.caution:"Single report"):SEVERITY_LABELS[d.severity];
+  const headline=visibleCoverageHeadline(d.headline,r.branch_data_ignored);
+  $("headline").textContent=headline;
   for(const [id,items] of [["facts",d.facts],["checks",d.checks]]){
     $(id).replaceChildren();
     // The page calls the two reports previous and current; the CLI calls them base and head.
@@ -1680,7 +2014,7 @@ function renderReport(r,label){
   $("next-step").textContent=nextStep(r,d);
   $("limits").textContent=d.limits;
   // A slow file may finish after the reader has gone to another view.
-  if(!$("coverage-view").hidden)$("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+d.headline;
+  if(!$("coverage-view").hidden)$("sr-status").textContent=(isSingle?"":SEVERITY_LABELS[d.severity]+". ")+headline;
   if(isSingle){
     v.hidden=true;
     makeKpi("Total",countText(...r.total)+"%");
@@ -1793,6 +2127,7 @@ function demoScenario(mode,opts){
 
 function recompute(){
   $("report").hidden=true;
+  $("list").replaceChildren();
   $("jump-to-result").hidden=true;
   // Read controls can change before the current files have loaded or after a read error.
   if(state.mode==="reading"||state.mode==="read-error")return;
@@ -1813,13 +2148,16 @@ function recompute(){
     const load=(side,raw)=>{
       try{return parseBytes(raw.bytes,fmt,raw.name);}
       catch(e){
-        const guidance=e.uiHint||e.message+" Check that this is the original coverage report. See “How to make a report” below.";
+        const guidance=e.uiHint||endSentence(e.message)+" Check that this is the original coverage report. See “How to make a report” below.";
         throw Error(side+" report: "+guidance);
       }
     };
     const base=state.rawBase,head=state.rawHead;
     if(base!==null&&head!==null){
-      renderReport(compareProfiles(load("Previous",base),load("Current",head),opts),"YOUR REPORTS");
+      const report=compareProfiles(load("Previous",base),load("Current",head),opts);
+      if(base.bytes.length===head.bytes.length&&base.bytes.every((value,index)=>value===head.bytes[index]))
+        identicalSelectedReports.add(report);
+      renderReport(report,"YOUR REPORTS");
     }else if(head!==null||base!==null){
       renderReport(inspectProfileData(head!==null?load("Current",head):load("Previous",base),opts),"SINGLE PROFILE");
     }else{
@@ -1862,6 +2200,7 @@ async function handleFiles(){
     recompute();return;
   }
   state.mode="reading";state.rawBase=null;state.rawHead=null;state.lastReport=null;
+  $("list").replaceChildren();
   setActiveDemo(null);
   $("err").textContent="Reading reports…";
   $("report").hidden=true;$("jump-to-result").hidden=true;
@@ -1885,6 +2224,7 @@ function wireDrop(zoneId,inputId){
     e.preventDefault();zone.classList.remove("over");
     if(isFolderDrop(e)){
       revision++;state.mode="read-error";state.lastReport=null;picked[inputId]=null;setActiveDemo(null);input.value="";
+      $("list").replaceChildren();
       $(inputId+"-hint").textContent=HINT;$("report").hidden=true;$("jump-to-result").hidden=true;$("sr-status").textContent="";
       $("err").textContent=(inputId==="base"?"Previous":"Current")+" report: "+FOLDER_DROP;
       return;
@@ -1925,7 +2265,7 @@ $("format").onchange=recompute;
 $("norm").onchange=recompute;
 $("exclude").oninput=recompute;
 $("search").oninput=renderList;
-$("f-scope").onchange=$("f-reg").onchange=renderList;
+$("f-scope").onchange=$("f-reg").onchange=$("f-all").onchange=renderList;
 function showResult(){
   $("headline").focus({preventScroll:true});
   $("report").scrollIntoView();
@@ -1942,8 +2282,9 @@ $("clear").onclick=()=>{
   picked.base=picked.head=null;
   $("exclude").value=$("search").value="";
   $("format").value="auto";
-  $("norm").checked=$("f-scope").checked=$("f-reg").checked=false;
+  $("norm").checked=$("f-scope").checked=$("f-reg").checked=$("f-all").checked=false;
   state.mode="empty";state.rawBase=null;state.rawHead=null;state.lastReport=null;
+  $("list").replaceChildren();
   setActiveDemo(null);
   $("base-hint").textContent=HINT;
   $("head-hint").textContent=HINT;
@@ -2292,8 +2633,9 @@ function collector(run){
   const stack=[];
   let elements=0,top=null;
   const nameOf=value=>{
-    if(value.search(T_CONTROL)>=0)value=value.replace(T_CONTROL,c=>({"\n":"\\n","\t":"\\t","\r":"\\r"})[c]||"\\x"+c.charCodeAt(0).toString(16).padStart(2,"0"));
-    return cpLength(value)>T_LIMITS.identity?[cpHead(value,T_LIMITS.identity),false]:[value,true];
+    const escaped=value.search(T_CONTROL)>=0;
+    if(escaped)value=value.replace(T_CONTROL,c=>({"\n":"\\n","\t":"\\t","\r":"\\r"})[c]||"\\x"+c.charCodeAt(0).toString(16).padStart(2,"0"));
+    return cpLength(value)>T_LIMITS.identity?[cpHead(value,T_LIMITS.identity),false,escaped]:[value,true,escaped];
   };
   const countOf=(attrs,name)=>{
     if(!attrs.has(name))return null;
@@ -2302,7 +2644,7 @@ function collector(run){
     return null;
   };
   const make=(kind,suites=[],more={})=>({kind,suites,tests:null,failing:null,recorded:0,recordedFailing:0,outcomeTotals:[null,null,null],recordedOutcomes:[0,0,0],belowTests:0,belowFailing:0,belowKnown:false,
-    attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
+    suiteWhole:true,suiteEscaped:false,attrs:new Map(),outcomes:[],flaky:false,retried:false,odd:false,first:null,text:null,room:0,role:"",...more});
   const reading=(role,attrs)=>make("text",[],{role,text:[],room:T_LIMITS.text,
     first:role==="suite_error"?[attrs.get("type")||"",cpHead(attrs.get("message")||"",T_LIMITS.text)]:null});
   function stated(attrs,outcomes){
@@ -2317,8 +2659,8 @@ function collector(run){
   }
   function addCase(node){
     const attrs=node.attrs;
-    let [name,whole]=nameOf(attrs.get("name")||"");
-    const [classname,wholeClass]=nameOf(attrs.get("classname")||""),[file,wholeFile]=nameOf(attrs.get("file")||"");
+    let [name,whole,escaped]=nameOf(attrs.get("name")||"");
+    const [classname,wholeClass,escapedClass]=nameOf(attrs.get("classname")||""),[file,wholeFile,escapedFile]=nameOf(attrs.get("file")||"");
     // ParaTest preserves the PHPUnit class suite under one anonymous outer suite.
     // Keep that frame in the identity; do not guess missing or duplicate names.
     const phpClass=attrs.get("class")||"",rawFile=attrs.get("file")||"";
@@ -2328,7 +2670,9 @@ function collector(run){
       !/[\x00-\x1f\x7f-\x9f]/.test(phpClass)&&!/[\x00-\x1f\x7f-\x9f]/.test(rawFile)&&rawFile.toLowerCase().endsWith(".php")&&file.toLowerCase().endsWith(".php")&&/^[0-9]{1,10}(?![\s\S])/.test(attrs.get("assertions")||"");
     let identifiable=Boolean(pyStrip(classname)||pyStrip(file))&&(phpWrapper||node.suites.every(([,s,p])=>pyStrip(s)||pyStrip(p)));
     if(!pyStrip(name)){problem(run,"unnamed");name="(unnamed test)";identifiable=false;}
-    if(!(whole&&wholeClass&&wholeFile)){problem(run,"long_name");identifiable=false;}
+    if(!(whole&&wholeClass&&wholeFile&&node.suiteWhole)){problem(run,"long_name");identifiable=false;}
+    // Escaped physical controls and their literal backslash spelling can share a display string.
+    if(escaped||escapedClass||escapedFile||node.suiteEscaped){problem(run,"escaped_name");identifiable=false;}
     run.identityChars+=cpLength(name)+cpLength(classname)+cpLength(file)+node.suites.reduce((n,[,s,p])=>n+cpLength(s)+cpLength(p),0);
     if(run.identityChars>T_LIMITS.identityTotal)throw new ReportError("the test names in the report are too long in total");
     let duration=null;
@@ -2368,10 +2712,11 @@ function collector(run){
       if(parent&&parent.kind==="text"){stack.push(make("text"));return;}
       if(suite){
         let suites=parent?parent.suites:[];
-        const [name]=nameOf(attrs.get("name")||""),[pack]=nameOf(attrs.get("package")||"");
+        const [name,wholeName,escapedName]=nameOf(attrs.get("name")||""),[pack,wholePack,escapedPack]=nameOf(attrs.get("package")||"");
         if(local==="testsuite"||name||pack)suites=[...suites,[local,name,pack]];
         const failures=countOf(attrs,"failures"),errors=countOf(attrs,"errors"),skipped=countOf(attrs,"skipped");
-        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0),outcomeTotals:[failures,errors,skipped]});
+        const node=make("suite",suites,{tests:countOf(attrs,"tests"),failing:failures===null&&errors===null?null:(failures||0)+(errors||0),outcomeTotals:[failures,errors,skipped],
+          suiteWhole:wholeName&&wholePack&&(!parent||parent.suiteWhole),suiteEscaped:escapedName||escapedPack||Boolean(parent&&parent.suiteEscaped)});
         if(!parent)top=node;
         stack.push(node);
         return;
@@ -2379,7 +2724,7 @@ function collector(run){
       if(local==="testcase"){
         if(parent.kind==="case")problem(run,"nested_test");
         if(run.cases.length>=T_LIMITS.cases)throw new ReportError("the report has more than "+T_LIMITS.cases+" tests");
-        stack.push(make("case",parent.suites,{attrs}));
+        stack.push(make("case",parent.suites,{attrs,suiteWhole:parent.suiteWhole,suiteEscaped:parent.suiteEscaped}));
         return;
       }
       if(parent.kind==="case"&&(local==="failure"||local==="error"||local==="skipped")){
@@ -2403,7 +2748,7 @@ function collector(run){
         stack.push(make("text"));return;
       }
       problem(run,"unknown_element");
-      stack.push(make("other",parent.suites));
+      stack.push(make("other",parent.suites,{suiteWhole:parent.suiteWhole,suiteEscaped:parent.suiteEscaped}));
     },
     end(){
       const node=stack.pop(),parent=stack[stack.length-1];
@@ -2567,7 +2912,8 @@ const byCount=map=>[...map].sort((a,b)=>b[1]-a[1]);
 const PROBLEM_TEXT=[
   ["suite_error",n=>(n===1?"1 error is":n+" errors are")+" reported for a whole suite, not for a test"],
   ["unnamed",n=>(n===1?"1 test has":n+" tests have")+" no name"],
-  ["long_name",n=>(n===1?"1 test name is":n+" test names are")+" longer than the limit and shortened"],
+  ["long_name",n=>(n===1?"1 test has":n+" tests have")+" a name or suite identity longer than the limit; shortened for display and not matched"],
+  ["escaped_name",n=>(n===1?"1 test has":n+" tests have")+" control characters in an identity; escaped for display and not matched"],
   ["bad_time",n=>(n===1?"1 test has":n+" tests have")+" a time that is not a number; those times are left out"],
   ["odd_status",n=>(n===1?"1 test has":n+" tests have")+" a status this tool does not know; counted as unknown, not as passed"],
   ["mixed_outcome",n=>(n===1?"1 test has":n+" tests have")+" conflicting outcome evidence; counted as unknown"],
@@ -2835,6 +3181,7 @@ function compareRuns(older,newer){
   const vanished=byCount(tally(older.cases.map(c=>groupOf(c.key)))).filter(([name])=>!placesAfter.has(name))
     .map(([name,tests])=>({name,tests}));
   const n=Object.fromEntries(Object.entries(lists).map(([k,rows])=>[k,rows.length]));
+  const addedUnknown=lists.added.filter(row=>row.status==="unknown").length;
   const smaller=Math.min(left.size,right.size),unreliable=!matched||2*matched<smaller;
   const failingBefore=beforeCounts.failed+beforeCounts.errors,failingAfter=afterCounts.failed+afterCounts.errors;
   const ranBefore=beforeCounts.passed+failingBefore,ranAfter=afterCounts.passed+failingAfter;
@@ -2871,6 +3218,7 @@ function compareRuns(older,newer){
     if(ambiguousChanged)say.push(tN(ambiguousChanged,"test name")+" used more than once, or incomplete, "+(ambiguousChanged===1?"has":"have")+" other results than before.");
     const unclear=n.unknown-unknownFailing;
     if(unclear)say.push(tN(unclear,"test")+" "+(unclear===1?"has":"have")+" an unknown outcome in at least one of the runs.");
+    if(addedUnknown)say.push(tN(addedUnknown,"newly listed test")+" "+(addedUnknown===1?"has":"have")+" an unknown outcome.");
     if(n.no_longer_skipped)say.push(tN(n.no_longer_skipped,"test")+" "+isAre(n.no_longer_skipped)+" no longer skipped.");
     if(n.fixed&&!n.newly_failing)say.push(tN(n.fixed,"test")+" "+(n.fixed===1?"was":"were")+" fixed.");
     if(n.message_changed)say.push(tN(n.message_changed,"test")+" still "+(n.message_changed===1?"fails":"fail")+", but with different error text.");
@@ -2888,7 +3236,7 @@ function compareRuns(older,newer){
   if(noted(["missing_tests","missing_failures"]))say.push("A report's own totals are higher than its list of tests.");
   if(noted(["suite_error","crash_output"]))say.push("A report contains an error or a crash outside its tests.");
   const status=n.newly_failing||addedFailing||ambiguousWorse||unknownFailing?"worse":
-    outcomeUncertain||unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||kindChanges||!afterCounts.tests||!beforeCounts.tests||
+    outcomeUncertain||unreliable||n.missing||n.newly_skipped||n.ambiguous||n.unknown||same||ranAfter<ranBefore||n.message_changed||kindChanges||addedUnknown||!afterCounts.tests||!beforeCounts.tests||
       noted(INTEGRITY_CONCERNS)?"caution":n.fixed?"better":"same";
   const steps=[];
   if(unreliable)steps.push("Make both runs with the same test tool, settings and folder names, so that tests keep their names.");
@@ -2901,7 +3249,7 @@ function compareRuns(older,newer){
   if(n.newly_skipped)steps.push("Check that the newly skipped tests are skipped on purpose.");
   if(n.ambiguous)steps.push("Compare tests that share a name by hand; they cannot be matched one to one.");
   if(outcomeUncertain)steps.push(OUTCOME_CHECK);
-  if(n.unknown)steps.push("Check tests with an unknown outcome in the log; retried tests are listed this way.");
+  if(n.unknown||addedUnknown)steps.push("Check tests with an unknown outcome in the log; retried tests are listed this way.");
   const {missing,added,ambiguous,...outcomes}=lists;
   return {schema:"coverwhy.tests.compare",schema_version:1,status,headline:say.join(" "),before:beforeCounts,after:afterCounts,
     ran_before:ranBefore,ran_after:ranAfter,matched,matching_reliable:!unreliable,counts:n,added_failing:addedFailing,failing_after_unknown:unknownFailing,ambiguous_more_failing:ambiguousWorse,
@@ -3030,6 +3378,9 @@ function kindOf(bytes){
   return "other";
 }
 const plain=value=>value===0?"0":String(value);
+const combinedCoverageMeta=new WeakMap();
+const combinedBranchesIgnored=new WeakSet();
+const combinedCoverageExtra=r=>combinedCoverageMeta.get(r)||[];
 function analyzeTests(mode,data){
   const run=slot=>{
     try{return readRun(data[slot]);}
@@ -3055,7 +3406,16 @@ function analyzeTests(mode,data){
     try{coverage=compareProfiles(load("cold"),load("cnew"),{});}
     catch(e){throw e instanceof ReportError?e:new ReportError("Coverage reports: "+e.message);}
   }
-  return combineChanges(coverage,tests);
+  const combined=combineChanges(coverage,tests);
+  if(coverage){
+    const extra=incompleteNoteLines(coverage).map(t=>t.replace(" (previous report): "," (older report): ").replace(" (current report): "," (newer report): "));
+    if(coverage.branch_data_ignored){
+      combinedBranchesIgnored.add(combined);
+      extra.push("Branch data is present in these coverage reports. CoverWhy v1 measures executable-line coverage only.");
+    }
+    if(extra.length)combinedCoverageMeta.set(combined,extra);
+  }
+  return combined;
 }
 
 const PAGE_ROWS=50;
@@ -3170,7 +3530,7 @@ function drawSections(){
   }else if(r.schema.endsWith("compare"))drawCompare(r,query);
   else{
     if(!query)drawNotes("Possibly related (not proven)",r.related_observations,true);
-    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...coverageNotes(r)],true);
+    if(r.coverage&&!query)drawNotes("Coverage facts",[...coverageFacts(r),...coverageNotes(r),...combinedCoverageExtra(r)],true);
     for(const p of r.priority)if(p.about==="coverage"){
       const items=p.items.filter(i=>hit(query,i));
       countMatches(items);
@@ -3183,6 +3543,7 @@ function drawSections(){
 const RESULT_LABELS={worse:"Worse \u00b7 new failures or lost coverage",caution:"Caution \u00b7 check before you trust this",better:"Better",same:"No change in outcomes",neutral:"No clear change",
   failing:"Failures found",clean:"No failures recorded",partial:"Caution \u00b7 the report may be incomplete"};
 function renderTests(result,label){
+  clearTimeout(searchTimer);
   testState.result=result;testState.query="";
   $("t-search").value="";$("t-err").textContent="";$("t-switch").hidden=true;
   let status=result.status;
@@ -3196,9 +3557,10 @@ function renderTests(result,label){
   const uncertainTotals=status==="partial"&&(result.completeness.status.includes("incomplete")||result.completeness.status==="inconsistent");
   $("t-severity").textContent=status==="partial"&&!uncertainTotals?"Caution \u00b7 no test is known to have passed":RESULT_LABELS[status];
   if(status==="partial"&&result.counts.passed&&!uncertainTotals)$("t-severity").textContent="Caution \u00b7 some outcomes are unknown";
-  $("t-headline").textContent=result.headline;
-  $("t-headline").classList.toggle("long",result.headline.length>150);
-  $("sr-status").textContent=label+". "+$("t-severity").textContent+". "+result.headline;
+  const headline=visibleCoverageHeadline(result.headline,combinedBranchesIgnored.has(result));
+  $("t-headline").textContent=headline;
+  $("t-headline").classList.toggle("long",headline.length>150);
+  $("sr-status").textContent=label+". "+$("t-severity").textContent+". "+headline;
   $("t-next").replaceChildren();
   const steps=result.next_steps.length?result.next_steps:["Nothing in this result needs action. If you expected a change, check that you chose the right files."];
   for(const step of steps)add($("t-next"),"li",step);
@@ -3206,7 +3568,12 @@ function renderTests(result,label){
   const kpi=(name,value,cls="")=>{const card=add(kpis,"div","","kpi");add(card,"small",name);add(card,"b",value,cls);};
   const change=(a,b)=>a===b?plain(b):a+" \u2192 "+b;
   const counted=result.schema.endsWith("changes")?result.tests:result;
-  if(result.coverage)kpi("Coverage",result.coverage.facts[0].replace(/^Coverage: (.*)\.$/,"$1").replace("->","\u2192"));
+  if(result.coverage){
+    const raw=result.coverage.facts[0];
+    const observed=raw.startsWith("Observed coverage: ");
+    const val=raw.replace(/^(?:Observed c|C)overage: (.*)\.$/,"$1").replace("->","\u2192");
+    kpi(observed?"Observed coverage":"Coverage",val,observed?"warn":"");
+  }
   if(counted&&counted.counts&&!counted.before){
     const c=counted.counts;
     kpi("Tests",plain(c.tests));kpi("Passed",plain(c.passed));kpi("Failed",plain(c.failed+c.errors),c.failed+c.errors?"neg":"");kpi("Skipped",plain(c.skipped));
@@ -3225,7 +3592,7 @@ function renderTests(result,label){
 const coverageFacts=r=>r.coverage.facts.map(f=>f.replace(/^(Files only in the )(base|head) /,(_,a,b)=>a+(b==="base"?"older ":"newer ")));
 // Plain text of what the page shows, with every test.
 function testsText(r){
-  const out=[r.headline,""],names=(title,rows)=>{if(rows.length)out.push(title+": "+rows.length,...rows.map(t=>"  - "+t),"");};
+  const out=[visibleCoverageHeadline(r.headline,combinedBranchesIgnored.has(r)),""],names=(title,rows)=>{if(rows.length)out.push(title+": "+rows.length,...rows.map(t=>"  - "+t),"");};
   const groups=(title,clusters)=>{
     if(!clusters.length)return;
     out.push(title);
@@ -3241,7 +3608,7 @@ function testsText(r){
     names("Slowest tests (one measurement each)",slowLines(r));
   }
   if(r.schema.endsWith("changes")){
-    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...coverageNotes(r)]);
+    if(r.coverage)names("Coverage facts",[...coverageFacts(r),...coverageNotes(r),...combinedCoverageExtra(r)]);
     for(const p of r.priority)if(p.about==="coverage")names(p.text,p.items);
     names("Possibly related (not proven)",r.related_observations);
   }
@@ -3264,7 +3631,9 @@ const FILE_HINT="Drop a file here, or choose one";
 const HELP={one:"JUnit XML is a file that most test runners can write, whatever the language; the commands are at the end of this page. If your tool writes one file per class, choose all of them together.",
   two:"Choose the JUnit XML of a run before the change and a run after it.",
   both:"Choose two test runs, two coverage reports, or all four."};
+let searchTimer=0;
 function clearResult(){
+  clearTimeout(searchTimer);
   testState.result=null;$("t-offer").hidden=true;
   $("t-report").hidden=true;$("t-sections").replaceChildren();$("t-err").textContent="";$("t-switch").hidden=true;$("sr-status").textContent="";
 }
@@ -3322,8 +3691,17 @@ async function runTests(moveFocus=false){
     for(const slot of slots){
       const single=data[slot].length===1?data[slot][0]:null,kind=single?kindOf(single.bytes):"";
       const file=testState.files[slot][0];
+      if(!isCoverageSlot(slot)&&data[slot].length>1&&data[slot].every(item=>kindOf(item.bytes)==="coverage")){
+        offer("Go to “Compare your own reports”",()=>{setMode("coverage");$("yours").focus({preventScroll:true});$("yours").scrollIntoView();});
+        throw new ReportError(slotNames[slot]+": these are coverage reports, not lists of test results. Under “Compare your own reports”, choose the older one as previous and the newer one as current.");
+      }
       if(!isCoverageSlot(slot)&&kind==="coverage"){
-        offer("Open it as a coverage report",()=>openCoverage(file,slot==="old"?"base":"head"));
+        if(mode==="both"){
+          const to=slot==="old"?"cold":"cnew";
+          offer("Use it as the "+slotNames[to].toLowerCase(),()=>{testState.files[to]=testState.files[slot];testState.files[slot]=[];runTests(true);});
+        }else{
+          offer("Open it as a coverage report",()=>openCoverage(file,slot==="old"?"base":"head"));
+        }
         throw new ReportError(slotNames[slot]+": this is a coverage report, not a list of test results.");
       }
       if(isCoverageSlot(slot)&&kind==="tests"){
@@ -3431,9 +3809,9 @@ $("t-swap").onclick=()=>{
 $("t-clear").onclick=()=>{
   testState.revision++;
   for(const slot of ALL_SLOTS){testState.files[slot]=[];$("f-"+slot).value="";}
+  testState.query="";$("t-search").value="";$("t-matches").textContent="";
   clearResult();markExample("");showSlots();
 };
-let searchTimer=0;
 $("t-search").oninput=()=>{
   clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{testState.query=stripSpaces($("t-search").value).toLowerCase();drawSections();},120);

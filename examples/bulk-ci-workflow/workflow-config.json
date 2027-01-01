@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "source_root": ".",
+  "policy_config": "coverwhy.json",
+  "expected_jobs": [
+    {
+      "id": "py-pricing",
+      "language": "python",
+      "format": "lcov",
+      "unit": "lines",
+      "required": true,
+      "status": "unavailable",
+      "report": "artifacts/py-pricing/coverage.info"
+    },
+    {
+      "id": "go-ledger",
+      "language": "go",
+      "format": "go",
+      "unit": "statements",
+      "required": true,
+      "status": "unavailable",
+      "report": "artifacts/go-ledger/coverage.out"
+    },
+    {
+      "id": "node-billing",
+      "language": "javascript",
+      "format": "lcov",
+      "unit": "lines",
+      "required": true,
+      "status": "unavailable",
+      "report": "artifacts/node-billing/coverage.info"
+    },
+    {
+      "id": "native-calc",
+      "language": "c_cpp",
+      "format": "gcov-text",
+      "unit": "physical_lines",
+      "required": true,
+      "status": "unavailable",
+      "report": "artifacts/native-calc/calc.c.gcov"
+    },
+    {
+      "id": "java-tax",
+      "language": "java",
+      "format": "jacoco",
+      "unit": "lines",
+      "required": false,
+      "status": "unavailable",
+      "report": "artifacts/java-tax/jacoco.xml"
+    },
+    {
+      "id": "dotnet-vat",
+      "language": "dotnet",
+      "format": "cobertura",
+      "unit": "lines",
+      "required": false,
+      "status": "unavailable",
+      "report": "artifacts/dotnet-vat/cobertura.xml"
+    }
+  ],
+  "thresholds": {
+    "py_pricing_lines_min": "50",
+    "go_ledger_statements_min": "50",
+    "node_billing_lines_min": "50"
+  },
+  "notes": "Mixed measurement units (lines, statements, physical_lines) are kept separate and never summed. java-tax and dotnet-vat are optional when offline caches are absent."
+}

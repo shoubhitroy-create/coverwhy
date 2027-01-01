@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "name": "w28-mixed-language-monorepo",
+  "expected_jobs": [
+    "py-pricing",
+    "go-ledger",
+    "node-billing",
+    "native-calc"
+  ],
+  "optional_jobs": [
+    "native-calc-cpp",
+    "java-tax"
+  ],
+  "jobs": {
+    "py-pricing": {
+      "language": "python",
+      "service_dir": "services/py-pricing",
+      "format": "coverage-py",
+      "unit": "lines",
+      "selected_aggregate_compatible": true,
+      "sources": ["services/py-pricing/pricing.py"],
+      "configuration_file": "services/py-pricing/coverage-settings.txt",
+      "path_fix": {
+        "from": "pricing.py",
+        "to": "services/py-pricing/pricing.py"
+      }
+    },
+    "go-ledger": {
+      "language": "go",
+      "service_dir": "services/go-ledger",
+      "format": "go",
+      "unit": "statements",
+      "selected_aggregate_compatible": true,
+      "sources": ["services/go-ledger/ledger.go"],
+      "configuration_file": "services/go-ledger/coverage-settings.txt",
+      "path_fix": {
+        "from": "example.org/w28monorepo/goledger/",
+        "to": "services/go-ledger/"
+      }
+    },
+    "node-billing": {
+      "language": "javascript",
+      "service_dir": "services/node-billing",
+      "format": "lcov",
+      "unit": "lines",
+      "selected_aggregate_compatible": true,
+      "sources": ["services/node-billing/billing.js"],
+      "configuration_file": "services/node-billing/coverage-settings.txt"
+    },
+    "native-calc": {
+      "language": "c",
+      "service_dir": "services/native-calc",
+      "format": "gcov-text",
+      "unit": "observed physical source-line rows",
+      "selected_aggregate_compatible": false,
+      "sources": ["services/native-calc/calc.c"]
+    },
+    "native-calc-cpp": {
+      "language": "cpp",
+      "service_dir": "services/native-calc",
+      "format": "gcov-text",
+      "unit": "observed physical source-line rows",
+      "selected_aggregate_compatible": false,
+      "sources": ["services/native-calc/cpp_bonus.cpp"]
+    },
+    "java-tax": {
+      "language": "java",
+      "service_dir": "services/java-tax",
+      "format": "jacoco",
+      "unit": "lines",
+      "selected_aggregate_compatible": false,
+      "sources": ["services/java-tax/src/main/java/tax/TaxCalc.java"]
+    }
+  }
+}

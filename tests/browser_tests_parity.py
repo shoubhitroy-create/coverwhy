@@ -238,6 +238,47 @@ def main():
             evidence = check_two("no exact test identity", old, new)["ok"]
             assert evidence["matched"] == 0 and evidence["matching_reliable"] is False
 
+        # A lossy suite or test name is a display label, never a matching identity.
+        prefix = "X" * 2048
+        def named_suite(name, body, package=""):
+            return f"<testsuite name={quoteattr(name)} package={quoteattr(package)}>{body}</testsuite>"
+
+        def uncertain_identity(label, old, new, note_code):
+            evidence = check_two(label, old.encode(), new.encode())["ok"]
+            assert evidence["counts"]["fixed"] == 0 and evidence["counts"]["newly_failing"] == 0
+            assert evidence["counts"]["ambiguous"] > 0 and evidence["status"] == "caution"
+            assert note_code in [row["code"] for row in evidence["integrity"]]
+
+        for suffix in ("B", ""):
+            uncertain_identity("long suite collision", named_suite(prefix+"A", case("a", "<failure/>")),
+                               named_suite(prefix+suffix, case("a")), "long_name")
+        for wrapper in ("", "<extra>"):
+            close = "</extra>" if wrapper else ""
+            uncertain_identity("long ancestor package", named_suite("outer", wrapper+suite(case("a", "<failure/>"))+close, prefix+"A"),
+                               named_suite("outer", wrapper+suite(case("a"))+close, prefix+"B"), "long_name")
+        for field in ("name", "classname", "file", "suite", "package"):
+            for physical, literal in (("part\nend", r"part\nend"), ("part\tend", r"part\tend")):
+                def with_identity(value, body, field=field):
+                    if field == "suite":
+                        return named_suite(value, case("t", body))
+                    if field == "package":
+                        return named_suite("s", case("t", body), value)
+                    if field == "name":
+                        return suite(case(value, body))
+                    attrs = f"classname={quoteattr(value)}" if field == "classname" else f'classname="c" file={quoteattr(value)}'
+                    return suite(case("t", body, attrs))
+                uncertain_identity("escaped physical control versus literal " + field, with_identity(physical, "<failure/>"),
+                                   with_identity(literal, ""), "escaped_name")
+        for label, name, test_name in (("exact suite limit", prefix, "a"), ("literal backslash", "s", r"part\nend")):
+            same_identity = check_two(label, named_suite(name, case(test_name, "<failure/>" )).encode(),
+                                      named_suite(name, case(test_name)).encode())["ok"]
+            assert same_identity["status"] == "better" and same_identity["counts"]["fixed"] == 1
+        old = suite(case("anchor")+case("old", "<failure/>"))
+        new = suite(case("anchor")+case("old")+case("retry", "<flakyFailure/>"))
+        retry = check_two("recovery alongside newly listed unknown retry", old.encode(), new.encode())["ok"]
+        assert retry["status"] == "caution" and retry["counts"]["fixed"] == 1 and retry["after"]["unknown"] == 1
+        assert "unknown outcome" in retry["headline"]
+
         # Representative PHPUnit/ParaTest reports. The leading anonymous frame
         # stays in the key, while the class suite and case attrs prove identity.
         def php_run(outcome="", *, wrapper="", cls=r"Shop\CartTest", classname="Shop.CartTest",

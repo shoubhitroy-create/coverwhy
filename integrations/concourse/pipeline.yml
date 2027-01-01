@@ -1,0 +1,38 @@
+# Concourse CI pipeline for CoverWhy offline Cobertura XML & JUnit diagnostics.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+# Zero cloud upload tokens required. Uses explicit local baseline input resource.
+#
+# Pinned published package: coverwhy==0.8.0
+#   wheel SHA-256: e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b
+# Offline W16 override: set COVERWHY_REPO_ROOT to the CoverWhy checkout directory.
+
+resources:
+  - name: source
+    type: git
+    source:
+      uri: ((git_repo_uri))
+      branch: ((target_branch))
+
+jobs:
+  - name: test-and-coverwhy
+    plan:
+      - get: source
+        trigger: true
+      - do:
+          - task: run-python-cobertura-tests
+            file: source/integrations/concourse/tasks/run-tests.yml
+        ensure:
+          task: coverwhy-strict-check
+          file: source/integrations/concourse/tasks/coverwhy-check.yml
+          params:
+            CW_PROVIDER: "local"
+            CW_ENGINE: "ci"
+            CW_REPORT_KIND: "both"
+            CW_FORMAT: "cobertura"
+            CW_MODE: "strict"
+            CW_STRICT_SCOPE: "true"
+            CW_NORMALIZE_SEPARATORS: "true"
+            CW_BASELINE_KIND: "explicit-user"
+            CW_MAX_DROP_PP: "0"
+            CW_BRANCH: ((target_branch))
+            CW_EXPECTED_BRANCH: ((target_branch))

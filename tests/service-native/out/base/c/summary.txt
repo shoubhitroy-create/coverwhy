@@ -1,0 +1,8 @@
+File 'c/src/stock.c'
+Lines executed:44.44% of 9
+Branches executed:66.67% of 6
+Taken at least once:50.00% of 6
+No calls
+Creating 'stock.c.gcov'
+
+Lines executed:44.44% of 9

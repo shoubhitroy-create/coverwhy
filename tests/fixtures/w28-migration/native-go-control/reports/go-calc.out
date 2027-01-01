@@ -1,0 +1,7 @@
+mode: count
+example.com/w28migration/calc/calc.go:4.24,6.2 1 1
+example.com/w28migration/calc/calc.go:9.31,10.12 1 2
+example.com/w28migration/calc/calc.go:10.12,12.3 1 1
+example.com/w28migration/calc/calc.go:13.2,13.12 1 1
+example.com/w28migration/calc/calc.go:13.12,15.3 1 0
+example.com/w28migration/calc/calc.go:16.2,16.10 1 1

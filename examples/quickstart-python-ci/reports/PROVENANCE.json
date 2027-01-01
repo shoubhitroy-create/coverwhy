@@ -1,0 +1,129 @@
+{
+  "generator": "examples/quickstart-python-ci/generate_reports.py",
+  "provenance": "native",
+  "scenarios": {
+    "base": {
+      "command": "coverage run -m pytest --junitxml=junit.xml test_pricing.py test_shipping.py",
+      "coverage": {
+        "covered_branches": 30,
+        "covered_lines": 54,
+        "files": [
+          "pricing.py",
+          "shipping.py"
+        ],
+        "num_branches": 40,
+        "num_statements": 67,
+        "percent_covered": 78.5
+      },
+      "description": "Full baseline (pricing.py + shipping.py) with partial shipping tests.",
+      "native_exit_code": 0
+    },
+    "head-improved": {
+      "command": "coverage run -m pytest --junitxml=junit.xml test_pricing.py test_shipping.py",
+      "coverage": {
+        "covered_branches": 40,
+        "covered_lines": 67,
+        "files": [
+          "pricing.py",
+          "shipping.py"
+        ],
+        "num_branches": 40,
+        "num_statements": 67,
+        "percent_covered": 100.0
+      },
+      "description": "Clean improvement: same scope, added shipping tests, higher covered lines and %.",
+      "native_exit_code": 0
+    },
+    "head-regression": {
+      "command": "coverage run -m pytest --junitxml=junit.xml test_pricing.py test_shipping.py",
+      "coverage": {
+        "covered_branches": 40,
+        "covered_lines": 67,
+        "files": [
+          "pricing.py",
+          "shipping.py"
+        ],
+        "num_branches": 40,
+        "num_statements": 67,
+        "percent_covered": 100.0
+      },
+      "description": "Real regression: SAVE10 bug causes pytest failure (exit 1) while coverage % rises above base.",
+      "native_exit_code": 1
+    },
+    "head-scope-drop": {
+      "command": "coverage run --source pricing -m pytest --junitxml=junit.xml test_pricing.py",
+      "coverage": {
+        "covered_branches": 24,
+        "covered_lines": 39,
+        "files": [
+          "pricing.py"
+        ],
+        "num_branches": 24,
+        "num_statements": 39,
+        "percent_covered": 100.0
+      },
+      "description": "Changed-denominator trap: shipping.py omitted from coverage scope so % rises while covered lines fall.",
+      "native_exit_code": 0
+    },
+    "shards-base": {
+      "description": "Two separate CI shards (pricing + shipping).",
+      "shard-pricing": {
+        "command": "coverage run --source pricing -m pytest test_pricing.py",
+        "coverage": {
+          "covered_branches": 24,
+          "covered_lines": 39,
+          "files": [
+            "pricing.py"
+          ],
+          "num_branches": 24,
+          "num_statements": 39,
+          "percent_covered": 100.0
+        },
+        "native_exit_code": 0
+      },
+      "shard-shipping": {
+        "command": "coverage run --source shipping -m pytest test_shipping.py",
+        "coverage": {
+          "covered_branches": 6,
+          "covered_lines": 15,
+          "files": [
+            "shipping.py"
+          ],
+          "num_branches": 16,
+          "num_statements": 28,
+          "percent_covered": 47.73
+        },
+        "native_exit_code": 0
+      }
+    },
+    "shards-missing": {
+      "description": "Missing-shard trap: shard-shipping.json was skipped or failed to upload.",
+      "missing_shards": [
+        "shard-shipping.json"
+      ],
+      "present_shards": [
+        "shard-pricing.json"
+      ]
+    }
+  },
+  "schema_version": 1,
+  "sha256": {
+    "base/coverage.json": "dfd934228c2135e2e7ac8baa6e812de9ae50cd878e0016abbd67e84a804f1d37",
+    "base/junit.xml": "00e315815250ebc729bf16dd4fc01949c02ac141fb8879deb6bafb347496c600",
+    "head-improved/coverage.json": "15e1e1b47309fe83ce3bdb71e3e6aeb0364ab1093726e4f98769c91e29ee434a",
+    "head-improved/junit.xml": "4a9e943d837b3667e6c6a36a74bc45b9fc37019a9a1eef521fdb45a5d829ced4",
+    "head-regression/coverage.json": "26f7be90792dd00ffdf361027ad35f57963e96224b8d0d8fb031a4f463d778e6",
+    "head-regression/junit.xml": "39e9263309a0b3c9a845a7bc868c11635d39a2c85592ab5e97ce160e96b91bc8",
+    "head-scope-drop/coverage.json": "dd9ba64b469bcd382ff714fca45e68411bcbbbee8032d97cc68e1e595edaf043",
+    "head-scope-drop/junit.xml": "523eebcc42e27106e898340856f0d5d2790b22a1722ec82523d4bcfb6ee8b257",
+    "shards-base/shard-pricing.json": "3a0b8fba36b248e7e71dfdfab6f5349fa44296316bfdf89028823f2f4c25c83c",
+    "shards-base/shard-shipping.json": "fdf67b099f37a30b3c2f621855ec2c38319bae123722d0591a11c003532d5017",
+    "shards-missing/shard-pricing.json": "3a0b8fba36b248e7e71dfdfab6f5349fa44296316bfdf89028823f2f4c25c83c"
+  },
+  "toolchain": {
+    "coverage": "Coverage.py, version 7.17.3 with C extension",
+    "platform": "Linux x86_64",
+    "pytest": "pytest 9.2.0",
+    "python": "3.12.3"
+  }
+}

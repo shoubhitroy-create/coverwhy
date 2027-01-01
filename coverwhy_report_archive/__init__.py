@@ -45,7 +45,11 @@ COVERAGE_KEYS = ("covered", "measured", "file_count", "files_with_no_covered_mea
 JUNIT_KEYS = ("records", "executed_records", "aggregate_checks", "suite_count", "retry_marked_records",
               "duplicate_identities", "duplicate_records", "suites_without_tests_count", "summary_mismatches")
 OUTCOMES = ("passed", "failure", "error", "skipped", "unknown")
-REPORT_SUFFIXES = frozenset({".json", ".xml", ".lcov", ".info", ".out", ".cov", ".cobertura", ".junit"})
+REPORT_SUFFIXES = frozenset({".json", ".xml", ".lcov", ".info", ".out", ".cov", ".cobertura", ".junit", ".coverprofile"})
+# Exact ordinary report names also recognized by workspace discovery. An
+# empty or damaged report under one of these names remains an unavailable
+# candidate rather than silently becoming an unrelated archive member.
+REPORT_BASENAMES = frozenset({"coverage", "coverprofile", "coverage.txt", "cover.txt", "lcov"})
 ARCHIVE_SUFFIXES = (
     ".zip", ".jar", ".war", ".ear", ".whl", ".nupkg", ".apk", ".ipa", ".tar", ".gz", ".tgz",
     ".bz2", ".tbz", ".tbz2", ".xz", ".txz", ".7z", ".rar", ".zst", ".lz4",
@@ -165,7 +169,8 @@ def _nested(data: bytes) -> bool:
 
 
 def _candidate(name: str, data: bytes) -> bool:
-    if PurePosixPath(name).suffix.casefold() in REPORT_SUFFIXES:
+    filename = PurePosixPath(name)
+    if filename.suffix.casefold() in REPORT_SUFFIXES or filename.name.casefold() in REPORT_BASENAMES:
         return True
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return True

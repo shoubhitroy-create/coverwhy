@@ -174,6 +174,103 @@ def catalog() -> dict[str, Any]:
             ], "privacy": _PRIVACY}
 
 
+
+# Direct console commands are distinct from the platform's static route table.
+# Keep this reviewed inventory synchronized with the packaging manifest.
+# Metadata registration is evidence of a declaration, not proof of execution.
+DIRECT_COMMANDS = {
+    "coverwhy": ("coverwhy:main", "Compare saved coverage reports", "established_core"),
+    "coverwhy-baseline": ("baseline:main", "Create or verify baseline manifests", "established_core"),
+    "coverwhy-tests": ("testhealth:main", "Diagnose and compare JUnit reports", "established_core"),
+    "coverwhy-platform": ("coverwhy_platform:main", "Explore local workflow routes and guidance", "platform_preview"),
+    "coverwhy-history": ("coverwhy_history:main", "Record and query explicit local history", "candidate_preview"),
+    "coverwhy-gcov": ("coverwhy_gcov:main", "Compare saved GNU gcov reports", "candidate_preview"),
+    "coverwhy-merge-lines": ("coverwhy_multi_report:main", "Merge selected comparable line reports", "candidate_preview"),
+    "coverwhy-diff": ("coverwhy_candidate_diff:main", "Evaluate changed-line evidence", "candidate_preview"),
+    "coverwhy-quality-union": ("coverwhy_quality_union_cli:main", "Review saved quality reports together", "candidate_preview"),
+    "coverwhy-check": ("coverwhy_policy:main", "Evaluate an explicit local coverage policy", "candidate_preview"),
+    "coverwhy-ci": ("coverwhy_ci:main", "Review explicitly supplied local CI evidence", "candidate_preview"),
+    "coverwhy-migrate": ("coverwhy_codecov_migrate:main", "Review supported local coverage configuration migration", "candidate_preview"),
+    "coverwhy-portfolio-coverage": ("coverwhy_portfolio_analytics:main", "Compare selected portfolio coverage endpoints", "candidate_preview"),
+    "coverwhy-portfolio-trend": ("coverwhy_portfolio_trend:main", "Review explicit portfolio checkpoints and gaps", "candidate_preview"),
+    "coverwhy-portfolio-tests": ("coverwhy_test_portfolio:main", "Review ordered per-project test windows", "candidate_preview"),
+    "coverwhy-portfolio-timing": ("coverwhy_test_portfolio_timing:main", "Compare explicit per-project timing windows", "candidate_preview"),
+    "coverwhy-portfolio": ("coverwhy_portfolio_review:main", "Combine separate coverage and test observations", "candidate_preview"),
+    "coverwhy-portfolio-prepare": ("coverwhy_portfolio_prepare:main", "Prepare explicit portfolio manifests locally", "candidate_preview"),
+    "coverwhy-jacoco-groups": ("coverwhy_jacoco_group_aliases:main", "Review native JaCoCo display groups", "candidate_preview"),
+    "coverwhy-pr-check-preview": ("coverwhy_pr_check_preview:main", "Render a local preview of evaluated PR evidence", "candidate_preview"),
+    "coverwhy-pr-local-summary": ("coverwhy_pr_local_summary:main", "Render local PR review Markdown", "candidate_preview"),
+}
+
+_INSTALL_LIMIT = (
+    "Only CoverWhy distribution metadata visible to this interpreter was inspected. "
+    "Registration does not establish launcher availability on PATH, executable behavior, "
+    "matching source identity, native CI/hosted integration, or publication status. "
+    "No listed command target was loaded or executed."
+)
+
+
+def installed_inventory() -> dict[str, Any]:
+    """Read the selected interpreter's distribution declarations without loading targets."""
+    from importlib import metadata
+
+    version = None
+    targets: Optional[dict[str, list[str]]] = None
+    try:
+        distribution = metadata.distribution("coverwhy")
+        version = distribution.version
+        targets = {}
+        for entry in distribution.entry_points:
+            if entry.group == "console_scripts" and entry.name in DIRECT_COMMANDS:
+                targets.setdefault(entry.name, []).append(entry.value)
+    except (metadata.PackageNotFoundError, OSError, ValueError):
+        targets = None
+        version = None
+    commands = []
+    for name, (expected, task, maturity) in DIRECT_COMMANDS.items():
+        if targets is None:
+            state = "metadata_unavailable"
+        else:
+            observed = targets.get(name, [])
+            state = ("registered" if observed == [expected] else
+                     "not_registered" if not observed else
+                     "different_registration" if len(observed) == 1 else "ambiguous_registration")
+        commands.append({"command": name, "task": task, "maturity": maturity, "registration": state,
+                         "help": [name, "--help"] if state == "registered" else None})
+    return {
+        "schema": "coverwhy-installed-command-inventory-v1",
+        "status": "metadata_read" if targets is not None else "metadata_unavailable",
+        "distribution_version": version,
+        "published_release_claim": False,
+        "registered": sum(row["registration"] == "registered" for row in commands),
+        "reviewed": len(commands),
+        "commands": commands,
+        "limitations": _INSTALL_LIMIT,
+    }
+
+
+def _installed(rest: list[str]) -> int:
+    if rest in (["-h"], ["--help"]):
+        return _write("coverwhy-platform installed [--json]\n"
+                      "List reviewed direct console commands registered by local CoverWhy package metadata.\n"
+                      + _INSTALL_LIMIT + "\n")
+    if rest not in ([], ["--json"]):
+        return _error()
+    result = installed_inventory()
+    if rest:
+        rendered = json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False) + "\n"
+    else:
+        rendered = (
+            f"Reviewed direct console commands: {result['registered']}/{result['reviewed']} registered. "
+            f"Metadata: {result['status']}.\n"
+            + "\n".join(f"  {row['command']:<30} {row['registration']:<23} {row['maturity']}: {row['task']}"
+                        for row in result["commands"])
+            + "\n\n" + _INSTALL_LIMIT + "\n"
+            + "Use COMMAND --help when registered, or coverwhy-platform catalog for static workflow routes.\n"
+        )
+    return _write(rendered) or (2 if result["status"] == "metadata_unavailable" else 0)
+
+
 def _write(text: str) -> int:
     # Use the already-tested cross-platform stdout quarantine for the launcher
     # itself. Delegated legacy commands preserve their original semantics.
@@ -200,6 +297,7 @@ def _help() -> str:
     return (
         "CoverWhy local platform preview (not a published release)\n\n"
         "  coverwhy-platform catalog [--json]\n"
+        "  coverwhy-platform installed [--json]\n"
         "  coverwhy-platform demo\n"
         "  coverwhy-platform guide list | show FAMILY WORKFLOW\n"
         "  coverwhy-platform WORKFLOW --help\n\n"
@@ -322,6 +420,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return _write("\n".join(f"{name}: {wf.task}; {wf.input_contract}"
                                     for name, wf in WORKFLOWS.items()) + "\n")
         return _error()
+    if command == "installed":
+        return _installed(rest)
     if command == "demo":
         return _demo() if not rest else _error()
     if command == "guide":

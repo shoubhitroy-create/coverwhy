@@ -1,0 +1,71 @@
+{
+  "schema": "coverwhy-w16-dev-kit-tools-v1",
+  "pinned_environment": {
+    "os": "linux",
+    "python": "3.12.16",
+    "minimum_python_for_kit": "3.9",
+    "coverage_py": "7.17.3",
+    "pytest": "9.2.0",
+    "node": "v22.23.5",
+    "go": "go1.24.3",
+    "javac_observed": "21.0.13.0.3",
+    "dotnet_observed": "10.0.115"
+  },
+  "languages": {
+    "python": {
+      "status": "available_offline",
+      "runner": "pytest + coverage.py (JSON + Cobertura XML + JUnit XML)",
+      "coverage_formats": ["coverage-py", "cobertura"],
+      "test_report_format": "junit",
+      "network_required": false,
+      "notes": "Supports separate pipx venvs for coverage and pytest without installing anything."
+    },
+    "node": {
+      "status": "available_offline",
+      "runner": "node --test --experimental-test-coverage (LCOV + JUnit XML)",
+      "coverage_formats": ["lcov"],
+      "test_report_format": "junit",
+      "network_required": false,
+      "notes": "Uses Node.js v22 built-in test runner and V8 coverage with zero npm packages."
+    },
+    "go": {
+      "status": "available_offline",
+      "runner": "go test -count=1 -coverprofile=... -json",
+      "coverage_formats": ["go"],
+      "test_report_format": "go-test-json",
+      "junit_xml": "unavailable_native_without_third_party",
+      "changed_lines_diff": "unsupported_statement_format_refused",
+      "network_required": false,
+      "notes": "Runs with GOPROXY=off and GOSUMDB=off. Native go test does not emit JUnit XML, and coverwhy --diff rejects statement-level Go coverprofiles (exit 2)."
+    },
+    "java": {
+      "status": "unavailable_offline_coverage_tool",
+      "runner": "openjdk 21 (javac/java present)",
+      "coverage_formats": [],
+      "test_report_format": null,
+      "network_required": true,
+      "reason": "No JaCoCo agent/CLI jars (org.jacoco.agent, org.jacoco.core, org.jacoco.report) or JUnit runtime jars are cached offline; /usr/share/gradle-8.8/lib/plugins/gradle-jacoco-8.8.jar is only the Gradle plugin wrapper.",
+      "notes": "No fabricated coverage or JUnit reports are generated."
+    },
+    "dotnet": {
+      "status": "unavailable_offline_coverage_tool",
+      "runner": "dotnet SDK 10.0.115 / 8.0.134 (present)",
+      "coverage_formats": [],
+      "test_report_format": null,
+      "network_required": true,
+      "reason": "No offline NuGet package cache exists for Microsoft.NET.Test.Sdk, xunit/nunit, or coverlet.collector/coverlet.msbuild (dotnet build --no-restore fails with NETSDK1004).",
+      "notes": "No fabricated coverage or JUnit reports are generated."
+    }
+  },
+  "shell_wrappers": {
+    "posix": {
+      "script": "run_pair.sh",
+      "verified_on_linux": true
+    },
+    "powershell": {
+      "script": "run_pair.ps1",
+      "verified_on_linux": false,
+      "reason": "pwsh is unavailable on this Linux host; validated statically only until executed on Windows/pwsh."
+    }
+  }
+}

@@ -1,0 +1,45 @@
+// Copyable Gradle + JaCoCo + JUnit XML recipe for CoverWhy W28 (format: jacoco).
+// Status: hosted_unverified / unavailable_offline_coverage_tool (requires online Gradle/Maven cache).
+// Do NOT fabricate build/reports/jacoco/test/jacocoTestReport.xml when JaCoCo jars are absent.
+
+plugins {
+    id 'java'
+    id 'jacoco'
+}
+
+group = 'org.example.w28monorepo'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+test {
+    useJUnitPlatform()
+    // JUnit XML emitted under build/test-results/test/TEST-*.xml
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = false
+        // JaCoCo XML emitted at build/reports/jacoco/test/jacocoTestReport.xml
+    }
+}

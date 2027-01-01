@@ -1,0 +1,100 @@
+// Declarative Jenkinsfile candidate for CoverWhy (NOT a published Jenkins Plugin).
+// Pinned wheel: coverwhy==0.8.0 (sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b).
+// Zero cloud upload tokens or write credentials are required.
+pipeline {
+  agent any
+
+  parameters {
+    choice(name: 'REPORT_KIND', choices: ['coverage', 'junit', 'both'], description: 'Report type to compare')
+    string(name: 'BASE_REPORT', defaultValue: 'baseline/coverage.json', description: 'Explicit baseline coverage report path (no silent latest fallback)')
+    string(name: 'HEAD_REPORT', defaultValue: 'reports/head.json', description: 'Candidate coverage report path')
+    string(name: 'JUNIT_BASE', defaultValue: '', description: 'Explicit baseline JUnit XML path or folder')
+    string(name: 'JUNIT_HEAD', defaultValue: '', description: 'Candidate JUnit XML path or folder')
+    choice(name: 'FORMAT', choices: ['auto', 'go', 'coverage-py', 'lcov', 'cobertura', 'jacoco', 'clover'], description: 'Coverage report format')
+    choice(name: 'MODE', choices: ['advisory', 'strict'], description: 'Advisory exits 0 on threshold drop; strict exits 1. Exit 2 always flags missing/invalid input.')
+    booleanParam(name: 'STRICT_SCOPE', defaultValue: false, description: 'Fail coverage check when file lists differ')
+    string(name: 'MIN_COVERAGE', defaultValue: '', description: 'Optional minimum coverage percentage')
+    string(name: 'MAX_DROP_PP', defaultValue: '', description: 'Optional maximum coverage drop (pp)')
+    booleanParam(name: 'FAIL_ON_TEST_REGRESSION', defaultValue: false, description: 'Opt-in strict JUnit regression check')
+    string(name: 'OUT_DIR', defaultValue: 'coverwhy-artifacts', description: 'Output directory for archived diagnostics')
+  }
+
+  environment {
+    CW_PROVIDER = 'jenkins'
+    CW_REPORT_KIND = "${params.REPORT_KIND}"
+    CW_BASE_REPORT = "${params.BASE_REPORT}"
+    CW_HEAD_REPORT = "${params.HEAD_REPORT}"
+    CW_JUNIT_BASE = "${params.JUNIT_BASE}"
+    CW_JUNIT_HEAD = "${params.JUNIT_HEAD}"
+    CW_FORMAT = "${params.FORMAT}"
+    CW_MODE = "${params.MODE}"
+    CW_STRICT_SCOPE = "${params.STRICT_SCOPE}"
+    CW_MIN_COVERAGE = "${params.MIN_COVERAGE}"
+    CW_MAX_DROP_PP = "${params.MAX_DROP_PP}"
+    CW_FAIL_ON_TEST_REGRESSION = "${params.FAIL_ON_TEST_REGRESSION}"
+    CW_OUT_DIR = "${params.OUT_DIR}"
+    CW_BASELINE_REF = "${env.CHANGE_TARGET ?: ''}"
+    NATIVE_EXIT_CODE = '0'
+  }
+
+  stages {
+    stage('Test') {
+      steps {
+        script {
+          // Replace with your real test command. Capture its exit code without masking FAILURE/UNSTABLE.
+          def rc = 0
+          if (isUnix()) {
+            rc = sh(returnStatus: true, script: 'echo "Replace with your test command"')
+          } else {
+            rc = bat(returnStatus: true, script: 'echo Replace with your test command')
+          }
+          env.NATIVE_EXIT_CODE = rc.toString()
+          if (rc != 0) {
+            currentBuild.result = 'FAILURE'
+            error("Native tests failed with exit code ${rc}")
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      script {
+        // Capture prior result so CoverWhy diagnostics can NEVER turn FAILURE or UNSTABLE back to SUCCESS.
+        def priorResult = currentBuild.result
+
+        // Explicit baseline availability check (NEVER silently substitute lastSuccessfulBuild / "latest").
+        if (params.REPORT_KIND in ['coverage', 'both'] && !params.BASE_REPORT?.trim()) {
+          echo 'ERROR: BASE_REPORT is empty. Provide an explicit baseline artifact; no silent fallback is performed.'
+          if (priorResult == null || priorResult == 'SUCCESS') {
+            currentBuild.result = 'FAILURE'
+          }
+        } else {
+          def cwRc = 0
+          if (isUnix()) {
+            cwRc = sh(returnStatus: true, script: 'bash integrations/jenkins/scripts/run-coverwhy.sh')
+          } else {
+            cwRc = pwsh(
+              returnStatus: true,
+              script: '& "integrations/jenkins/scripts/run-coverwhy.ps1"'
+            )
+          }
+          if (cwRc != 0) {
+            echo "CoverWhy exited with status ${cwRc}"
+            if (priorResult == null || priorResult == 'SUCCESS') {
+              currentBuild.result = 'FAILURE'
+            }
+          }
+        }
+
+        // Preserve any prior FAILURE/UNSTABLE/ABORTED result explicitly.
+        if (priorResult != null && priorResult != 'SUCCESS') {
+          currentBuild.result = priorResult
+        }
+
+        archiveArtifacts artifacts: "${params.OUT_DIR}/**", allowEmptyArchive: true
+      }
+    }
+  }
+}

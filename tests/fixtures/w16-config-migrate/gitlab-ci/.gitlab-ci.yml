@@ -1,0 +1,36 @@
+stages:
+  - test
+
+variables:
+  CODECOV_TOKEN: "gl-secret-token-value"
+  COVERAGE_DIR: "$CI_PROJECT_DIR/coverage"
+
+.test_template: &test_defaults
+  image: python:3.12
+  before_script:
+    - echo "preparing # not a comment"
+
+unit_tests:
+  <<: *test_defaults
+  stage: test
+  script: |
+    pytest --cov=src --cov-report=xml:coverage/cobertura.xml
+    echo "TOTAL 84%"
+  coverage: '/TOTAL\s+(\d+(?:\.\d+)?)%/'
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura.xml
+      junit: reports/junit.xml
+
+regex_job:
+  stage: test
+  script:
+    - npm test
+  coverage: "/All files\\s*\\|\\s*([0-9.]+)/"
+  only:
+    - main

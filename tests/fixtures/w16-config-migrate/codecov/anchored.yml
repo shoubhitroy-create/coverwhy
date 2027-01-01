@@ -1,0 +1,6 @@
+defaults: &defs
+  target: 80%
+coverage:
+  status:
+    project:
+      default: *defs

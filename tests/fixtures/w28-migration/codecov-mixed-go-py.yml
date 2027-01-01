@@ -1,0 +1,26 @@
+# Mixed Go (statements) + Python (lines) Codecov YAML fixture.
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+        removed_code_behavior: off
+      go-service:
+        flags:
+          - go-calc
+        target: 80%
+      py-service:
+        flags:
+          - py-shop
+        target: 80%
+    patch:
+      default: off
+flag_management:
+  individual_flags:
+    - name: go-calc
+      carryforward: false
+    - name: py-shop
+      carryforward: false

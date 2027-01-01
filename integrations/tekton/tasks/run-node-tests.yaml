@@ -1,0 +1,42 @@
+# Tekton Task v1: Stage 1 — Run Node 22 native test runner with LCOV + JUnit reporters.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+# Zero npm installs required.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: coverwhy-run-node-tests
+spec:
+  params:
+    - name: shard-name
+      type: string
+    - name: test-file
+      type: string
+  workspaces:
+    - name: source
+  steps:
+    - name: node-test
+      image: node:22-slim
+      workingDir: $(workspaces.source.path)/integrations/tekton/sample-app
+      env:
+        - name: SHARD_NAME
+          value: $(params.shard-name)
+        - name: TEST_FILE
+          value: $(params.test-file)
+        - name: ARTIFACT_ROOT
+          value: $(workspaces.source.path)/artifacts/tekton
+      script: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        OUT_DIR="${ARTIFACT_ROOT}/shard-${SHARD_NAME}"
+        mkdir -p "$OUT_DIR"
+        node --test \
+          --experimental-test-coverage \
+          --test-coverage-exclude="**/*.test.js" \
+          --test-reporter=lcov \
+          --test-reporter-destination="${OUT_DIR}/lcov.info" \
+          --test-reporter=junit \
+          --test-reporter-destination="${OUT_DIR}/junit.xml" \
+          "$TEST_FILE"
+        native_rc=$?
+        printf '%s\n' "$native_rc" > "${ARTIFACT_ROOT}/.native-exit-${SHARD_NAME}"
+        exit "$native_rc"

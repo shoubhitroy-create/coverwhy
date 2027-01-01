@@ -1,0 +1,32 @@
+# Verification status: static_syntax_validated / hosted_unverified
+stages:
+  - test
+  - report
+
+native_tests:
+  stage: test
+  script:
+    - mkdir -p .coverwhy-work
+    - NATIVE_EXIT=0
+    - sh examples/bulk-ci-workflow/run.sh .coverwhy-work/work .coverwhy-work/out .coverwhy-work/cache || NATIVE_EXIT=$?
+    - echo "$NATIVE_EXIT" > .coverwhy-work/native.exit
+    - exit "$NATIVE_EXIT"
+  artifacts:
+    when: always
+    paths:
+      - .coverwhy-work/out/
+      - .coverwhy-work/native.exit
+    expire_in: 7 days
+
+coverwhy_workflow_summary:
+  stage: report
+  needs:
+    - job: native_tests
+      artifacts: true
+  when: always
+  script:
+    - test -f .coverwhy-work/out/summary.md && cat .coverwhy-work/out/summary.md || true
+    - |
+      if [ -f .coverwhy-work/native.exit ] && [ "$(cat .coverwhy-work/native.exit)" != "0" ]; then
+        exit "$(cat .coverwhy-work/native.exit)"
+      fi

@@ -1,0 +1,26 @@
+# Clean Codecov YAML where every setting translates to an equal CoverWhy rule (exit 0).
+codecov: {}
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: 80%
+      core:
+        target: auto
+        threshold: 1%
+        removed_code_behavior: off
+        paths:
+          - "src/**"
+    patch:
+      default:
+        target: 100%
+parsers:
+  lcov:
+    partials_as_hits: true
+ignore:
+  - "gen/"
+  - "**/*.pb.py"
+fixes:
+  - "/build/agent/::"

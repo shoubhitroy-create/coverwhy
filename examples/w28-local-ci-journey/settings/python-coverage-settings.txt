@@ -1,0 +1,3 @@
+coverage-py branch=true include=pyapp/calc.py
+runner=pytest junitxml=true
+mode=disjoint-two-shard

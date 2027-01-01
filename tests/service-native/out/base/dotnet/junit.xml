@@ -1,0 +1,20 @@
+<testsuites>
+  <testsuite name="Stock.Tests.dll" tests="2" skipped="1" failures="0" errors="0" time="0.009699200000000002" timestamp="2026-12-30T21:07:24" hostname="localhost" id="0" package="Stock.Tests.dll">
+    <properties />
+    <testcase classname="UnknownNamespace.UnknownType" name="ShelfTests.Later" time="0.0010000">
+      <skipped />
+    </testcase>
+    <testcase classname="UnknownNamespace.UnknownType" name="ShelfTests.Put_adds" time="0.0086992" />
+    <system-out>
+Test Framework Informational Messages:
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.09]   Discovering: Stock.Tests
+[xUnit.net 00:00:00.13]   Discovered:  Stock.Tests
+[xUnit.net 00:00:00.16]   Starting:    Stock.Tests
+[xUnit.net 00:00:00.22]       fixture: a genuinely skipped test
+[xUnit.net 00:00:00.24]   Finished:    Stock.Tests
+</system-out>
+    <system-err>Warning - [xUnit.net 00:00:00.22]     ShelfTests.Later [SKIP]
+</system-err>
+  </testsuite>
+</testsuites>

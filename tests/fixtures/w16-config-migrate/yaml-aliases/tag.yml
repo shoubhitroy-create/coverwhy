@@ -1,0 +1,3 @@
+job:
+  script:
+    - !reference [.shared, script]

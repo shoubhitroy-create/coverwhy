@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "source_root": ".",
+  "flags": {
+    "py-pricing": {
+      "format": "lcov",
+      "reports": ["artifacts/py-pricing/coverage.info"],
+      "project": {"min": "50"}
+    },
+    "go-ledger": {
+      "format": "go",
+      "reports": ["artifacts/go-ledger/coverage.out"],
+      "project": {"min": "50"}
+    },
+    "node-billing": {
+      "format": "lcov",
+      "reports": ["artifacts/node-billing/coverage.info"],
+      "project": {"min": "50"}
+    }
+  },
+  "path_fixes": [
+    {"from": "example.com/bulk/go-ledger/", "to": "monorepo/go-ledger/"}
+  ]
+}
