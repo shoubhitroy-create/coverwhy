@@ -125,7 +125,7 @@ class NativeMultiComponentPR(unittest.TestCase):
             reports = root / "reports"
             reports.mkdir()
             env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "COVERAGE_"))}
-            env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1",
+            env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
                        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
                        GIT_AUTHOR_NAME="Controlled fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
                        GIT_COMMITTER_NAME="Controlled fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
@@ -137,7 +137,7 @@ class NativeMultiComponentPR(unittest.TestCase):
 
             def cli(tag, module, *args, expected=0):
                 p = subprocess.run([sys.executable, "-B", "-m", module, *map(str, args)],
-                                   cwd=repo, env=env, text=True, capture_output=True, timeout=60)
+                                   cwd=repo, env=env, encoding="utf-8", capture_output=True, timeout=60)
                 (reports / (tag + ".stdout")).write_text(p.stdout, encoding="utf-8")
                 (reports / (tag + ".stderr")).write_text(p.stderr, encoding="utf-8")
                 (reports / (tag + ".exit")).write_text(str(p.returncode) + "\n", encoding="utf-8")
@@ -199,8 +199,13 @@ class NativeMultiComponentPR(unittest.TestCase):
             head = git("rev-parse", "HEAD")
             (reports / "native.patch.diff").write_text(git("diff", "--no-renames", base, head) + "\n", encoding="utf-8")
             native("head")
-            native_report = json.loads((reports / "head-coverage.json").read_text())
-            candidate = native_report["files"]["parts/segment_21.py"]
+            native_report = json.loads((reports / "head-coverage.json").read_text(encoding="utf-8"))
+            # coverage.py reports native path separators. Match just the
+            # intended fixture file, without modifying the native report.
+            candidates = [record for path, record in native_report["files"].items()
+                          if path.replace("\\", "/") == "parts/segment_21.py"]
+            self.assertEqual(len(candidates), 1)
+            candidate = candidates[0]
             self.assertEqual(candidate["executed_lines"], [1, 2, 4])
             self.assertEqual(candidate["missing_lines"], [3])
             policy_raw = cli("policy", "coverwhy_policy", "--json", "--policy-commit", base,

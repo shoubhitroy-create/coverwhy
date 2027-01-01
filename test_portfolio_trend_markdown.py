@@ -24,7 +24,7 @@ class TrendMarkdownCLI(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stderr)
         if expected:
             return result
-        return result.stdout.decode("utf-8")
+        return result.stdout.decode("utf-8").replace("\r\n", "\n")
 
     def test_mixed_units_withheld_gap_and_exact_adjacent_delta_projection(self):
         h = self.helper

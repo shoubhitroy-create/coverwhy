@@ -417,10 +417,44 @@ class TestW16DevKit(unittest.TestCase):
         self.assertIn("@@", patch.read_text(encoding="utf-8"))
         pass_parts = shlex.split(info["coverwhy_commands"]["published_0_8_0"][0])
         fail_parts = shlex.split(info["coverwhy_commands"]["published_0_8_0"][1])
-        p_pass = subprocess.run(_cli_cmd(pass_parts[0]) + pass_parts[1:], cwd=self.full_out, env=_kit_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False)
-        p_fail = subprocess.run(_cli_cmd(fail_parts[0]) + fail_parts[1:], cwd=self.full_out, env=_kit_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False)
+        p_pass = subprocess.run(_cli_cmd(pass_parts[0]) + pass_parts[1:] + ["--json"], cwd=self.full_out, env=_kit_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False)
+        p_fail = subprocess.run(_cli_cmd(fail_parts[0]) + fail_parts[1:] + ["--json"], cwd=self.full_out, env=_kit_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False)
         self.assertEqual(p_pass.returncode, 0, f"stdout={p_pass.stdout}\nstderr={p_pass.stderr}")
         self.assertEqual(p_fail.returncode, 1, f"stdout={p_fail.stdout}\nstderr={p_fail.stderr}")
+        # The real patch adds blank physical lines 9 and 10 and six
+        # executable lines 11–16. Keep strict threshold semantics, but
+        # supply the retained exact head source to prove non-code lines.
+        source = (patch.parent / info["source_root"] / "billing.py").read_text(encoding="utf-8")
+        self.assertEqual(source.splitlines()[8:10], ["", ""])
+        for label, process, covered, missed, gate_status in (
+            ("head-pass", p_pass, [11, 12, 13, 14, 15, 16], [], "pass"),
+            ("head-fail", p_fail, [11, 12, 14, 16], [13, 15], "fail"),
+        ):
+            self.assertEqual(info["runs"][label]["native_exit_code"], 0)
+            native = json.loads((patch.parent / label / "coverage.json").read_text(encoding="utf-8"))["files"]["billing.py"]
+            self.assertEqual([line for line in native["executed_lines"] if line >= 9], covered)
+            self.assertEqual([line for line in native["missing_lines"] if line >= 9], missed)
+            result = json.loads(process.stdout)
+            row = next(row for row in result["files"] if row["file"] == "billing.py")
+            self.assertEqual(row["changed_covered"], covered)
+            self.assertEqual(row["changed_missed"], missed)
+            self.assertEqual(row["changed_skipped_non_code"], [9, 10])
+            self.assertEqual(row["changed_unmapped"], [])
+            self.assertTrue(result["source_aware"])
+            self.assertTrue(result["changed_line_gate"]["complete"])
+            self.assertEqual(result["changed_line_gate"]["status"], gate_status)
+            self.assertEqual((result["changed_line_gate"]["covered"], result["changed_line_gate"]["measured"]), (len(covered), 6))
+
+        # Report-only native evidence is not enough to waive the two lines.
+        root_index = pass_parts.index("--source-root")
+        report_only = pass_parts[:root_index] + pass_parts[root_index + 2:]
+        p_report_only = subprocess.run(_cli_cmd(report_only[0]) + report_only[1:] + ["--json"], cwd=self.full_out, env=_kit_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False)
+        self.assertEqual(p_report_only.returncode, 1, f"stdout={p_report_only.stdout}\nstderr={p_report_only.stderr}")
+        unrooted = json.loads(p_report_only.stdout)
+        self.assertFalse(unrooted["changed_line_gate"]["complete"])
+        self.assertEqual(unrooted["summary"]["changed_unmapped"], 2)
+        self.assertEqual(unrooted["files"][0]["changed_unmapped"], [9, 10])
+        self.assertIsNone(unrooted["summary"]["changed_line_coverage_pct"])
 
     def test_17_changed_lines_node_pass_and_fail(self) -> None:
         info = self.manifest["results"]["changed_lines"]["node"]

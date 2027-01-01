@@ -54,7 +54,7 @@ class NativeMatrix(unittest.TestCase):
         if not self.run_tool([self.go,'version']).stdout.startswith('go version go'):
             self.skipTest('native Go compiler required')
         self.write('js/src/pick.mjs',JS)
-        self.write('py/pick.py',PY)
+        self.write('cw_native_matrix_python/pick.py',PY)
         self.write('go.mod','module example.com/bulk\n\ngo 1.20\n')
         self.write('goapp/pick.go',GO)
         self.write('goapp/pick_test.go','package goapp\nimport "testing"\n'
@@ -88,8 +88,8 @@ class NativeMatrix(unittest.TestCase):
     def generate(self):
         self.js=self.native_js('js-true',True);self.js_other=self.native_js('js-false',False)
         self.assertEqual(self.js,((5,6),(2,3),(1,1)))
-        self.write('run.py','from py.pick import pick\nassert pick(True)==1\n')
-        self.run_tool([sys.executable,'-m','coverage','run','--branch','--source=py','run.py'])
+        self.write('run.py','from cw_native_matrix_python.pick import pick\nassert pick(True)==1\n')
+        self.run_tool([sys.executable,'-m','coverage','run','--branch','--source=cw_native_matrix_python','run.py'])
         self.run_tool([sys.executable,'-m','coverage','json','-o','py-true.json'])
         p=json.loads((self.root/'py-true.json').read_text())['totals']
         self.py=(p['covered_lines'],p['num_statements']);self.py_branch=(p['covered_branches'],p['num_branches'])
@@ -106,7 +106,7 @@ class NativeMatrix(unittest.TestCase):
         gate={'branches':{'project':{'min':'60'}}}
         cfg={'schema_version':1,'flags':{'js':{'format':'lcov','reports':['js-true.info'],**gate},
                                         'py':{'format':'coverage-py','reports':['py-true.json'],'branches':{'project':{'min':'50'}}}},
-             'components':{'both':{'paths':['js/**','py/**'],'flags':['js','py'],**gate}},**gate}
+             'components':{'both':{'paths':['js/**','cw_native_matrix_python/**'],'flags':['js','py'],**gate}},**gate}
         got=self.check(cfg,1)
         rows={r['scope']:r for r in got['checks']}
         for name in ('total','component:both'):
@@ -124,12 +124,12 @@ class NativeMatrix(unittest.TestCase):
         git=shutil.which('git')
         if not git:
             self.skipTest('native Git unavailable')
-        self.run_tool([git,'init','-q']);self.run_tool([git,'add','js/src','py','goapp','go.mod']);self.run_tool([git,'commit','-qm','base'])
+        self.run_tool([git,'init','-q']);self.run_tool([git,'add','js/src','cw_native_matrix_python','goapp','go.mod']);self.run_tool([git,'commit','-qm','base'])
         commit=self.run_tool([git,'rev-parse','HEAD']).stdout.strip()
         cfg={'schema_version':1,'flags':{'js':{'format':'lcov','reports':['js-true.info','js-false.info'],'expected_reports':2,'carryforward':True,'project':{'min':'100'}},
                                         'py':{'format':'coverage-py','reports':['py-true.json'],'project':{'min':'75'}},
                                         'go':{'format':'go','reports':['go-true.out'],'project':{'min':'66.66'}}},
-             'components':{'lines':{'paths':['js/**','py/**'],'flags':['js','py'],'project':{'min':'90'}}}}
+             'components':{'lines':{'paths':['js/**','cw_native_matrix_python/**'],'flags':['js','py'],'project':{'min':'90'}}}}
         got=self.check(cfg,0,'--commit',commit,'--save-snapshot','base.json')
         self.assertEqual((got['scopes']['component:lines']['covered'],got['scopes']['component:lines']['measured']),(9,10))
         self.assertEqual(got['scopes']['total']['status'],'mixed_units')

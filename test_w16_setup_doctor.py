@@ -128,7 +128,12 @@ class SetupDoctorTests(unittest.TestCase):
             self.assertTrue(tools[expected]["version"])
 
     def test_isolated_empty_path_missing_tools(self) -> None:
-        proc = _run_cli(["--json"], env={"PATH": ""})
+        env = {"PATH": ""}
+        if os.name == "nt":
+            # Keep the required Windows runtime environment for CPython
+            # initialization; still intentionally expose no search PATH.
+            env["SystemRoot"] = os.environ["SystemRoot"]
+        proc = _run_cli(["--json"], env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         data = json.loads(proc.stdout)
         tools = data["toolchains"]

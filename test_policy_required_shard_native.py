@@ -13,6 +13,15 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 
 
+def native_json_file(report, source):
+    """Find the one expected producer path using the native OS's separators."""
+    files = json.loads(report.read_bytes())["files"]
+    matches = [row for name, row in files.items() if Path(name) == Path(source)]
+    if len(matches) != 1:
+        raise AssertionError(f"expected one native file {source!r}; got {list(files)}")
+    return matches[0]
+
+
 class NativeRequiredShards(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -82,7 +91,7 @@ class NativeRequiredShards(unittest.TestCase):
         self.assertFalse(json.loads((self.root/'incomplete.json').read_text())['complete'])
         # An actually measured zero-hit file differs from an empty eligible shard.
         shutil.copyfile(self.root/'zero-hit.out', self.root/'two.out')
-        raw=json.loads((self.root/'two.out').read_text())['files']['src/two.py']
+        raw=native_json_file(self.root/'two.out', 'src/two.py')
         self.assertEqual((raw['summary']['covered_lines'],raw['summary']['num_statements']),(0,1))
         got=self.check(cfg,1)
         self.assertTrue(all(c['status']=='fail' for c in got['checks']))

@@ -77,6 +77,28 @@ def _coverage_observation(path: Path) -> dict:
     }
 
 
+def _expected_regenerated_coverage(path: Path, *, python_version: str,
+                                   coverage_version: str) -> dict:
+    """Pin the raw native observation for the known older producer.
+
+    Python 3.9 + coverage.py 7.10.7 records the module docstring's first
+    line in executed_lines, but excludes it from covered_lines and
+    num_statements.  The two sample modules have single-line docstrings,
+    are imported in every scenario where they appear, and the retained
+    reports were generated on Python 3.12.  Do not rewrite native evidence
+    or change the strict reader: only the expected regeneration observation
+    for this exact producer differs.
+    """
+    expected = _coverage_observation(path)
+    if python_version.split(".")[:2] == ["3", "9"] and coverage_version == "7.10.7":
+        for filename, entry in expected["files"].items():
+            assert filename in ("pricing.py", "shipping.py")
+            assert 1 not in entry["executed_lines"]
+            assert len(entry["executed_lines"]) == entry["summary"]["covered_lines"]
+            entry["executed_lines"] = [1, *entry["executed_lines"]]
+    return expected
+
+
 def _actual_toolchain() -> dict:
     """Independent probes of precisely the interpreter used by the generator."""
     return {
@@ -355,8 +377,17 @@ class TestQuickstartPythonCI(unittest.TestCase):
             for rel in actual_files:
                 self.assertEqual(_sha256(regen_dir / rel), regen_prov["sha256"][rel], rel)
                 if rel.endswith(".json"):
-                    self.assertEqual(_coverage_observation(regen_dir / rel),
-                                     _coverage_observation(REPORTS_DIR / rel), rel)
+                    native = regen_dir / rel
+                    native_meta = json.loads(native.read_text(encoding="utf-8"))["meta"]
+                    self.assertEqual(
+                        _coverage_observation(native),
+                        _expected_regenerated_coverage(
+                            REPORTS_DIR / rel,
+                            python_version=regen_prov["toolchain"]["python"],
+                            coverage_version=native_meta["version"],
+                        ),
+                        rel,
+                    )
             for scenario in ("base", "head-improved", "head-scope-drop", "head-regression"):
                 self.assertEqual(
                     _junit_cases(regen_dir / scenario / "junit.xml"),

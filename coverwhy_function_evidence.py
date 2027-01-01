@@ -428,7 +428,7 @@ class _Jacoco:
                 functions[path][key] = method.get("hit", False)
         if self.package_counter not in (None, tuple(package)):
             shared = "package METHOD counter disagrees with its method records"
-        elif self.grouped_paths and sum(package) and self.package_counter is None:
+        elif self.grouped_paths and sum(package, 0) and self.package_counter is None:
             shared = "package METHOD counter is missing"
         for path, counter in self.sources.items():
             found = functions[path]
@@ -454,7 +454,7 @@ def _jacoco(data: bytes, *, grouped_paths: bool = False) -> dict[str, Any]:
     parser.Parse(data.decode("utf-8-sig"), True)
     if reader.report_counter not in (None, tuple(reader.total)):
         raise ValueError("jacoco: report METHOD counter disagrees with the method records")
-    if grouped_paths and any((sum(actual) and group not in reader.group_counters)
+    if grouped_paths and any((sum(actual, 0) and group not in reader.group_counters)
                              or reader.group_counters.get(group, tuple(actual)) != tuple(actual)
                              for group, actual in reader.group_actual.items()):
         raise ValueError("jacoco: group METHOD counter missing or disagrees with method records")

@@ -52,8 +52,10 @@ class GroupDetailsCLI(unittest.TestCase):
         self.assertIn(b'Run 2 shard "pytest": observed', detail.stdout)
         self.assertIn(b'A partial group supplies no trend samples', detail.stdout)
         model = json.loads(self.run_cli(*self.args, '--json').stdout)
-        self.assertEqual(default.stdout.decode(), analytics.render(model)+'\n')
-        self.assertEqual(detail.stdout.decode(), analytics.render(model, show_shards=True)+'\n')
+        # Human-readable stdout uses the platform's native line endings.
+        self.assertEqual(default.stdout.decode().replace('\r\n', '\n'), analytics.render(model)+'\n')
+        self.assertEqual(detail.stdout.decode().replace('\r\n', '\n'),
+                         analytics.render(model, show_shards=True)+'\n')
 
     def test_detail_reports_duplicate_and_unavailable_as_report_states(self):
         self.write([self.groups[0], {'pytest': self.groups[0]['pytest'],

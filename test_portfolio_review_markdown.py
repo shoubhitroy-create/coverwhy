@@ -23,7 +23,7 @@ class ReviewMarkdownCLI(unittest.TestCase):
             args.append("--markdown")
         result = self.helper.invoke("coverwhy_portfolio_review", *args)
         self.assertEqual(result.returncode, expected, result.stderr)
-        return result.stdout.decode("utf-8")
+        return result.stdout.decode("utf-8").replace("\r\n", "\n")
 
     def test_complete_report_projects_exact_weighted_values_and_separate_windows(self):
         helper = self.helper

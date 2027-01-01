@@ -30,11 +30,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run unit tests (stdlib only)
-        run: python -m unittest -v
-      - name: Install coverage and run full suite
+      # Full discovery now includes native producers that need third-party
+      # test tooling. Check the dependency-free product separately before it.
+      - name: Run product smoke (stdlib only)
         run: |
-          python -m pip install --quiet coverage
+          python -S coverwhy.py examples/base.out examples/head.out --json
+          python -S coverwhy.py examples/python-base.json examples/python-head.json --by-package --json
+          python -S testhealth.py tests/fixtures/junit/pytest.base.junit tests/fixtures/junit/pytest.head.junit --json
+          python -S -m unittest -v test_coverwhy.Coverage.test_scope test_coverwhy.Coverage.test_weighted test_coverwhy.Coverage.test_identity test_coverwhy.Coverage.test_regression
+      - name: Install verification tools and run full suite
+        run: |
+          python -m pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
           python -m unittest -v
 
   native:
@@ -68,8 +74,36 @@ jobs:
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # Discovery, so that new test modules run here too. Tests that cannot run on a
       # platform say why in their own skip decorator.
-      - name: Install coverage (used by the producer tests)
-        run: python -m pip install --quiet coverage
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        if: runner.os == 'macOS'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Select GNU 14 compiler and coverage tools (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # macOS images include versioned GNU GCC; unversioned system
+          # gcc/gcov may be Apple LLVM and do not emit equivalent reports.
+          bin="$(mktemp -d "$RUNNER_TEMP/coverwhy-gnu14.XXXXXX")"
+          for tool in gcc g++ gcov; do
+            path="$(command -v "$tool-14")" || { echo "Missing required GNU tool: $tool-14" >&2; exit 1; }
+            [[ "$path" = /* && -x "$path" ]] || { echo "Invalid GNU tool executable: $tool-14" >&2; exit 1; }
+            printf '#!/bin/bash\nexec %q "$@"\n' "$path" > "$bin/$tool"
+            chmod 700 "$bin/$tool"
+          done
+          gcc_version="$("$bin/gcc" -dumpfullversion)"
+          gxx_version="$("$bin/g++" -dumpfullversion)"
+          gcov_output="$("$bin/gcov" --version)"
+          gcov_first="${gcov_output%%$'\n'*}"
+          [[ "$gcc_version" == 14.* && "$gxx_version" == "$gcc_version" && "$gcov_first" == gcov*" $gcc_version" ]] ||
+            { echo "Expected matching GNU GCC, G++ and gcov 14 versions" >&2; exit 1; }
+          printf 'GNU GCC/G++ %s; %s\n' "$gcc_version" "$gcov_first"
+          go version
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+      - name: Install verification tools (used by the producer tests)
+        run: python -m pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
       - name: Full test suite
         run: python -m unittest -v
 
@@ -252,7 +286,7 @@ jobs:
           /tmp/coverwhy-env/bin/coverwhy examples/python-base.json examples/python-head.json --by-package
           /tmp/coverwhy-env/bin/python -m build --outdir /tmp/coverwhy-dist
           /tmp/coverwhy-env/bin/twine check --strict /tmp/coverwhy-dist/*
-          /tmp/coverwhy-env/bin/pip install --quiet coverage
+          /tmp/coverwhy-env/bin/pip install --quiet coverage pytest==8.4.2 PyYAML==6.0.3
           /tmp/coverwhy-env/bin/python -m unittest -v
       - name: Compare browser and CLI results
         run: |

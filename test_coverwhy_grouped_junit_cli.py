@@ -47,7 +47,9 @@ class GroupManifestCLI(unittest.TestCase):
         p = self.run_cli(*args, '--json')
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout), expected)
-        self.assertEqual(self.run_cli(*args).stdout.decode(), analytics.render(expected)+'\n')
+        # Human-readable stdout uses the platform's native line endings.
+        self.assertEqual(self.run_cli(*args).stdout.decode().replace('\r\n', '\n'),
+                         analytics.render(expected)+'\n')
 
     def test_missing_report_and_empty_group_are_not_pass_samples(self):
         self.write([self.groups[0], {'pytest': self.groups[1]['pytest']}, {}])

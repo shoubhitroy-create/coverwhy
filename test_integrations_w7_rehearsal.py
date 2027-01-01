@@ -23,6 +23,10 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from test_integrations import (
+    _bash_executable, _fixture_process_env, _shell_fixture_path, _write_fixture_runner,
+)
+
 REPO_ROOT = Path(__file__).resolve().parent
 INTEGRATIONS_DIR = REPO_ROOT / "integrations"
 # Provider status reports its public wheel pin, not the version of a source-tree test wrapper.
@@ -153,20 +157,10 @@ def extract_circleci_command(config_path: Path) -> str:
 
 def _make_local_bins(bin_dir: Path) -> tuple[Path, Path]:
     bin_dir.mkdir(parents=True, exist_ok=True)
-    py = sys.executable
     cw_bin = bin_dir / "coverwhy"
-    cw_bin.write_text(
-        f"#!/usr/bin/env bash\nexec '{py}' '{REPO_ROOT / 'coverwhy.py'}' \"$@\"\n",
-        encoding="utf-8",
-    )
-    cw_bin.chmod(cw_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
     tests_bin = bin_dir / "coverwhy-tests"
-    tests_bin.write_text(
-        f"#!/usr/bin/env bash\nexec '{py}' '{REPO_ROOT / 'testhealth.py'}' \"$@\"\n",
-        encoding="utf-8",
-    )
-    tests_bin.chmod(tests_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    _write_fixture_runner(cw_bin, REPO_ROOT / "coverwhy.py")
+    _write_fixture_runner(tests_bin, REPO_ROOT / "testhealth.py")
     return cw_bin, tests_bin
 
 
@@ -185,11 +179,10 @@ def _provider_env(
     extra_env: dict[str, str] | None = None,
 ) -> dict[str, str]:
     env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", "/tmp"),
-        "COVERWHY_BIN": str(cw_bin),
-        "COVERWHY_TESTS_BIN": str(tests_bin),
-        "COVERWHY_PYTHON": sys.executable,
+        **_fixture_process_env(),
+        "COVERWHY_BIN": _shell_fixture_path(cw_bin),
+        "COVERWHY_TESTS_BIN": _shell_fixture_path(tests_bin),
+        "COVERWHY_PYTHON": _shell_fixture_path(sys.executable),
     }
     if provider == "buildkite":
         key_map = {
@@ -265,7 +258,7 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
         cls.root = Path(cls._tmp.name)
         cls.cw_bin, cls.tests_bin = _make_local_bins(cls.root / "bin")
         cls.circleci_script = cls.root / "circleci-run.sh"
-        cls.circleci_script.write_text(extract_circleci_command(YAML_FILES["circleci"]), encoding="utf-8")
+        cls.circleci_script.write_bytes(extract_circleci_command(YAML_FILES["circleci"]).encode("utf-8"))
         cls.circleci_script.chmod(0o755)
         cls.runners = {"circleci": cls.circleci_script, **SHELL_SCRIPTS}
 
@@ -540,11 +533,12 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
         run_cwd = cwd or self.git_repo
         env = _provider_env(provider, params, self.cw_bin, self.tests_bin, extra_env=extra_env)
         proc = subprocess.run(
-            ["bash", str(script)],
+            [_bash_executable(), _shell_fixture_path(script)],
             cwd=str(run_cwd),
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         )
         out_dir = Path(params.get("out_dir", "coverwhy-artifacts"))
         if not out_dir.is_absolute():
@@ -583,7 +577,7 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
     def test_01_shell_validation_with_bash(self) -> None:
         for provider, script in self.runners.items():
             with self.subTest(provider=provider, check="bash-n"):
-                pb = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+                pb = subprocess.run([_bash_executable(), "-n", _shell_fixture_path(script)], capture_output=True, text=True)
                 self.assertEqual(pb.returncode, 0, f"bash -n failed for {provider}: {pb.stderr}")
 
     def test_02_authentic_go_coverage_and_secret_nondisclosure_all_providers(self) -> None:
@@ -631,14 +625,14 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "both",
-                        "base_report": str(self.py_cov_base),
-                        "head_report": str(self.py_cov_head),
-                        "junit_base": str(self.py_junit_base),
-                        "junit_head": str(self.py_junit_head_fail),
+                        "base_report": _shell_fixture_path(self.py_cov_base),
+                        "head_report": _shell_fixture_path(self.py_cov_head),
+                        "junit_base": _shell_fixture_path(self.py_junit_base),
+                        "junit_head": _shell_fixture_path(self.py_junit_head_fail),
                         "format": "coverage-py",
                         "mode": "advisory",
                         "native_exit_code": str(expected_rc),
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                     extra_env=SECRET_CANARIES,
                 )
@@ -664,11 +658,11 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                         provider,
                         {
                             "report_kind": "coverage",
-                            "base_report": str(base),
-                            "head_report": str(head),
+                            "base_report": _shell_fixture_path(base),
+                            "head_report": _shell_fixture_path(head),
                             "format": "lcov",
                             "mode": "advisory",
-                            "out_dir": str(out_dir),
+                            "out_dir": _shell_fixture_path(out_dir),
                         },
                         extra_env=SECRET_CANARIES,
                     )
@@ -830,10 +824,10 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
         self.assertTrue(status_e["errors"])
 
     def test_07_spaces_and_unicode_paths_including_c_locale(self) -> None:
-        rel_cov_base = str(self.unicode_lcov_base.relative_to(self.git_repo))
-        rel_cov_head = str(self.unicode_lcov_head.relative_to(self.git_repo))
-        rel_j_base = str(self.unicode_junit_base.relative_to(self.git_repo))
-        rel_j_head = str(self.unicode_junit_head.relative_to(self.git_repo))
+        rel_cov_base = _shell_fixture_path(self.unicode_lcov_base.relative_to(self.git_repo))
+        rel_cov_head = _shell_fixture_path(self.unicode_lcov_head.relative_to(self.git_repo))
+        rel_j_base = _shell_fixture_path(self.unicode_junit_base.relative_to(self.git_repo))
+        rel_j_head = _shell_fixture_path(self.unicode_junit_head.relative_to(self.git_repo))
 
         for provider in self.runners:
             with self.subTest(provider=provider):
@@ -848,7 +842,7 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                         "junit_head": rel_j_head,
                         "format": "lcov",
                         "mode": "advisory",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                     cwd=self.git_repo,
                     extra_env={"LC_ALL": "C"},
@@ -870,12 +864,12 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.lcov_base),
-                        "head_report": str(self.lcov_head),
+                        "base_report": _shell_fixture_path(self.lcov_base),
+                        "head_report": _shell_fixture_path(self.lcov_head),
                         "format": "lcov",
                         "mode": "advisory",
                         "min_coverage": "99",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -890,12 +884,12 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.lcov_base),
-                        "head_report": str(self.lcov_head),
+                        "base_report": _shell_fixture_path(self.lcov_base),
+                        "head_report": _shell_fixture_path(self.lcov_head),
                         "format": "lcov",
                         "mode": "strict",
                         "min_coverage": "99",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 1, proc.stderr)
@@ -909,11 +903,11 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "both",
-                        "base_report": str(self.lcov_base),
-                        "head_report": str(self.lcov_head),
+                        "base_report": _shell_fixture_path(self.lcov_base),
+                        "head_report": _shell_fixture_path(self.lcov_head),
                         "format": "lcov",
                         "mode": "advisory",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 2, proc.stderr)

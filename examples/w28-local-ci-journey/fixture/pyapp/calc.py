@@ -1,4 +1,4 @@
-"""Tiny branching module split across two complementary pytest shards."""
+# Tiny branching module split across two complementary pytest shards.
 
 
 def classify_amount(amount: int) -> str:

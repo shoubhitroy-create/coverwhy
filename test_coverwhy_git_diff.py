@@ -95,10 +95,19 @@ class Acquisition(unittest.TestCase):
                                      "XDG_CONFIG_HOME": str(home)}):
             for name in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"):
                 os.environ.pop(name, None)
+            # Neutralize ambient text/eol attributes so this phase really
+            # exercises core.autocrlf, not a host-specific path policy.
+            attributes = self.repo / ".git/info/attributes"
+            attributes.write_text("main.py !text !eol\n", encoding="utf-8")
             self.git("config", "--unset", "core.autocrlf")
             path = self.repo / "main.py"
-            path.write_bytes(b"a = 2\r\nb = 1\r\n")
+            # Seed the index with literal LF, independent of any version-
+            # specific automatic normalization during staging.
+            path.write_bytes(b"a = 2\nb = 1\n")
             self.git("add", "main.py")
+            index_bytes = subprocess.check_output(
+                ["git", "show", ":main.py"], cwd=self.repo, timeout=15)
+            self.assertEqual(index_bytes, b"a = 2\nb = 1\n")
             path.write_bytes(b"a = 2\r\nb = 3\r\n")
             native = self.git("diff")
             self.assertNotIn("+a = 2", native)
@@ -112,7 +121,7 @@ class Acquisition(unittest.TestCase):
             self.git("config", "core.autocrlf", "false")
             # An explicit per-path policy disables conversion even when
             # the installed Git has default text/line-ending attributes.
-            (self.repo / ".gitattributes").write_text("main.py -text\n", encoding="utf-8")
+            attributes.write_text("main.py -text !eol\n", encoding="utf-8")
             index_bytes = subprocess.check_output(
                 ["git", "show", ":main.py"], cwd=self.repo, timeout=15)
             self.assertEqual(index_bytes, b"a = 2\nb = 1\n")

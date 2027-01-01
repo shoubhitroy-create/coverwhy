@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,10 @@ REPO_ROOT = Path(__file__).resolve().parent
 KIT_DIR = REPO_ROOT / "integrations" / "non-github-kit"
 WRAPPER_SH = KIT_DIR / "run-coverwhy.sh"
 WRAPPER_PS1 = KIT_DIR / "run-coverwhy.ps1"
+requires_posix_wrapper = unittest.skipIf(
+    os.name == "nt",
+    "POSIX Bash wrapper requires POSIX paths; native Windows PowerShell has its own CI tests",
+)
 
 
 def _load_module(name: str, path: Path):
@@ -65,6 +70,7 @@ def _sample_base_paths(provider: str = "concourse"):
 
 
 class TestNonGithubCIIntegrations(unittest.TestCase):
+    @requires_posix_wrapper
     def test_woodpecker_end_to_end_strict_pass(self) -> None:
         res = MOCK_CI.run_provider_pipeline("woodpecker", repo_root=REPO_ROOT, mode="strict")
         self.assertEqual(res["validation_mode"], "local_mock_runner")
@@ -75,18 +81,21 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         self.assertEqual(res["ci_report"]["diagnostic_status"], "ok")
         self.assertEqual(res["status_json"]["schema"], "coverwhy-provider-status-v1")
 
+    @requires_posix_wrapper
     def test_drone_end_to_end_strict_pass(self) -> None:
         res = MOCK_CI.run_provider_pipeline("drone", repo_root=REPO_ROOT, mode="strict")
         self.assertEqual(res["stage1_native_exit_code"], 0)
         self.assertEqual(res["stage2_exit_code"], 0, res["stage2_stderr"])
         self.assertEqual(res["ci_report"]["gate_status"], "pass")
 
+    @requires_posix_wrapper
     def test_concourse_end_to_end_strict_pass(self) -> None:
         res = MOCK_CI.run_provider_pipeline("concourse", repo_root=REPO_ROOT, mode="strict")
         self.assertEqual(res["stage1_native_exit_code"], 0)
         self.assertEqual(res["stage2_exit_code"], 0, res["stage2_stderr"])
         self.assertEqual(res["ci_report"]["gate_status"], "pass")
 
+    @requires_posix_wrapper
     def test_tekton_end_to_end_strict_pass(self) -> None:
         res = MOCK_CI.run_provider_pipeline("tekton", repo_root=REPO_ROOT, mode="strict")
         self.assertEqual(res["stage1_native_exit_code"], 0)
@@ -94,6 +103,11 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         self.assertEqual(res["ci_report"]["gate_status"], "pass")
 
     def test_all_yaml_files_pass_ruby_psych_and_yq(self) -> None:
+        missing = [name for name in ("ruby", "yq") if not shutil.which(name)]
+        if os.name == "nt" and missing:
+            self.skipTest("dual Ruby Psych/yq validation unavailable on Windows: " + ", ".join(missing)
+                          + "; native Windows YAML syntax test runs independently")
+        self.assertFalse(missing, "POSIX pipeline validation requires both Ruby Psych and yq")
         count = 0
         for provider, rel_paths in MOCK_CI.YAML_FILES.items():
             for rel in rel_paths:
@@ -105,6 +119,82 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
                 count += 1
         self.assertEqual(count, 8)
 
+    @unittest.skipUnless(os.name == "nt", "native Windows supplemental YAML syntax validation")
+    def test_windows_yaml_files_parse_with_pyyaml(self) -> None:
+        # The release verification matrix installs PyYAML. Do not label
+        # this single-parser syntax check as the dual Ruby/yq validation.
+        import yaml
+        count = 0
+        for paths in MOCK_CI.YAML_FILES.values():
+            for relative in paths:
+                with self.subTest(path=relative):
+                    documents = list(yaml.safe_load_all((REPO_ROOT / relative).read_text(encoding="utf-8")))
+                    self.assertTrue(documents)
+                    self.assertTrue(all(isinstance(document, dict) and document for document in documents))
+                    count += 1
+        self.assertEqual(count, 8)
+
+    @unittest.skipUnless(os.name == "nt", "native Windows PowerShell wrapper")
+    def test_windows_powershell_native_ci_pass_and_thresholds(self) -> None:
+        pwsh = shutil.which("pwsh")
+        self.assertIsNotNone(pwsh, "native Windows verification requires PowerShell 7")
+        sample = REPO_ROOT / "integrations" / "woodpecker" / "sample-app" / "baseline" / "core"
+        # The same retained native coverage/JUnit artifacts exercise the
+        # strict/advisory rules in the documented Windows CI engine.
+        with tempfile.TemporaryDirectory(prefix="cw café ") as temporary:
+            root = Path(temporary)
+            source_dir = root / "saved reports"
+            source_dir.mkdir()
+            cov = source_dir / "coverage.json"
+            junit = source_dir / "junit.xml"
+            shutil.copyfile(sample / "coverage.json", cov)
+            shutil.copyfile(sample / "junit.xml", junit)
+            cases = (
+                ("strict-pass", "strict", "0", "0", 0, "pass"),
+                ("strict-threshold", "strict", "95", "0", 1, "fail"),
+                ("advisory-threshold", "advisory", "95", "0", 0, "advisory"),
+                ("native-failure", "strict", "0", "17", 17, "native_failed"),
+            )
+            for name, mode, minimum, native, expected, gate in cases:
+                with self.subTest(case=name):
+                    out = root / name
+                    env = os.environ.copy()
+                    for key in list(env):
+                        if key.startswith("CW_") or key.startswith("COVERWHY_") or key in ("NATIVE_EXIT_CODE", "NATIVE_EXIT_FILE"):
+                            del env[key]
+                    env.update({
+                        "COVERWHY_REPO_ROOT": str(REPO_ROOT),
+                        "COVERWHY_PYTHON": sys.executable,
+                        "CW_PROVIDER": "local",
+                        "CW_ENGINE": "ci",
+                        "CW_REPORT_KIND": "both",
+                        "CW_FORMAT": "coverage-py",
+                        "CW_MODE": mode,
+                        "CW_MIN_COVERAGE": minimum,
+                        "CW_BASE_REPORT": str(cov),
+                        "CW_HEAD_REPORT": str(cov),
+                        "CW_JUNIT_BASE": str(junit),
+                        "CW_JUNIT_HEAD": str(junit),
+                        "CW_OUT_DIR": str(out),
+                        "NATIVE_EXIT_CODE": native,
+                    })
+                    proc = subprocess.run(
+                        [pwsh, "-NoProfile", "-NonInteractive", "-File", str(WRAPPER_PS1)],
+                        env=env, cwd=str(root), capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", check=False, timeout=60,
+                    )
+                    self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+                    report = json.loads((out / "ci-report.json").read_text(encoding="utf-8"))
+                    status = json.loads((out / "status.json").read_text(encoding="utf-8"))
+                    self.assertEqual(status["schema"], "coverwhy-provider-status-v1")
+                    self.assertEqual(status["hosted_status"], "hosted_unverified")
+                    self.assertEqual(status["effective_exit_code"], expected)
+                    self.assertEqual(status["native_exit_code"], int(native))
+                    self.assertEqual(report["gate_status"], gate)
+                    if minimum == "95":
+                        self.assertTrue(report["coverage"]["threshold_failures"])
+
+    @requires_posix_wrapper
     def test_shell_scripts_pass_bash_n_and_exec_bit(self) -> None:
         res = subprocess.run(["bash", "-n", str(WRAPPER_SH)], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -259,6 +349,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
             status = json.loads((out / "status.json").read_text(encoding="utf-8"))
             self.assertEqual(status["diagnostic_status"], "invalid_input")
 
+    @requires_posix_wrapper
     def test_nonzero_native_exit_preserves_precedence_drone_real(self) -> None:
         res = MOCK_CI.run_provider_pipeline("drone", repo_root=REPO_ROOT, fail_native=True, mode="strict")
         self.assertNotEqual(res["stage1_native_exit_code"], 0)
@@ -373,6 +464,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         res = MOCK_CI.run_provider_pipeline("concourse", repo_root=REPO_ROOT, malformed_junit=True, mode="strict")
         self.assertEqual(res["stage2_exit_code"], 2)
 
+    @requires_posix_wrapper
     def test_spaces_and_unicode_paths_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory(prefix="cw-café-") as tmp:
             res = MOCK_CI.run_provider_pipeline(
@@ -507,6 +599,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         self.assertEqual(res["ci_report"]["gate_status"], "error")
         self.assertEqual(res["ci_report"]["diagnostic_status"], "mismatch")
 
+    @requires_posix_wrapper
     def test_advisory_vs_strict_policy_failure_and_skip_test(self) -> None:
         # Real Woodpecker core shard covers 13/16 lines (81.25% line / 87.5% combined),
         # so CW_MIN_COVERAGE=95 triggers a genuine strict-mode policy failure (exit 1)
@@ -554,6 +647,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
             rep_adv = json.loads((out_adv / "ci-report.json").read_text(encoding="utf-8"))
             self.assertTrue(rep_adv["coverage"]["threshold_failures"])
 
+    @requires_posix_wrapper
     def test_real_skipped_test_recorded_in_junit_diff(self) -> None:
         res = MOCK_CI.run_provider_pipeline(
             "concourse",
@@ -567,6 +661,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         after_skipped = res["ci_report"]["junit"]["after"]["skipped"]
         self.assertGreaterEqual(after_skipped, 1)
 
+    @requires_posix_wrapper
     def test_workdir_execution_from_outside_checkout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -639,6 +734,7 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
         self.assertIn('skipped="1"', xml_out)
         self.assertIn("boom", xml_out)
 
+    @requires_posix_wrapper
     def test_direct_engine_mode_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)

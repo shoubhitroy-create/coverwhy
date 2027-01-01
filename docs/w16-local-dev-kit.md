@@ -112,8 +112,8 @@ Run these commands with working directory set to the generated `<out-dir>`:
 - **Go:** `8/11 -> 6/6 (100.00%)` statements (`ledger.go` dropped) → `--strict-scope` exit `1`
 
 ### `changed_lines`
-- **Python:** real `change.patch` adding 6 executable lines in `apply_cap`.
-  - `head-pass`: `coverwhy changed_lines/python/base/coverage.json changed_lines/python/head-pass/coverage.json --format coverage-py --diff changed_lines/python/change.patch --min-changed-coverage 100` → exit `0`
+- **Python:** real `change.patch` adding 6 executable lines and 2 blank lines above `apply_cap`. Use the retained `head-src` to verify which additions are non-code; without matching source, the strict threshold may leave them unmapped.
+  - `head-pass`: `coverwhy changed_lines/python/base/coverage.json changed_lines/python/head-pass/coverage.json --format coverage-py --diff changed_lines/python/change.patch --source-root changed_lines/python/head-src --min-changed-coverage 100` → exit `0`
   - `head-fail`: same command with `head-fail` (`4/6 = 66.67%`) → exit `1`
 - **Node:** real `change.patch` adding 10 lines in `applyCap` (requires paired reports + `--source-root`).
   - `head-pass` → exit `0`

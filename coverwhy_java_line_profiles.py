@@ -338,7 +338,7 @@ def _parse_java_line_profile(data: bytes | str, fmt: str, *, grouped_paths: bool
     if grouped_paths:
         if "LINE" not in reader.global_summary:
             notes.append("grouped report lacks a report-level line counter")
-        if any((sum(actual["LINE"]) and "LINE" not in reader.group_summary[group])
+        if any((sum(actual["LINE"], 0) and "LINE" not in reader.group_summary[group])
                or any(actual[kind] != expected for kind, expected in reader.group_summary[group].items())
                for group, actual in reader.group_actual.items()):
             notes.append("group-level counters disagree with recorded source evidence or lack line totals")

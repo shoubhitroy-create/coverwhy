@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_policy_required_shard_native import native_json_file
+
 ROOT = Path(__file__).resolve().parent
 GIT = shutil.which("git")
 BASE = "def answer():\n    return 1\n"
@@ -44,7 +46,7 @@ class NativePythonUnmeasured(unittest.TestCase):
     def native(self, name="coverage.json"):
         self.run_tool([sys.executable, "-m", "coverage", "run", "--source=src", "run.py"])
         self.run_tool([sys.executable, "-m", "coverage", "json", "-o", name])
-        return json.loads((self.root / name).read_bytes())["files"]["src/calc.py"]
+        return native_json_file(self.root / name, "src/calc.py")
 
     def start(self, flags=None, **gates):
         self.git("init", "-q")

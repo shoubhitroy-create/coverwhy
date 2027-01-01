@@ -1,4 +1,4 @@
-"""Tiny pricing module for the W28 mixed-language monorepo CI example."""
+# Tiny pricing module for the W28 mixed-language monorepo CI example.
 
 
 def calculate_price(unit_cents: int, quantity: int, discount_pct: int = 0) -> int:

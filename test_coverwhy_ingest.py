@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import os
 import subprocess
@@ -101,6 +102,20 @@ class IngestTests(unittest.TestCase):
         receipt=result.receipt
         receipt["status"]="changed"
         self.assertEqual(result.receipt["status"],"complete")
+
+    def test_canonical_receipt_stdout_preserves_lf_on_translating_stream(self):
+        inventory = self.root / "normal-inventory.json"
+        inventory.write_bytes(raw(self.manifest))
+        expected = self.api().receipt_bytes
+        # Windows' text stdout can translate LF to CRLF. Model only the
+        # ordinary text stream conversion, without changing report inputs.
+        output = io.BytesIO()
+        with io.TextIOWrapper(output, encoding="utf-8", newline="\r\n") as stream:
+            with patch.object(sys, "stdout", stream):
+                result = ingest.main([str(inventory), "--root", str(self.report_root)])
+            stream.flush()
+            self.assertEqual(result, 0)
+            self.assertEqual(output.getvalue(), expected)
 
     def test_strict_policy_format_contract_matches_ingress(self):
         # Keep the standalone byte-only contract synchronized without importing

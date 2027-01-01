@@ -597,7 +597,7 @@ def collect_flag(name: str, flag: dict, config: dict, base: Path, source: Source
                 files, problems = _parse_report(data, flag["format"], line_checksums=line_checksums,
                                                 source_versions=source_versions, python_excluded=python_excluded)
         except (ValueError, UnicodeError) as error:
-            reason = str(error)
+            reason: str | None = str(error)
             if reason in ("no measurable executable lines", "no measurable statements"):
                 reason += "; check exporter scope and that this shard measures source units"
             problem(f"{report.name}: {reason}")
@@ -1071,7 +1071,7 @@ def _python_unreported_simple_statements(data: bytes | None, numbers: list,
         code = compile(tree, "<coverage-source>", "exec", dont_inherit=True, optimize=0)
     except (SyntaxError, ValueError, TypeError, RecursionError, UnicodeError, OverflowError):
         return False
-    starts = set()
+    starts: set[int] = set()
     pending = [code]
     while pending:
         current = pending.pop()
@@ -1504,7 +1504,15 @@ def evaluate(config: dict, base: Path, source: Source, *, diff: Optional[list] =
                 # Relative gates compare the same selected flag evidence, not
                 # a global union that might conceal a selected scope change.
                 _, scope_indirect_problems = indirect_changes(diff, here, old_files, config, source)
-        shrunk = any(_shrunk(p, old, here.get(p), source) for p, old in old_files.items() if keep(p))
+        # On case-insensitive worktrees the former spelling can still resolve
+        # to the renamed file. Compare an explicit case-only rename against
+        # its current report identity, not the now-absent old report label.
+        # Retain ordinary shrinkage checks when the destination leaves scope.
+        case_renames = {e.old_path: e.new_path for e in diff or []
+                        if e.status == "renamed" and e.old_path is not None and e.new_path is not None
+                        and e.old_path.casefold() == e.new_path.casefold() and keep(e.new_path)}
+        shrunk = any(_shrunk(case_renames.get(p, p), old, here.get(case_renames.get(p, p)), source)
+                     for p, old in old_files.items() if keep(p))
         if blocked or shrunk:
             row.update(status="inconclusive", percent=None)
         if "patch" in row and (blocked or relevant(scope_global_patch_problems) or relevant(scope_patch_problems)):

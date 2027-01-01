@@ -83,7 +83,9 @@ class CheckPayloadTests(unittest.TestCase):
         self.assertEqual(first.stdout, self.preview(rc).stdout)
         markdown = self.preview(rc, fmt="summary")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, b""))
-        self.assertEqual(markdown.stdout.decode().rstrip("\n"), body["output"]["summary"])
+        # The text export uses native line endings, unlike the JSON string.
+        self.assertEqual(markdown.stdout.decode().replace("\r\n", "\n").rstrip("\n"),
+                         body["output"]["summary"])
         self.assertIn(HEAD, body["output"]["summary"])
         original = self.preview(rc, fmt=None)
         self.assertEqual(original.stdout, self.preview(rc, fmt="plan").stdout)

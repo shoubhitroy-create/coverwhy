@@ -737,8 +737,8 @@ def _produce_python_scenario(
             "runs": {"base": base, "head-pass": head_pass, "head-fail": head_fail},
             "coverwhy_commands": {
                 "published_0_8_0": [
-                    f"coverwhy {p}/python/base/coverage.json {p}/python/head-pass/coverage.json --format coverage-py --diff {p}/python/change.patch --min-changed-coverage 100",
-                    f"coverwhy {p}/python/base/coverage.json {p}/python/head-fail/coverage.json --format coverage-py --diff {p}/python/change.patch --min-changed-coverage 100",
+                    f"coverwhy {p}/python/base/coverage.json {p}/python/head-pass/coverage.json --format coverage-py --diff {p}/python/change.patch --source-root {p}/python/head-src --min-changed-coverage 100",
+                    f"coverwhy {p}/python/base/coverage.json {p}/python/head-fail/coverage.json --format coverage-py --diff {p}/python/change.patch --source-root {p}/python/head-src --min-changed-coverage 100",
                 ],
                 "private_w16_preview": [],
             },

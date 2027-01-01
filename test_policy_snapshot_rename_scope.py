@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import coverwhy_policy
 
@@ -115,6 +116,28 @@ class RenameScopeTests(unittest.TestCase):
         self.reports(None,"Alpha.py")
         report=self.current(1,rename=True)
         self.assertTrue(any(p["path"]=="Alpha.py" and p["flag"]=="unit" for p in report["problems"]))
+
+    def test_case_only_rename_with_case_insensitive_source_lookup(self):
+        # Exercise a native Git case-only rename even on a case-sensitive
+        # filesystem: resolving the former spelling still finds the same file.
+        self.git("mv", "alpha.py", "temporary.py")
+        self.git("mv", "temporary.py", "Alpha.py")
+        self.commit("case-only rename")
+        self.reports("Alpha.py", "Alpha.py")
+        native_identity = coverwhy_policy.Source.identity
+
+        def case_insensitive_identity(source, path):
+            return native_identity(source, "Alpha.py" if path == "alpha.py" else path)
+
+        with patch.object(coverwhy_policy.Source, "identity", case_insensitive_identity):
+            result = self.current(0, rename=True)
+            self.assertEqual(result["scopes"]["total"]["covered"], 3)
+            self.assertEqual(result["scopes"]["total"]["measured"], 3)
+            self.assertEqual(result["verdict"], "pass")
+            self.reports("Alpha.py", "Alpha.py", unit_subset=True)
+            report = self.current(1, rename=True)
+            self.assertTrue(any(p["path"] == "Alpha.py" and p["flag"] == "unit"
+                                for p in report["problems"]))
 
     def test_duplicate_explicit_rename_mappings_are_rejected(self):
         self.rename()

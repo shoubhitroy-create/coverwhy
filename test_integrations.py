@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import shlex
 import stat
 import subprocess
 import sys
@@ -192,34 +193,61 @@ def _has_balanced_quotes_outside_comments(text: str) -> list[str]:
     return errors
 
 
+def _bash_executable() -> str:
+    """Use Git for Windows Bash rather than the unrelated Windows WSL launcher."""
+    if os.name == "nt":
+        git = shutil.which("git")
+        if git:
+            for candidate in (Path(git).parent / "bash.exe",
+                              Path(git).parent.parent / "bin" / "bash.exe"):
+                if candidate.is_file():
+                    return str(candidate)
+    return shutil.which("bash") or "bash"
+
+
+def _fixture_process_env() -> dict[str, str]:
+    """Small environment for local wrappers, retaining native Windows essentials."""
+    env = {"PATH": os.environ.get("PATH", os.defpath),
+           "HOME": os.environ.get("HOME", str(Path.home())),
+           "PYTHONIOENCODING": "utf-8"}
+    if os.name == "nt":
+        for name in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP",
+                     "TMP", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "SYSTEMDRIVE"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+    return env
+
+
+def _shell_fixture_path(path: str | Path) -> str:
+    """Native absolute and relative fixture paths spelled for Git Bash."""
+    return Path(path).as_posix()
+
+
+def _write_fixture_runner(path: Path, script: Path) -> None:
+    # Bash scripts need LF on every host, and forward-slash native paths on Windows.
+    python = shlex.quote(_shell_fixture_path(sys.executable))
+    source = shlex.quote(_shell_fixture_path(script))
+    path.write_bytes(f'#!/usr/bin/env bash\nexec {python} {source} "$@"\n'.encode("utf-8"))
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
 def _make_stub_bins(bin_dir: Path) -> tuple[Path, Path]:
     """Create local executable wrappers calling this repo's real coverwhy.py and testhealth.py."""
     bin_dir.mkdir(parents=True, exist_ok=True)
-    py = sys.executable
     cw_bin = bin_dir / "coverwhy"
-    cw_bin.write_text(
-        f"#!/usr/bin/env bash\nexec '{py}' '{REPO_ROOT / 'coverwhy.py'}' \"$@\"\n",
-        encoding="utf-8",
-    )
-    cw_bin.chmod(cw_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
     tests_bin = bin_dir / "coverwhy-tests"
-    tests_bin.write_text(
-        f"#!/usr/bin/env bash\nexec '{py}' '{REPO_ROOT / 'testhealth.py'}' \"$@\"\n",
-        encoding="utf-8",
-    )
-    tests_bin.chmod(tests_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    _write_fixture_runner(cw_bin, REPO_ROOT / "coverwhy.py")
+    _write_fixture_runner(tests_bin, REPO_ROOT / "testhealth.py")
     return cw_bin, tests_bin
 
 
 def _provider_env(provider: str, params: dict[str, str], cw_bin: Path, tests_bin: Path) -> dict[str, str]:
     """Map canonical parameters to each provider's native env vars."""
     env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", "/tmp"),
-        "COVERWHY_BIN": str(cw_bin),
-        "COVERWHY_TESTS_BIN": str(tests_bin),
-        "COVERWHY_PYTHON": sys.executable,
+        **_fixture_process_env(),
+        "COVERWHY_BIN": _shell_fixture_path(cw_bin),
+        "COVERWHY_TESTS_BIN": _shell_fixture_path(tests_bin),
+        "COVERWHY_PYTHON": _shell_fixture_path(sys.executable),
     }
     if provider == "buildkite":
         key_map = {
@@ -301,9 +329,15 @@ class StaticValidationTests(unittest.TestCase):
         for name, path in SHELL_SCRIPTS.items():
             with self.subTest(provider=name):
                 self.assertTrue(path.is_file(), f"Missing {path}")
-                mode = path.stat().st_mode
-                self.assertTrue(bool(mode & stat.S_IXUSR), f"{path} is not executable")
-                proc = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
+                if os.name == "nt":
+                    tracked = subprocess.run(
+                        ["git", "ls-files", "--stage", "--", path.relative_to(REPO_ROOT).as_posix()],
+                        cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+                    self.assertTrue(tracked.stdout.startswith("100755 "), f"{path} is not executable in Git")
+                else:
+                    mode = path.stat().st_mode
+                    self.assertTrue(bool(mode & stat.S_IXUSR), f"{path} is not executable")
+                proc = subprocess.run([_bash_executable(), "-n", _shell_fixture_path(path)], capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, f"bash -n failed for {path}: {proc.stderr}")
                 text = path.read_text(encoding="utf-8")
                 self.assertIn(EXPECTED_WHEEL_SHA256, text)
@@ -318,8 +352,8 @@ class StaticValidationTests(unittest.TestCase):
         cmd = extract_circleci_command(YAML_FILES["circleci"])
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "circleci.sh"
-            script.write_text(cmd, encoding="utf-8")
-            proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+            script.write_bytes(cmd.encode("utf-8"))
+            proc = subprocess.run([_bash_executable(), "-n", _shell_fixture_path(script)], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, f"CircleCI embedded bash -n failed: {proc.stderr}")
         self.assertIn(EXPECTED_WHEEL_SHA256, cmd)
         self.assertIn("--require-hashes", cmd)
@@ -375,7 +409,7 @@ class ProviderExecutionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.cw_bin, self.tests_bin = _make_stub_bins(self.root / "bin")
         self.circleci_script = self.root / "circleci-run.sh"
-        self.circleci_script.write_text(extract_circleci_command(YAML_FILES["circleci"]), encoding="utf-8")
+        self.circleci_script.write_bytes(extract_circleci_command(YAML_FILES["circleci"]).encode("utf-8"))
         self.circleci_script.chmod(0o755)
 
         self.runners = {
@@ -402,11 +436,12 @@ class ProviderExecutionTests(unittest.TestCase):
         script = self.runners[provider]
         env = _provider_env(provider, params, self.cw_bin, self.tests_bin)
         proc = subprocess.run(
-            ["bash", str(script)],
+            [_bash_executable(), _shell_fixture_path(script)],
             cwd=str(cwd or self.root),
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         )
         out_dir = Path(params.get("out_dir", "coverwhy-artifacts"))
         if not out_dir.is_absolute():
@@ -423,11 +458,11 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.go_base),
-                        "head_report": str(self.go_head),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(self.go_head),
                         "format": "go",
                         "mode": "advisory",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -451,13 +486,13 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "both",
-                        "base_report": str(self.go_base),
-                        "head_report": str(self.go_head),
-                        "junit_base": str(self.junit_base),
-                        "junit_head": str(self.junit_head_pass),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(self.go_head),
+                        "junit_base": _shell_fixture_path(self.junit_base),
+                        "junit_head": _shell_fixture_path(self.junit_head_pass),
                         "format": "go",
                         "mode": "advisory",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -476,10 +511,10 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.root / "does-not-exist.out"),
-                        "head_report": str(self.go_head),
+                        "base_report": _shell_fixture_path(self.root / "does-not-exist.out"),
+                        "head_report": _shell_fixture_path(self.go_head),
                         "mode": "advisory",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 2, f"{provider} stderr: {proc.stderr}")
@@ -495,10 +530,10 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.go_base),
-                        "head_report": str(empty),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(empty),
                         "mode": "strict",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 2)
@@ -514,12 +549,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.go_base),
-                        "head_report": str(self.go_head),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(self.go_head),
                         "format": "go",
                         "mode": "advisory",
                         "native_exit_code": expected_native,
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, int(expected_native), f"{provider} stderr: {proc.stderr}")
@@ -633,12 +668,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.go_base),
-                        "head_report": str(self.go_head),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(self.go_head),
                         "format": "go",
                         "mode": "advisory",
                         "min_coverage": "99",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -652,12 +687,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": str(self.go_base),
-                        "head_report": str(self.go_head),
+                        "base_report": _shell_fixture_path(self.go_base),
+                        "head_report": _shell_fixture_path(self.go_head),
                         "format": "go",
                         "mode": "strict",
                         "min_coverage": "99",
-                        "out_dir": str(out_dir),
+                        "out_dir": _shell_fixture_path(out_dir),
                     },
                 )
                 self.assertEqual(proc.returncode, 1, f"{provider} stderr: {proc.stderr}")
@@ -670,11 +705,11 @@ class ProviderExecutionTests(unittest.TestCase):
             "gitlab",
             {
                 "report_kind": "junit",
-                "junit_base": str(self.junit_base),
-                "junit_head": str(self.junit_head_fail),
+                "junit_base": _shell_fixture_path(self.junit_base),
+                "junit_head": _shell_fixture_path(self.junit_head_fail),
                 "mode": "strict",
                 "fail_on_test_regression": "true",
-                "out_dir": str(out_jgate),
+                "out_dir": _shell_fixture_path(out_jgate),
             },
         )
         self.assertEqual(proc_j.returncode, 1, proc_j.stderr)
@@ -753,6 +788,14 @@ class ProviderExecutionTests(unittest.TestCase):
             self.cw_bin,
             self.tests_bin,
         )
+        if os.name == "nt":
+            for key, mod in (("COVERWHY_BIN", "coverwhy.py"),
+                             ("COVERWHY_TESTS_BIN", "testhealth.py")):
+                cmd = self.root / f"{key.lower()}.cmd"
+                cmd.write_bytes(
+                    f'@echo off\r\n"{sys.executable}" "{REPO_ROOT / mod}" %*\r\n'.encode("utf-8"))
+                env[key] = str(cmd)
+            env["COVERWHY_PYTHON"] = sys.executable
         proc = subprocess.run(["pwsh", "-NoProfile", "-File", str(ps1)], env=env, capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 

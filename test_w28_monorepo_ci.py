@@ -405,36 +405,50 @@ class W28MonorepoCITests(unittest.TestCase):
             self.assertIn("already exists or is a symlink", proc.stderr)
             self.assertEqual(list(target.iterdir()), [])
 
-    def test_20_posix_shell_wrapper_syntax_and_execution(self) -> None:
-        sh_path = EXAMPLE_DIR / "run_monorepo.sh"
-        syntax = subprocess.run(["bash", "-n", str(sh_path)], text=True, capture_output=True, check=False)
-        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+    def test_20_native_shell_wrapper_syntax_and_execution(self) -> None:
+        if os.name != "nt":
+            sh_path = EXAMPLE_DIR / "run_monorepo.sh"
+            syntax = subprocess.run(["bash", "-n", str(sh_path)], text=True,
+                                    capture_output=True, check=False)
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             wd = _copy_monorepo(root)
-            out = root / "sh-out"
+            out = root / "shell-out"
+            args = ["--workdir", str(wd), "--output-dir", str(out),
+                    "--repo-root", str(REPO_ROOT), "--expect-job", "native-calc", "--skip-optional"]
+            env = dict(os.environ, PYTHON_BIN=sys.executable)
+            if os.name == "nt":
+                pwsh = shutil.which("pwsh")
+                self.assertIsNotNone(pwsh, "native Windows wrapper requires PowerShell")
+                # Pass the known argument array as data, not shell syntax.
+                env.update(COVERWHY_TEST_PS1=str(wd / "run_monorepo.ps1"),
+                           COVERWHY_TEST_RUNNER_ARGS=json.dumps(args))
+                cmd = [pwsh, "-NoProfile", "-NonInteractive", "-Command",
+                       "$runnerArgs = ConvertFrom-Json $env:COVERWHY_TEST_RUNNER_ARGS; "
+                       "& $env:COVERWHY_TEST_PS1 -RunnerArgs $runnerArgs; exit $LASTEXITCODE"]
+            else:
+                cmd = ["bash", str(wd / "run_monorepo.sh"), *args]
             proc = subprocess.run(
-                [
-                    "bash",
-                    str(wd / "run_monorepo.sh"),
-                    "--workdir",
-                    str(wd),
-                    "--output-dir",
-                    str(out),
-                    "--repo-root",
-                    str(REPO_ROOT),
-                    "--expect-job",
-                    "native-calc",
-                    "--skip-optional",
-                ],
-                cwd=str(root),
-                text=True,
-                capture_output=True,
-                check=False,
-                timeout=120,
+                cmd, cwd=str(root), env=env, text=True, capture_output=True,
+                check=False, timeout=120,
             )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertTrue((out / "summary.json").is_file())
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["coverage_gate_exit"], 0)
+            self.assertEqual(summary["native_test_exit"], 0)
+            job = summary["jobs"]["native-calc"]
+            self.assertEqual(job["coverage_export_exit"], 0)
+            self.assertEqual(job["coverwhy_gcov_summary"]["after"], [5, 6])
+
+    def test_20b_native_subprocess_environment(self) -> None:
+        env = runner._safe_env()
+        if os.name == "nt":
+            self.assertEqual(env["SYSTEMROOT"], os.environ["SYSTEMROOT"])
+        proc = subprocess.run([sys.executable, "-c", "print('native interpreter ready')"],
+                              env=env, text=True, capture_output=True, check=False, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "native interpreter ready")
 
     def test_21_powershell_wrapper_static_contract(self) -> None:
         ps1 = (EXAMPLE_DIR / "run_monorepo.ps1").read_text(encoding="utf-8")

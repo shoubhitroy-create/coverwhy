@@ -36,7 +36,7 @@ class NativeReporting(unittest.TestCase):
         self.fixture.python_reports()
         self.fixture.run_tool([sys.executable, '-m', 'coverage', 'json',
                                '--include=src/__init__.py', '-o', 'two.out'])
-        raw = json.loads((self.root/'two.out').read_text())['files']['src/__init__.py']
+        raw = fixtures.native_json_file(self.root/'two.out', 'src/__init__.py')
         self.assertEqual(raw['summary']['num_statements'], 0)
         got = self.fixture.check(self.fixture.config(), 1)
         reason = next(p['reason'] for p in got['problems'] if 'two.out:' in p['reason'])

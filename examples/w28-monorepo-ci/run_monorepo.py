@@ -24,7 +24,12 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 SCHEMA = "coverwhy-w28-monorepo-run-v1"
 DEFAULT_TIMEOUT_SECONDS = 120
-NON_SECRET_ENV_ALLOWLIST = ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "USER", "LOGNAME")
+NON_SECRET_ENV_ALLOWLIST = (
+    "PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "USER", "LOGNAME",
+    # Windows native executables can require SystemRoot when given a
+    # replacement environment. Preserve ordinary OS/launcher settings too.
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT",
+)
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 _SAFE_JOB_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 

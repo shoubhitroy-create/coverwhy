@@ -391,15 +391,27 @@ class TestW28LocalCIJourney(unittest.TestCase):
 
     # --- Wrappers, docs & contract linking ---
 
-    def test_23_posix_run_journey_sh_from_fresh_outside_dir(self) -> None:
-        fresh = self._base / "sh-outside"
+    def test_23_native_shell_wrapper_from_fresh_outside_dir(self) -> None:
+        fresh = self._base / "shell-outside"
         fresh.mkdir()
         out_dir = fresh / "journey-out"
-        bash_syntax = subprocess.run(["bash", "-n", str(RUN_SH)], capture_output=True, text=True, check=False)
-        self.assertEqual(bash_syntax.returncode, 0, bash_syntax.stderr)
+        env = dict(os.environ, PYTHON_BIN=sys.executable)
+        if os.name == "nt":
+            # This is the native Windows wrapper, not a WSL/Git Bash shim.
+            pwsh = shutil.which("pwsh")
+            self.assertIsNotNone(pwsh, "native Windows wrapper requires PowerShell")
+            cmd = [pwsh, "-NoProfile", "-NonInteractive", "-File", str(RUN_PS1),
+                   "-OutDir", str(out_dir), "-Scenario", "full_pass",
+                   "-Python", sys.executable]
+        else:
+            bash_syntax = subprocess.run(["bash", "-n", str(RUN_SH)], capture_output=True,
+                                         text=True, check=False)
+            self.assertEqual(bash_syntax.returncode, 0, bash_syntax.stderr)
+            cmd = ["bash", str(RUN_SH), "--out-dir", str(out_dir), "--scenario", "full_pass"]
         res = subprocess.run(
-            ["bash", str(RUN_SH), "--out-dir", str(out_dir), "--scenario", "full_pass"],
+            cmd,
             cwd=str(fresh),
+            env=env,
             capture_output=True,
             text=True,
             check=False,

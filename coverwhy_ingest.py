@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
@@ -268,6 +269,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         result = validate_manifest(read_selected_bytes(args.manifest, MAX_MANIFEST), args.root,
             previous_receipt=read_selected_bytes(args.previous_receipt, MAX_RECEIPT) if args.previous_receipt else None)
+        # Canonical receipt bytes are ASCII JSON plus a single LF, including
+        # when redirected on Windows. Avoid the text stream's CRLF/encoding
+        # translation while retaining the bounded output helper.
+        if isinstance(sys.stdout, io.TextIOWrapper):
+            sys.stdout.reconfigure(encoding="ascii", newline="\n")
         return emit_stdout(result.receipt_bytes.decode("ascii").rstrip("\n"), limit_bytes=MAX_RECEIPT) or int(not result.complete)
     except IngestError as error:
         print(str(error), file=sys.stderr)
