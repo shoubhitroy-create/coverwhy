@@ -136,6 +136,20 @@ class ReportArchiveTests(unittest.TestCase):
         self.assertFalse(result["combined_or_paired"])
         self.assertNotIn(CANARY, json.dumps(result))
 
+    def test_conventional_report_names_are_candidates_even_when_unavailable(self):
+        entries = [("valid/coverage.coverprofile", GO), ("empty.COVERPROFILE", b""),
+                   ("missing/coverprofile", b"job aborted"),
+                   ("missing/coverage", b""), ("failed/coverage.txt", b"no data"),
+                   ("failed/cover.txt", b""), ("missing/lcov", b""),
+                   ("note.txt", b"notes"), ("NOTES", b"job metadata")]
+        report = self.inspect(make_zip(entries))
+        self.assertEqual(report["status"], "needs_evidence")
+        self.assertEqual([row["status"] for row in report["members"]],
+                         ["current"] + ["unusable"] * 6 + ["not_recognized"] * 2)
+        self.assertEqual(report["members"][0]["format"], "go")
+        self.assertEqual(report["summary"]["unusable"], 6)
+        self.assertNotIn("coverage.coverprofile", json.dumps(report))
+
     def test_missing_partial_unsupported_and_malformed_reports_are_visible(self):
         partial = JUNIT.replace(b'tests="2"', b'tests="3"')
         native_partial = (FIXTURES / "v071" / "coveragepy-7.17.0-two-roots-dropped.cobertura").read_bytes()

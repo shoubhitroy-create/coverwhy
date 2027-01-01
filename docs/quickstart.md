@@ -2,7 +2,7 @@
 
 Add explainable coverage diffs to pull requests in under five minutes — **no external service, no upload token, no PR comment permissions, and safe on fork PRs**.
 
-> **GitHub Action:** examples below pin to immutable `v0.8.0` commit `7c06e37141d3890e4bc4a6b336314a750ff4a35e`. Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
+> **GitHub Action:** examples below intentionally retain the immutable historical `v0.8.0` release commit `7c06e37141d3890e4bc4a6b336314a750ff4a35e`. These examples do not assert that a newer Action or Marketplace listing has been published. Keep your existing coverage gate unchanged while trying CoverWhy as an advisory summary. To roll back, delete the workflow file — nothing else in your repo is modified. Prefer no CI changes first? Drop two saved reports into the [offline browser demo](https://shoubhitroy-create.github.io/coverwhy/) (no uploads). *(For Go-only `v0.3.0`, use `025280ccfa6357d0bfce32b8f032ce2af0e984c0`.)*
 
 ---
 

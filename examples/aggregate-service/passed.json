@@ -1,0 +1,82 @@
+{
+  "identity": {
+    "branch": "main",
+    "commit": "1111111111111111111111111111111111111111",
+    "project": "calc",
+    "repository": "example/calc",
+    "run_id": "run-1"
+  },
+  "kind": "coverwhy-aggregate-evidence",
+  "native": {
+    "exit_code": 0,
+    "status": "passed"
+  },
+  "observed_at": "2026-01-01T10:00:00Z",
+  "policy": {
+    "baseline_commit": null,
+    "checks": {
+      "fail": 0,
+      "inconclusive": 0,
+      "not_applicable": 0,
+      "pass": 1
+    },
+    "exit_code": 0,
+    "mode": "strict",
+    "problems": 0,
+    "tool_version": "0.8.0",
+    "verdict": "pass"
+  },
+  "schema_version": 1,
+  "scopes": [
+    {
+      "carried_from": null,
+      "covered": 3,
+      "measured": 4,
+      "name": "flag:integration",
+      "state": "observed",
+      "unit": "lines"
+    },
+    {
+      "carried_from": null,
+      "covered": 3,
+      "measured": 4,
+      "name": "flag:unit",
+      "state": "observed",
+      "unit": "lines"
+    },
+    {
+      "carried_from": null,
+      "covered": 4,
+      "measured": 4,
+      "name": "total",
+      "state": "observed",
+      "unit": "lines"
+    }
+  ],
+  "shards": {
+    "expected": 2,
+    "received": 2,
+    "state": "complete"
+  },
+  "sources": [
+    {
+      "bytes": 248,
+      "role": "junit-report",
+      "sha256": "561be5f98874341164b393433712dafaa5412fd6fc244e6d55bf08be9e42a0e5"
+    },
+    {
+      "bytes": 1538,
+      "role": "policy-report",
+      "sha256": "502429027c594dcf38c27922eca637a9ba78a96452f08ef87198e7d4341b88e6"
+    }
+  ],
+  "tests": {
+    "error": 0,
+    "failed": 0,
+    "passed": 2,
+    "records": 3,
+    "skipped": 1,
+    "state": "observed",
+    "unknown": 0
+  }
+}

@@ -1,0 +1,18 @@
+mode: count
+example.test/svc/go/calc/calc.go:5.2,5.12 1 0
+example.test/svc/go/calc/calc.go:6.3,7.1 1 0
+example.test/svc/go/calc/calc.go:8.2,8.12 1 0
+example.test/svc/go/calc/calc.go:8.14,8.28 2 0
+example.test/svc/go/calc/calc.go:9.2,9.10 1 0
+example.test/svc/go/calc/calc.go:14.2,14.9 1 2
+example.test/svc/go/calc/calc.go:16.3,16.12 1 1
+example.test/svc/go/calc/calc.go:18.3,18.11 1 0
+example.test/svc/go/calc/calc.go:20.2,20.10 1 1
+example.test/svc/go/calc/calc.go:25.2,26.23 2 1
+example.test/svc/go/calc/calc.go:27.3,29.1 2 2
+example.test/svc/go/calc/calc.go:30.2,30.12 1 1
+example.test/svc/go/calc/calc.go:31.3,33.1 2 0
+example.test/svc/go/calc/calc.go:34.2,35.14 2 1
+example.test/svc/go/calc/step.go:5.2,5.12 1 1
+example.test/svc/go/calc/step.go:6.3,8.1 2 0
+example.test/svc/go/calc/step.go:9.2,9.14 1 1

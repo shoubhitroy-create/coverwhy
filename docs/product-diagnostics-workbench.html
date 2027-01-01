@@ -34,20 +34,25 @@
       <p>These demonstrations are synthetic, not real project results.</p>
     </div>
     <div class="button-group">
-      <button type="button" id="sample-single">CI diagnosis</button>
-      <button type="button" id="sample-pair">Two CI diagnoses</button>
-      <button type="button" id="sample-comparison">Saved CI comparison</button>
-      <button type="button" id="sample-config">Configuration drift</button>
-      <button type="button" id="sample-pr">PR evidence</button>
+      <button type="button" id="sample-single" aria-pressed="false">CI diagnosis</button>
+      <button type="button" id="sample-pair" aria-pressed="false">Two CI diagnoses</button>
+      <button type="button" id="sample-comparison" aria-pressed="false">Saved CI comparison</button>
+      <button type="button" id="sample-config" aria-pressed="false">Configuration drift</button>
+      <button type="button" id="sample-pr" aria-pressed="false">PR evidence</button>
     </div>
   </section>
   <section aria-labelledby="load-heading">
     <div class="section-heading"><span class="step" aria-hidden="true">1</span><h2 id="load-heading">Open saved evidence</h2></div>
     <p id="accepted">Accepted JSON: CoverWhy CI log diagnosis/comparison v1, minimized CI support v1, configuration-contract report v1, and the supported PR-health v1 structure. Maximum 512 KiB per file. The type is checked from the content, not the file name.</p>
+    <ul id="support-matrix" class="support-matrix" aria-label="Supported and unsupported inputs">
+      <li><strong>Available here</strong><span>CI log diagnosis/comparison v1, minimized CI support v1, configuration-contract v1, PR-health v1.</span></li>
+      <li><strong>Experimental opt-in</strong><span>Narrow plain-text ASCII CI log scan (five fixed marker families only; no timing or full classifier parity).</span></li>
+      <li><strong>Not supported here</strong><span>Raw coverage or JUnit XML (<a href="index.html">use coverage page</a>), history exports (<a href="history.html">use history page</a>), aggregate branch/function scores, live CI/Git checks.</span></li>
+    </ul>
     <div class="slots">
       <section class="slot" aria-labelledby="primary-heading">
-        <div class="slot-head"><h3 id="primary-heading">Primary report</h3><button type="button" class="quiet" id="a-clear">Clear primary</button></div>
-        <div class="drop" id="a-drop" aria-labelledby="a-drop-heading" aria-describedby="accepted">
+        <div class="slot-head"><h3 id="primary-heading">Primary report</h3><button type="button" class="quiet" id="a-clear" disabled>Clear primary</button></div>
+        <div class="drop" id="a-drop" role="group" aria-labelledby="a-drop-heading" aria-describedby="accepted">
           <p id="a-drop-heading" class="drop-title">Drop one saved file here</p>
           <label for="a-file">Choose primary report file</label>
           <input id="a-file" type="file" aria-describedby="accepted" accept=".json,.log,.txt,.out,.info,.xml">
@@ -57,8 +62,8 @@
         <div id="a-view" class="report" aria-label="Primary diagnostic results"></div>
       </section>
       <section class="slot" aria-labelledby="secondary-heading">
-        <div class="slot-head"><h3 id="secondary-heading">Secondary report <span class="muted">(optional)</span></h3><button type="button" class="quiet" id="b-clear">Clear secondary</button></div>
-        <div class="drop" id="b-drop" aria-labelledby="b-drop-heading" aria-describedby="accepted">
+        <div class="slot-head"><h3 id="secondary-heading">Secondary report <span class="muted">(optional)</span></h3><button type="button" class="quiet" id="b-clear" disabled>Clear secondary</button></div>
+        <div class="drop" id="b-drop" role="group" aria-labelledby="b-drop-heading" aria-describedby="accepted">
           <p id="b-drop-heading" class="drop-title">Drop one saved file here</p>
           <label for="b-file">Choose secondary report file</label>
           <input id="b-file" type="file" aria-describedby="accepted" accept=".json,.log,.txt,.out,.info,.xml">
@@ -81,7 +86,7 @@ python -m coverwhy_config_contract check contract.json example.env --json</code>
   <section class="panel comparison-panel" aria-labelledby="compare-heading">
     <div class="section-heading"><span class="step" aria-hidden="true">2</span><h2 id="compare-heading">Compare compatible summaries</h2></div>
     <p>Two single CI summaries can be compared only within the same marker catalog and complete inspected scope. The browser cannot verify how the files were collected. Other reports can be viewed separately, but their local slots cannot be matched safely.</p>
-    <label class="checkline"><input id="attested" type="checkbox"> I confirm these are comparable job/step captures with the same logging scope and verbosity.</label>
+    <label class="checkline"><input id="attested" type="checkbox" disabled> I confirm these are comparable job/step captures with the same logging scope and verbosity.</label>
     <p id="compare-status" class="load-status" role="status" aria-live="polite">Open two compatible single CI summaries to compare.</p>
     <div id="compare-view" class="report" aria-label="Compared diagnostic results"></div>
   </section>
@@ -90,7 +95,7 @@ python -m coverwhy_config_contract check contract.json example.env --json</code>
     <p>Choose a report. Preview the exact bounded text first: original names, paths, raw lines, producer labels and timing line references are withheld. Numeric observations may still reveal internal activity. No summary is anonymous or an approval to merge.</p>
     <div class="export-controls">
       <label for="export-select">Report to summarize</label>
-      <select id="export-select"><option value="">No report available</option></select>
+      <select id="export-select" disabled><option value="">No report available</option></select>
       <button type="button" id="prepare-export" disabled>Prepare preview</button>
     </div>
     <div id="preview-panel" hidden>

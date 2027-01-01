@@ -1,0 +1,62 @@
+# Tekton Task v1: Stage 2 — Strict CoverWhy verification using explicit local baseline.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: coverwhy-strict-check
+spec:
+  params:
+    - name: branch
+      type: string
+      default: "main"
+    - name: expected-branch
+      type: string
+      default: "main"
+    - name: out-dir
+      type: string
+      default: "coverwhy-out/tekton-local"
+  workspaces:
+    - name: source
+  steps:
+    - name: coverwhy-check
+      image: python:3.12-slim
+      workingDir: $(workspaces.source.path)
+      env:
+        - name: CW_PROVIDER
+          value: "local"
+        - name: CW_ENGINE
+          value: "ci"
+        - name: CW_REPORT_KIND
+          value: "both"
+        - name: CW_FORMAT
+          value: "lcov"
+        - name: CW_MODE
+          value: "strict"
+        - name: CW_STRICT_SCOPE
+          value: "true"
+        - name: CW_NORMALIZE_SEPARATORS
+          value: "true"
+        - name: CW_BASELINE_KIND
+          value: "explicit-user"
+        - name: CW_BASE_MANIFEST
+          value: "integrations/tekton/sample-app/baseline/manifest.json"
+        - name: CW_HEAD_MANIFEST
+          value: "artifacts/tekton/manifest.json"
+        - name: CW_EXPECT
+          value: "pricing/lcov.info,extra/lcov.info"
+        - name: CW_EXPECT_JUNIT
+          value: "pricing/junit.xml,extra/junit.xml"
+        - name: CW_MAX_DROP_PP
+          value: "0"
+        - name: CW_BRANCH
+          value: $(params.branch)
+        - name: CW_EXPECTED_BRANCH
+          value: $(params.expected-branch)
+        - name: CW_NATIVE_EXIT_FILE
+          value: "artifacts/tekton/.native-exit-pricing"
+        - name: CW_OUT_DIR
+          value: $(params.out-dir)
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        exec bash integrations/non-github-kit/run-coverwhy.sh

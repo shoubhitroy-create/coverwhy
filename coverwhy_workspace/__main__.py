@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 
 from .plan import metadata, plan, quote, save
@@ -127,7 +128,7 @@ def run(args):
     return result
 
 
-def human(obj):
+def human(obj, root=None):
     kind = obj["kind"]
     if kind == "pair":
         yield obj["guidance"]
@@ -155,6 +156,19 @@ def human(obj):
         yield f"Found {len(obj['reports'])} usable report(s)."
         for report in obj["reports"]:
             yield f"- {report['path']} ({report['format']}, {report['unit']})"
+        if obj["reports"]:
+            sample = obj["reports"][0]
+            target = (
+                os.path.join(root, sample["path"])
+                if root and root != "."
+                else sample["path"]
+            )
+            argv = (
+                ["coverwhy-tests", "diagnose", "--", target]
+                if sample["format"] == "junit"
+                else ["coverwhy", "--", target]
+            )
+            yield f"Single-report inspection: {quote(argv)}"
         if kind == "inventory":
             yield "Inventory saved. Keep the report files too."
         yield obj["guidance"]
@@ -172,7 +186,7 @@ def human(obj):
         yield "Partial scan. Select a smaller directory or review --max-* limits."
 
 
-def render(obj, structured):
+def render(obj, structured, root=None):
     if structured:
         return (
             json.dumps(obj, ensure_ascii=True, sort_keys=True, indent=2)
@@ -182,14 +196,14 @@ def render(obj, structured):
             .replace("##[", r"\u0023#[")
             .replace("::", r"\u003a:")
         )
-    return "\n".join(human(obj))
+    return "\n".join(human(obj, root=root))
 
 
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = run(args)
-        text = render(result, args.json)
+        text = render(result, args.json, root=getattr(args, "root", None))
     except (OSError, ValueError, OverflowError, RecursionError):
         message = (
             "Check local paths, limits and inventory metadata. Use regular files, "

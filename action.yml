@@ -39,6 +39,39 @@ inputs:
   tests-base:
     description: JUnit XML file or folder from the baseline test run, to show what changed
     default: ''
+  require-provenance:
+    description: Require paired schema-v2 baseline manifests before comparing coverage (Go or coverage.py JSON)
+    default: 'false'
+  base-manifest:
+    description: Schema-v2 manifest for the baseline report
+    default: ''
+  head-manifest:
+    description: Schema-v2 manifest for the candidate report
+    default: ''
+  base-commit:
+    description: Independently expected full baseline Git commit SHA
+    default: ''
+  head-commit:
+    description: Independently expected full candidate Git commit SHA
+    default: ''
+  manifest-repository:
+    description: Independently expected owner/repo recorded by both manifests
+    default: ''
+  manifest-config-hash:
+    description: Independently expected shared full SHA-256 config fingerprint
+    default: ''
+  manifest-max-age-days:
+    description: Maximum manifest age in days (0..3650, default 14 when verification is requested)
+    default: ''
+  mode:
+    description: Execution mode (gate fails on coverage threshold/strict-scope violations; advisory reports them without failing the job; native test failures and provenance failures always exit non-zero)
+    default: 'gate'
+  native-test-status:
+    description: Optional native test outcome (success, failure, cancelled, skipped, passed, failed, timed_out, unknown). Failing statuses always exit non-zero after writing the summary.
+    default: ''
+  native-exit-code:
+    description: Optional integer exit code from the native test command. Non-zero codes always exit non-zero after writing the summary.
+    default: ''
 outputs:
   delta-pp:
     description: Change in percentage points (empty in single-profile mode)
@@ -61,6 +94,21 @@ outputs:
   tests-missing:
     description: Tests in tests-base that are not in tests-head (empty without both)
     value: ${{ steps.diff.outputs.tests_missing }}
+  provenance-status:
+    description: Coverage manifest check (verified or failed; empty when not requested); not a coverage or test verdict
+    value: ${{ steps.diff.outputs.provenance_status }}
+  tests-read-failed:
+    description: Whether JUnit test results were provided but could not be read (true/false, or empty when tests were not provided)
+    value: ${{ steps.diff.outputs.tests_read_failed }}
+  native-failed:
+    description: Whether native-test-status or native-exit-code reported a failure (true/false)
+    value: ${{ steps.diff.outputs.native_failed }}
+  effective-mode:
+    description: Effective execution mode (gate or advisory)
+    value: ${{ steps.diff.outputs.effective_mode }}
+  diagnostic-status:
+    description: Overall diagnostic status (ok, threshold_failed, scope_changed, missing_input, tests_unreadable, provenance_failed, native_failed)
+    value: ${{ steps.diff.outputs.diagnostic_status }}
 runs:
   using: composite
   steps:
@@ -78,4 +126,15 @@ runs:
         COVER_MAX_DROP_PP: ${{ inputs.max-drop-pp }}
         COVER_TESTS_HEAD: ${{ inputs.tests-head }}
         COVER_TESTS_BASE: ${{ inputs.tests-base }}
+        COVER_REQUIRE_PROVENANCE: ${{ inputs.require-provenance }}
+        COVER_BASE_MANIFEST: ${{ inputs.base-manifest }}
+        COVER_HEAD_MANIFEST: ${{ inputs.head-manifest }}
+        COVER_BASE_COMMIT: ${{ inputs.base-commit }}
+        COVER_HEAD_COMMIT: ${{ inputs.head-commit }}
+        COVER_MANIFEST_REPOSITORY: ${{ inputs.manifest-repository }}
+        COVER_MANIFEST_CONFIG_HASH: ${{ inputs.manifest-config-hash }}
+        COVER_MANIFEST_MAX_AGE_DAYS: ${{ inputs.manifest-max-age-days }}
+        COVER_MODE: ${{ inputs.mode }}
+        COVER_NATIVE_TEST_STATUS: ${{ inputs.native-test-status }}
+        COVER_NATIVE_EXIT_CODE: ${{ inputs.native-exit-code }}
       run: python3 -I "$GITHUB_ACTION_PATH/summary.py"

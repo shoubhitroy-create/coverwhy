@@ -28,6 +28,7 @@ MAX_IDENTITY_TOTAL = 32 * 1024 * 1024
 SCALE = 10**12
 MIN_SHIFT_NAMES = 2
 MAX_SHIFT_ROWS = 100
+MAX_COUNT_MISMATCH_EXAMPLES = 20
 STATUSES = ("passed", "failure", "error", "skipped", "unknown")
 COUNT_FIELDS = {"tests": None, "failures": "failure", "errors": "error", "skipped": "skipped"}
 OUTCOMES = {"failure", "error", "skipped"}
@@ -147,6 +148,12 @@ class Report:
     suites_without_tests_count: int = 0
     # Suites whose own totals disagree with their records (only with strict_totals=False).
     summary_mismatches: int = 0
+    # Explicit caller assertion for the strict two-file comparison.
+    suite_hostname_is_project: bool = False
+    # A bounded sample of container-level test count differences; nested
+    # containers can describe the same records, so these are not additive.
+    test_total_mismatches: tuple[tuple[str, int, int], ...] = ()
+    test_total_mismatches_omitted: int = 0
 
 
 @dataclass
@@ -169,9 +176,13 @@ class _Frame:
 class _Reader:
     """Expat event parser: retain bounded records, not a text/DOM tree."""
 
-    def __init__(self, file_root: Optional[str], strict_totals: bool = True):
+    def __init__(self, file_root: Optional[str], strict_totals: bool = True, *,
+                 suite_hostname_is_project: bool = False):
         self.strict_totals = strict_totals
+        self.suite_hostname_is_project = suite_hostname_is_project
         self.summary_mismatches = 0
+        self.test_total_mismatches: list[tuple[str, int, int]] = []
+        self.test_total_mismatches_omitted = 0
         self.root = _root(file_root)
         self.stack: list[_Frame] = []
         self.cases: list[Case] = []
@@ -263,6 +274,15 @@ class _Reader:
             suites = parent.suites if parent else ()
             suite_name = _identity_text(attrs.get("name", ""), "suite name")
             package = _identity_text(attrs.get("package", ""), "suite package")
+            if self.suite_hostname_is_project and name == "testsuite":
+                # Playwright's unnamed-project JUnit layout records its project
+                # in hostname. Never assume generic JUnit hostnames are projects.
+                if parent is not None and parent.kind != "testsuites":
+                    raise ReportError("project-qualified comparison requires flat testsuites")
+                project = _identity_text(attrs.get("hostname", ""), "suite project")
+                if not project.strip():
+                    raise ReportError("project-qualified comparison requires nonempty suite hostname")
+                suites += (("project", project, ""),)
             if name == "testsuite" or suite_name or package:
                 suites += ((name, suite_name, package),)
             if name == "testsuite":
@@ -273,6 +293,8 @@ class _Reader:
             return
         if name != "testcase" or parent is None or parent.kind not in ("testsuite", "testsuites"):
             raise ReportError("testcase must belong to a suite or root container")
+        if self.suite_hostname_is_project and parent.kind != "testsuite":
+            raise ReportError("project-qualified comparison requires every testcase to belong to a suite")
         if len(self.cases) >= MAX_CASES:
             raise ReportError("testcase count limit exceeded")
         case_name = _identity_text(attrs.get("name", ""), "testcase name")
@@ -328,6 +350,13 @@ class _Reader:
             if self.strict_totals:
                 raise
             self.summary_mismatches += 1
+            recorded = sum(frame.counts.values())
+            declared = frame.declared.get("tests")
+            if declared is not None and declared != recorded:
+                if len(self.test_total_mismatches) < MAX_COUNT_MISMATCH_EXAMPLES:
+                    self.test_total_mismatches.append((frame.kind, declared, recorded))
+                else:
+                    self.test_total_mismatches_omitted += 1
         if self.stack:
             self.stack[-1].counts.update(frame.counts)
 
@@ -352,16 +381,18 @@ class _Reader:
 
 
 def read_report(path: Union[str, Path], *, file_root: Optional[str] = None,
-                strict_totals: bool = True) -> Report:
+                strict_totals: bool = True, suite_hostname_is_project: bool = False) -> Report:
     """Parse a local file; never open paths referenced by report content.
 
     strict_totals=False counts suites whose totals disagree with their records
     instead of rejecting the report. Several real tools count differently.
+    suite_hostname_is_project is an explicit opt-in for flat reports whose
+    hostname attribute denotes a project, not an execution machine.
     """
     source = Path(path)
     if not source.is_file():
         raise ReportError("report is missing or is not a regular file")
-    reader = _Reader(file_root, strict_totals)
+    reader = _Reader(file_root, strict_totals, suite_hostname_is_project=suite_hostname_is_project)
     size = 0
     try:
         with source.open("rb") as f:
@@ -381,7 +412,8 @@ def read_report(path: Union[str, Path], *, file_root: Optional[str] = None,
     except (expat.ExpatError, LookupError, ValueError) as exc:  # ValueError: a multi-byte encoding
         raise ReportError("malformed or unsupported XML encoding/structure") from exc
     return Report(tuple(reader.cases), reader.aggregate_checks, reader.suites,
-                  reader.unchecked_suites, reader.summary_mismatches)
+                  reader.unchecked_suites, reader.summary_mismatches, suite_hostname_is_project,
+                  tuple(reader.test_total_mismatches), reader.test_total_mismatches_omitted)
 
 
 @dataclass(frozen=True)
@@ -398,6 +430,10 @@ class TimingPolicy:
     def eligible(self, baseline: int) -> bool:
         return baseline > 0 and baseline >= self.min_base
 
+    def eligible_pair(self, baseline: int, candidate: int) -> bool:
+        # A zero may reflect timer resolution, including fixed-point rounding.
+        return self.eligible(baseline) and candidate > 0
+
 
 def _key_json(key: Identity) -> dict:
     suites, classname, file, name = key
@@ -411,10 +447,16 @@ def _case_json(case: Case) -> dict:
     return {"status": case.status, "duration_seconds": None if case.duration is None else _decimal(case.duration)}
 
 
-def _report_json(report: Report) -> dict:
+def _report_json(report: Report, *, include_count_details: bool = False) -> dict:
     counts = Counter(case.status for case in report.cases)
     repeated = [n for n in Counter(case.identity for case in report.cases).values() if n > 1]
     extra = {"summary_mismatches": report.summary_mismatches} if report.summary_mismatches else {}
+    if include_count_details and report.test_total_mismatches:
+        extra["test_total_mismatch_examples"] = [
+            {"container": kind, "declared_tests": declared, "recorded_tests": recorded}
+            for kind, declared, recorded in report.test_total_mismatches
+        ]
+        extra["test_total_mismatch_examples_omitted"] = report.test_total_mismatches_omitted
     return {**extra, "records": len(report.cases), "outcomes": {s: counts[s] for s in STATUSES},
             "aggregate_checks": report.aggregate_checks, "suite_count": report.suite_count,
             # "executed" means a reported pass/failure/error, not proof of what ran.
@@ -504,8 +546,10 @@ def _transition(before: str, after: str) -> str:
 def compare_reports(base: Report, head: Report, *, comparable: bool = False,
                     comparable_timing: bool = False, timing: TimingPolicy = TimingPolicy(),
                     base_revision: Optional[str] = None, head_revision: Optional[str] = None,
-                    scope_label: Optional[str] = None) -> dict:
+                    scope_label: Optional[str] = None, explain_count_mismatch: bool = False) -> dict:
     """Compare exact report identities; completeness is a caller assertion only."""
+    if base.suite_hostname_is_project != head.suite_hostname_is_project:
+        raise ReportError("both reports must use the same project-qualified identity mode")
     if comparable_timing and not comparable:
         raise ReportError("comparable timing requires explicit comparable report scope")
     labels = {key: (_identity_text(value, key) if value is not None else None)
@@ -546,7 +590,7 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
             timing_unknown += 1
             continue
         timing_measured += 1
-        if not timing.eligible(x.duration):
+        if not timing.eligible_pair(x.duration, y.duration):
             continue
         timing_eligible += 1
         delta = y.duration - x.duration
@@ -573,6 +617,8 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
         reasons.append("ambiguous test identities")
     if any(c.status == "unknown" for c in base.cases + head.cases):
         reasons.append("unknown testcase outcomes")
+    if explain_count_mismatch and (base.summary_mismatches or head.summary_mismatches):
+        reasons.append("declared aggregate counts disagree with testcase records; observed changes only")
     failing = ("failure", "error")
     passed_scopes = {key[:3] for key in absent if any(c.status == "passed" for c in left[key])}
     hidden = {key[:3] for key in new if any(c.status in failing for c in right[key])} & passed_scopes
@@ -582,11 +628,24 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
 
     passed_places = {place(key) for key in absent if any(c.status == "passed" for c in left[key])}
     skipped = {place(key) for key in new if any(c.status == "skipped" for c in right[key])} & passed_places
+    # A test kept its report name but may have moved to a different module,
+    # class or suite. This is a possible move, never an inferred identity.
+    # Only one-sided identifiable records count. Multiple destinations
+    # remain uncertain; unrelated new names do not block the narrow gate.
+    passed_names = {key[3] for key in singletons(absent, left) if left[key][0].status == "passed"}
+    new_singletons = singletons(new, right)
+    moved_failures = {key[3] for key in new_singletons
+                      if key[:3] not in passed_scopes and right[key][0].status in failing} & passed_names
+    moved_skips = {key[3] for key in new_singletons
+                   if place(key) not in passed_places and right[key][0].status == "skipped"} & passed_names
     return {
         "schema_version": 1, "format": "junit-xml", "caller_labels": labels,
         "scope": {"comparable_asserted": comparable, "timing_comparable_asserted": comparable_timing,
-                  "gate_uncertainty": reasons, "matched_identities": matched},
-        "baseline": _report_json(base), "candidate": _report_json(head),
+                  "gate_uncertainty": reasons, "matched_identities": matched,
+                  **({"suite_hostname_is_project": True} if base.suite_hostname_is_project else {}),
+                  **({"count_mismatch_diagnostic": True} if explain_count_mismatch else {})},
+        "baseline": _report_json(base, include_count_details=explain_count_mismatch),
+        "candidate": _report_json(head, include_count_details=explain_count_mismatch),
         "change_counts": {k: counts[k] for k in (
             "regression", "recovered", "newly_skipped", "resumed", "persistent_failure",
             "failure_kind_changed", "baseline_only", "candidate_only", "ambiguous_identity",
@@ -598,6 +657,9 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
                      # Scopes where a passing record is gone and an unmatched one fails.
                      "unmatched_failure_scopes": len(hidden),
                      "unmatched_skip_scopes": len(skipped),
+                     # Distinct names with potential moves outside those tracked scopes.
+                     "unmatched_failure_names": len(moved_failures),
+                     "unmatched_skip_names": len(moved_skips),
                      "record_count_changed_identities": sum(
                          len(left[k]) != len(right[k]) for k in left.keys() & right.keys())},
         "possible_identity_changes": shifts,
@@ -613,8 +675,9 @@ def compare_reports(base: Report, head: Report, *, comparable: bool = False,
 
 
 def gate_result(report: dict, *, fail_on_regression: bool = False,
-                fail_on_skip: bool = False, fail_on_slowdown: bool = False) -> tuple[int, list[str]]:
-    if not (fail_on_regression or fail_on_skip or fail_on_slowdown):
+                fail_on_skip: bool = False, fail_on_slowdown: bool = False,
+                fail_on_missing: bool = False) -> tuple[int, list[str]]:
+    if not (fail_on_regression or fail_on_skip or fail_on_slowdown or fail_on_missing):
         return 0, ["advisory only; not a passing-test verdict"]
     reasons = list(report["scope"]["gate_uncertainty"])
     if fail_on_slowdown:
@@ -625,7 +688,7 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
         if not report["timing"]["matched_passing_with_durations"]:
             reasons.append("no measured matched passing tests")
         elif not report["timing"].get("eligible_matched_passing"):
-            reasons.append("no verified positive baseline duration meeting the timing minimum")
+            reasons.append("no positive duration pair meeting the baseline minimum")
     hidden = []
     if fail_on_regression and report["presence"].get("unmatched_failure_scopes"):
         hidden.append("a previously passing record is absent and a new record fails in the same "
@@ -633,11 +696,21 @@ def gate_result(report: dict, *, fail_on_regression: bool = False,
     if fail_on_skip and report["presence"].get("unmatched_skip_scopes"):
         hidden.append("a previously passing record is absent and a new record is skipped in the same "
                       "class and file; this may be a newly skipped test under a changed name")
+    if fail_on_regression and report["presence"].get("unmatched_failure_names"):
+        hidden.append("a previously passing record is absent and a new record with the same test name "
+                      "fails in another scope; this may be a regression after moving the test")
+    if fail_on_skip and report["presence"].get("unmatched_skip_names"):
+        hidden.append("a previously passing record is absent and a new record with the same test name "
+                      "is skipped in another scope; this may be a newly skipped test after moving it")
     if reasons:
-        if hidden and report["change_counts"]["regression"]:
+        count_diagnostic = report["scope"].get("count_mismatch_diagnostic") and (
+            report["baseline"].get("summary_mismatches") or report["candidate"].get("summary_mismatches"))
+        if (hidden or count_diagnostic) and report["change_counts"]["regression"]:
             hidden.append("previously passing test regressed")
         return 2, reasons + hidden
     violations = []
+    if fail_on_missing and report["change_counts"]["baseline_only"]:
+        violations.append("baseline test identity absent from candidate report (possibly renamed)")
     if fail_on_regression and report["change_counts"]["regression"]:
         violations.append("previously passing test regressed")
     if fail_on_skip and report["change_counts"]["newly_skipped"]:
@@ -663,12 +736,19 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
         for key in ("retry_marked_records", "duplicate_records", "suites_without_tests_count"):
             if r[key]:
                 lines.append(f"  {label} {key}: {r[key]}")
+        for example in r.get("test_total_mismatch_examples", []):
+            lines.append(f"  {label} {example['container']}: {example['declared_tests']} declared tests, "
+                         f"{example['recorded_tests']} recorded (container examples are not additive)")
+        if r.get("test_total_mismatch_examples_omitted"):
+            lines.append(f"  {label} more count differences omitted: {r['test_total_mismatch_examples_omitted']}")
     p = report["presence"]
     lines.append(f"Newly absent identities: {p['newly_absent_identities']}; new: {p['new_identities']}")
     for row in report["possible_identity_changes"]:
         lines.append("possible_identity_change (unverified): " + json.dumps(row, ensure_ascii=True, sort_keys=True))
     if report["possible_identity_changes_omitted"]:
         lines.append(f"  further possible identity changes omitted: {report['possible_identity_changes_omitted']}")
+    if report["scope"].get("suite_hostname_is_project"):
+        lines.append("Suite hostnames treated as project labels (caller assertion, not machine identity).")
     lines.append("Matched identities: " + str(report["scope"]["matched_identities"]))
     lines += [f"  {k}: {v}" for k, v in report["change_counts"].items() if v]
     lines.append("Baseline/candidate-only means observed in one report, not proven source removal/addition.")
@@ -680,7 +760,7 @@ def _render(report: dict, code: int, messages: list[str]) -> str:
                  ("" if report["scope"]["timing_comparable_asserted"] else " Timing comparability unverified."))
     lines.append(f"Matched passing durations: {report['timing']['matched_passing_with_durations']}; "
                  f"missing: {report['timing']['matched_passing_missing_duration']}; "
-                 f"eligible positive baselines: {report['timing']['eligible_matched_passing']}")
+                 f"eligible positive pairs: {report['timing']['eligible_matched_passing']}")
     for row in report["timing"]["changes"]:
         lines.append("  " + json.dumps(row, ensure_ascii=True, sort_keys=True))
     lines += [f"Decision ({code}): {m}" for m in messages]
@@ -707,7 +787,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
         return coverwhy_tests_cli.main(arguments)
     parser = _Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""\
-Easier commands, which explain and never fail a build:
+Advisory commands (do not gate test outcomes):
+  Exit 0 when a result is produced, even if tests failed.
+  Exit 2 when a report cannot be analyzed. This can still fail a CI step.
   coverwhy-tests demo                          an example, no files needed
   coverwhy-tests diagnose results.xml          one test run
   coverwhy-tests compare old.xml new.xml       two test runs
@@ -717,13 +799,19 @@ Add --help after a command for its options.""")
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--json", action="store_true", help="emit versioned JSON")
+    parser.add_argument("--explain-count-mismatch", action="store_true",
+                        help="show observed records even when declared counts disagree; incomplete reports cannot pass")
     parser.add_argument("--comparable", action="store_true", help="assert both runs completed with matching collection/configuration")
     parser.add_argument("--comparable-timing", action="store_true", help="also assert comparable timing method and environment")
+    parser.add_argument("--suite-hostname-is-project", action="store_true",
+                        help="explicitly treat each flat suite hostname as a stable project label (e.g. Playwright), not a machine")
     parser.add_argument("--base-file-root", help="explicit absolute POSIX prefix to strip from baseline testcase files")
     parser.add_argument("--head-file-root", help="explicit absolute POSIX prefix to strip from candidate testcase files")
     parser.add_argument("--base-revision", help="optional caller-supplied baseline revision label")
     parser.add_argument("--head-revision", help="optional caller-supplied candidate revision label")
     parser.add_argument("--scope-label", help="optional caller-supplied common scope label (not proof)")
+    parser.add_argument("--fail-on-missing", action="store_true",
+                        help="gate baseline identities absent from the candidate, including renames")
     parser.add_argument("--fail-on-regression", action="store_true", help="gate pass to failure/error")
     parser.add_argument("--fail-on-skip", action="store_true", help="gate known non-skipped to skipped")
     parser.add_argument("--fail-on-slowdown", action="store_true", help="gate matched passing reported timing increases")
@@ -735,13 +823,24 @@ Add --help after a command for its options.""")
         policy = TimingPolicy(_number(args.min_base_seconds, "minimum baseline duration"),
                               _number(args.min_change_seconds, "minimum duration change"),
                               _number(args.change_pct, "percentage change"))
-        base = read_report(args.baseline, file_root=args.base_file_root)
-        head = read_report(args.candidate, file_root=args.head_file_root)
+        base = read_report(args.baseline, file_root=args.base_file_root,
+                           strict_totals=not args.explain_count_mismatch,
+                           suite_hostname_is_project=args.suite_hostname_is_project)
+        head = read_report(args.candidate, file_root=args.head_file_root,
+                           strict_totals=not args.explain_count_mismatch,
+                           suite_hostname_is_project=args.suite_hostname_is_project)
         result = compare_reports(base, head, comparable=args.comparable,
                                  comparable_timing=args.comparable_timing, timing=policy, base_revision=args.base_revision,
-                                 head_revision=args.head_revision, scope_label=args.scope_label)
+                                 head_revision=args.head_revision, scope_label=args.scope_label,
+                                 explain_count_mismatch=args.explain_count_mismatch)
         code, messages = gate_result(result, fail_on_regression=args.fail_on_regression,
+                                     fail_on_missing=args.fail_on_missing,
                                      fail_on_skip=args.fail_on_skip, fail_on_slowdown=args.fail_on_slowdown)
+        if args.explain_count_mismatch and (base.summary_mismatches or head.summary_mismatches) and code == 0:
+            # Preserve the strict command's incomplete-evidence exit status even
+            # when the caller only requests a diagnostic, not a quality gate.
+            code = 2
+            messages = ["declared aggregate counts disagree with testcase records; observed changes only"]
         result["decision"] = {"exit_code": code, "messages": messages}
         output = (json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2) if args.json
                   else _render(result, code, messages))

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "flags": {
+    "python": {
+      "format": "coverage-py",
+      "reports": [
+        "artifacts/py-shard-a/coverage.json",
+        "artifacts/py-shard-b/coverage.json"
+      ],
+      "expected_reports": 2,
+      "project": {
+        "min": "100"
+      }
+    },
+    "go": {
+      "format": "go",
+      "reports": [
+        "artifacts/go-unit/coverage.out"
+      ],
+      "expected_reports": 1,
+      "project": {
+        "min": "50"
+      }
+    }
+  },
+  "components": {
+    "python": {
+      "paths": ["pyapp/**"],
+      "flags": ["python"],
+      "project": {
+        "min": "100"
+      }
+    },
+    "go": {
+      "paths": ["goapp/**"],
+      "flags": ["go"],
+      "project": {
+        "min": "50"
+      }
+    }
+  }
+}

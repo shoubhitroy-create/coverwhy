@@ -1,0 +1,123 @@
+# Reusable Azure Pipelines step template for CoverWhy (NOT a Marketplace extension).
+# Pinned wheel: coverwhy==0.8.0 (sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b).
+# Read-only defaults; zero cloud upload tokens or service connections required.
+parameters:
+  - name: scriptPath
+    type: string
+    default: 'integrations/azure-devops/scripts/run-coverwhy.sh'
+  - name: reportKind
+    type: string
+    default: 'coverage'
+    values:
+      - coverage
+      - junit
+      - both
+  - name: baseReport
+    type: string
+    default: ''
+  - name: headReport
+    type: string
+    default: ''
+  - name: junitBase
+    type: string
+    default: ''
+  - name: junitHead
+    type: string
+    default: ''
+  - name: format
+    type: string
+    default: 'auto'
+    values:
+      - auto
+      - go
+      - coverage-py
+      - lcov
+      - cobertura
+      - jacoco
+      - clover
+  - name: mode
+    type: string
+    default: 'advisory'
+    values:
+      - advisory
+      - strict
+  - name: strictScope
+    type: string
+    default: 'false'
+    values:
+      - 'true'
+      - 'false'
+  - name: minCoverage
+    type: string
+    default: ''
+  - name: maxDropPp
+    type: string
+    default: ''
+  - name: failOnTestRegression
+    type: string
+    default: 'false'
+    values:
+      - 'true'
+      - 'false'
+  - name: outDir
+    type: string
+    default: 'coverwhy-artifacts'
+  - name: nativeExitFile
+    type: string
+    default: '.coverwhy-native-exit'
+  - name: artifactName
+    type: string
+    default: 'coverwhy-artifacts'
+
+steps:
+  # Advisory summary step runs unconditionally so diagnostics are captured even on test failure.
+  - bash: bash "$CW_SCRIPT_PATH"
+    displayName: 'CoverWhy advisory diagnostics'
+    condition: always()
+    env:
+      CW_PROVIDER: 'azure-devops'
+      CW_SCRIPT_PATH: ${{ parameters.scriptPath }}
+      CW_REPORT_KIND: ${{ parameters.reportKind }}
+      CW_BASE_REPORT: ${{ parameters.baseReport }}
+      CW_HEAD_REPORT: ${{ parameters.headReport }}
+      CW_JUNIT_BASE: ${{ parameters.junitBase }}
+      CW_JUNIT_HEAD: ${{ parameters.junitHead }}
+      CW_FORMAT: ${{ parameters.format }}
+      CW_MODE: 'advisory'
+      CW_STRICT_SCOPE: ${{ parameters.strictScope }}
+      CW_MIN_COVERAGE: ${{ parameters.minCoverage }}
+      CW_MAX_DROP_PP: ${{ parameters.maxDropPp }}
+      CW_FAIL_ON_TEST_REGRESSION: ${{ parameters.failOnTestRegression }}
+      CW_OUT_DIR: ${{ parameters.outDir }}
+      CW_NATIVE_EXIT_FILE: ${{ parameters.nativeExitFile }}
+      CW_BASELINE_REF: $(System.PullRequest.TargetBranch)
+
+  # Separate strict gate step (runs only when mode == 'strict' and prior steps succeeded).
+  - bash: bash "$CW_SCRIPT_PATH"
+    displayName: 'CoverWhy strict gate'
+    condition: and(succeeded(), eq('${{ parameters.mode }}', 'strict'))
+    env:
+      CW_PROVIDER: 'azure-devops'
+      CW_SCRIPT_PATH: ${{ parameters.scriptPath }}
+      CW_REPORT_KIND: ${{ parameters.reportKind }}
+      CW_BASE_REPORT: ${{ parameters.baseReport }}
+      CW_HEAD_REPORT: ${{ parameters.headReport }}
+      CW_JUNIT_BASE: ${{ parameters.junitBase }}
+      CW_JUNIT_HEAD: ${{ parameters.junitHead }}
+      CW_FORMAT: ${{ parameters.format }}
+      CW_MODE: 'strict'
+      CW_STRICT_SCOPE: ${{ parameters.strictScope }}
+      CW_MIN_COVERAGE: ${{ parameters.minCoverage }}
+      CW_MAX_DROP_PP: ${{ parameters.maxDropPp }}
+      CW_FAIL_ON_TEST_REGRESSION: ${{ parameters.failOnTestRegression }}
+      CW_OUT_DIR: ${{ parameters.outDir }}
+      CW_NATIVE_EXIT_FILE: ${{ parameters.nativeExitFile }}
+      CW_BASELINE_REF: $(System.PullRequest.TargetBranch)
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish CoverWhy diagnostics'
+    condition: always()
+    inputs:
+      targetPath: ${{ parameters.outDir }}
+      artifact: ${{ parameters.artifactName }}
+      publishLocation: 'pipeline'

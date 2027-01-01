@@ -2,6 +2,103 @@
 
 All notable changes to CoverWhy are documented in this file.
 
+## [1.0.0] - 2027-01-01
+
+A substantially expanded local-first workflow for understanding coverage, test
+and CI changes from saved evidence. Version 1.0.0 adds opt-in policy,
+history, migration, and cross-project analysis while retaining the existing
+coverage, baseline, and JUnit comparison commands. The package declares
+21 console entrypoints and no new required runtime dependency. Installed
+experimental commands and source-only previews retain their explicit support
+boundaries; a major version number is not a promise of hosted parity.
+
+### Added: coverage and quality policy
+
+- `coverwhy-check`: one offline policy run over saved Go, coverage.py JSON,
+  LCOV, Cobertura and JaCoCo reports, with separate project and changed-line
+  thresholds, per-suite flags, path components, shard merging, local baseline
+  snapshots, historical-only carryforward (it never satisfies a current gate),
+  and coverage lost on unchanged lines. Missing or ambiguous evidence remains
+  inconclusive. See [coverage policy](docs/coverage-policy.md).
+- Opt-in project and changed-line branch-outcome and entered-function gates
+  for supported producer formats. These metrics are separate from ordinary
+  line coverage; unknown branch evidence stays unknown.
+- Separate changed-line comparison for supported coverage formats, including
+  Go report statement blocks with an explicit Go patch interpretation.
+  Fully-covered changed-line evidence is separately identified and can be
+  inconclusive even when ordinary counts are available.
+- `coverwhy-merge-lines` and `coverwhy-quality-union` for explicitly selected
+  compatible reports; unlike measurement units are not silently blended.
+- `coverwhy-gcov` and `coverwhy-jacoco-groups`: opt-in native saved-evidence
+  views, with distinct line-instance, reported physical-line and
+  group-qualified reported-line semantics where applicable.
+
+### Added: local history, portfolio and test analytics
+
+- `coverwhy-history`: durable local aggregate observations, selected endpoint
+  comparisons, inventory-audited trends, and optional historical
+  references. New explicit `--require-comparable` can require coverage,
+  JUnit, either, or both metric families without changing the comparison
+  JSON; it is not a quality gate. Native GCOV v2 and JaCoCo grouped and
+  ungrouped reports can be recorded under their documented format contracts.
+- `coverwhy-portfolio-coverage` and `coverwhy-portfolio-trend` compute weighted
+  counts for caller-selected fixed repository cohorts, with separate generic
+  lines, Go statements, GCOV physical source lines and native grouped JaCoCo
+  reported-line cohorts. Missing, incompatible and overlapping observations
+  withhold the affected aggregate or delta. Grouped JaCoCo requires the exact
+  whole-report mapping/member scope.
+- `coverwhy-portfolio-tests`, `coverwhy-portfolio-timing`, `coverwhy-portfolio`
+  and `coverwhy-portfolio-prepare` support separately declared JUnit windows,
+  outcome and timing comparisons, partial evidence review, explicit endpoint
+  records and local Markdown reports. No inferred cross-family time alignment,
+  unique-test fleet score or confirmed flakiness claim.
+- Local history and portfolio views render explicit counts and unavailable
+  evidence. The matching source checkout includes additional static dashboard
+  and VS Code development-host previews; neither is a deployed or Marketplace
+  product.
+
+### Added: CI, migration, and local PR review
+
+- `coverwhy-ci` and `coverwhy-migrate`: saved local CI evidence checks and
+  dry-run Codecov configuration migration. Unsupported and approximate
+  translations are reported explicitly rather than silently copied.
+- `coverwhy-pr-check-preview` and `coverwhy-pr-local-summary` generate local
+  review receipts from selected evidence, without posting a provider check
+  or authorizing a merge.
+- `coverwhy-platform` connects reviewed local workflows and specialist
+  diagnostics through its fixed launcher. The source checkout also includes
+  additional provider-independent CI examples, local service/database and
+  dashboard previews, and migration guidance. These are not authenticated
+  production services or live provider integrations.
+
+### Changed and compatibility notes
+
+- More explicit report-format, scope, completeness, and identity distinctions
+  reduce misleading favorable coverage or test summaries when reports are
+  incomplete, missing, or inconsistent.
+- Improved report-count reconciliation and independent endpoint evidence
+  handling; existing input that relied on ambiguous or incomplete evidence
+  may now produce a different result or inconclusive status. Keep native test
+  runners and existing CI gates while evaluating new optional policy rules.
+- Review the matching checkout's [format contracts](docs/formats.md),
+  [history guide](docs/local-history.md),
+  [portfolio review](docs/portfolio-review-preview.md),
+  [migration guide](docs/codecov-migration-concise.md), and
+  [support boundaries](docs/product-support-and-release.md) before changing
+  an established workflow.
+
+### Verification and remaining limits
+
+The consolidated source was exercised locally through native producer
+fixtures, focused CLI regression tests, local integration workflows, and
+distribution checks on earlier exact candidate trees. Those receipts are
+not a hosted CI matrix for the final version tag: validate the exact
+versioned artifact and target platforms separately. The source includes
+experimental interfaces and controlled fixtures; independent adoption,
+production capacity, authenticated hosted PR checks, and live Codecov
+comparative superiority have not been established. No release or
+publication status is inferred from this changelog alone.
+
 ## [0.8.0] - 2026-12-28
 
 CoverWhy can explain one failing test report and review changed-line evidence. Published package: [PyPI v0.8.0](https://pypi.org/project/coverwhy/0.8.0/); [GitHub release](https://github.com/shoubhitroy-create/coverwhy/releases/tag/v0.8.0). No new runtime dependencies. See [what could surprise you](docs/migration-v0.8.0.md) for compatibility and evidence limits. Correctness and fail-closed safety fixes can change results for incomplete or mismatched evidence.

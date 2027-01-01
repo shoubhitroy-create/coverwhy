@@ -49,11 +49,12 @@ python release_preflight.py artifacts --commit "$CANDIDATE_COMMIT" --tree "$CAND
 ```
 
 The artifact step builds local wheel and sdist, checks strict Twine metadata,
-checks source/asset inventory, license, exact RECORD and all seven console
+checks source/asset inventory, license, exact RECORD and all reviewed console
 scripts using the existing independent wheel verifier, rebuilds a wheel from
 the sdist with `pip --no-index --no-deps --no-build-isolation`, and separately
 installs both wheels in fresh environments outside the checkout. It exercises
 legacy 0/1/2 exit behavior, strict and advisory JUnit, local baseline help,
+local history with two recorded runs and an explicit baseline reference,
 launcher/demo/workbench, source-only editor boundary and all twelve additional
 installed specialist routes. Build products are temporary and discarded; the
 printed hashes refer to local preflight artifacts, not the final official

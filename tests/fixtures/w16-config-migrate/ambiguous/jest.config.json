@@ -1,0 +1,4 @@
+{
+  "coverageReporters": ["lcov"],
+  "coverageThreshold": { "global": { "lines": 80 } }
+}

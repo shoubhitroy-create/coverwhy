@@ -1,0 +1,46 @@
+# Verification status: static_syntax_validated / hosted_unverified
+# Note: CircleCI store_artifacts does NOT support `when: always`.
+# Use persist_to_workspace + workflows.requires (and downstream jobs with
+# `when` on run steps if needed) to hand off receipts safely.
+version: 2.1
+
+jobs:
+  run_workflow:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Execute monorepo tests and CoverWhy workflow
+          command: |
+            sh examples/bulk-ci-workflow/run.sh \
+              /tmp/coverwhy-work \
+              /tmp/coverwhy-out \
+              /tmp/coverwhy-cache
+      - store_artifacts:
+          path: /tmp/coverwhy-out
+          destination: coverwhy-workflow-receipt
+      - persist_to_workspace:
+          root: /tmp
+          paths:
+            - coverwhy-out
+
+  review_receipt:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - attach_workspace:
+          at: /tmp/ws
+      - run:
+          name: Print local CoverWhy receipt summary
+          when: always
+          command: |
+            cat /tmp/ws/coverwhy-out/summary.md
+
+workflows:
+  coverwhy_ci:
+    jobs:
+      - run_workflow
+      - review_receipt:
+          requires:
+            - run_workflow

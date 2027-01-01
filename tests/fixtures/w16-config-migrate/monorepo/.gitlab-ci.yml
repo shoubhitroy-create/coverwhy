@@ -1,0 +1,11 @@
+stages: [test]
+backend_cov:
+  stage: test
+  script:
+    - pytest --cov
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: services/api/coverage.xml
+      junit: services/api/junit.xml

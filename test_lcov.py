@@ -47,6 +47,34 @@ class ProducerFixtureTests(unittest.TestCase):
                 self.assertEqual(lcov.parse_lcov(text.replace("\n", "\r\n")), profile)
 
 
+class FormatDetectionTests(unittest.TestCase):
+    def test_detection_does_not_materialize_report_lines(self):
+        class NoSplitLines(str):
+            def lstrip(self, chars=None):
+                return NoSplitLines(super().lstrip(chars))
+
+            def splitlines(self, keepends=False):
+                raise AssertionError("format sniff must not split the entire report")
+
+        data = NoSplitLines("TN:run\nSF:src/a.py\n" + "DA:1,1\n" * 100_000)
+        self.assertEqual(coverwhy.detect_format(data), "lcov")
+        go = NoSplitLines("mode: atomic\n" + "a.go:1.1,1.2 1 1\n" * 100_000)
+        self.assertEqual(coverwhy.detect_format(go), "go")
+
+    def test_go_header_keeps_all_splitlines_boundaries(self):
+        for terminator in ("", "\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d",
+                           "\x1e", "\x85", "\u2028", "\u2029"):
+            with self.subTest(terminator=repr(terminator)):
+                text = "\ufeff \tmode: count  " + terminator
+                if terminator:
+                    text += "a.go:1.1,1.2 1 1"
+                self.assertEqual(coverwhy.detect_format(text), "go")
+        for text in ("\nmode: set\n", "\u2028mode: atomic", "mode: count extra", "mode:"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "unrecognized coverage format"):
+                coverwhy.detect_format(text)
+            self.assertEqual(coverwhy.detect_format(text, path="fallback.out"), "go")
+
+
 class ParsingTests(unittest.TestCase):
     def test_zero_hit_and_zero_measured(self):
         text = section("a", "DA:1,0", "DA:2,000") + section("empty", "LF:0", "LH:0")

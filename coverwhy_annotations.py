@@ -20,6 +20,7 @@ from coverwhy_workspace.safeio import allowed
 ERROR = "Unable to project bounded annotations from consistent saved evidence and candidate source."
 MAX_INPUT = 16 * 1024 * 1024
 MAX_ANNOTATIONS = 100
+GITHUB_CHECK_BATCH_LIMIT = 50
 MAX_COORD = 2_147_483_647
 MAX_ROWS = 20_000
 _KINDS = {"line": "Saved CoverWhy report indicates an uncovered changed line.",
@@ -126,9 +127,9 @@ def _quality_targets(report: dict, changed: dict) -> set[tuple[str, int, str]]:
     return targets
 
 
-def project_annotations(report: dict[str, Any], patch: bytes, source_root: Path, *,
-                        normalize_separators: bool = False,
-                        redacted_source_context: bool = False) -> dict[str, Any]:
+def _project_annotations(report: dict[str, Any], patch: bytes, source_root: Path, *,
+                         normalize_separators: bool, redacted_source_context: bool,
+                         eligible_kinds: Optional[set[str]] = None) -> tuple[dict[str, Any], int]:
     """Recheck exact local candidate hunks before allowing annotation paths."""
     _need(type(normalize_separators) is bool and type(redacted_source_context) is bool)
     _need(type(patch) is bytes and isinstance(source_root, Path))
@@ -138,6 +139,16 @@ def project_annotations(report: dict[str, Any], patch: bytes, source_root: Path,
     # opaque entry, or a coordinate outside added lines.
     target_paths = {path for path, _, _ in targets}
     _need(not (target_paths & opaque) and target_paths <= set(changed))
+    withheld = 0
+    if eligible_kinds is not None:
+        # Validate saved coordinates even if this stricter export will withhold
+        # them. Excluded metrics must not consume the annotation cap or cause
+        # reads of source whose evidence is incomplete.
+        added = {path: set(changed[path][1]) for path in target_paths}
+        _need(all(line in added[path] for path, line, _kind in targets))
+        selected = {target for target in targets if target[2] in eligible_kinds}
+        withheld = len(targets) - len(selected)
+        targets = selected
     by_path: dict[str, set[int]] = {}
     for path, line, _kind in targets:
         by_path.setdefault(path, set()).add(line)
@@ -173,8 +184,83 @@ def project_annotations(report: dict[str, Any], patch: bytes, source_root: Path,
             "omitted_annotations": max(0, len(targets) - len(annotations)),
             "annotated_hunks_verified": bool(targets),
             "report_provenance_verified": False,
-            "limits": "Advisory saved-report observations only; no source text, tool messages or automatic posting."}
+            "limits": "Advisory saved-report observations only; no source text, tool messages or automatic posting."}, withheld
 
+
+def project_annotations(report: dict[str, Any], patch: bytes, source_root: Path, *,
+                        normalize_separators: bool = False,
+                        redacted_source_context: bool = False) -> dict[str, Any]:
+    """Recheck exact local candidate hunks before allowing annotation paths."""
+    projected, _withheld = _project_annotations(report, patch, source_root,
+        normalize_separators=normalize_separators, redacted_source_context=redacted_source_context)
+    return projected
+
+
+def _explicit_zero(obj: dict, *keys: str) -> bool:
+    return all(type(obj.get(key)) is int and obj[key] == 0 for key in keys)
+
+
+def _checks_metrics(report: dict, patch: bytes) -> tuple[set[str], list[str]]:
+    """Only complete, source-verified modern evidence is exportable.
+
+    A metric may be withheld independently of another. Saved evidence is
+    still untrusted: checking its internal receipt and source hunks does not
+    prove the report originated from the supplied patch or a particular run.
+    """
+    head = _object(report.get("incomplete", {})).get("head", [])
+    _need(type(head) in (tuple, list) and all(type(reason) is str for reason in head))
+    scope_clean = not head
+    if "git_patch" in report:
+        receipt = _object(report["git_patch"])
+        # When available, don't silently bind a receipt to different bytes.
+        _need(receipt.get("sha256") == sha256(patch).hexdigest())
+        scope_clean = scope_clean and receipt.get("untracked_paths_omitted") is False
+
+    requested = {}
+    if report.get("schema") == "coverwhy-changed-quality-v1":
+        requested["quality"] = (scope_clean and report.get("status") == "complete_attested"
+            and report.get("scope_attested_by_caller") is True and report.get("report_complete") is True
+            and _explicit_zero(report, "changed_files_without_scope_evidence", "changed_files_without_source_proof",
+                               "opaque_files", "ambiguous_paths")
+            and _explicit_zero(_object(report.get("counts")), "unresolved"))
+    elif report.get("mode") == "python-diff":
+        # Older saved Python diff results lack the modern integrity fields.
+        requested["line"] = False
+    else:
+        for kind, key in (("line", "changed_line_evidence"), ("branch", "changed_branch_evidence")):
+            if kind == "branch" and key not in report:
+                continue
+            evidence = _object(report.get(key, report))
+            requested[kind] = (scope_clean and evidence.get("status") == "complete"
+                and evidence.get("source_verified") is True
+                and _explicit_zero(evidence, "report_note_count", "report_incomplete_count"))
+    return ({kind for kind, eligible in requested.items() if eligible},
+            sorted(kind for kind, eligible in requested.items() if not eligible))
+
+
+def project_github_checks_annotations(report: dict[str, Any], patch: bytes, source_root: Path, *,
+                                      normalize_separators: bool = False) -> dict[str, Any]:
+    """Produce offline, bounded GitHub Checks API annotation output fragments."""
+    _need(type(report) is dict and type(patch) is bytes and len(patch) <= MAX_PATCH_BYTES)
+    eligible, withheld_metrics = _checks_metrics(report, patch)
+    projected, withheld = _project_annotations(report, patch, source_root,
+        normalize_separators=normalize_separators, redacted_source_context=False,
+        eligible_kinds=eligible)
+    annotations = [{"path": row["path"], "start_line": row["line"], "end_line": row["line"],
+                    "annotation_level": "warning", "message": _KINDS[row["kind"]]}
+                   for row in projected["annotations"]]
+    return {"schema": "coverwhy-github-check-annotations-v1",
+            "batch_limit": GITHUB_CHECK_BATCH_LIMIT,
+            "annotation_count": len(annotations),
+            "omitted_annotations": projected["omitted_annotations"],
+            "source_report_omitted_rows": (_int(report.get("omitted_rows"))
+                if report.get("schema") == "coverwhy-changed-quality-v1" else 0),
+            "withheld_observed_targets": withheld, "withheld_metrics": withheld_metrics,
+            "annotated_hunks_verified": projected["annotated_hunks_verified"],
+            "report_provenance_verified": False, "supplied_patch_sha256": sha256(patch).hexdigest(),
+            "batches": [{"annotations": annotations[i:i + GITHUB_CHECK_BATCH_LIMIT]}
+                        for i in range(0, len(annotations), GITHUB_CHECK_BATCH_LIMIT)],
+            "limits": "Advisory only; paths are disclosed. No gate verdict, source text, checked head commit, or posting."}
 
 
 MAX_HIGHLIGHT_FILES = 32
@@ -350,15 +436,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("patch", help="explicit saved Git patch")
     parser.add_argument("--source-root", type=Path, required=True, help="candidate source checkout to verify")
     parser.add_argument("--normalize-separators", action="store_true")
-    parser.add_argument("--output-format", choices=("json", "github"), default="json")
+    parser.add_argument("--output-format", choices=("json", "github", "github-checks"), default="json")
     parser.add_argument("--redacted-source-context", action="store_true", help="local structural placeholder only, no source text")
     args = parser.parse_args(argv)
     try:
         _need(not args.redacted_source_context or args.output_format == "json")
         report = json.loads(read_selected_bytes(args.report, MAX_INPUT).decode("utf-8-sig"), object_pairs_hook=_pairs)
-        projected = project_annotations(_object(report), read_selected_bytes(args.patch, MAX_PATCH_BYTES),
-            args.source_root, normalize_separators=args.normalize_separators,
-            redacted_source_context=args.redacted_source_context)
+        patch = read_selected_bytes(args.patch, MAX_PATCH_BYTES)
+        if args.output_format == "github-checks":
+            projected = project_github_checks_annotations(_object(report), patch,
+                args.source_root, normalize_separators=args.normalize_separators)
+        else:
+            projected = project_annotations(_object(report), patch, args.source_root,
+                normalize_separators=args.normalize_separators,
+                redacted_source_context=args.redacted_source_context)
         output = workflow_commands(projected) if args.output_format == "github" else json.dumps(projected, ensure_ascii=True, sort_keys=True)
     except (ValueError, TypeError, KeyError, OSError, RecursionError, OverflowError):
         print(ERROR, file=sys.stderr)

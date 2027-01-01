@@ -1,0 +1,17 @@
+codecov:
+  token: "secret-should-never-appear"
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: 80%
+    patch:
+      default:
+        target: 90%
+parsers:
+  lcov:
+    partials_as_hits: true
+ignore:
+  - "gen"

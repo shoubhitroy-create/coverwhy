@@ -41,6 +41,27 @@ lines never fabricate branch outcomes: when there are no branchful
 changed lines, the branch-outcome fraction is unavailable while the
 fully covered line ratio can still match ordinary measured line coverage.
 
+### LCOV zero-only branch sections
+
+An LCOV source section can report `BRF:0` and `BRH:0` even when the
+producer did not enable branch instrumentation (for example,
+[cargo-llvm-cov without its optional branch mode](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.4/README.md)).
+Those totals do **not** prove branchlessness. For the fully-covered metric,
+changed measured lines in an LCOV section without any branch records are
+unresolved, not assumed hit or classified as uncovered. The ordinary line
+evidence retains its actual hits and misses. An affected selected file makes
+the full headline percentage unavailable and its explicit gate fails even
+at a zero minimum. A branchful file with complete recorded outcomes remains
+eligible; a zero-only file outside the selected patch scope does not poison
+it. No ordinary-line or separate recorded-branch-outcome gate is changed.
+
+This is a deliberately more conservative eligibility rule than the earlier
+preview, including genuine branchless LCOV files: the format itself cannot
+distinguish those from disabled instrumentation. Use the ordinary measured
+line metric when only line coverage is available, or a supported
+branch-enabled producer format that explicitly attests branch measurement.
+Do not replace absent branch records with zero totals to satisfy a gate.
+
 ## Comparison with diff-cover 12.0.0
 
 The installed upstream tool's official

@@ -1,0 +1,17 @@
+{
+  "schema": "coverwhy-ci-manifest-v1",
+  "provider": "local",
+  "branch": "main",
+  "expected_reports": [
+    {"name": "core/coverage.json", "kind": "coverage", "format": "coverage-py", "required": true},
+    {"name": "extra/coverage.json", "kind": "coverage", "format": "coverage-py", "required": true},
+    {"name": "core/junit.xml", "kind": "junit", "required": true},
+    {"name": "extra/junit.xml", "kind": "junit", "required": true}
+  ],
+  "reports": [
+    {"name": "core/coverage.json", "path": "core/coverage.json", "kind": "coverage", "format": "coverage-py"},
+    {"name": "extra/coverage.json", "path": "extra/coverage.json", "kind": "coverage", "format": "coverage-py"},
+    {"name": "core/junit.xml", "path": "core/junit.xml", "kind": "junit"},
+    {"name": "extra/junit.xml", "path": "extra/junit.xml", "kind": "junit"}
+  ]
+}

@@ -1,0 +1,104 @@
+# Realistic local Codecov config exercising W28 migration categories and gaps.
+# NOTE: token below is a synthetic zero placeholder used strictly to verify redaction.
+codecov:
+  token: "00000000-0000-0000-0000-000000000000"
+  require_ci_to_pass: true
+  max_report_age: 24h
+  disable_default_path_fixes: true
+  notify:
+    after_n_builds: 2
+    wait_for_ci: true
+
+coverage:
+  precision: 2
+  round: down
+  range: "70..100"
+  notify:
+    slack:
+      default:
+        only_pulls: true
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+        removed_code_behavior: off
+      backend:
+        flags:
+          - backend
+        target: 80%
+        threshold: 2%
+      api-paths:
+        paths:
+          - "src/api/"
+        target: 85%
+    patch:
+      default:
+        target: 90%
+        if_not_found: success
+        if_ci_failed: error
+    changes: true
+
+parsers:
+  lcov:
+    partials_as_hits: true
+  cobertura:
+    partials_as_hits: true
+
+flags:
+  backend:
+    paths:
+      - "**"
+    joined: true
+
+flag_management:
+  default_rules:
+    carryforward: true
+  individual_flags:
+    - name: backend
+      carryforward: false
+      statuses:
+        - type: project
+          target: 75%
+    - name: integration
+      carryforward: true
+      statuses:
+        - type: project
+          target: 60%
+
+component_management:
+  individual_components:
+    - component_id: pricing
+      name: Pricing Module
+      paths:
+        - "src/pricing/"
+      statuses:
+        - type: project
+          target: 80%
+    - component_id: legacy-regex
+      name: Legacy Regex Scope
+      paths:
+        - "src/legacy/"
+      flag_regexes:
+        - "^unit"
+      statuses:
+        - type: project
+          target: 70%
+
+ignore:
+  - "src/generated/"
+  - "**/*.pb.py"
+
+fixes:
+  - "/ci/build/::"
+
+comment:
+  layout: "reach,diff,flags,tree"
+  behavior: default
+  require_changes: true
+
+slack_app:
+  enabled: true
+
+github_checks:
+  annotations: true

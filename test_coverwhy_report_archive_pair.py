@@ -166,6 +166,110 @@ class ArchivePairTests(unittest.TestCase):
             self.compare(token)
         self.assertNotEqual(token, self.plan()["plan_digest"])
 
+    def test_repacked_identical_report_retains_distinct_execution_warning(self):
+        report = (ROOT / "examples/workspace-kits/python/head/reports/junit.xml").read_bytes()
+        updated = (ROOT / "examples/workspace-kits/python/base/reports/junit.xml").read_bytes()
+        self.save([("test.xml", report), ("note.txt", b"old")],
+                  [("note.txt", b"new"), ("test.xml", report)])
+        plan = self.plan()
+        self.assertFalse(plan["archive_bytes_identical"])
+        self.assertEqual(plan["counts"]["eligible_pairs"], 1)
+        comparison = self.compare(plan["plan_digest"])
+        self.assertEqual(comparison["status"], "compared_selected_pairs_with_notes")
+        self.assertTrue(plan["rows"][0]["same_report_bytes"])
+        self.assertIn("distinct execution", render_pair(plan))
+        row = comparison["rows"][0]
+        self.assertTrue(row["same_report_bytes"])
+        self.assertEqual(row["state"], "compared_with_notes")
+        self.assertTrue(any("distinct execution" in note for note in row["diagnostic"]["review_reasons"]))
+        self.assertEqual(comparison["counts"]["compared_pairs"], 1)
+        self.assertEqual(row["diagnostic"]["metrics"]["baseline"], row["diagnostic"]["metrics"]["candidate"])
+        self.assertNotIn("test.xml", json.dumps(comparison))
+        self.assertNotIn(hashlib.sha256(report).hexdigest(), json.dumps(comparison))
+        self.save([("test.xml", report)], [("test.xml", updated)])
+        plan = self.plan()
+        self.assertFalse(plan["rows"][0]["same_report_bytes"])
+        row = self.compare(plan["plan_digest"])["rows"][0]
+        self.assertFalse(row["same_report_bytes"])
+        self.assertFalse(any("distinct execution" in note for note in row["diagnostic"]["review_reasons"]))
+
+    def test_unavailable_conventional_reports_do_not_hide_among_two_good_pairs(self):
+        # Real saved native Go and Python JUnit observations, with independently
+        # controlled missing/corrupt report candidates in the same ZIPs.
+        kits = ROOT / "examples/workspace-kits"
+        before = [("go.out", (kits / "go/base/coverage.out").read_bytes()),
+                  ("junit.xml", (kits / "python/base/reports/junit.xml").read_bytes())]
+        after = [("go.out", (kits / "go/head/coverage.out").read_bytes()),
+                 ("junit.xml", (kits / "python/head/reports/junit.xml").read_bytes())]
+        unknown = [("lost.coverprofile", b""), ("coverprofile", b"job aborted"),
+                   ("coverage.txt", b"")]
+        self.save(before + unknown + [("note.txt", b"old"), ("NOTES", b"meta")],
+                  after + unknown + [("note.txt", b"new"), ("NOTES", b"meta")])
+        plan = self.plan()
+        self.assertEqual(plan["status"], "plan_ready_with_unknown")
+        self.assertEqual(plan["counts"]["eligible_pairs"], 2)
+        self.assertEqual(plan["counts"]["unresolved_rows"], 3)
+        comparison = self.compare(plan["plan_digest"])
+        self.assertEqual(comparison["status"], "evidence_incomplete")
+        self.assertEqual(comparison["counts"]["compared_pairs"], 2)
+        self.assertEqual(comparison["counts"]["by_state"]["unusable_or_partial"], 3)
+        self.assertEqual(comparison["counts"]["by_state"]["unrecognized_members"], 2)
+        self.assertFalse(comparison["processing_error"])
+        self.assertTrue(all(row["diagnostic"] is None for row in comparison["rows"][2:]))
+        self.assertNotIn("lost.coverprofile", render_pair(comparison))
+        # Unrelated nonreport text still does not manufacture missing evidence.
+        self.save(before + [("note.txt", b"old"), ("NOTES", b"meta")],
+                  after + [("note.txt", b"new"), ("NOTES", b"meta")])
+        plan = self.plan()
+        self.assertEqual(plan["status"], "plan_ready")
+        self.assertEqual(self.compare(plan["plan_digest"])["counts"]["compared_pairs"], 2)
+
+    def test_opaque_ordinal_report_names_cannot_establish_automatic_pair_identity(self):
+        # Separately generated pytest 9.2 reports from two independent
+        # controlled projects had the same classname/name, despite different
+        # test source. Keep that native identity/outcome shape here without
+        # environment timestamps/hostnames or a runtime pytest dependency.
+        failure = (b'<testsuites name="pytest tests"><testsuite name="pytest" '
+                   b'tests="1" failures="1" errors="0" skipped="0">'
+                   b'<testcase classname="test_shared" name="test_check" time="0.002">'
+                   b'<failure message="assert 1 == 2"/></testcase></testsuite></testsuites>')
+        passing = (b'<testsuites name="pytest tests"><testsuite name="pytest" '
+                   b'tests="1" failures="0" errors="0" skipped="0">'
+                   b'<testcase classname="test_shared" name="test_check" time="0.008"/>'
+                   b'</testsuite></testsuites>')
+        go_base = (ROOT / "examples/workspace-kits/go/base/coverage.out").read_bytes()
+        go_head = (ROOT / "examples/workspace-kits/go/head/coverage.out").read_bytes()
+        for name in ("reports/report-001.xml", "snapshot/REPORT_024.XML"):
+            with self.subTest(name=name):
+                self.save([(name, failure), ("unit/coverage.out", go_base)],
+                          [(name, passing), ("unit/coverage.out", go_head)])
+                plan = self.plan()
+                self.assertEqual(plan["status"], "plan_ready_with_unknown")
+                self.assertEqual(plan["counts"]["eligible_pairs"], 1)
+                self.assertEqual(plan["rows"][0]["state"], "opaque_ordinal_identity_unverified")
+                result = self.compare(plan["plan_digest"])
+                self.assertEqual(result["status"], "evidence_incomplete")
+                self.assertEqual(result["counts"]["compared_pairs"], 1)
+                self.assertIsNone(result["rows"][0]["diagnostic"])
+                self.assertEqual(result["rows"][1]["diagnostic"]["metrics"]["baseline"], [2, 3])
+                self.assertEqual(result["rows"][1]["diagnostic"]["metrics"]["candidate"], [3, 3])
+                self.assertIn("ordinal", render_pair(result))
+                self.assertNotIn(name, render_pair(result))
+        # When explicitly comparing a pair with a logical filename under the
+        # existing caller-scope assertion, ordinary numeric job suffixes are
+        # still allowed. The CLI makes no independent provenance assertion.
+        self.save([("report-001.xml", failure)], [("report-001.xml", passing)])
+        plan = self.plan()
+        self.assertEqual(plan["status"], "nothing_to_compare")
+        self.assertIsNone(plan["plan_digest"])
+        self.save([("unit-report-001.xml", failure)], [("unit-report-001.xml", passing)])
+        plan = self.plan()
+        self.assertEqual(plan["status"], "plan_ready")
+        result = self.compare(plan["plan_digest"])
+        self.assertEqual(result["counts"]["compared_pairs"], 1)
+        self.assertEqual(result["rows"][0]["diagnostic"]["metrics"]["change_counts"]["recovered"], 1)
+        self.assertFalse(result["scope_verified"])
+
     def test_unmatched_case_alias_incompatible_partial_and_repeated_content_are_unknown(self):
         go_count = GO.replace(b"mode: set", b"mode: count")
         partial = JUNIT.replace(b'tests="2"', b'tests="3"')

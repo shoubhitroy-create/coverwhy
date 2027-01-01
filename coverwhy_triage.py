@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import hashlib
 import os
 from pathlib import Path
@@ -412,6 +413,9 @@ class _Node:
     below_tests: int = 0
     below_failing: int = 0
     below_known: bool = False
+    # A lossy name anywhere in the suite ancestry cannot prove identity.
+    suite_whole: bool = True
+    suite_escaped: bool = False
     # testcase only
     attrs: Dict[str, str] = field(default_factory=dict)
     outcomes: List[str] = field(default_factory=list)
@@ -459,13 +463,14 @@ class _Collector:
                 node.text.append(data[:node.room])
                 node.room -= len(data)
 
-    def name(self, value: str) -> Tuple[str, bool]:
-        """A name for identity: control characters shown as escapes, length bounded."""
-        if _CONTROL.search(value):
+    def name(self, value: str) -> Tuple[str, bool, bool]:
+        """Bound display text; indicate truncation and non-injective escaping separately."""
+        escaped = bool(_CONTROL.search(value))
+        if escaped:
             value = _CONTROL.sub(lambda m: {"\n": "\\n", "\t": "\\t", "\r": "\\r"}.get(m.group(), f"\\x{ord(m.group()):02x}"), value)
         if len(value) > testhealth.MAX_IDENTITY:
-            return value[:testhealth.MAX_IDENTITY], False
-        return value, True
+            return value[:testhealth.MAX_IDENTITY], False, escaped
+        return value, True, escaped
 
     def count(self, attrs: Dict[str, str], *names: str) -> Optional[int]:
         for name in names:
@@ -491,8 +496,8 @@ class _Collector:
             return
         if local in ("testsuite", "testsuites"):
             suites = parent.suites if parent else ()
-            name, _ = self.name(attrs.get("name", ""))
-            package, _ = self.name(attrs.get("package", ""))
+            name, whole_name, escaped_name = self.name(attrs.get("name", ""))
+            package, whole_package, escaped_package = self.name(attrs.get("package", ""))
             if local == "testsuite" or name or package:
                 suites += ((local, name, package),)
             failures = self.count(attrs, "failures")
@@ -500,7 +505,9 @@ class _Collector:
             skipped = self.count(attrs, "skipped")
             node = _Node("suite", suites, tests=self.count(attrs, "tests"),
                          failing=None if failures is None and errors is None else (failures or 0) + (errors or 0),
-                         outcome_totals=(failures, errors, skipped))
+                         outcome_totals=(failures, errors, skipped),
+                         suite_whole=whole_name and whole_package and (parent is None or parent.suite_whole),
+                         suite_escaped=escaped_name or escaped_package or (parent is not None and parent.suite_escaped))
             stamp = attrs.get("timestamp", "")
             if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", stamp) and len(stamp) <= 40:
                 self.run.timestamps.append(stamp)
@@ -516,7 +523,8 @@ class _Collector:
                 raise ReportError(f"the report has more than {MAX_CASES} tests")
             keep: Dict[str, str] = {str(key): attrs[key] for key in ("name", "classname", "file", "time", "status", "result",
                                                 "failure", "error", "skipped", "class", "assertions") if key in attrs}
-            self.stack.append(_Node("case", parent.suites, attrs=keep))
+            self.stack.append(_Node("case", parent.suites, attrs=keep,
+                                     suite_whole=parent.suite_whole, suite_escaped=parent.suite_escaped))
             return
         if parent.kind == "case" and local in ("failure", "error", "skipped"):
             parent.outcomes.append(local)
@@ -546,7 +554,8 @@ class _Collector:
             return
         # An unknown element between suites: look through it, so tests inside are not lost.
         self.run.problems["unknown_element"] += 1
-        self.stack.append(_Node("other", parent.suites))
+        self.stack.append(_Node("other", parent.suites,
+                                 suite_whole=parent.suite_whole, suite_escaped=parent.suite_escaped))
 
     def end(self, _tag: str) -> None:
         node = self.stack.pop()
@@ -600,19 +609,24 @@ class _Collector:
 
     def case(self, node: _Node) -> str:
         run, attrs = self.run, node.attrs
-        name, whole = self.name(attrs.get("name", ""))
-        classname, whole_class = self.name(attrs.get("classname", ""))
+        name, whole, escaped = self.name(attrs.get("name", ""))
+        classname, whole_class, escaped_class = self.name(attrs.get("classname", ""))
         raw_file = attrs.get("file", "")
         if self.root is not None:
-            file, whole_file = testhealth._map_file_path(raw_file, self.root, run.file_paths), True
+            file, whole_file, escaped_file = testhealth._map_file_path(raw_file, self.root, run.file_paths), True, False
         else:
-            file, whole_file = self.name(raw_file)
+            file, whole_file, escaped_file = self.name(raw_file)
         identifiable = testhealth._identifiable(node.suites, classname, file, attrs)
         if not name.strip():
             run.problems["unnamed"] += 1
             name, identifiable = "(unnamed test)", False
-        if not (whole and whole_class and whole_file):
+        if not (whole and whole_class and whole_file and node.suite_whole):
             run.problems["long_name"] += 1
+            identifiable = False
+        if escaped or escaped_class or escaped_file or node.suite_escaped:
+            # A physical control character and its literal backslash spelling
+            # share a display string. Never pair that lossy identity.
+            run.problems["escaped_name"] += 1
             identifiable = False
         run.identity_chars += len(name) + len(classname) + len(file) + sum(len(s) + len(p) for _, s, p in node.suites)
         if run.identity_chars > testhealth.MAX_IDENTITY_TOTAL:
@@ -802,7 +816,9 @@ def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: 
     files = _expand(paths, run)
     if not files:
         raise ReportError(f"nothing could be read: {run.unread[0]}" if run.unread else "no report given")
-    digest = hashlib.sha256()
+    # Paths and traversal order describe the artifact layout, not the execution.
+    # Keep multiplicity (two copies of a shard are not one) and file boundaries.
+    file_digests: List[bytes] = []
     total = 0
     seen = set()
     for path, named in files:
@@ -814,7 +830,9 @@ def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: 
         try:
             if not path.is_file():
                 raise ReportError("the file does not exist" if not path.exists() else "not a regular file")
-            total += _read_file(run, path, file_root, digest, MAX_TOTAL_BYTES - total)
+            file_digest = hashlib.sha256()
+            total += _read_file(run, path, file_root, file_digest, MAX_TOTAL_BYTES - total)
+            file_digests.append(file_digest.digest())
             run.files += 1
         except OSError as error:
             raise ReportError(f"{shown}: {error.strerror or 'cannot be read'}") from error
@@ -826,7 +844,13 @@ def read_run(paths: Union[str, Path, Sequence[Union[str, Path]]], *, file_root: 
             if named or len(files) == 1 or len(run.cases) >= MAX_CASES or total >= MAX_TOTAL_BYTES:
                 raise ReportError(f"{shown}: {error}") from error
             run.unread.append(f"{_clip(_line(path.name), 160)}: {error}")
-    run.digest = digest.hexdigest()
+    if len(file_digests) == 1:
+        run.digest = file_digests[0].hex()  # Preserve the single-report content identifier.
+    elif file_digests:
+        digest = hashlib.sha256(b"coverwhy:junit-shard-multiset:v1\0")
+        for shard in sorted(file_digests):
+            digest.update(shard)  # Fixed-width records; no file-boundary ambiguity.
+        run.digest = digest.hexdigest()
     return run
 
 
@@ -880,7 +904,8 @@ def _counts(cases: Sequence[Case]) -> dict:
 _PROBLEM_TEXT = {
     "suite_error": ("{n} reported for a whole suite, not for a test", "error is", "errors are"),
     "unnamed": ("{n} no name", "test has", "tests have"),
-    "long_name": ("{n} longer than the limit and shortened", "test name is", "test names are"),
+    "long_name": ("{n} a name or suite identity longer than the limit; shortened for display and not matched", "test has", "tests have"),
+    "escaped_name": ("{n} control characters in an identity; escaped for display and not matched", "test has", "tests have"),
     "bad_time": ("{n} a time that is not a number; those times are left out", "test has", "tests have"),
     "odd_status": ("{n} a status this tool does not know; counted as unknown, not as passed", "test has", "tests have"),
     "mixed_outcome": ("{n} conflicting outcome evidence; counted as unknown", "test has", "tests have"),
@@ -1211,7 +1236,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
             regressed.append((y, new.details[b[0]]))
         if x.status == y.status == "passed" and x.duration is not None and y.duration is not None:
             timed += 1
-            if not timing or not policy.eligible(x.duration):
+            if not timing or not policy.eligible_pair(x.duration, y.duration):
                 continue
             eligible += 1
             change = y.duration - x.duration
@@ -1233,6 +1258,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     vanished: List[dict] = [{"name": name, "tests": count} for name, count in places_before.items() if name not in places_after]
     vanished.sort(key=lambda row: -row["tests"])
     n = {name: len(rows) for name, rows in lists.items()}
+    added_unknown = sum(row["status"] == "unknown" for row in lists["added"])
     smaller = min(len(left), len(right))
     unreliable = not matched or 2 * matched < smaller
     failing_before = before_counts["failed"] + before_counts["errors"]
@@ -1290,6 +1316,8 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         if n["unknown"] > unknown_failing:
             count = n["unknown"] - unknown_failing
             sentences.append(f"{_n(count, 'test')} {'has' if count == 1 else 'have'} an unknown outcome in at least one of the runs.")
+        if added_unknown:
+            sentences.append(f"{_n(added_unknown, 'newly listed test')} {'has' if added_unknown == 1 else 'have'} an unknown outcome.")
         if n["no_longer_skipped"]:
             sentences.append(f"{_n(n['no_longer_skipped'], 'test')} {_is(n['no_longer_skipped'])} no longer skipped.")
         if n["fixed"] and not n["newly_failing"]:
@@ -1326,7 +1354,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
     if n["newly_failing"] or added_failing or ambiguous_worse or unknown_failing:
         status = "worse"
     elif (outcome_uncertain or unreliable or n["missing"] or n["newly_skipped"] or n["ambiguous"] or n["unknown"] or same_file or ran_after < ran_before
-          or n["message_changed"] or kind_changes or slower or (timing and not eligible)
+          or n["message_changed"] or kind_changes or slower or added_unknown or (timing and not eligible)
           or not after_counts["tests"] or not before_counts["tests"]
           or any(note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "odd_status", "unknown_child", "skipped_link") for note in integrity)):
         status = "caution"
@@ -1352,7 +1380,7 @@ def compare_runs(old: Run, new: Run, *, timing: bool = False) -> dict:
         steps.append("Compare tests that share a name by hand; they cannot be matched one to one.")
     if outcome_uncertain:
         steps.append(_OUTCOME_CHECK)
-    if n["unknown"]:
+    if n["unknown"] or added_unknown:
         steps.append("Check tests with an unknown outcome in the log; retried tests are listed this way.")
 
     return {
@@ -1515,6 +1543,56 @@ def _median(values: List[int]) -> int:
     return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) // 2
 
 
+# Keep fractional precision as text, not a rounded float/microsecond value.
+_START_STAMP = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
+                          r"(?:[.,]([0-9]{1,20}))?([Zz]|[+-][0-9]{2}:?[0-9]{2})?\Z")
+
+
+def _start_stamp(value: str) -> Optional[Tuple[bool, datetime, str]]:
+    match = _START_STAMP.fullmatch(value)
+    if not match:
+        return None
+    seconds, fraction, offset = match.groups()
+    zone = offset or ""
+    if zone in ("Z", "z"):
+        zone = "+00:00"
+    elif zone:
+        digits = zone[1:].replace(":", "")
+        if int(digits[:2]) >= 24 or int(digits[2:]) >= 60 or zone[0] == "-" and digits == "0000":
+            return None  # malformed or explicitly unknown local offset
+        zone = zone[0] + digits[:2] + ":" + digits[2:]
+    try:
+        instant = datetime.fromisoformat(seconds + zone)
+        if zone:
+            instant = instant.astimezone(timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return None
+    return bool(zone), instant, (fraction or "").ljust(20, "0")
+
+
+def _start_times_out_of_order(runs: Sequence[Run]) -> bool:
+    # Compare the earliest recorded start of each run, only when all
+    # available stamps parse and are either all naive or all timezone-aware.
+    awareness = None
+    starts = []
+    for run in runs:
+        keys = []
+        for stamp in run.timestamps:
+            parsed = _start_stamp(stamp)
+            if parsed is None:
+                return False
+            aware, instant, fraction = parsed
+            if awareness is None:
+                awareness = aware
+            elif aware != awareness:
+                return False
+            keys.append((instant, fraction))
+        if not keys:
+            return False
+        starts.append(min(keys))
+    return starts != sorted(starts)
+
+
 def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict:
     """Per-test outcomes over several runs, oldest first. States observations, never calls a test flaky."""
     if len(runs) < 2:
@@ -1523,6 +1601,23 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         _require_whole(run, f"number {number}")
     names = [_clip(_line(str(label)), 160) for label in (labels or [f"run {i}" for i in range(1, len(runs) + 1)])]
     total = len(runs)
+    if len(names) != total:
+        raise ReportError("history requires one label per supplied run")
+    # A byte-identical report can be an accidental duplicate artifact. Keep
+    # its raw outcome in the matrix but do not let copies create new samples.
+    # Empty digests are possible for manually constructed Run objects; without
+    # evidence of equality they remain distinct, not grouped together.
+    first_by_digest: Dict[str, int] = {}
+    duplicate_of: Dict[int, int] = {}
+    copies: Dict[int, List[int]] = {}
+    for number, run in enumerate(runs):
+        if not run.digest:
+            continue
+        first = first_by_digest.setdefault(run.digest, number)
+        if first != number:
+            duplicate_of[number] = first
+            copies.setdefault(first, []).append(number)
+    distinct_runs = [i for i in range(total) if i not in duplicate_of]
     outcomes: Dict[Identity, List[str]] = {}
     times: Dict[Identity, List[Optional[int]]] = {}
     errors: Dict[Identity, List[str]] = {}
@@ -1546,22 +1641,25 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
                     seen.append(signature.title)
 
     notes: List[dict] = []
-    for a in range(total):
-        for b in range(a + 1, total):
-            if runs[a].digest == runs[b].digest:
-                notes.append({"code": "same_file", "text": f"Runs {a + 1} and {b + 1} are the same report. They count twice, so the numbers below are too high."})
+    for first, rest in copies.items():
+        positions = [first + 1, *[i + 1 for i in rest]]
+        shown = ", ".join(map(str, positions[:20]))
+        if len(positions) > 20:
+            shown += f", and {len(positions) - 20} more"
+        notes.append({"code": "same_file", "text": f"Runs {shown} contain identical report bytes; "
+                      f"only the first occurrence (run {first + 1}) contributes failure and timing trend evidence. "
+                      "All supplied records remain visible."})
     for number in range(1, total):
         smaller = min(len(sets[number - 1]), len(sets[number]))
         shared = len(sets[number - 1] & sets[number])
         if smaller >= 2 and 2 * shared < smaller:
             notes.append({"code": "not_comparable", "text": f"Runs {number} and {number + 1} share only {shared} of {smaller} test names, so they may come from different test selections or tools."})
-    stamps = [min(run.timestamps) if run.timestamps else "" for run in runs]
-    if all(stamps) and len({stamp[19:] and re.sub(r"\.[0-9]+", "", stamp[19:]) for stamp in stamps}) == 1:
-        if [stamp[:19] for stamp in stamps] != sorted(stamp[:19] for stamp in stamps):
-            notes.append({"code": "order", "text": "The start times in the reports do not follow the order given. Give the oldest run first."})
+    out_of_order = _start_times_out_of_order(runs)
+    if out_of_order:
+        notes.append({"code": "order", "text": "The start times in the reports do not follow the order given. Give the oldest run first."})
     for number, run in enumerate(runs, 1):
         for note in _completeness(run)["notes"]:
-            if note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link") + _OUTCOME_CONCERNS:
+            if note["code"] in ("missing_tests", "missing_failures", "crash_output", "suite_error", "skipped_link", "long_name", "escaped_name") + _OUTCOME_CONCERNS:
                 notes.append({"code": note["code"], "text": f"Run {number}: {note['text']}"})
 
     for number, run in enumerate(runs, 1):
@@ -1571,8 +1669,10 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     mixed: List[dict] = []
     started: List[dict] = []
     stopped: List[dict] = []
+    uncertain: List[dict] = []
     always: List[dict] = []
     gone: List[dict] = []
+    frequency: List[dict] = []
     between: list[dict] = []  # listed before and after a run that does not list them
     ambiguous = ambiguous_failing = ambiguous_gone = ambiguous_between = once = unknown = later = 0
     failing_names = [{case.identity for case in run.cases if case.status in FAILING} for run in runs]
@@ -1590,12 +1690,20 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
             unknown += not has_failed and key in unknown_names
             continue
         text = "".join(row)
-        results = [(i, c) for i, c in enumerate(row) if c in "PFE"]
+        raw_results = [(i, c) for i, c in enumerate(row) if c in "PFE"]
+        results = [(i, c) for i, c in raw_results if i not in duplicate_of]
         failed = sum(c != "P" for _, c in results)
-        passed = len(results) - failed
-        item = {**_test(key), "outcomes": text, "observations": len(results), "passed": passed, "failed": text.count("F"),
+        evidence = {"distinct_report_observations": len(results),
+                    "distinct_report_failures": sum(c == "F" for _, c in results),
+                    "distinct_report_errors": sum(c == "E" for _, c in results),
+                    "distinct_report_passes": len(results) - failed,
+                    "repeated_report_observations_excluded": len(raw_results) - len(results),
+                    "observed_failure_pct": testhealth._pct(failed, len(results))}
+        item = {**_test(key), "outcomes": text, "observations": len(raw_results), "passed": text.count("P"), "failed": text.count("F"),
                 "errors": text.count("E"), "skipped": text.count("S"), "unknown": text.count("U"), "absent": text.count("."),
-                "signatures": errors.get(key, [])}
+                "signatures": errors.get(key, []), "trend_evidence": evidence}
+        if failed:
+            frequency.append({**_test(key), **evidence})
         if text[-1] == ".":
             last = max(i for i, c in enumerate(row) if c != ".")
             gone.append({**item, "last_seen": last + 1})
@@ -1608,21 +1716,52 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
         if len(flips) >= 2:
             mixed.append({**item, "changes": len(flips)})
         elif len(flips) == 1:
-            (started if results[-1][1] != "P" else stopped).append({**item, "since": flips[0] + 1})
+            latest, latest_result = raw_results[-1]
+            distinct_latest, distinct_result = results[-1]
+            if (latest_result == "P") != (distinct_result == "P"):
+                # A late copy with a different outcome may be a duplicate
+                # artifact or a genuinely repeated execution. Its bytes do
+                # not establish another independent observation, but also
+                # do not establish that the earlier change persisted.
+                uncertain.append({**item,
+                    "latest_known_run": latest + 1, "latest_known_outcome": latest_result,
+                    "latest_distinct_known_run": distinct_latest + 1, "latest_distinct_known_outcome": distinct_result})
+            else:
+                (started if distinct_result != "P" else stopped).append({**item, "since": flips[0] + 1})
         elif len(results) >= 2:
             always.append(item)
         else:
             once += 1
-    mixed.sort(key=lambda r: (-r["changes"], -(r["failed"] + r["errors"])))
-    always.sort(key=lambda r: -r["observations"])
+    mixed.sort(key=lambda r: (-r["changes"], -(r["trend_evidence"]["distinct_report_failures"] + r["trend_evidence"]["distinct_report_errors"])))
+    always.sort(key=lambda r: (-r["trend_evidence"]["distinct_report_observations"], r["test"]))
+    # Use exact ratios to rank; display rounding must not change ordering.
+    from fractions import Fraction
+    frequency.sort(key=lambda r: (
+        -Fraction(r["distinct_report_failures"] + r["distinct_report_errors"], r["distinct_report_observations"]),
+        -r["distinct_report_observations"], r["test"]))
 
     slower: List[dict] = []
     faster: List[dict] = []
-    enough = few = 0
-    half = total / 2
+    enough = few = zero_samples = zero_tests = ambiguous_timing_tests = 0
+    # Split the ordered distinct reports, not raw supplied positions;
+    # adding copies before, within or after either half must not move
+    # the boundary or create/remove a timing trend.
+    half = (len(distinct_runs) + 1) // 2
+    earlier_runs, later_runs = distinct_runs[:half], distinct_runs[half:]
     for key, values in times.items():
-        early = [v for i, v in enumerate(values) if v is not None and i < half]
-        late = [v for i, v in enumerate(values) if v is not None and i >= half]
+        # Ambiguous identities cannot establish a continuous series. Zero
+        # recorded seconds may reflect precision/rounding, not instant work;
+        # neither a zero baseline nor an all-zero later half supports a ratio.
+        if "?" in outcomes[key]:
+            ambiguous_timing_tests += 1
+            continue
+        zeros = sum(values[i] == 0 for i in distinct_runs)
+        if zeros:
+            zero_samples += zeros
+            zero_tests += 1
+            continue
+        early = [value for i in earlier_runs if (value := values[i]) is not None and value > 0]
+        late = [value for i in later_runs if (value := values[i]) is not None and value > 0]
         if len(early) < MIN_TREND or len(late) < MIN_TREND:
             few += 1
             continue
@@ -1638,15 +1777,18 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
 
     parts = []
     if mixed:
-        parts.append(f"{_n(len(mixed), 'test')} changed between passing and failing more than once.")
+        parts.append(f"{_n(len(mixed), 'test')} changed between passing and failing more than once in the first occurrences of distinct report contents.")
     if started:
-        parts.append(f"{_n(len(started), 'test')} started to fail and {'has' if len(started) == 1 else 'have'} no recorded pass since.")
+        parts.append(f"{_n(len(started), 'test')} changed from passing to failing, without a subsequent pass among first occurrences of distinct report contents.")
+    if uncertain:
+        parts.append(f"{_n(len(uncertain), 'test')} {'has an uncertain pass/fail transition' if len(uncertain) == 1 else 'have uncertain pass/fail transitions'}: "
+                     "the last known supplied outcome disagrees with the last distinct known outcome.")
     if always:
-        parts.append(f"{_n(len(always), 'test')} failed in every run with a known result.")
+        parts.append(f"{_n(len(always), 'test')} failed in every distinct report with a known result.")
     if stopped:
-        parts.append(f"{_n(len(stopped), 'test')} failed earlier and passed since.")
+        parts.append(f"{_n(len(stopped), 'test')} changed from failing to passing among first occurrences of distinct report contents.")
     if once:
-        parts.append(f"{_n(once, 'test')} failed in the only run with a result.")
+        parts.append(f"{_n(once, 'test')} failed in its only distinct report with a known result.")
     if ambiguous_failing:
         parts.append(f"{_n(ambiguous_failing, 'test name')} used more than once, or incomplete, had failures and cannot be followed.")
     if unknown:
@@ -1679,18 +1821,37 @@ def history(runs: Sequence[Run], labels: Optional[Sequence[str]] = None) -> dict
     for number, tests in sorted(absent.items()):
         notes.append({"code": "missing_in_between", "text": f"Run {number} does not list {_n(len(tests), 'test')} that "
                       f"{_is(len(tests))} listed before and after it, for example {tests[0]}."})
+    if copies:
+        parts.insert(0, "Some supplied reports have identical content; repeated copies add no trend evidence.")
+    if out_of_order:
+        parts.insert(0, "The report start times are out of order; change direction is uncertain. The supplied order is retained.")
     if any(note["code"] == "not_comparable" for note in notes):
         parts.insert(0, "Some runs share few test names, so this history is not reliable.")
+    if any(note["code"] in ("long_name", "escaped_name") for note in notes):
+        parts.insert(0, "Some test identities were shortened or escaped and cannot be matched reliably.")
     return {
         "schema": "coverwhy.tests.history", "schema_version": 1, "headline": " ".join(parts),
-        "runs": [{"label": name, **_counts(run.cases)} for name, run in zip(names, runs)],
+        "runs": [{"label": name, **_counts(run.cases),
+                  **({"duplicate_of_run": duplicate_of[i] + 1} if i in duplicate_of else {})}
+                 for i, (name, run) in enumerate(zip(names, runs))],
         "tests": len(outcomes), "notes": notes,
+        "trend_evidence": {"supplied_runs": total, "distinct_report_contents": total - len(duplicate_of),
+                           "repeated_report_copies": len(duplicate_of),
+                           "independent_executions_verified": False},
+        "observed_failure_frequency": frequency,
         "mixed": mixed, "started_failing": started, "stopped_failing": stopped, "always_failing": always,
+        "ambiguous_transitions": uncertain,
         "failed_in_only_observation": once, "missing_from_last_run": gone, "missing_in_between": between, "ambiguous_tests": ambiguous, "ambiguous_with_failures": ambiguous_failing, "with_unknown_outcome": unknown,
-        "timing": {"method": "median of passing times in the earlier and later half of the runs; listed only when no times overlap, "
-                             "with at least 50% and 0.1 s difference",
+        "timing": {"method": "median of positive passing times in the earlier and later halves of the ordered first occurrences "
+                             "of distinct report contents; listed only when no times overlap, with at least 50% and 0.1 s difference",
                    "minimum_samples_per_half": MIN_TREND, "tests_with_enough_samples": enough, "tests_with_too_few_samples": few,
+                   "excluded_zero_duration_samples": zero_samples,
+                   "tests_with_zero_duration_samples": zero_tests,
+                   "tests_with_ambiguous_identity": ambiguous_timing_tests,
                    "slower": slower, "faster": faster},
         "limits": ("Based only on the given reports, in the order given. A changing result can come from the test, the code, or "
-                   "the machine; the reports do not say whether those stayed the same between runs."),
+                   "the machine; the reports do not say whether those stayed the same between runs. "
+                   "Distinct report contents do not establish independent executions. A disagreeing late duplicate leaves a one-way pass/fail transition uncertain. "
+                   "Observed failure percentages exclude skipped, "
+                   "unknown, absent, ambiguous and repeated report observations; they are descriptive, not future failure probabilities."),
     }

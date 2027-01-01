@@ -1,0 +1,102 @@
+# W28 mixed-language monorepo CI template for GitLab CI.
+# Status: static_yaml_validated / hosted_unverified (gitlab-ci-lint unavailable offline).
+# Uses when: always artifact retention, needs DAG, and explicit expected shard checks.
+
+stages:
+  - test
+  - review
+
+variables:
+  EXPECTED_SHARDS: "py-pricing go-ledger node-billing native-calc"
+
+py-pricing:
+  stage: test
+  image: python:3.12
+  script:
+    - mkdir -p artifacts/py-pricing
+    - cd services/py-pricing
+    - COVERAGE_FILE=../../artifacts/py-pricing/.coverage coverage run --branch --include=pricing.py -m unittest discover -s . -p 'test_*.py' || NATIVE_EXIT=$?
+    - COVERAGE_FILE=../../artifacts/py-pricing/.coverage coverage json -o ../../artifacts/py-pricing/coverage.json || true
+    - exit "${NATIVE_EXIT:-0}"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/py-pricing/coverage.json
+
+go-ledger:
+  stage: test
+  image: golang:1.24
+  script:
+    - mkdir -p artifacts/go-ledger
+    - cd services/go-ledger
+    - GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -count=1 -coverprofile=../../artifacts/go-ledger/coverage.out -json . > ../../artifacts/go-ledger/go-test.jsonl || NATIVE_EXIT=$?
+    - exit "${NATIVE_EXIT:-0}"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/go-ledger/coverage.out
+      - artifacts/go-ledger/go-test.jsonl
+
+node-billing:
+  stage: test
+  image: node:22
+  script:
+    - mkdir -p artifacts/node-billing
+    - cd services/node-billing
+    - node --test --experimental-test-coverage --test-coverage-exclude='*.test.js' --test-reporter=lcov --test-reporter-destination=../../artifacts/node-billing/lcov.info --test-reporter=junit --test-reporter-destination=../../artifacts/node-billing/junit.xml billing.test.js || NATIVE_EXIT=$?
+    - exit "${NATIVE_EXIT:-0}"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/node-billing/lcov.info
+      - artifacts/node-billing/junit.xml
+    reports:
+      junit: artifacts/node-billing/junit.xml
+
+native-calc:
+  stage: test
+  image: gcc:13
+  script:
+    - mkdir -p artifacts/native-calc/build-c
+    - gcc --coverage -O0 -Wall -Wextra -c services/native-calc/calc.c -o artifacts/native-calc/build-c/calc.o
+    - gcc --coverage -O0 -Wall -Wextra -c services/native-calc/test_calc.c -o artifacts/native-calc/build-c/test_calc.o
+    - gcc --coverage artifacts/native-calc/build-c/calc.o artifacts/native-calc/build-c/test_calc.o -o artifacts/native-calc/build-c/test_calc
+    - (cd artifacts/native-calc/build-c && ./test_calc) || NATIVE_EXIT=$?
+    - (cd artifacts/native-calc/build-c && gcov calc.o) || true
+    - exit "${NATIVE_EXIT:-0}"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/native-calc/build-c/calc.c.gcov
+
+monorepo-review:
+  stage: review
+  image: python:3.12
+  when: always
+  needs:
+    - job: py-pricing
+      artifacts: true
+    - job: go-ledger
+      artifacts: true
+    - job: node-billing
+      artifacts: true
+    - job: native-calc
+      artifacts: true
+  script:
+    - |
+      set -euo pipefail
+      for f in \
+        artifacts/py-pricing/coverage.json \
+        artifacts/go-ledger/coverage.out \
+        artifacts/node-billing/lcov.info \
+        artifacts/native-calc/build-c/calc.c.gcov; do
+        if [[ ! -s "$f" ]]; then
+          echo "missing required shard artifact: $f" >&2
+          exit 2
+        fi
+      done
+      echo "All expected monorepo artifacts retained for separate-unit review."

@@ -1,0 +1,25 @@
+# Verification status: static_syntax_validated / hosted_unverified
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    persistCredentials: false
+
+  - script: |
+      sh examples/bulk-ci-workflow/run.sh \
+        "$(Agent.TempDirectory)/coverwhy-work" \
+        "$(Agent.TempDirectory)/coverwhy-out" \
+        "$(Agent.TempDirectory)/coverwhy-cache"
+    displayName: Run monorepo checks and CoverWhy workflow
+
+  - task: PublishBuildArtifacts@1
+    condition: succeededOrFailed()
+    inputs:
+      PathtoPublish: '$(Agent.TempDirectory)/coverwhy-out'
+      ArtifactName: 'coverwhy-workflow-receipt'
+      publishLocation: 'Container'
+    displayName: Publish CoverWhy workflow receipt

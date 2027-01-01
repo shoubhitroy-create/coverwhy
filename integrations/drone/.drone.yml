@@ -1,0 +1,72 @@
+# Drone CI 1.x docker pipeline for CoverWhy offline Go coverage & JUnit diagnostics.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+# Not published to the Drone Plugin Registry. Zero cloud upload tokens required.
+#
+# Pinned published package: coverwhy==0.8.0
+#   wheel SHA-256: e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b
+# Offline W16 override: set COVERWHY_REPO_ROOT to the CoverWhy checkout directory.
+
+kind: pipeline
+type: docker
+name: coverwhy-go-verify
+
+trigger:
+  event:
+    - push
+    - pull_request
+    - custom
+  branch:
+    - main
+    - release/*
+    - feat/*
+
+steps:
+  - name: test-go-coverage
+    image: golang:1.24
+    environment:
+      APP_DIR: integrations/drone/sample-app
+      ARTIFACT_DIR: artifacts/drone
+      NATIVE_EXIT_FILE: artifacts/drone/.native-exit
+    commands:
+      - mkdir -p "$ARTIFACT_DIR"
+      - set +e
+      - |
+        (
+          cd "$APP_DIR"
+          go test -json -covermode=atomic -coverprofile="$DRONE_WORKSPACE/$ARTIFACT_DIR/coverage.out" ./... > "$DRONE_WORKSPACE/$ARTIFACT_DIR/go-test.jsonl"
+          rc=$?
+          exit "$rc"
+        )
+      - native_rc=$?
+      - printf '%s\n' "$native_rc" > "$NATIVE_EXIT_FILE"
+      - python3 integrations/non-github-kit/go_test_to_junit.py --input "$ARTIFACT_DIR/go-test.jsonl" --output "$ARTIFACT_DIR/junit.xml"
+      - exit "$native_rc"
+
+  - name: coverwhy-strict-check
+    image: python:3.12-slim
+    depends_on:
+      - test-go-coverage
+    when:
+      status:
+        - success
+        - failure
+    environment:
+      CW_PROVIDER: "local"
+      CW_ENGINE: "ci"
+      CW_REPORT_KIND: "both"
+      CW_FORMAT: "go"
+      CW_MODE: "strict"
+      CW_STRICT_SCOPE: "true"
+      CW_NORMALIZE_SEPARATORS: "true"
+      CW_BASELINE_KIND: "explicit-user"
+      CW_BASE_REPORT: "integrations/drone/sample-app/baseline/coverage.out"
+      CW_HEAD_REPORT: "artifacts/drone/coverage.out"
+      CW_JUNIT_BASE: "integrations/drone/sample-app/baseline/junit.xml"
+      CW_JUNIT_HEAD: "artifacts/drone/junit.xml"
+      CW_MAX_DROP_PP: "0"
+      CW_BRANCH: "${DRONE_BRANCH}"
+      CW_EXPECTED_BASE_BRANCH: "${DRONE_TARGET_BRANCH}"
+      CW_NATIVE_EXIT_FILE: "artifacts/drone/.native-exit"
+      CW_OUT_DIR: "coverwhy-out/drone-${DRONE_BUILD_NUMBER:-local}"
+    commands:
+      - bash integrations/non-github-kit/run-coverwhy.sh

@@ -1,0 +1,37 @@
+# Concourse Task: Stage 1 — Generate Python Cobertura XML + pytest JUnit XML.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+platform: linux
+
+image_resource:
+  type: registry-image
+  source:
+    repository: python
+    tag: "3.12-slim"
+
+inputs:
+  - name: source
+
+outputs:
+  - name: test-artifacts
+
+run:
+  path: bash
+  args:
+    - -c
+    - |
+      set -uo pipefail
+      ROOT="$(pwd)"
+      OUT_DIR="${ROOT}/test-artifacts"
+      APP_DIR="${ROOT}/source/integrations/concourse/sample-app"
+      mkdir -p "$OUT_DIR"
+      cd "$APP_DIR"
+      coverage run --data-file=.coverage --source=. -m unittest test_billing.py
+      cov_rc=$?
+      coverage xml --data-file=.coverage -o "${OUT_DIR}/cobertura.xml"
+      pytest -q --junitxml="${OUT_DIR}/junit.xml" test_billing.py
+      jt_rc=$?
+      native_rc="$cov_rc"
+      [ "$jt_rc" -ne 0 ] && native_rc="$jt_rc"
+      printf '%s\n' "$native_rc" > "${OUT_DIR}/.native-exit"
+      # Preserve artifact handoff to Stage 2; Stage 2 enforces native_rc precedence.
+      exit "$native_rc"

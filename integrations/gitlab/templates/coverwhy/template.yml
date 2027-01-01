@@ -1,0 +1,94 @@
+# GitLab CI/CD Component candidate for CoverWhy.
+# NOT published on the GitLab CI/CD Catalog.
+# Pinned wheel: coverwhy==0.8.0 (sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b).
+# Zero cloud upload tokens or write secrets are required.
+spec:
+  inputs:
+    stage:
+      default: test
+      description: "Pipeline stage for the CoverWhy diagnostic job."
+    image:
+      default: python:3.12-slim
+      description: "Container image containing bash and python3."
+    script_path:
+      default: integrations/gitlab/scripts/run-coverwhy.sh
+      description: "Path to the committed CoverWhy GitLab runner script."
+    report_kind:
+      default: coverage
+      options: ["coverage", "junit", "both"]
+      description: "Which report comparison to run."
+    base_report:
+      default: ""
+      description: "Path to baseline coverage report."
+    head_report:
+      default: ""
+      description: "Path to candidate coverage report."
+    junit_base:
+      default: ""
+      description: "Path to baseline JUnit XML report or directory."
+    junit_head:
+      default: ""
+      description: "Path to candidate JUnit XML report or directory."
+    format:
+      default: auto
+      options: ["auto", "go", "coverage-py", "lcov", "cobertura", "jacoco", "clover"]
+      description: "Coverage report format."
+    mode:
+      default: advisory
+      options: ["advisory", "strict"]
+      description: "Advisory exits 0 on threshold failure; strict exits 1. Exit 2 always fails on missing/invalid inputs."
+    strict_scope:
+      default: "false"
+      options: ["true", "false"]
+      description: "Fail coverage comparison when file lists differ."
+    min_coverage:
+      default: ""
+      description: "Optional minimum coverage percentage (decimal)."
+    max_drop_pp:
+      default: ""
+      description: "Optional maximum coverage drop in percentage points (decimal)."
+    fail_on_test_regression:
+      default: "false"
+      options: ["true", "false"]
+      description: "Opt-in JUnit regression gate via coverwhy-tests --comparable --fail-on-regression."
+    out_dir:
+      default: coverwhy-artifacts
+      description: "Output directory for CoverWhy diagnostics and status.json."
+    native_exit_file:
+      default: .coverwhy-native-exit
+      description: "Optional file written by the native test job containing its exit code."
+    needs_job:
+      default: []
+      type: array
+      description: "Upstream jobs whose artifacts are required."
+---
+
+coverwhy_diagnostics:
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  when: always
+  needs: $[[ inputs.needs_job ]]
+  variables:
+    CW_PROVIDER: "gitlab-ci"
+    CW_REPORT_KIND: $[[ inputs.report_kind ]]
+    CW_BASE_REPORT: $[[ inputs.base_report ]]
+    CW_HEAD_REPORT: $[[ inputs.head_report ]]
+    CW_JUNIT_BASE: $[[ inputs.junit_base ]]
+    CW_JUNIT_HEAD: $[[ inputs.junit_head ]]
+    CW_FORMAT: $[[ inputs.format ]]
+    CW_MODE: $[[ inputs.mode ]]
+    CW_STRICT_SCOPE: $[[ inputs.strict_scope ]]
+    CW_MIN_COVERAGE: $[[ inputs.min_coverage ]]
+    CW_MAX_DROP_PP: $[[ inputs.max_drop_pp ]]
+    CW_FAIL_ON_TEST_REGRESSION: $[[ inputs.fail_on_test_regression ]]
+    CW_OUT_DIR: $[[ inputs.out_dir ]]
+    CW_NATIVE_EXIT_FILE: $[[ inputs.native_exit_file ]]
+    CW_BASELINE_REF: "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+    CW_SCRIPT_PATH: $[[ inputs.script_path ]]
+  script:
+    - bash "$CW_SCRIPT_PATH"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - "$CW_OUT_DIR/"

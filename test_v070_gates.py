@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import coverwhy
 
@@ -88,6 +89,41 @@ class LcovDetection(Case):
 
 
 class Gates(Case):
+    def test_unique_file_named_single_root_report_cannot_hide_declared_missing_lines(self):
+        native = ROOT / "tests/fixtures/cobertura/coveragepy.xml"
+        original = coverwhy.read_profile(native)
+        self.assertEqual(sum(n for _, n in original.files.values()), 10)
+        self.assertEqual(original.incomplete, ())
+        xml = ET.fromstring(native.read_bytes())
+        self.assertEqual(xml.get("lines-valid"), "10")
+        dropped = []
+        for lines in xml.findall(".//class/lines"):
+            for row in list(lines):
+                if row.get("hits") == "0":
+                    dropped.append(row.get("number"))
+                    lines.remove(row)
+        self.assertEqual(dropped, ["8", "12"])
+        head = self.tmp / "reduced.xml"
+        head.write_bytes(ET.tostring(xml, encoding="utf-8"))
+        profile = coverwhy.read_profile(head)
+        self.assertEqual(sum(n for _, n in profile.files.values()), 8)
+        self.assertEqual(sum(c for c, _ in profile.files.values()), 8)
+        self.assertTrue(profile.incomplete)
+        self.assertIn("lines-valid declares 10 lines but only 8", profile.incomplete[0][1])
+        for args in ((head, "--min-coverage", "100"),
+                     (native, head, "--strict-scope", "--min-coverage", "100", "--max-drop-pp", "0")):
+            result = self.run_cli(*args, "--json")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("coverage records may be missing", result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data.get("total", data.get("after")), [8, 8])
+            self.assertTrue(data.get("incomplete"))
+        # A producer with several classes/instances per physical source line
+        # can legitimately declare a different root denominator. Do not
+        # apply the file-named, unique class assumption to linked Coverlet.
+        linked = ROOT / "tests/fixtures/cobertura/producers/coverlet-linked.xml"
+        self.assertEqual(coverwhy.read_profile(linked).incomplete, ())
+
     def test_late_records_are_still_gated(self):
         for side, hits in (("base", 1), ("head", 0)):
             self.put(f"{side}/web/l.info", lcov(hits, "#" + "x" * 9000 + "\n"))

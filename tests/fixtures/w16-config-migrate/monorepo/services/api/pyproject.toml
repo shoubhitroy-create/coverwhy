@@ -1,0 +1,6 @@
+[tool.coverage.run]
+branch = false
+source = ["api"]
+
+[tool.coverage.report]
+fail_under = 85

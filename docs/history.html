@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>CoverWhy · Local aggregate history</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#173a36;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:clamp(12px,3vw,30px)}header{border-bottom:1px solid #cdd9d1;padding:0 0 14px}
+.brand{font-size:21px;font-weight:750;letter-spacing:-.06em}.brand:before{content:"◩";margin-right:8px;color:#096957}
+.eyebrow{font:650 12px/1.45 system-ui;text-transform:uppercase;letter-spacing:.08em;color:#41635f}
+h1{font-size:clamp(30px,6vw,46px);letter-spacing:-.04em;line-height:1.1;margin:12px 0}h2{font-size:clamp(20px,3.5vw,25px);margin:0 0 8px;letter-spacing:-.02em}
+h3{font-size:17px;line-height:1.3;margin:0 0 5px}h4{font-size:15px;margin:8px 0}
+p{margin:7px 0 12px;overflow-wrap:anywhere}small,.muted{font-size:13px;color:#41635f}
+.panel,.run{background:#fff;border:1px solid #d6e0d9;border-radius:12px;padding:clamp(12px,2.6vw,20px);margin:14px 0;min-width:0}
+.instructions{max-width:760px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2ef;border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,monospace}
+.controls,.pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap}label{display:block;font-weight:650}
+input[type=file]{display:block;width:100%;max-width:100%;margin:6px 0 10px;min-height:44px;font:inherit}
+button,input::file-selector-button{border:1px solid #11594f;border-radius:8px;min-height:44px;background:#11594f;color:white;padding:8px 13px;font:650 14px system-ui;cursor:pointer}
+button.secondary{background:#e9f2ed;color:#173a36}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #1b5fd1;outline-offset:3px}[hidden]{display:none!important}
+#status{min-height:1.5em;font-weight:550}.error{color:#8b241d}.notice{border-left:5px solid #9a6200;background:#fff2d9;color:#653b06;padding:10px 12px;border-radius:6px}
+.summary-grid,.evidence-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.summary-box,.evidence{background:#f7faf7;border:1px solid #dce7df;border-radius:9px;padding:12px;min-width:0}
+.summary-box b{font-size:20px;display:block;overflow-wrap:anywhere;line-height:1.3}
+.run-head{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between}
+.run-title{overflow-wrap:anywhere;min-width:0}.badges{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
+.badge{font-size:12px;font-weight:650;padding:3px 7px;border:1px solid #abbbb2;border-radius:6px;background:#edf2ee;overflow-wrap:anywhere}
+.badge.attention{color:#764210;background:#fff2d9;border-color:#b58c49}
+.badge.repeat{color:#2f4a46;background:#e6efec;border-color:#90aba5}
+.limits-list{margin:8px 0 4px;padding-left:20px;font-size:13px;color:#41635f}
+.limits-list li{margin:4px 0;overflow-wrap:anywhere}
+.measure{font-size:17px;font-weight:700;margin:3px 0 8px}
+.track{height:12px;border-radius:4px;background:#e1e8e3;overflow:hidden;margin:5px 0 9px}
+.fill{height:100%;background:#11705f;width:0}.fill.measured{background:#53697f}.fill.failed{background:#9e3c2d}
+.bar-label{display:flex;gap:4px 12px;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+.metric{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+details{border-top:1px solid #dae6de;margin-top:12px;padding-top:8px}summary{cursor:pointer;font-weight:650;color:#14554a;min-height:40px;padding:8px 0;overflow-wrap:anywhere}
+dt{font-weight:650;font-size:13px}dd{margin:0 0 8px;overflow-wrap:anywhere;font-size:14px}dl{margin:8px 0}
+.run .delta{margin:10px 0 0}#range{font-size:13px;font-weight:650}footer{margin:20px 0;color:#41635f;font-size:13px}
+@media(max-width:520px){.controls button,.pager button{flex:1}.pager span{flex-basis:100%;order:-1}.run-head{display:block}.summary-box b{font-size:18px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">CoverWhy</div><div class="eyebrow">Candidate · Offline · Aggregate history</div></header>
+<section aria-labelledby="title">
+  <h1 id="title">Coverage and tests over time</h1>
+  <p class="instructions">Open a saved local history export to see coverage fractions beside the number of units actually covered and measured, and test failure counts. No raw reports, source code, or database are opened here. The selected file stays in this browser's memory; nothing is transmitted or saved by the page.</p>
+</section>
+<section class="panel" aria-labelledby="load-title">
+  <h2 id="load-title">1. Open a history export</h2>
+  <p>From your matching candidate's local CLI, export one project, branch and scope:</p>
+  <pre>coverwhy-history trend --db history.sqlite --project demo --branch main --scope unit-linux &gt; history.json</pre>
+  <p class="muted">Replace the example identifiers with your own. Use UTF-8 JSON. Accepts only <code>coverwhy-local-history-v1</code> trend exports (up to 1,000 observations and 8 MiB), not baseline responses, raw coverage or SQLite files. Identifiers, commits and aggregates may still be private.</p>
+  <label for="file">History JSON file</label>
+  <input id="file" type="file" accept=".json,application/json">
+  <div class="controls"><button type="button" id="clear" class="secondary" disabled>Clear history</button></div>
+  <p id="status" role="status" aria-live="polite">No history selected.</p>
+</section>
+<section id="view" hidden aria-labelledby="view-title">
+  <div class="panel">
+    <div class="eyebrow">Selected export · supplied observations</div>
+    <h2 id="view-title">2. Latest listed run</h2>
+    <p id="context" class="metric"></p>
+    <p id="truncated" class="notice" hidden>Export is truncated. Earlier observations may be outside the window; no missing timeline is inferred.</p>
+    <p id="evidence-summary" class="notice" hidden></p>
+    <div id="latest" class="summary-grid"></div>
+    <p id="latest-change" class="notice" hidden></p>
+    <p class="muted">Metadata and intended collection completeness are caller assertions. These are aggregate report observations, not independently verified CI or proof of which tests or source lines changed.</p>
+    <details id="export-limits" hidden>
+      <summary>Export limits (from CLI)</summary>
+      <ul id="export-limits-list" class="limits-list"></ul>
+    </details>
+  </div>
+  <div class="panel">
+    <h2 id="runs-title" tabindex="-1">3. Listed observations, oldest first</h2>
+    <p class="muted">Bars show individual observations, never lines interpolated across a gap. Percent uses a fixed 0–100% scale; absolute covered and measured bars use the export's largest observed measurement for that report format only. Formats can measure different units. Test failure/error bars show counts against the highest observed failure/error count in this export, not failure rates. Incomplete and uncollected reports have no bars. Unattested scope or ambiguous time blocks adjacent comparison.</p>
+    <nav class="pager" aria-label="History pages">
+      <button type="button" id="older" class="secondary">Older runs</button>
+      <span id="range" role="status" aria-live="polite"></span>
+      <button type="button" id="newer" class="secondary">Newer runs</button>
+    </nav>
+    <div id="runs"></div>
+  </div>
+</section>
+<noscript><p class="notice">JavaScript is required for local file interpretation. The CLI JSON export remains available offline.</p></noscript>
+<footer>CoverWhy local history · No network, no storage, no telemetry · Keep your native CI gates.</footer>
+</main>
+<script>
+"use strict";
+const SCHEMA="coverwhy-local-history-v1", MAX=1e15, MAX_BYTES=8*1024*1024, PAGE=20;
+const formats=["go","coverage-py","lcov","cobertura","gcov-json","jacoco","jacoco-grouped"], outcomes=["passed","failure","error","skipped","unknown"];
+const statuses=["no_prior_in_window","no_comparable_observation","completeness_not_attested","incompatible_coverage_format","ambiguous_time","observed_delta"];
+const scopeKeys=["project","branch","scope","run_id"], baseFields=[...scopeKeys,"commit_sha","observed_at","ci_state","complete","reference","coverage","tests","deltas"];
+const $=id=>document.getElementById(id);
+const assert=condition=>{if(!condition)throw new Error("Invalid history export")};
+function exact(obj,keys){
+  assert(obj!==null&&typeof obj==="object"&&!Array.isArray(obj));
+  const actual=Object.keys(obj);
+  assert(actual.length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(obj,k)));
+}
+const count=n=>assert(Number.isSafeInteger(n)&&n>=0&&n<=MAX);
+const label=s=>assert(typeof s==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(s)&&!/\n|\r/.test(s));
+function stamp(s){
+  assert(typeof s==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(s)&&s.length===20&&s.slice(0,4)!=="0000");
+  const d=new Date(s);assert(!isNaN(d.getTime())&&d.toISOString()===s.slice(0,-1)+".000Z");
+}
+// Same six decimal display rounding as the source CLI (nearest, ties to even).
+// Exact comparisons use integer arithmetic even near the supported count limit.
+function ratioDisplay(n,d){
+  const sign=n<0n?"-":"";
+  if(n<0n)n=-n;
+  let q=(n*100000000n)/d, rem=(n*100000000n)%d;
+  if(rem*2n>d||(rem*2n===d&&q%2n===1n))q++;
+  const s=q.toString().padStart(7,"0");
+  return (q===0n?"":sign)+s.slice(0,-6)+"."+s.slice(-6);
+}
+function validateFamily(v,f){
+  assert(v&&["not_collected","observed","incomplete"].includes(v.state));
+  if(v.state==="not_collected"){exact(v,["state"]);return;}
+  if(f==="coverage"){
+    const keys=["state","format","covered","measured","files"];
+    if(v.state==="observed")keys.push("percentage_display");
+    exact(v,keys);assert(formats.includes(v.format));["covered","measured","files"].forEach(k=>count(v[k]));
+    assert(v.covered<=v.measured);
+    if(v.state==="observed")assert(v.measured>0&&v.percentage_display===ratioDisplay(BigInt(v.covered),BigInt(v.measured)));
+  }else{
+    const keys=["records",...outcomes,"duplicate_identities","summary_mismatches","suites_without_tests"];
+    exact(v,["state",...keys]);keys.forEach(k=>count(v[k]));
+    assert(v.records===outcomes.reduce((n,k)=>n+v[k],0));
+    if(v.state==="observed")assert(v.records>0&&!v.unknown&&!v.duplicate_identities&&!v.summary_mismatches&&!v.suites_without_tests);
+  }
+}
+function expectedDelta(old,now,f,ambiguous){
+  if(ambiguous)return {status:"ambiguous_time"};
+  if(!old)return {status:"no_prior_in_window"};
+  const a=old[f],b=now[f];
+  if(a.state!=="observed"||b.state!=="observed")return {status:"no_comparable_observation"};
+  if(!old.complete||!now.complete)return {status:"completeness_not_attested"};
+  if(f==="coverage"){
+    if(a.format!==b.format)return {status:"incompatible_coverage_format"};
+    const numerator=BigInt(b.covered)*BigInt(a.measured)-BigInt(a.covered)*BigInt(b.measured);
+    return {status:"observed_delta",covered:b.covered-a.covered,measured:b.measured-a.measured,files:b.files-a.files,
+      percentage_points_display:ratioDisplay(numerator,BigInt(a.measured)*BigInt(b.measured)),
+      denominator_shrank:b.measured<a.measured,file_count_changed:b.files!==a.files,
+      coverage_fraction_direction:numerator>0n?"up":numerator<0n?"down":"unchanged"};
+  }
+  const d={status:"observed_delta"};
+  for(const k of ["records",...outcomes])d[k]=b[k]-a[k];
+  return d;
+}
+function validate(data){
+  exact(data,["schema","status","rows","truncated","limits"]);
+  assert(data.schema===SCHEMA&&data.status==="observations"&&typeof data.truncated==="boolean");
+  assert(Array.isArray(data.rows)&&data.rows.length<=1000&&(!data.truncated||data.rows.length>0));
+  assert(Array.isArray(data.limits)&&data.limits.length<=40&&data.limits.every(x=>typeof x==="string"&&x.length<=2000));
+  const rows=data.rows, ids=new Set(), timeCounts=new Map();
+  rows.forEach((r,i)=>{
+    exact(r,baseFields);scopeKeys.forEach(k=>label(r[k]));stamp(r.observed_at);
+    assert(typeof r.commit_sha==="string"&&/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(r.commit_sha)&&[40,64].includes(r.commit_sha.length));
+    assert(["passed","failed","unknown"].includes(r.ci_state)&&typeof r.complete==="boolean"&&typeof r.reference==="boolean");
+    assert(!ids.has(r.run_id));ids.add(r.run_id);
+    if(i){const p=rows[i-1];assert(scopeKeys.slice(0,3).every(k=>r[k]===p[k]));
+      assert(r.observed_at>p.observed_at||(r.observed_at===p.observed_at&&r.run_id>p.run_id));}
+    timeCounts.set(r.observed_at,(timeCounts.get(r.observed_at)||0)+1);
+    for(const f of ["coverage","tests"])validateFamily(r[f],f);
+    if(r.coverage.format==="jacoco-grouped")assert(/^jacoco-grouped:[0-9a-f]{64}:[A-Za-z0-9][A-Za-z0-9_.:/-]{0,47}$/.test(r.scope));
+    if(r.reference)assert(r.complete&&r.ci_state==="passed"&&["coverage","tests"].some(f=>r[f].state==="observed")&&["coverage","tests"].every(f=>r[f].state!=="incomplete"));
+    exact(r.deltas,["coverage","tests"]);
+    for(const f of ["coverage","tests"]){assert(r.deltas[f]&&statuses.includes(r.deltas[f].status));}
+  });
+  // The CLI may truncate a timestamp group at its lower row limit. A
+  // conservative first-row ambiguity is allowed only for a truncated export.
+  const boundaryAmbiguous=data.truncated&&rows.length>0&&["coverage","tests"].every(f=>rows[0].deltas[f].status==="ambiguous_time");
+  rows.forEach((r,i)=>{
+    const prev=i?rows[i-1]:null;
+    const ambiguous=timeCounts.get(r.observed_at)>1||(prev&&timeCounts.get(prev.observed_at)>1)||
+      (boundaryAmbiguous&&(i===0||i===1));
+    for(const f of ["coverage","tests"]){
+      const want=expectedDelta(prev,r,f,ambiguous), got=r.deltas[f];exact(got,Object.keys(want));
+      assert(Object.keys(want).every(k=>want[k]===got[k]));
+    }
+  });
+  return data;
+}
+function el(tag,text,parent,cls){
+  const n=document.createElement(tag);if(text!==null&&text!==undefined)n.textContent=text;
+  if(cls)n.className=cls;if(parent)parent.append(n);return n;
+}
+const num=n=>String(n), sign=n=>n>0?"+"+n:num(n), quantity=(n,noun)=>num(n)+" "+noun+(n===1?"":"s");
+const unit=f=>f==="go"?"weighted statements":f==="coverage-py"?"executable lines":f==="gcov-json"?"reported physical source lines":f==="jacoco"?"JaCoCo reported source lines":f==="jacoco-grouped"?"group-qualified reported lines":"reported lines";
+const stateName=s=>s==="observed"?"Observed":s==="incomplete"?"Incomplete":"Not collected";
+const reason={
+  no_prior_in_window:"No prior observation in this export window.",
+  no_comparable_observation:"No comparable adjacent observation (report missing or incomplete).",
+  completeness_not_attested:"Intended collection completeness not attested in both runs.",
+  incompatible_coverage_format:"Different coverage report formats; counts not compared.",
+  ambiguous_time:"Timestamp order ambiguous; no adjacent delta inferred."
+};
+let data=null, page=0, generation=0, scales={}, failedMax=0;
+function bar(host,caption,value,max,kind){
+  const line=el("div",null,host,"bar-label");el("span",caption,line);el("strong",num(value),line,"metric");
+  const track=el("div",null,host,"track");track.setAttribute("aria-hidden","true");
+  const fill=el("div",null,track,"fill "+(kind||""));fill.style.width=(max>0?Math.min(100,value/max*100):0)+"%";
+}
+function coverage(host,r){
+  const c=r.coverage;el("h4","Coverage · "+stateName(c.state),host);
+  if(c.state==="not_collected"){el("p","No coverage report recorded.",host,"muted");return;}
+  el("p",c.format+" · "+unit(c.format),host,"muted");
+  if(c.state==="incomplete"){
+    el("p","Partial parsed counts: "+num(c.covered)+" covered / "+num(c.measured)+" measured. No percentage or delta asserted.",host,"notice metric");return;
+  }
+  el("p",c.percentage_display+"%",host,"measure metric");
+  const track=el("div",null,host,"track");track.setAttribute("aria-hidden","true");
+  el("div",null,track,"fill").style.width=(c.covered/c.measured*100)+"%";
+  el("p",num(c.covered)+" covered / "+num(c.measured)+" measured · "+quantity(c.files,"file"),host,"metric");
+  const scale=scales[c.format];
+  bar(host,"Covered",c.covered,scale,"");bar(host,"Measured",c.measured,scale,"measured");
+  el("p","Count scale: 0–"+num(scale)+" "+unit(c.format)+" (same format only)",host,"muted metric");
+  if(!r.complete)el("p","Observed counts; intended scope not attested.",host,"muted");
+}
+function tests(host,r){
+  const t=r.tests;el("h4","Tests · "+stateName(t.state),host);
+  if(t.state==="not_collected"){el("p","No test report recorded.",host,"muted");return;}
+  const summary=quantity(t.failure,"failure")+" · "+quantity(t.error,"error")+" · "+quantity(t.records,"record");
+  el("p",(t.state==="incomplete"?"Partial parsed counts: ":"")+summary,host,t.state==="incomplete"?"notice metric":"measure metric");
+  el("p",num(t.passed)+" passed · "+num(t.skipped)+" skipped · "+num(t.unknown)+" unknown",host,"metric");
+  if(t.state==="incomplete"){el("p","No failure trend asserted from incomplete results.",host,"muted");return;}
+  bar(host,"Failures",t.failure,failedMax,"failed");bar(host,"Errors",t.error,failedMax,"measured");
+  el("p",failedMax>0?"Failure/error count scale: 0–"+num(failedMax)+".":"No failures or errors observed in this export.",host,"muted metric");
+  if(!r.complete)el("p","Observed records; intended scope not attested.",host,"muted");
+}
+function deltaText(r,f){
+  const d=r.deltas[f];
+  if(d.status!=="observed_delta")return reason[d.status];
+  if(f==="tests")return "Records "+sign(d.records)+"; failures "+sign(d.failure)+"; errors "+sign(d.error)+"; passed "+sign(d.passed)+"; skipped "+sign(d.skipped)+"; unknown "+sign(d.unknown)+". Counts only; no test identity claim.";
+  const pp=d.percentage_points_display;
+  return "Coverage fraction "+d.coverage_fraction_direction+" ("+(Number(pp)>0?"+":"")+pp+" percentage points, rounded); covered "+sign(d.covered)+"; measured "+sign(d.measured)+"; files "+sign(d.files)+".";
+}
+function denominatorWarning(r){
+  const d=r.deltas.coverage;
+  if(d.status==="observed_delta"&&d.coverage_fraction_direction==="up"&&d.covered<=0&&d.measured<0)
+    return "Coverage fraction rose while measured units fell and covered units did not increase. This is not evidence of more covered code.";
+  if(d.status==="observed_delta"&&d.coverage_fraction_direction==="up"&&d.denominator_shrank)
+    return "Coverage fraction rose while measured units fell; compare the absolute covered and measured counts.";
+  return null;
+}
+function fileCountNote(r){
+  const d=r.deltas.coverage;
+  if(d.status==="observed_delta"&&d.file_count_changed)
+    return "Measured file count changed; population may not match the prior run.";
+  return null;
+}
+function sameFamily(a,b){
+  if(a.state!==b.state)return false;
+  if(a.state==="not_collected")return true;
+  if("covered" in a)return a.format===b.format&&a.covered===b.covered&&a.measured===b.measured&&a.files===b.files;
+  return ["records",...outcomes].every(k=>a[k]===b[k]);
+}
+function isRepeated(r,prev){
+  if(!prev||r.deltas.coverage.status==="ambiguous_time"||r.deltas.tests.status==="ambiguous_time")return false;
+  if(r.coverage.state==="not_collected"&&r.tests.state==="not_collected")return false;
+  return r.commit_sha===prev.commit_sha&&sameFamily(r.coverage,prev.coverage)&&sameFamily(r.tests,prev.tests);
+}
+function latestChangeNotice(latest){
+  const w=denominatorWarning(latest);if(w)return w;
+  if(latest.deltas.coverage.status==="ambiguous_time"||latest.deltas.tests.status==="ambiguous_time")
+    return "Adjacent comparison for the latest listed run is blocked because timestamp order is ambiguous.";
+  return fileCountNote(latest);
+}
+function uncertaintyParts(rows){
+  let missing=0,incomplete=0,unattested=0,ambiguous=0,formatChanges=0,repeated=0,shrink=0,fileChanges=0,nonPass=0;
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i],prev=i?rows[i-1]:null;
+    if(r.coverage.state==="not_collected"||r.tests.state==="not_collected")missing++;
+    if(r.coverage.state==="incomplete"||r.tests.state==="incomplete")incomplete++;
+    if(!r.complete)unattested++;
+    if(r.deltas.coverage.status==="ambiguous_time"||r.deltas.tests.status==="ambiguous_time")ambiguous++;
+    if(r.deltas.coverage.status==="incompatible_coverage_format")formatChanges++;
+    if(isRepeated(r,prev))repeated++;
+    if(denominatorWarning(r))shrink++;
+    if(fileCountNote(r))fileChanges++;
+    if(r.ci_state!=="passed")nonPass++;
+  }
+  const parts=[];
+  if(missing)parts.push(quantity(missing,"missing-report gap"));
+  if(incomplete)parts.push(quantity(incomplete,"incomplete run"));
+  if(unattested)parts.push(quantity(unattested,"unattested run"));
+  if(ambiguous)parts.push(quantity(ambiguous,"ambiguous-time comparison"));
+  if(formatChanges)parts.push(quantity(formatChanges,"format change"));
+  if(shrink)parts.push(quantity(shrink,"shrinking-denominator jump"));
+  if(fileChanges)parts.push(quantity(fileChanges,"file-count shift"));
+  if(repeated)parts.push(quantity(repeated,"repeated identical aggregate"));
+  if(nonPass)parts.push(quantity(nonPass,"non-passed CI run"));
+  return parts;
+}
+function runCard(r,i){
+  const prev=i?data.rows[i-1]:null;
+  const repeated=isRepeated(r,prev);
+  const card=el("article",null,$("runs"),"run");card.setAttribute("aria-labelledby","run-"+i);
+  const header=el("div",null,card,"run-head"), title=el("div",null,header,"run-title");
+  el("div","Run "+(i+1)+" · "+r.observed_at,title,"eyebrow");
+  el("h3",r.run_id,title).id="run-"+i;
+  const badges=el("div",null,card,"badges");el("span","CI: "+r.ci_state+" (reported)",badges,"badge"+(r.ci_state==="passed"?"":" attention"));
+  el("span",r.complete?"Completeness attested":"Completeness not attested",badges,"badge"+(r.complete?"":" attention"));
+  if(repeated)el("span","Repeated identical aggregate",badges,"badge repeat");
+  if(r.reference)el("span","Caller-marked reference",badges,"badge");
+  const grid=el("div",null,card,"evidence-grid");coverage(el("section",null,grid,"evidence"),r);tests(el("section",null,grid,"evidence"),r);
+  const w=denominatorWarning(r);if(w)el("p",w,card,"notice");
+  const fn=fileCountNote(r);if(fn)el("p",fn,card,"delta muted");
+  if(repeated)el("p","Same commit and identical aggregate counts as the previous listed run; not independent evidence of a new change.",card,"delta muted");
+  // Withholding state is visible without expanding metadata.
+  for(const f of ["coverage","tests"]){
+    const text=(f==="coverage"?"Coverage: ":"Tests: ")+deltaText(r,f);
+    el("p",text,card,"delta metric"+(r.deltas[f].status==="observed_delta"?"":" muted"));
+  }
+  const details=el("details",null,card);el("summary","Run metadata and limits",details);
+  const dl=el("dl",null,details);
+  for(const [k,v] of [["Commit (caller supplied)",r.commit_sha],["Project",r.project],["Branch",r.branch],["Scope",r.scope],["Coverage format",r.coverage.format||"Not collected"]]){
+    el("dt",k,dl);el("dd",v,dl);
+  }
+  el("p","No source identity, test identity or Git ancestry is established by these aggregate records.",details,"muted");
+}
+function paintPage(){
+  $("runs").replaceChildren();
+  const n=data.rows.length, start=page*PAGE, stop=Math.min(start+PAGE,n);
+  $("older").disabled=page===0;$("newer").disabled=stop>=n;
+  $("range").textContent=n?"Rows "+(start+1)+"–"+stop+" of "+n:"No observations";
+  for(let i=start;i<stop;i++)runCard(data.rows[i],i);
+}
+function summaryBox(host,title,value,detail){const box=el("div",null,host,"summary-box");el("div",title,box,"eyebrow");el("b",value,box,"metric");el("p",detail,box,"muted metric");}
+function paint(){
+  const rows=data.rows, host=$("latest");
+  host.replaceChildren();$("view").hidden=false;$("clear").disabled=false;
+  $("truncated").hidden=!data.truncated;$("latest-change").hidden=true;$("latest-change").textContent="";
+  $("evidence-summary").hidden=true;$("evidence-summary").textContent="";
+  const limitsList=$("export-limits-list");limitsList.replaceChildren();
+  if(data.limits.length){for(const item of data.limits)el("li",item,limitsList);$("export-limits").hidden=false;}
+  else{$("export-limits").hidden=true;}
+  scales=Object.create(null);failedMax=0;
+  for(const r of rows){if(r.coverage.state==="observed")scales[r.coverage.format]=Math.max(scales[r.coverage.format]||0,r.coverage.measured);
+    if(r.tests.state==="observed")failedMax=Math.max(failedMax,r.tests.failure,r.tests.error);}
+  page=Math.max(0,Math.ceil(rows.length/PAGE)-1);
+  if(!rows.length){$("context").textContent="This export lists no observations.";paintPage();return;}
+  const parts=uncertaintyParts(rows);
+  if(parts.length){$("evidence-summary").textContent="Across all "+rows.length+" listed run"+(rows.length===1?"":"s")+": "+parts.join(", ")+". Review earlier pages before drawing conclusions.";$("evidence-summary").hidden=false;}
+  const latest=rows[rows.length-1], c=latest.coverage,t=latest.tests;
+  const tied=rows.length>1&&rows[rows.length-2].observed_at===latest.observed_at||latest.deltas.coverage.status==="ambiguous_time"&&rows.length===1;
+  $("context").textContent=latest.project+" / "+latest.branch+" / "+latest.scope+" · "+rows.length+" listed run"+(rows.length===1?"":"s");
+  if(tied){
+    summaryBox(host,"Latest time group","Ambiguous order","Latest timestamp "+latest.observed_at+" has more than one potential observation; inspect the listed runs.");
+  }else{
+    summaryBox(host,"Latest listed run",latest.run_id,latest.observed_at+" · CI "+latest.ci_state+" (reported)");
+    summaryBox(host,"Coverage",c.state==="observed"?c.percentage_display+"%":stateName(c.state),
+      c.state==="observed"?num(c.covered)+" / "+num(c.measured)+" "+unit(c.format)+(latest.complete?"":" · scope not attested"):"No percentage asserted.");
+    summaryBox(host,"Tests",t.state==="observed"?quantity(t.failure,"failure")+" · "+quantity(t.error,"error"):stateName(t.state),
+      t.state==="observed"?quantity(t.records,"test record")+(latest.complete?"":" · scope not attested"):"No failure trend asserted.");
+    const warning=latestChangeNotice(latest);if(warning){$("latest-change").textContent=warning;$("latest-change").hidden=false;}
+  }
+  paintPage();
+}
+function clearView(){
+  data=null;page=0;scales={};failedMax=0;
+  $("view").hidden=true;$("clear").disabled=true;$("latest").replaceChildren();$("runs").replaceChildren();
+  $("context").textContent="";$("latest-change").textContent="";$("latest-change").hidden=true;$("range").textContent="";
+  $("evidence-summary").textContent="";$("evidence-summary").hidden=true;
+  $("export-limits-list").replaceChildren();$("export-limits").hidden=true;$("export-limits").open=false;
+}
+function status(text,error=false){$("status").textContent=text;$("status").className=error?"error":"";}
+$("file").addEventListener("change",async()=>{
+  const mine=++generation;clearView();
+  const f=$("file").files[0];if(!f){status("No history selected.");return;}
+  if(f.size===0){$("file").value="";status("Could not read selected file because it is empty.",true);return;}
+  if(f.size>MAX_BYTES){$("file").value="";status("File is too large. Export at most 1,000 observations and 8 MiB.",true);return;}
+  $("clear").disabled=false;status("Reading local export…");
+  try{
+    const bytes=await f.arrayBuffer();if(mine!==generation)return;
+    if(bytes.byteLength===0){clearView();$("file").value="";status("Could not read selected file because it is empty.",true);return;}
+    if(bytes.byteLength>MAX_BYTES){clearView();$("file").value="";status("File is too large. Export at most 1,000 observations and 8 MiB.",true);return;}
+    let text;
+    try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+    catch(_){clearView();$("file").value="";status("Could not read file as valid UTF-8 JSON. Export UTF-8 JSON and try again.",true);return;}
+    data=validate(JSON.parse(text));paint();
+    status("Loaded "+data.rows.length+" observations from the selected v1 export. No file was transmitted.");
+  }catch(_){
+    if(mine!==generation)return;clearView();$("file").value="";
+    status("Could not read a consistent v1 trend export. Check the format, counts, order, and version; previous results were cleared.",true);
+  }
+});
+$("clear").addEventListener("click",()=>{++generation;clearView();$("file").value="";status("History cleared from the page.");$("file").focus();});
+$("older").addEventListener("click",()=>{if(page>0){page--;paintPage();if($("older").disabled)$("runs-title").focus();}});
+$("newer").addEventListener("click",()=>{if(data&&(page+1)*PAGE<data.rows.length){page++;paintPage();if($("newer").disabled)$("runs-title").focus();}});
+</script>
+</body>
+</html>

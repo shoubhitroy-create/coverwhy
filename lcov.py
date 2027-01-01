@@ -82,7 +82,7 @@ def _valid_detail(tag, value):
     return len(fields) >= 2 and _is_number(fields[0])
 
 
-def _parse_lcov(text):
+def _parse_lcov(text, *, line_checksums=None, check_source_versions=False, source_versions=None):
     """Return aggregate profile and the validated line identities."""
     if not isinstance(text, str):
         raise ValueError("expected LCOV text")
@@ -96,6 +96,8 @@ def _parse_lcov(text):
 
     files = {}  # path -> {line: covered}
     checksums = {}  # (path, line) -> checksum
+    versions_seen = {}  # possible path alias -> first nonempty VER
+    versions_by_path = {}  # literal path -> first nonempty VER
     declared = set()  # paths whose summaries claim measured lines
     notes = []
     dropped_notes = 0
@@ -211,9 +213,14 @@ def _parse_lcov(text):
                 raise ValueError(f"{tag} record outside an SF section on line {number}")
             if not _is_number(value):
                 raise ValueError(f"invalid {tag} record on line {number}: expected a non-negative integer")
+            count = int(value)
             if tag in summary:
-                note((path, "repeat", tag), f"{path}: repeated {tag} record; checking the last one")
-            summary[tag] = int(value)
+                # A later LF cannot erase evidence of missing measured lines.
+                choice = "largest" if tag == "LF" else "last"
+                note((path, "repeat", tag), f"{path}: repeated {tag} record; checking the {choice} one")
+                if tag == "LF":
+                    count = max(count, summary[tag])
+            summary[tag] = count
             if summary[tag] > (1 if zero_hit else 0):
                 declared.add(path)
         elif tag in _FUNCTION_SUMMARIES or tag in ("FN", "FNDA", "FNL", "FNA", "BRDA"):
@@ -223,6 +230,16 @@ def _parse_lcov(text):
                 note(("detail", tag), f"ignored malformed {tag} record (first on line {number})")
             elif tag == "BRDA" or (tag == "BRF" and value.strip("0")):
                 branches = True
+        elif (check_source_versions or source_versions is not None) and tag == "VER":
+            # The version is producer metadata, not an authenticated commit.
+            # Treat slash aliases conservatively as possible identities only
+            # for detecting conflicts. Do not remap paths or merge on this key.
+            if path is not None and value.strip():
+                key = path.replace("\\", "/")
+                versions_by_path.setdefault(path, value)
+                if versions_seen.setdefault(key, value) != value:
+                    uncertain.add(path)
+                    note((key, "source-version"), "conflicting declared LCOV source versions for a reported path")
         elif tag not in _IGNORED:
             # "DASF:b.js" is a cut-off record joined to the next shard's SF line.
             if not (tag.isascii() and tag.isalnum() and tag.isupper()) or tag.endswith("SF"):
@@ -251,14 +268,30 @@ def _parse_lcov(text):
         incomplete=tuple(incomplete),
     )
 
+    if line_checksums is not None:
+        line_checksums.clear()
+        line_checksums.update(checksums)
+    if source_versions is not None:
+        source_versions.clear()
+        source_versions.update(versions_by_path)
     return profile, files, frozenset(uncertain)
 
 
-def parse_lcov(text):
+def parse_lcov(text, *, check_source_versions=False):
     """Parse an LCOV tracefile into a coverwhy.Profile of (covered, measured) lines."""
-    return _parse_lcov(text)[0]
+    return _parse_lcov(text, check_source_versions=check_source_versions)[0]
 
 
-def parse_lcov_lines(text):
-    """Return aggregate profile, line hit maps, and potentially ambiguous paths."""
-    return _parse_lcov(text)
+def parse_lcov_lines(text, *, line_checksums=None, check_source_versions=False, source_versions=None):
+    """Return profile, line hits, and ambiguous paths (unchanged triple).
+
+    Optionally replace the supplied dictionary with nonempty reported
+    checksums keyed by (literal source path, positive line number), only
+    after a successful parse. Checksums are producer evidence, not verified
+    source hashes; a caller still has to account for ambiguous paths.
+    Opt in to checking declared source versions; the optional dictionary is
+    filled with explicit nonempty VER values keyed by literal path. Like
+    checksums these are opaque producer evidence, not source authentication.
+    """
+    return _parse_lcov(text, line_checksums=line_checksums,
+                       check_source_versions=check_source_versions, source_versions=source_versions)

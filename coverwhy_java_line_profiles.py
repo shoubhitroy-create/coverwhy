@@ -21,6 +21,7 @@ _MAX_NODES = 2_000_000
 _MAX_FILES = 100_000
 _MAX_DEPTH = 64
 _INTEGER = re.compile(r"[0-9]{1,12}")
+_GROUP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _ENTITY = re.compile(r"&(?!amp;|lt;|gt;|apos;|quot;|#[0-9]+;|#x[0-9a-fA-F]+;)")
 
 
@@ -36,6 +37,7 @@ class JavaLineProfile:
     metric: str
     branch_incomplete: frozenset[str]
     instruction_scope_complete: bool = False
+    grouped_branch_scope_complete: bool = False
 
 
 def _number(value: Optional[str], *, line: bool = False) -> int:
@@ -53,8 +55,12 @@ def _add(table: dict[int, tuple[int, int]], number: int, found: tuple[int, int])
 
 
 class _Reader:
-    def __init__(self, fmt: str) -> None:
+    def __init__(self, fmt: str, *, grouped_paths: bool = False) -> None:
         self.fmt = fmt
+        self.grouped_paths = grouped_paths
+        self.groups: tuple[str, ...] = ()
+        self.group_summary: dict[tuple[str, ...], dict[str, tuple[int, int]]] = {}
+        self.group_actual: dict[tuple[str, ...], dict[str, tuple[int, int]]] = {}
         self.stack: list[str] = []
         self.nodes = 0
         self.files: dict[str, dict[int, bool]] = {}
@@ -105,7 +111,16 @@ class _Reader:
         self.stack.append(name)
 
     def jacoco(self, name: str, attrs: dict[str, str], parent: Optional[str]) -> None:
-        if name == "package":
+        if name == "group" and self.grouped_paths:
+            label = attrs.get("name")
+            if parent not in ("report", "group") or not label or not _GROUP.fullmatch(label):
+                self.fail("grouped report requires portable explicit group names")
+            self.groups += (label,)
+            if self.groups in self.group_summary:
+                self.fail("duplicate group hierarchy identity")
+            self.group_summary[self.groups] = {}
+            self.group_actual[self.groups] = {k: (0, 0) for k in ("LINE", "INSTRUCTION", "BRANCH")}
+        elif name == "package":
             if parent not in ("report", "group") or self.package is not None:
                 self.fail("unexpected package nesting")
             package = attrs.get("name")
@@ -119,7 +134,13 @@ class _Reader:
             if not filename or "/" in filename or "\\" in filename:
                 self.fail("invalid sourcefile basename")
             path = (self.package + "/" if self.package else "") + _relative(_path(filename, False))
-            self.open_file(path, grouped="group" in self.stack)
+            if self.grouped_paths:
+                if not self.groups:
+                    self.fail("grouped report requires every sourcefile to have a group hierarchy")
+                # Group labels are display names, never filesystem roots. The
+                # policy consumer must explicitly map this full prefix.
+                path = "@group/" + "/".join(self.groups) + "/@source/" + path
+            self.open_file(path, grouped="group" in self.stack and not self.grouped_paths)
         elif name == "line":
             if parent != "sourcefile" or self.file is None:
                 self.fail("line outside sourcefile")
@@ -130,15 +151,23 @@ class _Reader:
             mi, ci, mb, cb = (_number(attrs.get(key)) for key in ("mi", "ci", "mb", "cb"))
             if not mi + ci and mb + cb:
                 self.fail("branches without instructions")
+            # JaCoCo counts an instruction as hit when any outgoing edge
+            # executes. File totals alone cannot detect a contradiction here.
+            if cb and not ci:
+                self.fail("covered branch without a covered instruction on the same line")
             if mi + ci:
                 self.files[self.file][nr] = ci > 0
                 self.detail[self.file][nr] = (ci, mi)
             if mb + cb:
                 self.branches[self.file][nr] = (cb, mb)
-        elif name == "counter" and parent in ("sourcefile", "report"):
+        elif name == "counter" and (parent in ("sourcefile", "report")
+                                    or (parent == "group" and self.grouped_paths)):
             kind = attrs.get("type")
             if kind in ("LINE", "INSTRUCTION", "BRANCH"):
-                target = self.summary if parent == "sourcefile" else self.global_summary
+                if parent == "group":
+                    target = self.group_summary[self.groups]
+                else:
+                    target = self.summary if parent == "sourcefile" else self.global_summary
                 if kind in target:
                     self.fail("duplicate source counter")
                 target[kind] = (_number(attrs.get("covered")), _number(attrs.get("missed")))
@@ -197,6 +226,8 @@ class _Reader:
         self.stack.pop()
         if self.fmt == "jacoco" and name == "package":
             self.package = None
+        if self.grouped_paths and name == "group":
+            self.groups = self.groups[:-1]
         if (self.fmt == "jacoco" and name == "sourcefile") or (self.fmt == "clover" and name == "file" and "testproject" not in self.stack):
             self.close_file()
 
@@ -212,6 +243,12 @@ class _Reader:
                   "INSTRUCTION": self.totals(self.detail[path]),
                   "STATEMENT": self.totals(self.detail[path]),
                   "BRANCH": self.totals(self.branches[path])}
+        if self.grouped_paths:
+            for depth in range(1, len(self.groups) + 1):
+                totals = self.group_actual[self.groups[:depth]]
+                for kind in totals:
+                    totals[kind] = (totals[kind][0] + actual[kind][0],
+                                    totals[kind][1] + actual[kind][1])
         for kind, expected in self.summary.items():
             if actual[kind] != expected:
                 self.incomplete.append((path, f"{kind.lower()} summary disagrees with source records"))
@@ -241,8 +278,16 @@ class _Reader:
         self.fail("XML entity declarations or references are unsupported")
 
 
-def parse_java_line_profile(data: bytes | str, fmt: str) -> JavaLineProfile:
+def parse_java_line_profile(data: bytes | str, fmt: str, *, grouped_paths: bool = False) -> JavaLineProfile:
     """Read exact source-line records from an explicitly selected producer."""
+    return _parse_java_line_profile(data, fmt, grouped_paths=grouped_paths)
+
+
+def _parse_java_line_profile(data: bytes | str, fmt: str, *, grouped_paths: bool = False,
+                             reader: Optional[_Reader] = None) -> JavaLineProfile:
+    """Shared private parser for an explicitly constructed local reader."""
+    if grouped_paths and fmt != "jacoco":
+        raise ValueError("grouped paths apply only to JaCoCo")
     if fmt not in ("jacoco", "clover"):
         raise ValueError("Java line profile requires jacoco or clover")
     if isinstance(data, str):
@@ -257,7 +302,7 @@ def parse_java_line_profile(data: bytes | str, fmt: str) -> JavaLineProfile:
     declaration = re.match(r'<\?xml[^?]*\bencoding\s*=\s*["\']([^"\']+)["\']', text)
     if declaration and declaration.group(1).lower() not in ("utf-8", "utf8"):
         raise ValueError("only UTF-8 XML reports are supported")
-    reader = _Reader(fmt)
+    reader = _Reader(fmt, grouped_paths=grouped_paths) if reader is None else reader
     parser = expat.ParserCreate()
     parser.StartElementHandler = reader.start
     parser.EndElementHandler = reader.end
@@ -290,6 +335,13 @@ def parse_java_line_profile(data: bytes | str, fmt: str) -> JavaLineProfile:
         notes.append("grouped modules have unresolved source-root identity; use separate module reports")
     if any(observed[kind] != expected for kind, expected in reader.global_summary.items()):
         notes.append("report-level counters disagree with recorded source evidence")
+    if grouped_paths:
+        if "LINE" not in reader.global_summary:
+            notes.append("grouped report lacks a report-level line counter")
+        if any((sum(actual["LINE"]) and "LINE" not in reader.group_summary[group])
+               or any(actual[kind] != expected for kind, expected in reader.group_summary[group].items())
+               for group, actual in reader.group_actual.items()):
+            notes.append("group-level counters disagree with recorded source evidence or lack line totals")
     # Missing file-level line totals do not establish source completeness.
     # In particular an XML report assembled from class-only counters does not
     # become safe changed-line evidence without complete sourcefile records.
@@ -301,7 +353,11 @@ def parse_java_line_profile(data: bytes | str, fmt: str) -> JavaLineProfile:
     return JavaLineProfile(profile, reader.files, frozenset(reader.uncertain), reader.branches, reader.detail, metric,
                            frozenset(reader.branch_incomplete),
                            fmt == "jacoco" and {"LINE", "INSTRUCTION"} <= set(reader.global_summary)
-                           and not reader.instruction_scope_incomplete)
+                           and not reader.instruction_scope_incomplete,
+                           grouped_paths and (not sum(observed["BRANCH"]) or "BRANCH" in reader.global_summary)
+                           and all((not sum(actual["BRANCH"]) or "BRANCH" in reader.group_summary[group])
+                                   and (not sum(actual["INSTRUCTION"]) or "INSTRUCTION" in reader.group_summary[group])
+                                   for group, actual in reader.group_actual.items()))
 
 
 def compare_java_changed_lines(data: bytes | str, fmt: str, diff_text: str, *,

@@ -1,0 +1,44 @@
+# Concourse Task: Stage 2 — Strict CoverWhy verification using explicit local baseline.
+# Validation status: static_yaml_validated (ruby-psych + yq); hosted_unverified.
+platform: linux
+
+image_resource:
+  type: registry-image
+  source:
+    repository: python
+    tag: "3.12-slim"
+
+inputs:
+  - name: source
+  - name: test-artifacts
+
+outputs:
+  - name: coverwhy-out
+
+params:
+  CW_PROVIDER: "local"
+  CW_ENGINE: "ci"
+  CW_REPORT_KIND: "both"
+  CW_FORMAT: "cobertura"
+  CW_MODE: "strict"
+  CW_STRICT_SCOPE: "true"
+  CW_NORMALIZE_SEPARATORS: "true"
+  CW_BASELINE_KIND: "explicit-user"
+  CW_MAX_DROP_PP: "0"
+  CW_BRANCH: ""
+  CW_EXPECTED_BRANCH: ""
+
+run:
+  path: bash
+  args:
+    - -c
+    - |
+      set -euo pipefail
+      ROOT="$(pwd)"
+      export CW_BASE_REPORT="${ROOT}/source/integrations/concourse/sample-app/baseline/cobertura.xml"
+      export CW_HEAD_REPORT="${ROOT}/test-artifacts/cobertura.xml"
+      export CW_JUNIT_BASE="${ROOT}/source/integrations/concourse/sample-app/baseline/junit.xml"
+      export CW_JUNIT_HEAD="${ROOT}/test-artifacts/junit.xml"
+      export CW_NATIVE_EXIT_FILE="${ROOT}/test-artifacts/.native-exit"
+      export CW_OUT_DIR="${ROOT}/coverwhy-out/run-${BUILD_ID:-local}"
+      exec bash "${ROOT}/source/integrations/non-github-kit/run-coverwhy.sh"

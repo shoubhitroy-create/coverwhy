@@ -1,0 +1,9 @@
+coverage:
+  status:
+    project:
+      default:
+        target: 90%
+    patch: off
+parsers:
+  lcov:
+    partials_as_hits: true

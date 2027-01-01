@@ -82,10 +82,15 @@ select { max-width: 100%; }
 textarea { display: block; width: 100%; margin: 8px 0 12px; border: 1px solid #a6b5cf; border-radius: 8px; padding: 12px; background: #f7f9fe; color: var(--text); resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-footer { padding-top: 22px; padding-bottom: 28px; color: var(--muted); font-size: .86rem; }
 [hidden] { display: none !important; }
+button[aria-pressed="true"] { background: #e0eaff; border-color: var(--accent); color: var(--accent-dark); }
+.support-matrix { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.support-matrix li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; font-size: .86rem; color: var(--muted); }
+.support-matrix strong { display: block; color: var(--text); font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+.support-matrix span { display: block; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .shell { padding: 0 14px; }
   .intro { padding-top: 30px; }
-  .slots, .sample-panel { grid-template-columns: minmax(0, 1fr); }
+  .slots, .sample-panel, .support-matrix { grid-template-columns: minmax(0, 1fr); }
   .slot, .panel, .sample-panel { padding: 16px; }
   .site-footer { padding-top: 20px; padding-bottom: 24px; }
   .export-controls { align-items: stretch; }

@@ -15,7 +15,7 @@ from pathlib import Path
 from xml.parsers import expat
 from typing import Dict, NamedTuple, Tuple
 
-__version__ = "0.8.0"
+__version__ = "1.0.0"
 
 BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
 NATIVE_SUFFIXES = {".out", ".cov", ".json"}
@@ -25,6 +25,7 @@ FORMAT_CHOICES = ("auto", "go", "coverage-py", "lcov", "cobertura")
 MAX_REPORT_BYTES = 32 * 1024 * 1024
 # Go's own profile reader holds counts in 64-bit integers, which have at most 19 digits.
 MAX_GO_COUNT_DIGITS = 19
+MAX_GO_COUNT = 2**63 - 1
 # Largest line or column number accepted in Go and coverage.py reports. Go holds them as
 # uint32 (internal/coverage.CoverableUnit). Without a limit, chosen larger integers can
 # share one hash value and make parsing take quadratic time.
@@ -95,6 +96,23 @@ def _check_summary_count(summary, field, expected, label):
             raise ValueError(f"{label}: summary.{field} ({actual!r}) does not match line data ({expected})")
 
 
+def _check_statement_percent(summary, covered, measured, label):
+    # coverage.py's explicit line-only raw percentage is separate from its
+    # blended percent_covered and rounded display strings. Never use it as a
+    # denominator or override the reported line records.
+    field = "percent_statements_covered"
+    if field not in summary:
+        return
+    actual = summary[field]
+    if type(actual) not in (int, float) or not 0 <= actual <= 100:
+        raise ValueError(f"{label}: summary.{field} must be a finite number from 0 to 100")
+    expected = (100.0 * covered) / measured if measured else 100.0
+    # A raw producer float can differ slightly after serialization; this
+    # absolute tolerance is in percentage points, not display rounding.
+    if abs(actual - expected) > 1e-9:
+        raise ValueError(f"{label}: summary.{field} disagrees with line data")
+
+
 def parse(lines):
     """Parse a Go coverprofile and return {file: (covered_statements, total_statements)}."""
     lines = iter(lines)
@@ -111,6 +129,8 @@ def parse(lines):
             raise ValueError(f"statement or hit count on line {number} has more than "
                              f"{MAX_GO_COUNT_DIGITS} digits; Go cannot produce it")
         a, b, c, d, size, hits = int(a_s), int(b_s), int(c_s), int(d_s), int(size_s), int(hits_s)
+        if size > MAX_GO_COUNT or hits > MAX_GO_COUNT:
+            raise ValueError(f"statement or hit count on line {number} exceeds signed 64-bit range")
         if a < 1 or b < 1 or c < 1 or d < 1 or (a, b) > (c, d) or not name.isprintable():
             raise ValueError(f"invalid location on line {number}")
         blocks = by_file.get(name)
@@ -248,6 +268,7 @@ def _resolve_coverage_py_entry(file_path, entry, legacy):
             _check_summary_count(summary, "covered_lines", cov, repr(file_path))
         _check_summary_count(summary, "num_statements", tot, repr(file_path))
         _check_summary_count(summary, "missing_lines", miss, repr(file_path))
+        _check_statement_percent(summary, cov, tot, repr(file_path))
         if has_excl:
             _check_summary_count(summary, "excluded_lines", excl_count, repr(file_path))
 
@@ -355,6 +376,7 @@ def _parse_python_data(data):
         _check_summary_count(raw_totals, "covered_lines", total_covered, "totals")
         _check_summary_count(raw_totals, "num_statements", total_statements, "totals")
         _check_summary_count(raw_totals, "missing_lines", total_missing, "totals")
+        _check_statement_percent(raw_totals, total_covered, total_statements, "totals")
         if all_have_excluded:
             _check_summary_count(raw_totals, "excluded_lines", total_excluded, "totals")
 
@@ -397,9 +419,13 @@ def detect_format(text, path=None):
         return "coverage-py"
     if first_nonempty.startswith("<"):
         return "cobertura"
-    first_line = stripped.splitlines()[0].strip() if stripped.splitlines() else ""
-    if first_line in {"mode: set", "mode: count", "mode: atomic"}:
-        return "go"
+    if first_nonempty.startswith("mode:"):
+        # Only the first line can declare Go's mode. Match the same line
+        # boundaries as str.splitlines() without allocating all report rows.
+        end = re.search(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", stripped)
+        first_line = (stripped[:end.start()] if end else stripped).strip()
+        if first_line in {"mode: set", "mode: count", "mode: atomic"}:
+            return "go"
     if _is_lcov_start(stripped):
         return "lcov"
     if path is not None and Path(path).suffix.lower() in {".out", ".cov"}:
@@ -468,7 +494,7 @@ def _nuget_coverage_guidance(kind):
             "export a saved Cobertura coverage report from your .NET test runner. " + _nuget_package_guidance(kind))
 
 
-def parse_profile(text, fmt="auto", path=None):
+def parse_profile(text, fmt="auto", path=None, *, check_lcov_source_versions=False):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
     chosen = detect_format(text, path=path) if fmt == "auto" else fmt
@@ -483,7 +509,7 @@ def parse_profile(text, fmt="auto", path=None):
     if chosen == "lcov":
         import lcov
 
-        return lcov.parse_lcov(text)
+        return lcov.parse_lcov(text, check_source_versions=check_lcov_source_versions)
     if chosen == "cobertura":
         import cobertura
 
@@ -576,7 +602,7 @@ def _check_utf16(target, fmt):
     raise ValueError("report is UTF-16 encoded; save it as UTF-8 and run again")
 
 
-def read_profile(path, fmt="auto"):
+def read_profile(path, fmt="auto", *, check_lcov_source_versions=False):
     if fmt not in FORMAT_CHOICES:
         raise ValueError(f"unsupported format {fmt!r}; expected one of {', '.join(FORMAT_CHOICES)}")
     target = Path(path)
@@ -584,13 +610,13 @@ def read_profile(path, fmt="auto"):
         # A pipe or device (/dev/stdin, <(...)) cannot be opened again from the start.
         if target.exists() and not target.is_file() and not target.is_dir():
             with target.open("rb") as source:
-                return _read_report(_Pipe(target, source), fmt, path)
-        return _read_report(target, fmt, path)
+                return _read_report(_Pipe(target, source), fmt, path, check_lcov_source_versions=check_lcov_source_versions)
+        return _read_report(target, fmt, path, check_lcov_source_versions=check_lcov_source_versions)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
 
 
-def _read_report(target, fmt, path):
+def _read_report(target, fmt, path, *, check_lcov_source_versions=False):
     with target.open("rb") as binary:
         if binary.read(16) == b"SQLite format 3\x00":
             raise ValueError("this is a database file, such as coverage.py's .coverage data file, not a report; "
@@ -620,7 +646,7 @@ def _read_report(target, fmt, path):
         text = _read_bounded_text(target)
     else:
         text = target.read_text(encoding="utf-8-sig")
-    return parse_profile(text, fmt=fmt, path=path)
+    return parse_profile(text, fmt=fmt, path=path, check_lcov_source_versions=check_lcov_source_versions)
 
 
 def read(path):
@@ -722,6 +748,160 @@ def _prepare_profile(profile, side, *, normalize_separators=False, exclude=()):
     return files, excluded, (cov, tot)
 
 
+# Virtual component selectors are intentionally literal prefixes, not globs
+# or upload labels. Limit work and output independently of ordinary reports.
+_MAX_COMPONENT_SELECTORS = 64
+_MAX_COMPONENTS = 32
+_MAX_COMPONENT_FILES = 100_000
+_COMPONENT_NAME = re.compile(r"[A-Za-z0-9_.-]{1,45}")
+
+
+def _component_path(raw, separators, *, selector=False):
+    from coverwhy_line_diff import _path
+
+    if separators:
+        raw = raw.replace("\\", "/")
+    if selector:
+        raw = raw.rstrip("/")
+        if not 0 < len(raw) <= 512 or any(char in raw for char in "*?[]"):
+            raise ValueError("component prefix must be a literal path of 1–512 characters, not a glob")
+    key = _path(raw, False)
+    if "\\" in key or re.match(r"^[A-Za-z]:(?!/)", key):
+        raise ValueError("component path is not a canonical slash-separated identity")
+    return key
+
+
+def _component_specs(values, separators):
+    if len(values) > _MAX_COMPONENT_SELECTORS:
+        raise ValueError("at most 64 component path selectors are supported")
+    groups = {}
+    for value in values:
+        name, delimiter, raw = value.partition("=")
+        if not delimiter or not _COMPONENT_NAME.fullmatch(name):
+            raise ValueError("--component expects NAME=PREFIX; name uses 1–45 ASCII letters, digits, dots, hyphens or underscores")
+        prefix = _component_path(raw, separators, selector=True)
+        prefixes = groups.setdefault(name, set())
+        if prefix in prefixes:
+            raise ValueError("duplicate component path selector")
+        prefixes.add(prefix)
+    if len(groups) > _MAX_COMPONENTS:
+        raise ValueError("at most 32 named components are supported")
+    return {name: sorted(prefixes) for name, prefixes in sorted(groups.items())}
+
+
+def _component_prepare(profile, side, *, normalize_separators, exclude):
+    files, excluded, _ = _prepare_profile(profile, side, normalize_separators=normalize_separators, exclude=exclude)
+    if len(files) > _MAX_COMPONENT_FILES:
+        raise ValueError("component view supports at most 100000 reported files per side")
+    mapped, mapped_excluded, aliases = {}, {}, set()
+    unresolved = 0
+    for raw, counts in files.items():
+        try:
+            path = _component_path(raw, normalize_separators)
+        except ValueError:
+            unresolved += 1
+            continue
+        if path in aliases:
+            unresolved += 1
+        elif path in mapped:
+            # Never sum two reports' spellings of the same apparent file.
+            # Withhold both identities; unknown scope is propagated globally.
+            aliases.add(path)
+            del mapped[path], mapped_excluded[path]
+            unresolved += 2
+        else:
+            mapped[path] = counts
+            mapped_excluded[path] = excluded.get(raw, 0)
+    return {"files": mapped, "excluded": mapped_excluded, "membership": {},
+            "unresolved_files": unresolved, "parser_uncertain": bool(profile.notes or profile.incomplete)}
+
+
+def _component_select(state, prefixes):
+    matched, present, measured = set(), set(), set()
+    covered = total = 0
+    for path, (c, n) in state["files"].items():
+        selectors = [prefix for prefix in prefixes if path == prefix or path.startswith(prefix + "/")]
+        if not selectors:
+            continue
+        matched.add(path)
+        present.update(selectors)
+        if n:
+            measured.update(selectors)
+        covered += c
+        total += n
+        membership = state["membership"]
+        membership[path] = membership.get(path, 0) + 1
+    return matched, {"matched_files": len(matched), "observed_covered": covered if matched else None,
+                     "observed_measured": total if matched else None, "coverage_percent": None,
+                     "unmatched_prefixes": sorted(set(prefixes) - present),
+                     "unmeasured_prefixes": sorted(present - measured)}
+
+
+def _component_evidence(groups, head, base=None, *, normalize_separators=False, exclude=()):
+    """Explain named, overlapping report subsets without inventing totals or mappings."""
+    profiles = {"head": head} if base is None else {"base": base, "head": head}
+    states = {side: _component_prepare(profile, side, normalize_separators=normalize_separators, exclude=exclude)
+              for side, profile in profiles.items()}
+    components = []
+    for name, prefixes in groups.items():
+        row = {"name": name, "prefixes": prefixes, "reasons": [], "delta_pp": None}
+        selected = {}
+        for side, state in states.items():
+            selected[side], observed = _component_select(state, prefixes)
+            row[side] = observed
+            if state["unresolved_files"]:
+                row["reasons"].append(f"{side} contains unresolved or aliased report paths")
+            if state["parser_uncertain"]:
+                row["reasons"].append(f"{side} report has incomplete or inconsistent producer evidence")
+            if observed["unmatched_prefixes"]:
+                row["reasons"].append(f"{side} has component prefixes with no reported files")
+            if observed["unmeasured_prefixes"]:
+                row["reasons"].append(f"{side} has component prefixes with no measured coverage")
+        if base is not None:
+            base_only = selected["base"] - selected["head"]
+            head_only = selected["head"] - selected["base"]
+            row["base_only_file_count"] = len(base_only)
+            row["head_only_file_count"] = len(head_only)
+            row["base_only_file_sample"] = sorted(base_only)[:10]
+            row["head_only_file_sample"] = sorted(head_only)[:10]
+            if base_only or head_only:
+                row["reasons"].append("reported component file scope differs between the reports")
+            b, h = states["base"], states["head"]
+            changed_counts = sum(b["files"][path][1] != h["files"][path][1]
+                                 or b["excluded"][path] != h["excluded"][path]
+                                 for path in selected["base"] & selected["head"])
+            row["changed_file_measurement_count"] = changed_counts
+            if changed_counts:
+                row["reasons"].append("one or more common files have different measured or excluded counts")
+        if row["reasons"]:
+            row["status"] = "inconclusive"
+        else:
+            # Scores concern the reported literals only. Equal reported file
+            # and measurement counts are not proof of equal source lines.
+            row["status"] = "reported" if base is None else "matching_reported_scope"
+            for side in states:
+                item = row[side]
+                c, n = item["observed_covered"], item["observed_measured"]
+                item["coverage_percent"] = _percent_text(float(100 * Fraction(c, n)), c in (0, n))
+            if base is not None:
+                b, h = row["base"], row["head"]
+                row["delta_pp"] = float(100 * (Fraction(h["observed_covered"], h["observed_measured"])
+                                                - Fraction(b["observed_covered"], b["observed_measured"])))
+        components.append(row)
+    membership = {}
+    for side, state in states.items():
+        memberships = state["membership"]
+        membership[side] = {"mapped_files": len(state["files"]), "unresolved_files": state["unresolved_files"],
+                            "overlapping_mapped_files": sum(value > 1 for value in memberships.values()),
+                            "unassigned_mapped_files": len(state["files"]) - len(memberships)}
+    return {"schema_version": 1, "format": head.format, "unit": head.unit,
+            "status": "inconclusive" if any(row["reasons"] for row in components) else "reported",
+            "components": components, "membership": membership,
+            "limitations": ["Components are overlapping virtual report-path subsets; their counts are not additive.",
+                            "Only observed report identities are counted; files absent from both reports cannot be detected.",
+                            "Matching file and measurement counts do not prove identical line identities, source revisions or complete CI execution."]}
+
+
 def _path_notes(base_files, head_files):
     """Say why names may not pair. Files are never matched or renamed here."""
     import lcov
@@ -768,7 +948,13 @@ def _aggregate_excluded(excluded):
 
 def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_excl=None):
     rows = []
-    for name in sorted(base.keys() | head.keys()):
+    # The base rate is a Fraction common to all entries. Compute the exact
+    # integer ratio directly, then convert once to the reported float.
+    # Sorting only the changed rows avoids ordering the full file inventory
+    # on comparisons where most files remain unchanged.
+    rate_num, rate_den = rate.numerator, rate.denominator
+    impact_den = rate_den * total_head
+    for name in base.keys() | head.keys():
         a, b = base.get(name, (0, 0))
         c, d = head.get(name, (0, 0))
         eb = base_excl.get(name, 0) if base_excl is not None else 0
@@ -776,7 +962,7 @@ def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_e
         status = "head-only" if name not in base else "base-only" if name not in head else "both"
         if status == "both" and (a, b) == (c, d) and eb == eh:
             continue
-        impact = 100 * ((c - a) - rate * (d - b)) / total_head
+        impact = 100 * ((c - a) * rate_den - rate_num * (d - b)) / impact_den
         row = {
             key_name: name,
             "scope": status,
@@ -788,8 +974,46 @@ def _diff_entries(base, head, rate, total_head, key_name, base_excl=None, head_e
             row["excluded_before"] = eb
             row["excluded_after"] = eh
         rows.append(row)
-    rows.sort(key=lambda row: -abs(row["impact_pp"]))
+    rows.sort(key=lambda row: (-abs(row["impact_pp"]), row[key_name]))
     return rows
+
+
+class _CoberturaFileCounts(dict):
+    """Ordinary file-count mapping with in-memory producer scope metadata.
+
+    Keep the public seven-member Profile tuple unchanged. Metadata is not a
+    mapping key, not a counted file, and does not alter mapping equality.
+    """
+    __slots__ = ("_relative_root",)
+
+    def __init__(self, files=(), relative_root=""):
+        super().__init__(files)
+        self._relative_root = relative_root
+
+    @property
+    def relative_root(self):
+        return self._relative_root
+
+    def copy(self):
+        return type(self)(self, self.relative_root)
+
+
+def _relative_cobertura_label(value):
+    """Conservative lexical label; never resolve a source root on this machine."""
+    if (not value or value != value.strip() or not value.isprintable()
+            or ":" in value):
+        return ""
+    value = value.replace("\\", "/")
+    if value.startswith("/") or ".." in value.split("/"):
+        return ""
+    return "/".join(part for part in value.split("/") if part not in ("", ".")) or "."
+
+
+_COBERTURA_ROOT_CONFLICT = (
+    "Cobertura reports name different relative source roots but share relative filenames. "
+    "Those labels cannot establish the same files; use matching roots or project-relative "
+    "coverage JSON/LCOV before interpreting the comparison or applying coverage thresholds."
+)
 
 
 def compare(base, head, *, normalize_separators=False, exclude=(), by_package=False):
@@ -828,6 +1052,19 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
             report["branch_data_ignored"] = True
     notes = [f"base: {n}" for n in base_p.notes] + [f"head: {n}" for n in head_p.notes]
     notes += _path_notes(base_files, head_files)
+    base_root = base_p.files.relative_root if isinstance(base_p.files, _CoberturaFileCounts) else ""
+    head_root = head_p.files.relative_root if isinstance(head_p.files, _CoberturaFileCounts) else ""
+    root_conflict = bool(
+        base_p.format == "cobertura"
+        and base_root and head_root and base_root != head_root
+        and any(_relative_cobertura_label(name) for name in base_files.keys() & head_files.keys())
+    )
+    if root_conflict:
+        # Preserve the report's literal names and observed counts. A shared label
+        # under two distinct declared relative roots is not evidence of the
+        # same project file (even if a producer already includes the prefix).
+        report["scope_changed"] = True
+        notes.append(_COBERTURA_ROOT_CONFLICT)
     if base_p.format == "cobertura" and base_files.keys().isdisjoint(head_files):
         # A different source root can change every reported name in a multi-project run.
         # Use the full post-filter file sets, not the changed rows (which omit identical files).
@@ -838,6 +1075,10 @@ def compare(base, head, *, normalize_separators=False, exclude=(), by_package=Fa
         report["notes"] = notes
     incomplete = {side: reasons for side, reasons in (("base", _incomplete_reasons(base_p, base_files)),
                                                       ("head", _incomplete_reasons(head_p, head_files))) if reasons}
+    if root_conflict:
+        for side in ("base", "head"):
+            incomplete.setdefault(side, []).insert(0, _COBERTURA_ROOT_CONFLICT)
+            del incomplete[side][5:]
     if incomplete:
         report["incomplete"] = incomplete
     if by_package:
@@ -1647,7 +1888,7 @@ def _with_html_diagnosis(content, diagnosis):
 
 
 def _argument_parser():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Command inventory: coverwhy-platform installed (if available).")
     parser.add_argument("base", type=Path, help="baseline profile/directory, or single profile to inspect")
     parser.add_argument("head", type=Path, nargs="?", help="candidate profile or directory")
     parser.add_argument("--format", dest="fmt", choices=FORMAT_CHOICES + ("jacoco", "clover"), default="auto",
@@ -1662,6 +1903,8 @@ def _argument_parser():
                         help="include weighted per-package/directory deltas")
     parser.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                         help="exclude files matching glob pattern (repeatable)")
+    parser.add_argument("--component", action="append", default=[], metavar="NAME=PREFIX",
+                        help="named virtual literal report-path subset (repeatable); incomplete component evidence exits 1")
     parser.add_argument("--min-coverage", metavar="PCT",
                         help="exit 1 if coverage percent is below PCT (exact Fraction, 0..100)")
     parser.add_argument("--min-changed-coverage", metavar="PCT",
@@ -1696,6 +1939,12 @@ def _argument_parser():
                         help="explicitly permit proved zero-addition immutable Git line scope; no coverage score")
     parser.add_argument("--source-root", type=Path, metavar="DIR",
                         help="candidate source root for --diff (required for strict generic changed-line/branch evidence)")
+    parser.add_argument("--indirect-coverage", action="store_true",
+                        help="review mapped existing lines in paired LCOV/Cobertura reports at immutable native Git endpoints")
+    parser.add_argument("--max-indirect-loss", metavar="COUNT",
+                        help="fail if mapped existing lines losing coverage exceed COUNT, or evidence is inconclusive")
+    parser.add_argument("--base-report-root", metavar="PREFIX",
+                        help="exact LCOV/Cobertura baseline report path prefix for indirect review")
     parser.add_argument("--head-report-root", metavar="PREFIX",
                         help="explicit LCOV/Cobertura/OpenClover candidate report path prefix to remove, only with --diff")
     parser.add_argument("--explain", action="store_true",
@@ -2047,11 +2296,41 @@ def _line_diff_report(args):
                 "covered": counts["covered"], "measured": total,
                 "threshold": args.min_changed_branch_coverage, "failures": failures,
             }
+    if args.indirect_coverage or args.max_indirect_loss is not None:
+        indirect = coverwhy_line_diff.compare_indirect_coverage(
+            base_data, head_data, args.fmt, acquisition=args.git_patch,
+            repo_root=args.git_root, base_report_root=args.base_report_root,
+            head_report_root=args.head_report_root, normalize_separators=args.normalize_separators)
+        report["indirect_coverage_evidence"] = indirect
+        if args.max_indirect_loss is not None:
+            maximum = int(args.max_indirect_loss)
+            complete = indirect["status"] == "complete"
+            failures = []
+            if not complete:
+                failures.append("indirect coverage evidence is inconclusive; cannot verify loss limit")
+            elif indirect["complete_loss_count"] > maximum:
+                failures.append(f"{indirect['complete_loss_count']} surviving measured line(s) lost coverage; maximum {maximum}")
+            report["indirect_coverage_gate"] = {"complete": complete, "status": "fail" if failures else "pass",
+                                                  "max_loss": maximum, "failures": failures}
     return report
 
 
 def _build_report(args):
+    component_values = getattr(args, "component", ()) or ()
+    groups = _component_specs(component_values, args.normalize_separators) if component_values else {}
+    if groups and (_has_diff(args) or args.base.is_dir() or (args.head is not None and args.head.is_dir())):
+        raise ValueError("--component requires ordinary compatible saved report files, not a diff or directory mode")
     generic_diff = _has_diff(args) and args.fmt in ("lcov", "cobertura", "jacoco", "clover")
+    indirect_requested = args.indirect_coverage or args.max_indirect_loss is not None
+    if args.base_report_root is not None and not indirect_requested:
+        raise ValueError("--base-report-root requires indirect coverage review")
+    if indirect_requested and (args.fmt not in ("lcov", "cobertura") or args.git_root is None
+            or args.git_mode not in ("committed", "merge-base") or args.detect_renames
+            or args.diff_include or args.diff_exclude or args.exclude):
+        raise ValueError("indirect coverage requires paired explicit LCOV/Cobertura reports and unfiltered immutable native Git scope without rename detection")
+    if args.max_indirect_loss is not None and (not args.max_indirect_loss.isascii()
+            or not args.max_indirect_loss.isdecimal() or len(args.max_indirect_loss) > 6):
+        raise ValueError("--max-indirect-loss requires an integer count from 0 to 999999")
     if args.fmt in ("jacoco", "clover") and not generic_diff:
         raise ValueError("JaCoCo/OpenClover require explicit --diff with two reports")
     if args.project_prefix is not None and not (generic_diff and args.fmt == "jacoco"):
@@ -2075,11 +2354,12 @@ def _build_report(args):
             raise ValueError("--max-drop-pp requires both base and head profiles")
         if args.base.is_dir():
             raise ValueError("single-profile mode expects a file, not a directory")
-        return inspect_profile(
-            read_profile(args.base, fmt=args.fmt),
-            normalize_separators=args.normalize_separators,
-            exclude=args.exclude,
-        )
+        profile = read_profile(args.base, fmt=args.fmt)
+        report = inspect_profile(profile, normalize_separators=args.normalize_separators, exclude=args.exclude)
+        if groups:
+            report["component_evidence"] = _component_evidence(groups, profile,
+                normalize_separators=args.normalize_separators, exclude=args.exclude)
+        return report
     if args.base.is_dir() or args.head.is_dir():
         if not (args.base.is_dir() and args.head.is_dir()):
             raise ValueError("both arguments must be directories when comparing directories")
@@ -2091,13 +2371,14 @@ def _build_report(args):
             by_package=args.by_package,
             fmt=args.fmt,
         )
-    return compare(
-        read_profile(args.base, fmt=args.fmt),
-        read_profile(args.head, fmt=args.fmt),
-        normalize_separators=args.normalize_separators,
-        exclude=args.exclude,
-        by_package=args.by_package,
-    )
+    base = read_profile(args.base, fmt=args.fmt)
+    head = read_profile(args.head, fmt=args.fmt)
+    report = compare(base, head, normalize_separators=args.normalize_separators,
+                     exclude=args.exclude, by_package=args.by_package)
+    if groups:
+        report["component_evidence"] = _component_evidence(groups, head, base,
+            normalize_separators=args.normalize_separators, exclude=args.exclude)
+    return report
 
 
 def _add_diagnosis(args, report):
@@ -2256,10 +2537,58 @@ def _write_report(args, report):
             gate = report["changed_line_gate"]
             print(f"Changed-line gate: {gate['status']} ({gate['covered']}/{gate['measured']} measured; "
                   f"minimum {gate['threshold']}%)")
-        for line in _scope_notices(report) + _branch_notices(report):
+        for line in _scope_notices(report) + _branch_notices(report) + _indirect_notices(report):
             print(line)
     else:
         render(report, by_package=args.by_package)
+        for line in _component_notices(report):
+            print(line)
+
+
+def _component_notices(report):
+    evidence = report.get("component_evidence")
+    if evidence is None:
+        return []
+    lines = [f"Named component evidence ({evidence['status']}), unit: {evidence['unit']}"]
+    for item in evidence["components"]:
+        samples = []
+        for side in ("base", "head"):
+            if side not in item:
+                continue
+            obs = item[side]
+            counts = (f"{obs['observed_covered']}/{obs['observed_measured']} observed"
+                      if obs["observed_measured"] is not None else "no reported files")
+            score = (f" ({obs['coverage_percent']}%)" if obs["coverage_percent"] is not None
+                     else " (score unavailable)")
+            samples.append(f"{side}: {counts}{score}")
+        lines.append(f"  {item['name']}: " + "; ".join(samples) + f" [{item['status']}]")
+        if "base_only_file_count" in item:
+            lines.append(f"    Base-only mapped files: {item['base_only_file_count']}; head-only mapped files: {item['head_only_file_count']}; "
+                         f"common files with changed measurement counts: {item['changed_file_measurement_count']}")
+        for reason in item["reasons"]:
+            lines.append(f"    {reason}")
+    for side, counts in evidence["membership"].items():
+        lines.append(f"  {side}: {counts['overlapping_mapped_files']} overlapping mapped files; "
+                     f"{counts['unassigned_mapped_files']} unassigned mapped files; {counts['unresolved_files']} unresolved files")
+    return lines + evidence["limitations"]
+
+
+def _indirect_notices(report):
+    evidence = report.get("indirect_coverage_evidence")
+    if evidence is None:
+        return []
+    counts = evidence["counts"]
+    lines = [f"Indirect coverage review ({evidence['status']}): {counts['compared']} surviving measured lines compared; "
+             f"{counts['lost']} observed losses, {counts['gained']} gains; "
+             f"{counts['no_longer_measured']} left measurement, {counts['newly_measured']} entered measurement; "
+             f"{counts['unknown_files']} unknown files, {counts['unmapped_report_paths']} unmapped report paths.",
+             evidence["limitation"]]
+    if evidence["cross_path_identity_uncertain"]:
+        lines.append("Introduced/removed paths may conceal a moved identity; no cross-path loss claim is made.")
+    if "indirect_coverage_gate" in report:
+        gate = report["indirect_coverage_gate"]
+        lines.append(f"Indirect loss gate: {gate['status']} (maximum {gate['max_loss']} surviving measured losses)")
+    return lines
 
 
 def _branch_notices(report):
@@ -2416,6 +2745,8 @@ def _run(argv):
     parser.error = lambda message: usage_error(_printable(message))
     args = parser.parse_args(argv)
     try:
+        if getattr(args, "component", ()) and _has_diff(args):
+            raise ValueError("--component requires ordinary saved report files, not a diff")
         _prepare_diff(args)
         report = _build_report(args)
         failures = evaluate_thresholds(
@@ -2425,6 +2756,8 @@ def _run(argv):
             failures.extend(report["changed_line_gate"]["failures"])
         if "changed_branch_gate" in report:
             failures.extend(report["changed_branch_gate"]["failures"])
+        if "indirect_coverage_gate" in report:
+            failures.extend(report["indirect_coverage_gate"]["failures"])
         _add_diagnosis(args, report)
         if args.html is not None:
             if _has_diff(args):
@@ -2454,7 +2787,7 @@ def _run(argv):
                 content = render_html(report)
                 if "diagnosis" in report:
                     content = _with_html_diagnosis(content, report["diagnosis"])
-            metric_notices = _scope_notices(report) + _branch_notices(report)
+            metric_notices = _scope_notices(report) + _branch_notices(report) + _indirect_notices(report) + _component_notices(report)
             if "coverage_metric" in report:
                 metric_notices.insert(0, f"Line metric: {report['coverage_metric']} (not branch outcomes or native Clover TPC)")
             if metric_notices:
@@ -2495,7 +2828,10 @@ def _run(argv):
             print(f"Warning: thresholds {_printable(message)}", file=sys.stderr)
 
     scope_fail = bool(args.strict_scope and report.get("scope_changed", False))
-    return int(bool(failures) or scope_fail)
+    component_fail = report.get("component_evidence", {}).get("status") == "inconclusive"
+    if component_fail:
+        print("Named component evidence is inconclusive; component scores and deltas were withheld where necessary.", file=sys.stderr)
+    return int(bool(failures) or scope_fail or component_fail)
 
 
 if __name__ == "__main__":

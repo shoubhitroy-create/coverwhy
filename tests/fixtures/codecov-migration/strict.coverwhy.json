@@ -1,0 +1,38 @@
+{
+  "components": {
+    "status-core": {
+      "paths": [
+        "src/**"
+      ],
+      "project": {
+        "max_drop_pp": "1"
+      }
+    }
+  },
+  "flags": {
+    "unit": {
+      "format": "lcov",
+      "reports": [
+        "lcov.info"
+      ]
+    }
+  },
+  "ignore": [
+    "gen",
+    "gen/**",
+    "**/*.pb.py"
+  ],
+  "patch": {
+    "min": "100"
+  },
+  "path_fixes": [
+    {
+      "from": "/build/agent/",
+      "to": ""
+    }
+  ],
+  "project": {
+    "min": "80"
+  },
+  "schema_version": 1
+}

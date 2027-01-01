@@ -1,0 +1,159 @@
+[
+  {
+    "argv": [
+      "gcc",
+      "--version"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "gcc (Debian 14.2.0-19) 14.2.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
+  },
+  {
+    "argv": [
+      "gcov",
+      "--version"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "gcov (Debian 14.2.0-19) 14.2.0\nJSON format version: 2\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
+  },
+  {
+    "argv": [
+      "node",
+      "--version"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "v24.24.0\n"
+  },
+  {
+    "argv": [
+      "gcc",
+      "-O0",
+      "--coverage",
+      "-c",
+      "price.c"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": ""
+  },
+  {
+    "argv": [
+      "gcc",
+      "--coverage",
+      "price.o",
+      "-o",
+      "price"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": ""
+  },
+  {
+    "argv": [
+      "./price",
+      "positive"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": ""
+  },
+  {
+    "argv": [
+      "gcov",
+      "-j",
+      "-t",
+      "price.gcno"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "{\"format_version\": \"2\", \"gcc_version\": \"14.2.0\", \"current_working_directory\": \"/tmp/cw-native-j7fe18px\", \"data_file\": \"price.gcno\", \"files\": [{\"file\": \"price.c\", \"functions\": [{\"name\": \"price\", \"demangled_name\": \"price\", \"start_line\": 1, \"start_column\": 5, \"end_line\": 5, \"end_column\": 1, \"blocks\": 4, \"blocks_executed\": 3, \"execution_count\": 1}, {\"name\": \"unused\", \"demangled_name\": \"unused\", \"start_line\": 6, \"start_column\": 5, \"end_line\": 6, \"end_column\": 30, \"blocks\": 2, \"blocks_executed\": 0, \"execution_count\": 0}, {\"name\": \"main\", \"demangled_name\": \"main\", \"start_line\": 7, \"start_column\": 5, \"end_line\": 11, \"end_column\": 1, \"blocks\": 6, \"blocks_executed\": 4, \"execution_count\": 1}], \"lines\": [{\"line_number\": 1, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 2, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 3, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [3], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 4, \"function_name\": \"price\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [4], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 6, \"function_name\": \"unused\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 7, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 8, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 9, \"function_name\": \"main\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [3, 4], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 10, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [5, 6], \"branches\": [], \"calls\": [], \"conditions\": []}]}]}\n"
+  },
+  {
+    "argv": [
+      "gcov",
+      "price.gcno"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "File 'price.c'\nLines executed:66.67% of 9\nCreating 'price.c.gcov'\n\nLines executed:66.67% of 9\n"
+  },
+  {
+    "argv": [
+      "node",
+      "--test",
+      "--experimental-test-coverage",
+      "--test-coverage-include=choice.mjs",
+      "--test-reporter=lcov",
+      "--test-reporter-destination=out.info",
+      "--test-reporter=tap",
+      "--test-reporter-destination=out.tap",
+      "--test-reporter=junit",
+      "--test-reporter-destination=out.xml",
+      "check.mjs"
+    ],
+    "exit": 0,
+    "selector": "yes",
+    "stderr": "(node:19) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 end listeners added to [TestsStream]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+    "stdout": ""
+  },
+  {
+    "argv": [
+      "./price"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": ""
+  },
+  {
+    "argv": [
+      "gcov",
+      "-j",
+      "-t",
+      "price.gcno"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "{\"format_version\": \"2\", \"gcc_version\": \"14.2.0\", \"current_working_directory\": \"/tmp/cw-native-j7fe18px\", \"data_file\": \"price.gcno\", \"files\": [{\"file\": \"price.c\", \"functions\": [{\"name\": \"price\", \"demangled_name\": \"price\", \"start_line\": 1, \"start_column\": 5, \"end_line\": 5, \"end_column\": 1, \"blocks\": 4, \"blocks_executed\": 3, \"execution_count\": 1}, {\"name\": \"unused\", \"demangled_name\": \"unused\", \"start_line\": 6, \"start_column\": 5, \"end_line\": 6, \"end_column\": 30, \"blocks\": 2, \"blocks_executed\": 0, \"execution_count\": 0}, {\"name\": \"main\", \"demangled_name\": \"main\", \"start_line\": 7, \"start_column\": 5, \"end_line\": 11, \"end_column\": 1, \"blocks\": 6, \"blocks_executed\": 4, \"execution_count\": 1}], \"lines\": [{\"line_number\": 1, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 2, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 3, \"function_name\": \"price\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [3], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 4, \"function_name\": \"price\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [4], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 6, \"function_name\": \"unused\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 7, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 8, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [2], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 9, \"function_name\": \"main\", \"count\": 1, \"unexecuted_block\": false, \"block_ids\": [3, 4], \"branches\": [], \"calls\": [], \"conditions\": []}, {\"line_number\": 10, \"function_name\": \"main\", \"count\": 0, \"unexecuted_block\": true, \"block_ids\": [5, 6], \"branches\": [], \"calls\": [], \"conditions\": []}]}]}\n"
+  },
+  {
+    "argv": [
+      "gcov",
+      "price.gcno"
+    ],
+    "exit": 0,
+    "selector": null,
+    "stderr": "",
+    "stdout": "File 'price.c'\nLines executed:66.67% of 9\nCreating 'price.c.gcov'\n\nLines executed:66.67% of 9\n"
+  },
+  {
+    "argv": [
+      "node",
+      "--test",
+      "--experimental-test-coverage",
+      "--test-coverage-include=choice.mjs",
+      "--test-reporter=lcov",
+      "--test-reporter-destination=out.info",
+      "--test-reporter=tap",
+      "--test-reporter-destination=out.tap",
+      "--test-reporter=junit",
+      "--test-reporter-destination=out.xml",
+      "check.mjs"
+    ],
+    "exit": 1,
+    "selector": "no",
+    "stderr": "(node:39) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 end listeners added to [TestsStream]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+    "stdout": ""
+  }
+]

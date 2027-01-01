@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 from coverwhy import MAX_REPORT_BYTES, _percent_text, parse_threshold
 from coverwhy_branch_diff import _adapter, _compare_branch_profile
-from coverwhy_line_diff import _compare_profile
+from coverwhy_line_diff import _compare_profile, _report_paths
 
 FORMATS = ("coverage-py", "lcov", "cobertura", "jacoco", "clover")
 
@@ -46,6 +46,15 @@ def compare_fully_covered_changed_lines(data: bytes | str, fmt: str, diff_text: 
     # cross-format path matching or summary-only branch guess is involved.
     line = _compare_profile(parsed.profile, parsed.measured_lines, parsed.uncertain, fmt, diff_text, **common)
     branch = _compare_branch_profile(parsed, fmt, diff_text, **common)
+    # LCOV exporters can emit BRF:0/BRH:0 even when branch instrumentation
+    # was not enabled (for example cargo-llvm-cov without --branch).
+    # Preserve the ordinary and recorded-branch projections, but do not
+    # classify measured lines from an empty branch section as fully covered.
+    lcov_without_branch_records = set()
+    if fmt == "lcov" and any(not records for records in parsed.branches.values()):
+        incomplete = parsed.uncertain | frozenset(path for path, _ in parsed.profile.incomplete)
+        mapped, _ = _report_paths(parsed.branches, incomplete, report_root, normalize_separators)
+        lcov_without_branch_records = {path for path, records in mapped.items() if not records}
     line_rows, branch_rows = line["files"], branch["files"]
     if len(line_rows) != len(branch_rows):
         raise ValueError("line and branch selected file scopes disagree")
@@ -54,6 +63,7 @@ def compare_fully_covered_changed_lines(data: bytes | str, fmt: str, diff_text: 
                 "branchless_covered", "branchless_uncovered", "partial_branch_lines", "unknown_lines", "unmeasured_lines")
     counts = {key: 0 for key in counters}
     counts["opaque_files"] = 0
+    zero_branch_scope = False
     for ordinary, outcomes in zip(line_rows, branch_rows):
         if ordinary["path"] != outcomes["path"]:
             raise ValueError("line and branch selected path identities disagree")
@@ -63,6 +73,11 @@ def compare_fully_covered_changed_lines(data: bytes | str, fmt: str, diff_text: 
         branch_ids = {value["line"]: value for value in outcomes["branches"]}
         branchless = set(outcomes["branchless"])
         unknown = set(ordinary["unknown"]) | set(outcomes["unknown"])
+        if ordinary["path"] in lcov_without_branch_records:
+            # Even an ordinary measured miss has unknown branch classification.
+            # The ordinary counters still correctly retain that hit or miss.
+            zero_branch_scope |= bool(hit or missed)
+            unknown.update(hit | missed)
         unmeasured = set(ordinary["unmeasured"]) | set(outcomes["unmeasured"])
         opaque = ordinary["status"] == "opaque" or outcomes["status"] == "opaque"
         if opaque:
@@ -111,6 +126,14 @@ def compare_fully_covered_changed_lines(data: bytes | str, fmt: str, diff_text: 
     ordinary_count = line["counts"]["covered"] + line["counts"]["uncovered"]
     ordinary_pct = (_percent_text(100 * line["counts"]["covered"] / ordinary_count,
                                   line["counts"]["covered"] in (0, ordinary_count)) if ordinary_count else None)
+    limits: list[str] = ["A line must be hit, and every recorded branch outcome on that line covered if explicitly branchful.",
+                          "Explicit measured branchless lines keep ordinary hit status; disabled, missing, ambiguous or incomplete branch evidence does not imply branchless.",
+                          "Branch-only coordinates are not measured lines; no branch or line identity OR across reports or producers is inferred.",
+                          "Matching candidate source text is not independent report provenance."]
+    if zero_branch_scope:
+        limits.append("An LCOV source section with no branch records, even with BRF:0/BRH:0, "
+                                "cannot establish enabled branch instrumentation; its changed measured lines "
+                                "are unresolved for this metric.")
     result = dict(format=fmt, metric="changed_measured_line_hit_and_all_recorded_branch_outcomes",
                   status=status, counts=counts, files=rows,
                   coverage_percent=pct if complete else None, observed_subset_coverage_percent=pct,
@@ -120,10 +143,7 @@ def compare_fully_covered_changed_lines(data: bytes | str, fmt: str, diff_text: 
                                               coverage_percent=ordinary_pct if line["status"] == "complete" else None),
                   branch_outcome_coverage=dict(counts=branch["counts"], metric=branch["metric"],
                                                status=branch["status"], coverage_percent=branch["coverage_percent"]),
-                  limits=["A line must be hit, and every recorded branch outcome on that line covered if explicitly branchful.",
-                          "Explicit measured branchless lines keep ordinary hit status; disabled, missing, ambiguous or incomplete branch evidence does not imply branchless.",
-                          "Branch-only coordinates are not measured lines; no branch or line identity OR across reports or producers is inferred.",
-                          "Matching candidate source text is not independent report provenance."])
+                  limits=limits)
     if diff_include is not None or diff_exclude:
         from coverwhy_diff_scope import select_patch
         result["diff_scope"] = select_patch(diff_text, include=diff_include or (), exclude=diff_exclude,

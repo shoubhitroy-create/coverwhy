@@ -55,13 +55,97 @@ class FullBranchLinesTests(unittest.TestCase):
                 self.assertEqual(x["counts"]["branchless_uncovered"],2)
 
     def test_explicit_branchless_lines_use_ordinary_coverage_not_vacuous_100(self):
-        x=self.compare(lcov(lines="DA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\n"),minimum="50")
-        self.assertEqual(x["status"],"complete")
-        self.assertEqual(x["coverage_percent"],"50.00")
-        self.assertEqual(x["counts"]["branchless_covered"],1)
-        self.assertEqual(x["counts"]["branchless_uncovered"],1)
-        self.assertIsNone(x["branch_outcome_coverage"]["coverage_percent"])
-        self.assertEqual(x["fully_covered_line_gate"]["status"],"pass")
+        # Select only the two native return lines (one hit and one missed).
+        # coverage.py explicitly enabled branch coverage and both JSON and
+        # LCOV contain actual branch outcomes elsewhere in this same file.
+        # This retains the original meaningful non-vacuous 50% assertion.
+        patch = ("diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -3,2 +3,2 @@\n"
+                 "-        return 1\n-    return 0\n+        return 3\n+    return 2\n")
+        for fmt, ext in (("coverage-py", "json"), ("lcov", "info")):
+            with self.subTest(fmt=fmt):
+                x=compare_fully_covered_changed_lines((FIX/("head."+ext)).read_bytes(),fmt,
+                    patch,source_root=FIX,minimum="50")
+                self.assertEqual(x["status"],"complete")
+                self.assertEqual(x["coverage_percent"],"50.00")
+                self.assertEqual(x["counts"]["branchless_covered"],1)
+                self.assertEqual(x["counts"]["branchless_uncovered"],1)
+                self.assertIsNone(x["branch_outcome_coverage"]["coverage_percent"])
+                self.assertEqual(x["fully_covered_line_gate"]["status"],"pass")
+
+    def test_zero_only_lcov_does_not_establish_branchless_lines(self):
+        # A zero-only report cannot certify that branch instrumentation was
+        # enabled. Keep even the ordinary miss in ordinary line accounting;
+        # do not invent its branch classification in the full-line metric.
+        report=lcov(lines="DA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\n")
+        for threshold in ("0", "100"):
+            with self.subTest(threshold=threshold):
+                x=self.compare(report,minimum=threshold)
+                self.assertEqual(x["status"],"inconclusive")
+                self.assertIsNone(x["coverage_percent"])
+                self.assertIsNone(x["observed_subset_coverage_percent"])
+                self.assertEqual(x["files"][0]["unknown_lines"],[2,3])
+                for key in ("fully_covered","not_fully_covered","branchless_covered","branchless_uncovered"):
+                    self.assertEqual(x["counts"][key],0)
+                self.assertEqual(x["ordinary_line_coverage"]["coverage_percent"],"50.00")
+                self.assertIsNone(x["branch_outcome_coverage"]["coverage_percent"])
+                self.assertEqual(x["branch_outcome_coverage"]["status"],"no_measured_changed_branches")
+                self.assertEqual(x["fully_covered_line_gate"]["status"],"fail")
+
+    def test_mixed_lcov_sections_require_per_file_branch_evidence(self):
+        (self.root/"b.js").write_text("old\nnew1\nnew2\n")
+        patch=PATCH+PATCH.replace("a.js","b.js")
+        good=lcov("BRDA:2,0,0,1\nBRDA:2,0,1,1\n","BRF:2\nBRH:2\n")
+        report=good.replace("SF:a.js","SF:root\\a.js")+lcov().replace("SF:a.js","SF:root\\b.js")
+        opts=dict(source_root=self.root,report_root="root",normalize_separators=True,minimum="100")
+        result=compare_fully_covered_changed_lines(report,"lcov",patch,**opts)
+        self.assertEqual(result["status"],"inconclusive")
+        self.assertIsNone(result["coverage_percent"])
+        self.assertEqual(result["observed_subset_coverage_percent"],"100.00")
+        self.assertEqual(result["ordinary_line_coverage"]["coverage_percent"],"100.00")
+        self.assertEqual(result["branch_outcome_coverage"]["coverage_percent"],"100.00")
+        self.assertEqual(result["fully_covered_line_gate"]["status"],"fail")
+        self.assertEqual(result["files"][0]["fully_covered"],[2,3])
+        self.assertEqual(result["files"][1]["unknown_lines"],[2,3])
+        # Excluding the zero-only source from the patch scope is not a repo-
+        # wide failure. The complete branchful file retains its 100% gate.
+        scoped=compare_fully_covered_changed_lines(report,"lcov",patch,diff_include=("a.js",),**opts)
+        self.assertEqual(scoped["coverage_percent"],"100.00")
+        self.assertEqual(scoped["fully_covered_line_gate"]["status"],"pass")
+        # Actual unified CLI: independent line/branch-outcome gates and
+        # renderer retain the same API, yet the full-line gate fails closed.
+        saved=self.root/"mixed.info"; saved.write_text(report)
+        diff=self.root/"change.patch"; diff.write_text(patch)
+        cmd=[sys.executable,"-B",str(FIX.parents[1]/"coverwhy_candidate_diff.py"),
+             str(saved),"--format","lcov","--diff",str(diff),"--source-root",str(self.root),
+             "--report-root","root","--normalize-separators","--json",
+             "--min-changed-coverage","100","--min-changed-branch-coverage","100",
+             "--min-fully-covered-changed-lines","100"]
+        run=subprocess.run(cmd,capture_output=True,text=True)
+        self.assertEqual(run.returncode,1,run.stderr)
+        unified=json.loads(run.stdout)
+        self.assertEqual(unified["changed_line_gate"]["status"],"pass")
+        self.assertEqual(unified["changed_branch_gate"]["status"],"pass")
+        self.assertEqual(unified["fully_covered_line_gate"]["status"],"fail")
+        from coverwhy_diff_review_summary import render_markdown
+        self.assertIn("N/A (not established)",render_markdown(unified))
+
+    def test_saved_native_cargo_zero_branch_metadata_is_unresolved(self):
+        # Authentic existing saved cargo-llvm-cov 0.9.4 report; its repository
+        # provenance documents stable rustc and no --branch option. The
+        # original source is unavailable: this scope/source is deliberately
+        # synthetic and checks metadata ambiguity, not report provenance.
+        fixture=FIX.parents[1]/"tests/fixtures/lcov/cargo-llvm-cov.info"
+        src=self.root/"src"; src.mkdir()
+        line="    if x > 0 { 1 } else { -1 }"
+        (src/"lib.rs").write_text("\n".join(["// synthetic scope"]*5+[line]+["// filler"]*16)+"\n")
+        patch=("diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n"
+               "@@ -6 +6 @@\n-    if x >= 0 { 1 } else { -1 }\n+"+line+"\n")
+        x=compare_fully_covered_changed_lines(fixture.read_bytes(),"lcov",patch,
+            source_root=self.root,report_root="/work/rs",minimum="100")
+        self.assertEqual(x["ordinary_line_coverage"]["coverage_percent"],"100.00")
+        self.assertEqual(x["files"][0]["unknown_lines"],[6])
+        self.assertIsNone(x["coverage_percent"])
+        self.assertEqual(x["fully_covered_line_gate"]["status"],"fail")
 
     def test_fully_taken_branches_and_mixed_lines(self):
         x=self.compare(lcov("BRDA:2,0,0,1\nBRDA:2,0,1,1\n","BRF:2\nBRH:2\n"),minimum="100")

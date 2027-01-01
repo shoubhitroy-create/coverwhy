@@ -1,0 +1,31 @@
+// Verification status: static_syntax_validated / hosted_unverified
+pipeline {
+    agent any
+
+    stages {
+        stage('CoverWhy Workflow') {
+            steps {
+                script {
+                    def workDir = "${env.WORKSPACE}/.coverwhy-work"
+                    def outDir = "${env.WORKSPACE}/.coverwhy-out"
+                    def cacheDir = "${env.WORKSPACE}/.coverwhy-cache"
+                    def nativeExit = sh(
+                        returnStatus: true,
+                        script: "sh examples/bulk-ci-workflow/run.sh '${workDir}' '${outDir}' '${cacheDir}'"
+                    )
+                    env.NATIVE_EXIT = nativeExit.toString()
+                    if (nativeExit != 0) {
+                        error("CoverWhy workflow failed with exit ${nativeExit}")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: '.coverwhy-out/**', allowEmptyArchive: true
+            echo "Preserved NATIVE_EXIT=${env.NATIVE_EXIT ?: 'unknown'}"
+        }
+    }
+}

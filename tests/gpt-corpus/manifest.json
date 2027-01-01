@@ -1,0 +1,34 @@
+{
+  "c_no": {
+    "configuration": "386974e7832e57e694d152ecf6fde8e5ff74daa769d3fd8627d2c489df42ff25",
+    "format": "gcov-json",
+    "sha256": "4621a418076153eb2824c27770d7b8bd45f10583194c5a3d3bcb18e93b6fab16",
+    "sources": {
+      "price.c": "009bba370477a10b76acab8cf23ef8468af58f7dbd6903f7f6b3bee26977a5e4"
+    }
+  },
+  "c_yes": {
+    "configuration": "386974e7832e57e694d152ecf6fde8e5ff74daa769d3fd8627d2c489df42ff25",
+    "format": "gcov-json",
+    "sha256": "229aeb401cda8ff32ee7d289e319298a79810a425ba9070622e3d789d589f07d",
+    "sources": {
+      "price.c": "009bba370477a10b76acab8cf23ef8468af58f7dbd6903f7f6b3bee26977a5e4"
+    }
+  },
+  "js_no": {
+    "configuration": "29f79569d5cf6ff24e2211017ba4085f7e1c13251b209ae5fbb9f65fd2cd755f",
+    "format": "lcov",
+    "sha256": "adbed927c8d104bc036c452a8ecacf7b318c3d930e60049e968bf9e986161988",
+    "sources": {
+      "choice.mjs": "e75847b0ff96d4b6f31ce42181b92b99b10ee123145c4fbb62aa58ad5d851b30"
+    }
+  },
+  "js_yes": {
+    "configuration": "29f79569d5cf6ff24e2211017ba4085f7e1c13251b209ae5fbb9f65fd2cd755f",
+    "format": "lcov",
+    "sha256": "b26ccd787bb4fe56fddaba260607b4329008f77e490381b05bf5d3188c7c5874",
+    "sources": {
+      "choice.mjs": "e75847b0ff96d4b6f31ce42181b92b99b10ee123145c4fbb62aa58ad5d851b30"
+    }
+  }
+}

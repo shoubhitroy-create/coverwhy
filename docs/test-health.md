@@ -66,8 +66,19 @@ coverwhy-tests baseline.xml candidate.xml --comparable --comparable-timing \
 - `--fail-on-skip` does the same when a previously passing record is absent and a new skipped record
   has the same class and file (or the same suite and class when no file is written).
   A skip inside a unittest-xml-reporting `subTest` looks like this.
-- These two checks cannot tell a rename from a removal: renaming a failing or skipped test while removing a
-  passing test of the same class also exits 2, on purpose, because netting counts could hide a real failure.
+- These two checks also exit 2 if a passing record is absent and a new identifiable failing or skipped record
+  has the same testcase name in a different scope, as when a pytest test moves to another module.
+  Neither a unique name nor several possible destinations prove source-level identity. The records remain
+  baseline-only and candidate-only, not matched. A new adverse outcome with a different name outside the
+  original scope is still a candidate-only record, not a proven regression or newly skipped test.
+- These checks cannot tell a rename or move from a removal and addition: even unrelated removed and added
+  tests can share a name or scope, so the selected gate may be inconclusive rather than falsely reassuring.
+  A retained same-name record or a new test without a missing passing identity does not trigger the move guard.
+- Use `coverwhy-tests old.xml new.xml --comparable --fail-on-missing` to require
+  every baseline test identity in the candidate. A missing identity exits 1 even
+  if another test replaced it. Renames can trigger this rule. New identities
+  alone are allowed. Uncertain matches or no common identities still exit 2.
+  This cannot detect shards absent from both reports or prove why a test is absent.
 - Other scope or count changes are advisory, not arbitrary blocking thresholds.
   A report whose declared aggregates contradict its records is invalid.
 
@@ -75,9 +86,11 @@ Timing compares paired passing tests only, including faster and slower
 observations beyond the selected floors. Baseline duration must be
 positive, at least the minimum baseline; absolute duration change and
 percentage magnitude must meet their thresholds, inclusively. Defaults
-are 0.1 s, 0.1 s and 50%. A missing time stays unknown; zero denominator
-is not a percentage. If no matched passing test has a positive baseline duration
-meeting the minimum, `--fail-on-slowdown` exits 2 (inconclusive), not 0.
+are 0.1 s, 0.1 s and 50%. A zero can reflect rounding. Both reported times must
+be positive, including after rounding. History also requires three positive
+passing times per half of the ordered distinct reports and withholds the
+entire timing trend for identities with a recorded zero duration. If no matched passing pair meets the baseline
+minimum with two positive times, `--fail-on-slowdown` exits 2 (inconclusive), not 0.
 The reported eligible matched-passing count is distinct from the count
 with durations present. Exact fixed-point arithmetic uses up to 12 decimal
 places and no exponent notation; JSON seconds are decimal strings, and
@@ -160,6 +173,7 @@ These keys are additive. They describe what the reports contain; none of them pr
 | --- | --- |
 | `baseline` / `candidate`: `executed_records`, `retry_marked_records`, `duplicate_identities`, `duplicate_records`, `suites_without_tests_count` | Per-report record counts |
 | `presence`: `newly_absent_identities`, `new_identities`, `newly_absent_by_baseline_outcome`, `record_count_changed_identities`, `unmatched_failure_scopes`, `unmatched_skip_scopes` | Identity differences between the reports |
+| `presence`: `unmatched_failure_names`, `unmatched_skip_names` | Distinct testcase names suggesting possible adverse moves outside scopes covered by the same-scope guard; no identity matching |
 | `possible_identity_changes[]`: `assessment`, `differs`, `baseline_scope`, `candidate_scope`, `matching_names`, `baseline_only_in_scope`, `candidate_only_in_scope` | Unverified hints that records moved to another scope |
 | `possible_identity_changes_omitted` | Hints beyond the output limit |
 

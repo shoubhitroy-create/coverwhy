@@ -1,0 +1,116 @@
+# W28 mixed-language monorepo CI template for Azure Pipelines.
+# Status: static_yaml_validated / hosted_unverified (not executed on Azure DevOps).
+# Uses condition: succeededOrFailed() artifact retention and explicit expected shards.
+
+trigger: none
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Test
+    jobs:
+      - job: PyPricing
+        steps:
+          - bash: |
+              set -uo pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/py-pricing"
+              cd services/py-pricing
+              COVERAGE_FILE="$(Build.ArtifactStagingDirectory)/py-pricing/.coverage" \
+                coverage run --branch --include=pricing.py -m unittest discover -s . -p 'test_*.py'
+              native_exit=$?
+              COVERAGE_FILE="$(Build.ArtifactStagingDirectory)/py-pricing/.coverage" \
+                coverage json -o "$(Build.ArtifactStagingDirectory)/py-pricing/coverage.json" || true
+              exit "$native_exit"
+            displayName: Run py-pricing tests and export coverage.py JSON
+          - task: PublishBuildArtifacts@1
+            condition: succeededOrFailed()
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/py-pricing"
+              ArtifactName: monorepo-py-pricing
+
+      - job: GoLedger
+        steps:
+          - bash: |
+              set -uo pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/go-ledger"
+              cd services/go-ledger
+              GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+                go test -count=1 -coverprofile="$(Build.ArtifactStagingDirectory)/go-ledger/coverage.out" -json . \
+                > "$(Build.ArtifactStagingDirectory)/go-ledger/go-test.jsonl"
+              exit $?
+            displayName: Run go-ledger tests with coverprofile
+          - task: PublishBuildArtifacts@1
+            condition: succeededOrFailed()
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/go-ledger"
+              ArtifactName: monorepo-go-ledger
+
+      - job: NodeBilling
+        steps:
+          - bash: |
+              set -uo pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/node-billing"
+              cd services/node-billing
+              node --test --experimental-test-coverage \
+                --test-coverage-exclude='*.test.js' \
+                --test-reporter=lcov --test-reporter-destination="$(Build.ArtifactStagingDirectory)/node-billing/lcov.info" \
+                --test-reporter=junit --test-reporter-destination="$(Build.ArtifactStagingDirectory)/node-billing/junit.xml" \
+                billing.test.js
+              exit $?
+            displayName: Run node-billing tests with LCOV and JUnit
+          - task: PublishBuildArtifacts@1
+            condition: succeededOrFailed()
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/node-billing"
+              ArtifactName: monorepo-node-billing
+
+      - job: NativeCalc
+        steps:
+          - bash: |
+              set -uo pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/native-calc/build-c"
+              gcc --coverage -O0 -Wall -Wextra -c services/native-calc/calc.c -o "$(Build.ArtifactStagingDirectory)/native-calc/build-c/calc.o"
+              gcc --coverage -O0 -Wall -Wextra -c services/native-calc/test_calc.c -o "$(Build.ArtifactStagingDirectory)/native-calc/build-c/test_calc.o"
+              gcc --coverage "$(Build.ArtifactStagingDirectory)/native-calc/build-c/calc.o" "$(Build.ArtifactStagingDirectory)/native-calc/build-c/test_calc.o" -o "$(Build.ArtifactStagingDirectory)/native-calc/build-c/test_calc"
+              (cd "$(Build.ArtifactStagingDirectory)/native-calc/build-c" && ./test_calc)
+              native_exit=$?
+              (cd "$(Build.ArtifactStagingDirectory)/native-calc/build-c" && gcov calc.o) || true
+              exit "$native_exit"
+            displayName: Build, run, and export gcov text for native-calc
+          - task: PublishBuildArtifacts@1
+            condition: succeededOrFailed()
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/native-calc/build-c"
+              ArtifactName: monorepo-native-calc
+
+  - stage: Review
+    dependsOn: Test
+    condition: succeededOrFailed()
+    jobs:
+      - job: VerifyExpectedShards
+        steps:
+          - task: DownloadBuildArtifacts@1
+            condition: succeededOrFailed()
+            inputs:
+              buildType: current
+              downloadType: specific
+              downloadPath: "$(System.ArtifactsDirectory)"
+          - bash: |
+              set -euo pipefail
+              for f in \
+                "$(System.ArtifactsDirectory)/monorepo-py-pricing/coverage.json" \
+                "$(System.ArtifactsDirectory)/monorepo-go-ledger/coverage.out" \
+                "$(System.ArtifactsDirectory)/monorepo-node-billing/lcov.info" \
+                "$(System.ArtifactsDirectory)/monorepo-native-calc/calc.c.gcov"; do
+                if [[ ! -s "$f" ]]; then
+                  echo "missing required shard artifact: $f" >&2
+                  exit 2
+                fi
+              done
+              echo "All expected monorepo artifacts present; keep incompatible units separate."
+            displayName: Check expected monorepo shard inventory

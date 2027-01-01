@@ -96,8 +96,16 @@ def _codec(data: bytes) -> str:
 class _Reader:
     """Expat event handler; keeps line records only, never a tree or text."""
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, *, identity_evidence: bool = False):
         self.data = data
+        self.identity_evidence = identity_evidence
+        self.identity_source_roots: set[str] = set()
+        self.identity_conflicts: set[str] = set()
+        self._identity_source_text = ""
+        # Capture at most one simple source label in ordinary aggregate mode.
+        # Oversized or non-text roots remain unknown, not extra input failures.
+        self._aggregate_source_text: Optional[str] = None
+        self.relative_source_root = ""
         self.stack: list[Optional[str]] = []  # None marks an ignored subtree
         self.namespace = ""
         self.elements = 0
@@ -162,6 +170,10 @@ class _Reader:
             self.stack.append(local)
             return
         parent = self.stack[-1]
+        if parent == "source":
+            self._aggregate_source_text = None
+            if self.identity_evidence:
+                _fail("source root must contain only path text for paired line review")
         if parent is None or namespace != self.namespace:
             self.stack.append(None)
             return
@@ -181,6 +193,12 @@ class _Reader:
             self.has_packages = True
         elif local == "source":
             self.sources += 1
+            self.relative_source_root = ""
+            self._aggregate_source_text = "" if self.sources == 1 else None
+            if self.identity_evidence:
+                self._identity_source_text = ""
+            else:
+                self.parser.CharacterDataHandler = self.identity_text
 
     def begin_class(self, attrs: dict[str, str]) -> None:
         filename = attrs.get("filename", "")
@@ -206,12 +224,40 @@ class _Reader:
         key = int(number)
         target[key] = target.get(key, False) or int(hits) > 0
 
+    def identity_text(self, text: str) -> None:
+        if self.stack and self.stack[-1] == "source":
+            if self._aggregate_source_text is not None:
+                if len(self._aggregate_source_text) + len(text) > MAX_PATH:
+                    self._aggregate_source_text = None
+                else:
+                    self._aggregate_source_text += text
+            if self.identity_evidence:
+                if len(self._identity_source_text) + len(text) > MAX_PATH:
+                    _fail("source root exceeds the path limit for paired line review")
+                self._identity_source_text += text
+
     def end(self, _name: str) -> None:
-        if self.stack.pop() != "class":
+        ended = self.stack.pop()
+        if ended == "source":
+            if self.sources == 1 and self._aggregate_source_text is not None:
+                self.relative_source_root = coverwhy._relative_cobertura_label(self._aggregate_source_text)
+            if self.identity_evidence:
+                self.identity_source_roots.add(self._identity_source_text)
+                if len(self.identity_source_roots) > 256:
+                    _fail("too many distinct source roots for paired line review")
+            else:
+                self.parser.CharacterDataHandler = None
+        if ended != "class":
             return
         records = self.class_lines
         if records:
             for number, covered in self.method_lines.items():
+                # The aggregate parser intentionally treats an existing class
+                # map as authoritative. Paired review cannot certify every
+                # reported identity when that map omits a method line or an
+                # explicitly uncovered class line is overridden by a method.
+                if self.identity_evidence and (number not in records or (covered and not records[number])):
+                    self.identity_conflicts.add(self.filename)
                 if covered and number in records:
                     records[number] = True
         else:
@@ -256,6 +302,8 @@ class _Reader:
         parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
         parser.StartElementHandler = self.start
         parser.EndElementHandler = self.end
+        if self.identity_evidence:
+            parser.CharacterDataHandler = self.identity_text
         try:
             # Chunking avoids giving Expat a second report-sized input buffer.
             # CurrentByteIndex is the boundary up to which it consumed input.
@@ -304,6 +352,22 @@ def _resolve_roots(reader: _Reader, files: dict[str, tuple[int, int]]):
     """
     notes: list[str] = []
     if reader.sources <= 1:
+        # A coverage.py-shaped single-root report can lose missed rows/files
+        # while retaining its original root totals. Require the explicit root
+        # numerator to corroborate the observed covered count before treating
+        # a larger denominator as possible missing line evidence. Missing or
+        # contradictory numerators retain the historical summary warning.
+        # Producer names/versions alone cannot establish report integrity.
+        valid = reader.root.get("lines-valid", "")
+        covered = reader.root.get("lines-covered", "")
+        observed_covered = sum(c for c, _ in files.values())
+        listed = sum(n for _, n in files.values())
+        file_named = bool(files) and all(name in reader.file_named and reader.classes[name] == 1 for name in files)
+        if (file_named and _DIGITS.match(valid) and int(valid) > listed
+                and _DIGITS.match(covered) and int(covered) == observed_covered):
+            reason = (f"lines-valid declares {valid} lines but only {listed} lines are listed under "
+                      "unique file-named classes; coverage records may be missing")
+            return notes, [(name, reason) for name in sorted(files)]
         return notes, []
     shared = {name for name, count in reader.classes.items() if count > 1}
     separate: Optional[dict[str, tuple[int, int]]] = None
@@ -390,6 +454,8 @@ def _parse_cobertura(data: bytes, reader: Optional[_Reader] = None) -> tuple[cov
     if not total:
         _fail("no line records, so no measurable lines (summary attributes are not used as counts)")
     notes = _summary_notes(reader.root, covered, total) + root_notes
+    if reader.relative_source_root:
+        files = coverwhy._CoberturaFileCounts(files, reader.relative_source_root)
     profile = coverwhy.Profile(
         files=files,
         format="cobertura",
@@ -417,3 +483,10 @@ def parse_cobertura(data: bytes) -> coverwhy.Profile:
 def parse_cobertura_lines(data: bytes) -> tuple[coverwhy.Profile, dict[str, dict[int, bool]], frozenset[str]]:
     """Return aggregate profile, line hit maps, and potentially ambiguous paths."""
     return _parse_cobertura(data)
+
+
+def parse_cobertura_line_evidence(data: bytes):
+    """Preserve source-root and positive-method/class-zero conflicts for paired review only."""
+    reader = _Reader(data, identity_evidence=True)
+    profile, lines, ambiguous = _parse_cobertura(data, reader)
+    return profile, lines, ambiguous | reader.identity_conflicts, tuple(sorted(reader.identity_source_roots))

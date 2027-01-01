@@ -1,0 +1,4 @@
+Summary coverage rate:
+  lines......: 90.0% (9 of 10 lines)
+  functions..: 87.5% (7 of 8 functions)
+  branches...: no data found

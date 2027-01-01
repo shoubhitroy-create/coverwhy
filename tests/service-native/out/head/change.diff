@@ -1,0 +1,321 @@
+diff --git a/c/CMakeLists.txt b/c/CMakeLists.txt
+index e5a2971..3e3fa32 100644
+--- a/c/CMakeLists.txt
++++ b/c/CMakeLists.txt
+@@ -7,3 +7,5 @@ target_compile_options(test_stock PRIVATE -O0 --coverage)
+ target_link_options(test_stock PRIVATE --coverage)
+ add_test(NAME reserve COMMAND test_stock reserve)
+ add_test(NAME reject COMMAND test_stock reject)
++add_test(NAME restock COMMAND test_stock restock)
++add_test(NAME reorder COMMAND test_stock reorder)
+diff --git a/c/src/stock.c b/c/src/stock.c
+index 9d35935..afefc76 100644
+--- a/c/src/stock.c
++++ b/c/src/stock.c
+@@ -7,6 +7,13 @@ int reserve(int have, int want)
+     return have - want;
+ }
+ 
++int reorder(int have, int limit)
++{
++    if (have < limit)
++        return limit - have;
++    return 0;
++}
++
+ int restock(int have, int batch)
+ {
+     int next = have + batch;
+diff --git a/c/src/stock.h b/c/src/stock.h
+index d742cd7..acc0aad 100644
+--- a/c/src/stock.h
++++ b/c/src/stock.h
+@@ -2,4 +2,5 @@
+ #define STOCK_H
+ int reserve(int have, int want);
+ int restock(int have, int batch);
++int reorder(int have, int limit);
+ #endif
+diff --git a/c/test/test_stock.c b/c/test/test_stock.c
+index 3d0fb20..697e15a 100644
+--- a/c/test/test_stock.c
++++ b/c/test/test_stock.c
+@@ -7,5 +7,9 @@ int main(int argc, char **argv)
+         return reserve(5, 2) == 3 ? 0 : 1;
+     if (argc > 1 && strcmp(argv[1], "reject") == 0)
+         return reserve(5, 9) == -1 ? 0 : 1;
++    if (argc > 1 && strcmp(argv[1], "restock") == 0)
++        return restock(5, 5) == 10 ? 0 : 1;
++    if (argc > 1 && strcmp(argv[1], "reorder") == 0)
++        return reorder(1, 4) == 3 ? 0 : 1;
+     return 2;
+ }
+diff --git a/dotnet/Stock.Tests/ShelfTests.cs b/dotnet/Stock.Tests/ShelfTests.cs
+index 6035195..47ba886 100644
+--- a/dotnet/Stock.Tests/ShelfTests.cs
++++ b/dotnet/Stock.Tests/ShelfTests.cs
+@@ -11,6 +11,15 @@ public class ShelfTests
+         Assert.Equal(3, shelf.Items);
+     }
+ 
++    [Fact]
++    public void Take_removes()
++    {
++        var shelf = new Shelf();
++        shelf.Put(3);
++        Assert.True(shelf.Take(2));
++        Assert.Equal("low", shelf.Level());
++    }
++
+     [Fact(Skip = "fixture: a genuinely skipped test")]
+     public void Later()
+     {
+diff --git a/dotnet/Stock/Shelf.cs b/dotnet/Stock/Shelf.cs
+index a34836d..cc076fa 100644
+--- a/dotnet/Stock/Shelf.cs
++++ b/dotnet/Stock/Shelf.cs
+@@ -16,8 +16,17 @@ public class Shelf
+         return true;
+     }
+ 
++    public string Level()
++    {
++        return items > 10 ? "high" : "low";
++    }
++
+     public void Put(int count)
+     {
++        if (count < 0)
++        {
++            return;
++        }
+         items += count;
+     }
+ }
+diff --git a/go/calc/calc.go b/go/calc/calc.go
+index 1c6b25a..ee956dc 100644
+--- a/go/calc/calc.go
++++ b/go/calc/calc.go
+@@ -5,10 +5,21 @@ func Clamp(v, lo, hi int) int {
+ 	if v < lo {
+ 		return lo
+ 	}
+-	if v > hi { v = hi }
++	if v > hi { v = hi; hi++ }
+ 	return v
+ }
+ 
++// Sign is -1, 0 or 1.
++func Sign(v int) int {
++	switch {
++	case v < 0:
++		return -1
++	case v > 0:
++		return 1
++	}
++	return 0
++}
++
+ // Sum adds with an optional doubling step.
+ func Sum(xs []int, double bool) int {
+ 	total, n := 0, 0
+diff --git a/go/calc/calc_test.go b/go/calc/calc_test.go
+index 21727af..b19d7c1 100644
+--- a/go/calc/calc_test.go
++++ b/go/calc/calc_test.go
+@@ -8,6 +8,18 @@ func TestClampInside(t *testing.T) {
+ 	}
+ }
+ 
++func TestClampLow(t *testing.T) {
++	if Clamp(0, 1, 9) != 1 {
++		t.Fatal("low")
++	}
++}
++
++func TestSign(t *testing.T) {
++	if Sign(-3) != -1 || Sign(0) != 0 {
++		t.Fatal("sign")
++	}
++}
++
+ func TestStep(t *testing.T) {
+ 	if Step(1) != 2 {
+ 		t.Fatal("step")
+diff --git a/go/calc/step.go b/go/calc/step.go
+index 63ff748..2507b7a 100644
+--- a/go/calc/step.go
++++ b/go/calc/step.go
+@@ -2,5 +2,9 @@ package calc
+ 
+ // Step moves one unit.
+ func Step(n int) int {
++	if n >= 9 {
++		n = 0
++		return n
++	}
+ 	return n + 1
+ }
+diff --git a/java/src/main/java/com/example/shop/Invoice.java b/java/src/main/java/com/example/shop/Invoice.java
+index 2ac7d3d..d791b9b 100644
+--- a/java/src/main/java/com/example/shop/Invoice.java
++++ b/java/src/main/java/com/example/shop/Invoice.java
+@@ -14,6 +14,14 @@ public final class Invoice {
+         return net + net * rate / 100;
+     }
+ 
++    public int capped(int max) {
++        int value = Math.max(net, 0);
++        if (value > max) {
++            value = max;
++        }
++        return value;
++    }
++
+     public String size() {
+         return net > 100 ? "large" : "small";
+     }
+diff --git a/java/src/test/java/com/example/shop/InvoiceTest.java b/java/src/test/java/com/example/shop/InvoiceTest.java
+index 2e4e7ed..485a054 100644
+--- a/java/src/test/java/com/example/shop/InvoiceTest.java
++++ b/java/src/test/java/com/example/shop/InvoiceTest.java
+@@ -11,6 +11,12 @@ class InvoiceTest {
+         assertEquals(120, new Invoice(100).gross(20));
+     }
+ 
++    @Test
++    void capped() {
++        assertEquals(7, new Invoice(7).capped(50));
++        assertEquals("small", new Invoice(7).size());
++    }
++
+     @Test
+     @Disabled("fixture: a genuinely skipped test")
+     void later() {
+diff --git a/js/lib/cart.js b/js/lib/cart.js
+index 9734552..6bb3c73 100644
+--- a/js/lib/cart.js
++++ b/js/lib/cart.js
+@@ -9,10 +9,17 @@ function total(items) {
+ }
+ 
+ function coupon(sum, code) {
++  if (code === 'FREE') {
++    return 0;
++  }
+   if (code === 'TEN') {
+     return sum - 10;
+   }
+   return sum;
+ }
+ 
+-module.exports = { total, coupon };
++function label(sum) {
++  return sum > 100 ? 'large' : 'small';
++}
++
++module.exports = { total, coupon, label };
+diff --git a/js/test/a.test.js b/js/test/a.test.js
+index 0654415..80fc6dd 100644
+--- a/js/test/a.test.js
++++ b/js/test/a.test.js
+@@ -1,8 +1,12 @@
+ 'use strict';
+ const test = require('node:test');
+ const assert = require('node:assert');
+-const { total } = require('../lib/cart.js');
++const { total, label } = require('../lib/cart.js');
+ 
+ test('total uses counts', () => {
+   assert.strictEqual(total([{ price: 2, count: 3 }]), 6);
+ });
++
++test('label', () => {
++  assert.strictEqual(label(1), 'small');
++});
+diff --git a/js/test/b.test.js b/js/test/b.test.js
+index 663b825..d540395 100644
+--- a/js/test/b.test.js
++++ b/js/test/b.test.js
+@@ -7,4 +7,8 @@ test('no coupon', () => {
+   assert.strictEqual(coupon(5, ''), 5);
+ });
+ 
++test('ten off', () => {
++  assert.strictEqual(coupon(50, 'TEN'), 40);
++});
++
+ test('coupon later', { skip: true }, () => {});
+diff --git a/py/shop/pricing.py b/py/shop/pricing.py
+index a091630..3d0ca2d 100644
+--- a/py/shop/pricing.py
++++ b/py/shop/pricing.py
+@@ -11,13 +11,24 @@ def tax(amount, kind="std"):
+ 
+ def shipping(weight, express=False):
+     cost = 5
+-    if weight > 10:
++    if (weight > 10
++            and not express):
+         cost += 3
++    elif weight < 0:
++        raise ValueError(weight)
+     if express:
+         cost *= 2
+     return cost
+ 
+ 
++def discount(amount, code):
++    if code == "HALF":
++        return amount // 2
++    if code == "FREE":
++        return 0
++    return amount
++
++
+ def refund(amount, days):
+     if days > 30:
+         late = True
+diff --git a/py/tests/test_a.py b/py/tests/test_a.py
+index 7ab6173..61dc360 100644
+--- a/py/tests/test_a.py
++++ b/py/tests/test_a.py
+@@ -1,12 +1,21 @@
+ import pytest
+ 
+-from shop.pricing import tax
++from shop.pricing import discount, tax
+ 
+ 
+ def test_tax_standard():
+     assert tax(200) == 40
+ 
+ 
++def test_tax_low():
++    assert tax(100, "low") == 5
++
++
++def test_discount():
++    assert discount(10, "HALF") == 5
++    assert discount(10, "") == 10
++
++
+ @pytest.mark.skip(reason="fixture: a genuinely skipped test")
+ def test_tax_unknown():
+     tax(1, "none")
+diff --git a/py/tests/test_b.py b/py/tests/test_b.py
+index ffa8660..8807228 100644
+--- a/py/tests/test_b.py
++++ b/py/tests/test_b.py
+@@ -5,6 +5,11 @@ def test_shipping_light():
+     assert shipping(1) == 5
+ 
+ 
++def test_shipping_heavy():
++    assert shipping(11) == 8
++    assert shipping(1, express=True) == 10
++
++
+ def test_refund_late():
+     assert refund(10, 31) == 0
+ 

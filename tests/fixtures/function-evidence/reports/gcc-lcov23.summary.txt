@@ -1,0 +1,7 @@
+Reading tracefile /build/gcc-lcov23.info.
+Summary coverage rate:
+  source files: 3
+  lines.......: 66.7% (8 of 12 lines)
+  functions...: 66.7% (4 of 6 functions)
+Message summary:
+  no messages were reported

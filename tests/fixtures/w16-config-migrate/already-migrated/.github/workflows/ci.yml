@@ -1,0 +1,7 @@
+name: CI
+on: [push]
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - run: coverwhy-check --config coverwhy.json --json

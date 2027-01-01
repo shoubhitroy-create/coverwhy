@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverwhy"
-version = "0.8.0"
+version = "1.0.0"
 description = "Explain changes in coverage and test results from two saved reports, offline"
 requires-python = ">=3.9"
 readme = "PACKAGE.md"
@@ -36,10 +36,24 @@ Changelog = "https://github.com/shoubhitroy-create/coverwhy/blob/main/CHANGELOG.
 coverwhy = "coverwhy:main"
 coverwhy-baseline = "baseline:main"
 coverwhy-tests = "testhealth:main"
+coverwhy-history = "coverwhy_history:main"
+coverwhy-gcov = "coverwhy_gcov:main"
 coverwhy-platform = "coverwhy_platform:main"
 coverwhy-merge-lines = "coverwhy_multi_report:main"
 coverwhy-diff = "coverwhy_candidate_diff:main"
 coverwhy-quality-union = "coverwhy_quality_union_cli:main"
+coverwhy-check = "coverwhy_policy:main"
+coverwhy-ci = "coverwhy_ci:main"
+coverwhy-migrate = "coverwhy_codecov_migrate:main"
+coverwhy-portfolio-coverage = "coverwhy_portfolio_analytics:main"
+coverwhy-portfolio-trend = "coverwhy_portfolio_trend:main"
+coverwhy-portfolio-tests = "coverwhy_test_portfolio:main"
+coverwhy-portfolio-timing = "coverwhy_test_portfolio_timing:main"
+coverwhy-portfolio = "coverwhy_portfolio_review:main"
+coverwhy-portfolio-prepare = "coverwhy_portfolio_prepare:main"
+coverwhy-jacoco-groups = "coverwhy_jacoco_group_aliases:main"
+coverwhy-pr-check-preview = "coverwhy_pr_check_preview:main"
+coverwhy-pr-local-summary = "coverwhy_pr_local_summary:main"
 
 [tool.setuptools]
 py-modules = [
@@ -52,6 +66,7 @@ py-modules = [
     "coverwhy_binary_sizes",
     "coverwhy_build_changes",
     "coverwhy_changes",
+    "coverwhy_ci",
     "coverwhy_ci_doctor",
     "coverwhy_ci_preview",
     "coverwhy_command_changes",
@@ -70,6 +85,16 @@ py-modules = [
     "coverwhy_eval_changes",
     "coverwhy_evidence_io",
     "coverwhy_evidence_timeline",
+    "coverwhy_history",
+    "coverwhy_portfolio_analytics",
+    "coverwhy_portfolio_trend",
+    "coverwhy_test_portfolio",
+    "coverwhy_test_portfolio_timing",
+    "coverwhy_portfolio_review",
+    "coverwhy_portfolio_review_markdown",
+    "coverwhy_portfolio_prepare",
+    "coverwhy_history_exchange",
+    "coverwhy_test_analytics",
     "coverwhy_expansion_preview",
     "coverwhy_first_use_guide",
     "coverwhy_footprint",
@@ -83,11 +108,13 @@ py-modules = [
     "coverwhy_branch_merge",
     "coverwhy_candidate_diff",
     "coverwhy_report_writer",
+    "coverwhy_gcov",
     "coverwhy_git_diff",
     "coverwhy_git_untracked",
     "coverwhy_diff_scope",
     "coverwhy_cobertura_branch",
     "coverwhy_java_line_profiles",
+    "coverwhy_jacoco_group_aliases",
     "coverwhy_java_module_lines",
     "coverwhy_multi_report",
     "coverwhy_line_diff",
@@ -98,7 +125,16 @@ py-modules = [
     "coverwhy_migrations",
     "coverwhy_package_artifacts",
     "coverwhy_platform",
+    "coverwhy_policy",
+    "coverwhy_branch_evidence",
+    "coverwhy_codecov_migrate",
+    "coverwhy_function_evidence",
+    "coverwhy_policy_lock",
+    "coverwhy_policy_metrics",
+    "coverwhy_pr_check_preview",
     "coverwhy_pr_health",
+    "coverwhy_pr_local_summary",
+    "coverwhy_pr_patch_locations",
     "coverwhy_preview_resources",
     "coverwhy_product_preview",
     "coverwhy_profile_changes",
@@ -141,6 +177,7 @@ py-modules = [
     "log_run_failure",
     "log_timing",
     "pydiff",
+    "summary",
     "testhealth",
     "triage_output",
     "coverwhy_native_runtime",
@@ -449,6 +486,7 @@ coverwhy_preview_assets = [
 ]
 coverwhy_workbench_assets = [
     "index.html",
+    "history.html",
     "product-diagnostics-workbench.html",
     "product-workbench-guide.md",
     "product-workbench/catalog.js",

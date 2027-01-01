@@ -1,0 +1,539 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CoverWhy aggregate evidence v1",
+  "$comment": "Shape only. parse_evidence() also checks ordering, uniqueness, sums, real dates and agreement between sections.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "identity",
+    "observed_at",
+    "native",
+    "shards",
+    "scopes",
+    "policy",
+    "tests",
+    "sources"
+  ],
+  "properties": {
+    "kind": {
+      "const": "coverwhy-aggregate-evidence"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "repository",
+        "branch",
+        "commit",
+        "run_id"
+      ],
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/label"
+        },
+        "repository": {
+          "$ref": "#/$defs/label"
+        },
+        "branch": {
+          "$ref": "#/$defs/label"
+        },
+        "commit": {
+          "$ref": "#/$defs/sha"
+        },
+        "run_id": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "native": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "exit_code"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped",
+            "unknown"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "passed"
+            },
+            "exit_code": {
+              "type": "integer",
+              "const": 0
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "failed"
+            },
+            "exit_code": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "skipped",
+                "unknown"
+              ]
+            },
+            "exit_code": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "shards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "expected",
+        "received"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "received": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "enum": [
+                "complete",
+                "partial"
+              ]
+            },
+            "expected": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "expected": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/scope"
+      }
+    },
+    "policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/policy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tests": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/tests"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "unit",
+        "state",
+        "covered",
+        "measured",
+        "carried_from"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^(total|(flag|component):[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127})$"
+        },
+        "unit": {
+          "enum": [
+            "lines",
+            "statements",
+            null
+          ]
+        },
+        "state": {
+          "enum": [
+            "observed",
+            "incomplete",
+            "missing",
+            "carried"
+          ]
+        },
+        "covered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "measured": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "carried_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "unit": {
+              "enum": [
+                "lines",
+                "statements"
+              ]
+            },
+            "covered": {
+              "type": "integer"
+            },
+            "measured": {
+              "type": "integer"
+            },
+            "carried_from": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "incomplete"
+            },
+            "covered": {
+              "type": "null"
+            },
+            "measured": {
+              "type": "null"
+            },
+            "carried_from": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "missing"
+            },
+            "unit": {
+              "type": "null"
+            },
+            "covered": {
+              "type": "null"
+            },
+            "measured": {
+              "type": "null"
+            },
+            "carried_from": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "carried"
+            },
+            "name": {
+              "pattern": "^flag:"
+            },
+            "covered": {
+              "type": "null"
+            },
+            "measured": {
+              "type": "null"
+            },
+            "carried_from": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "verdict",
+        "exit_code",
+        "checks",
+        "problems",
+        "baseline_commit",
+        "tool_version"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "strict",
+            "advisory"
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ]
+        },
+        "exit_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pass",
+            "fail",
+            "inconclusive",
+            "not_applicable"
+          ],
+          "properties": {
+            "pass": {
+              "$ref": "#/$defs/count"
+            },
+            "fail": {
+              "$ref": "#/$defs/count"
+            },
+            "inconclusive": {
+              "$ref": "#/$defs/count"
+            },
+            "not_applicable": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        "problems": {
+          "$ref": "#/$defs/count"
+        },
+        "baseline_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "verdict": {
+              "const": "pass"
+            },
+            "exit_code": {
+              "type": "integer",
+              "const": 0
+            }
+          }
+        },
+        {
+          "properties": {
+            "verdict": {
+              "enum": [
+                "fail",
+                "inconclusive"
+              ]
+            },
+            "exit_code": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        }
+      ]
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "records",
+        "passed",
+        "failed",
+        "error",
+        "skipped",
+        "unknown"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "observed",
+            "incomplete"
+          ]
+        },
+        "records": {
+          "$ref": "#/$defs/count"
+        },
+        "passed": {
+          "$ref": "#/$defs/count"
+        },
+        "failed": {
+          "$ref": "#/$defs/count"
+        },
+        "error": {
+          "$ref": "#/$defs/count"
+        },
+        "skipped": {
+          "$ref": "#/$defs/count"
+        },
+        "unknown": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "sha256",
+        "bytes"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "policy-report",
+            "junit-report"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000000
+        }
+      }
+    }
+  }
+}

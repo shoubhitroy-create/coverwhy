@@ -1,6 +1,6 @@
 # Start here: CoverWhy local product preview
 
-These are **integrated experimental local workflows** in published v0.8.0, not a deployment permission. See the
+These are **integrated experimental local workflows**. Published v0.8.0 is the historical package used in the example installation; the next-major source candidate adds reviewed package commands separately. Neither candidate source nor these notes establish publication or deployment. See the
 [support and release verification contract](product-support-and-release.md). The existing
 coverage, JUnit and baseline commands remain available. Review the [migration notes](migration-v0.8.0.md) before upgrading CI. Use a
 trusted checkout or the published wheel. Do not run a Python module
@@ -34,6 +34,19 @@ materialize arbitrary user inputs.
 The installed preview uses `coverwhy-platform` in place of
 `python -m coverwhy_platform`. The catalog is a fixed, versioned description
 of available workflows, not a scan of a user's computer.
+
+The private candidate additionally supports `coverwhy-platform installed`
+(or `installed --json`) to distinguish direct CLI registrations from static
+platform routes. This reads only the CoverWhy distribution metadata visible
+to the selected Python interpreter; it does not load commands, scan projects,
+or check PATH. A registered command is not a proven working launcher or
+published feature. The inventory labels established, platform-preview and
+candidate-preview surfaces separately and reports unregistered commands
+without implying the source checkout lacks the workflow. Missing metadata
+in a source-only checkout produces exit 2 and explicitly unknown registrations.
+Use the static `catalog` for route help or the displayed direct command's
+`--help` for its exact inputs. Do not interpret 0 from inventory as evidence
+that tests or deployment checks passed.
 
 | Workflow | Example | Scope |
 |---|---|---|
@@ -136,9 +149,9 @@ verification.
 
 ## Installation
 
-In a fresh virtual environment, run `python3 -m pip install coverwhy==0.8.0` and `coverwhy-platform demo`. For a source review or offline build, use the matching release checkout.
+In a fresh virtual environment, the historical published example is `python3 -m pip install coverwhy==0.8.0` followed by `coverwhy-platform demo`. That pin does not install the expanded next-major candidate. For a source review or offline build, use the matching trusted checkout and its reviewed package manifest.
 
-v0.8.0 retains the three existing console scripts (`coverwhy`,
+The historical v0.8.0 package retains the three existing console scripts (`coverwhy`,
 `coverwhy-baseline`, `coverwhy-tests`). Four additional entrypoints
 are `coverwhy-platform`, `coverwhy-merge-lines`, `coverwhy-diff`, and
 `coverwhy-quality-union`, for seven installed console scripts.
@@ -151,8 +164,16 @@ coverage/test page are bundled as static local assets. The source-only
 VS Code extension remains outside the Python wheel; its native development
 host has not yet been verified.
 
+The next-major candidate's declared scripts include local policy, migration,
+CI, history, GCOV, explicit portfolio analysis, grouped JaCoCo and local PR
+review. The actual installable inventory is the new wheel's matching reviewed
+manifest. Source-only tools, including the separate editor and local service
+reader, remain outside that console-script boundary.
+
 With reviewed local copies of build tools already installed, use a new
-output directory and a fresh virtual environment:
+output directory and a fresh virtual environment. The version-specific wheel
+name below is the historical 0.8.0 example; for the next-major candidate use
+the one exact wheel filename actually produced from that reviewed source:
 
 ```sh
 python -m build --no-isolation --outdir preview-dist

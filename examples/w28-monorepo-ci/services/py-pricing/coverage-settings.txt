@@ -1,0 +1,4 @@
+producer=coverage.py
+command=coverage run --branch --include=pricing.py -m unittest discover -s . -p test_*.py
+export=coverage json -o coverage.json
+service=py-pricing

@@ -23,12 +23,12 @@ These installation examples target v0.8.0. Do not use the optional `coverwhy-bas
 
 ### Wrong version printed by `coverwhy --version`
 - **Why:** An older editable install or global copy is earlier on `PATH`.
-- **Fix:** Check `which -a coverwhy` (Unix) or `Get-Command coverwhy -All` (PowerShell), or invoke the specific venv binary (`.venv/bin/coverwhy`).
+- **Fix:** Check `which -a coverwhy` (Unix) or `Get-Command coverwhy -All` (PowerShell), or invoke the specific venv binary (`.venv/bin/coverwhy`, or `.\.venv\Scripts\coverwhy.exe` in PowerShell).
 
 ## Report & Input Errors
 
 ### `No such file or directory: 'coverage.json'`
-- **Why:** `coverage run` writes a SQLite `.coverage` data file, not JSON. CoverWhy reads JSON (`.json`) or Go coverprofiles (`.out`, `.cov`).
+- **Why:** `coverage run` writes a SQLite `.coverage` data file, not JSON. For ordinary coverage comparisons, CoverWhy reads coverage.py JSON, Go coverprofiles, LCOV tracefiles and Cobertura XML, not the raw `.coverage` database.
 - **Fix:** Run `coverage json -o coverage.json` after tests finish (no extra plugin needed). For `pytest-cov`, run `pytest --cov --cov-report=json:coverage.json`.
 - **Do not infer:** Missing output usually means the report-export step never ran, not that coverage is 0%.
 
@@ -37,6 +37,16 @@ These installation examples target v0.8.0. Do not use the optional `coverwhy-bas
 - A header-only Go profile (`mode: set`, e.g. no packages with tests ran or all files excluded by `--exclude`) fails with `no measurable statements`.
 - For Python, `files` was empty or every file had zero `executed_lines` and zero `missing_lines`.
 - **Fix:** Confirm `go test -coverprofile=base.out ./...` or `coverage run -m pytest && coverage json -o base.json` actually executed measurable source files.
+
+### File exists, but a command says the report is missing (or prints help)
+- **Why:** Relative paths are resolved from the current directory. A filename starting with `-` may also be interpreted as an option: for example, a bare `-head coverage.info` can print help and exit `0` rather than analyze a report.
+- **Fix:** Quote paths containing spaces and use an explicit relative path for option-like names. For example, `coverwhy "./-base coverage.info" "./-head coverage.info" --explain` in a POSIX shell, or supply all options before `--` and the report paths after it.
+- With a virtual environment on Windows PowerShell, an example is `.\.venv\Scripts\coverwhy-tests.exe diagnose '.\reports with spaces\results.xml'`.
+
+### JUnit XML is not a coverage report, or diagnosis shows no failures
+- Use `coverwhy-tests diagnose "results.xml"` for one saved JUnit XML report. A successful diagnosis exits `0` even if failures are reported, or the XML contains no tests. It is not a passing-test verdict.
+- A missing or malformed JUnit XML report fails with exit `2`. Check the actual emitted path and regenerate complete JUnit XML; do not invent absent test records.
+- Keep your native test command's status. For an explicit regression gate on two known comparable XML reports, use `coverwhy-tests OLD.xml NEW.xml --comparable --fail-on-regression`. Only assert comparability when the runner, scope and test identities have actually been checked.
 
 ### Report-generation failure (tests failed before writing coverage)
 - **Why:** If `go test` or `pytest` aborts on collection errors or missing dependencies, the profile may be missing or truncated.
@@ -52,7 +62,7 @@ These installation examples target v0.8.0. Do not use the optional `coverwhy-bas
 
 ### Path mismatch (`base-only` + `head-only` for the same file)
 - **Why:** Base and candidate were measured from different checkout directories (e.g. `baseline/` vs `candidate/`), so absolute paths differ. Or Windows vs POSIX separators differ.
-- **Fix:** Set `relative_files = true` under `[run]` in `.coveragerc` (or `[tool.coverage.run]` in `pyproject.toml`) for Python. Pass `--normalize-separators` when comparing reports generated on Windows and Linux.
+- **Fix:** Set `relative_files = true` under `[run]` in `.coveragerc` (or `[tool.coverage.run]` in `pyproject.toml`) for Python. Pass `--normalize-separators` for genuinely equivalent Windows/POSIX separators. It does not make two different absolute checkout roots equivalent; regenerate reports with matching project-relative identities.
 - **Do not infer:** A paired `base-only` and `head-only` entry does not mean the file was deleted and rewritten.
 
 ### Incompatible configuration (e.g. different `--source`, `--omit`, or `branch = true`)
@@ -61,14 +71,15 @@ These installation examples target v0.8.0. Do not use the optional `coverwhy-bas
 
 ### `cannot compare ... with ...` (exit `2`)
 - Go coverprofiles report **statements**; Python `coverage.py` JSON reports **executable lines**. CoverWhy refuses to mix them.
-- Pass `--format go` or `--format coverage-py` only when auto-detection cannot tell, not to force incompatible formats together.
+- Even LCOV and Cobertura reports from the same producer cannot be mixed in one comparison. Export both revisions in the same format and with matching instrumentation.
+- Pass `--format` when auto-detection cannot tell, not to force incompatible formats together.
 
 ### `line N appears in both executed_lines and ...` (exit `2`)
 - `executed_lines` and `missing_lines` can never legitimately overlap (a malformed report).
 - On `coverage.py < 7.13.1` with `branch_coverage: true`, `excluded_lines` can occasionally overlap `executed_lines` — fixed in CoverWhy `0.6.0` (on PyPI). See the [Python compatibility case study](case-studies/python-coverage-compatibility.md).
 
 ### `XML coverage reports are not supported` / `LCOV reports are not supported` (v0.6.4 and earlier)
-- Upgrade to 0.8.0 for LCOV and Cobertura XML. Versions through 0.6.4 accept Go coverprofiles and coverage.py JSON. Other XML formats are not coverage reports.
+- Upgrade to 0.8.0 for LCOV and Cobertura XML. Versions through 0.6.4 accept Go coverprofiles and coverage.py JSON. In v0.8.0, raw JaCoCo and OpenClover XML require their explicit source-aware diff routes; JUnit XML is test-health data, not coverage.
 - Generate JSON from `coverage.py` with `coverage json -o coverage.json`.
 
 ### `separator normalization collision` (exit `2`)
@@ -105,16 +116,25 @@ These installation examples target v0.8.0. Do not use the optional `coverwhy-bas
 CoverWhy has no server, no account, no token, no upload, no PR comment bot, and no historical dashboard. It compares two local reports (or inspects one) and writes text, JSON, escaped static HTML, or a GitHub Actions job summary. If you want cross-PR trends, coverage badges, multi-language support (JS/Java/Rust), or PR comment threads, use Codecov, Coveralls, or `diff-cover`.
 
 ### Does CoverWhy support branch coverage?
-Not yet as a scored metric. Python `coverage.py` JSON reports with `meta.branch_coverage: true` are detected and flagged with an explicit notice while CoverWhy compares **executable lines** only (never silently mixing line and branch percentages).
+Ordinary v0.8.0 comparisons score lines or statements, not a mixed line/branch percentage. Separate changed-branch outcomes are available with a source-aware diff and explicit `--format lcov`, `cobertura`, `jacoco` or `clover` (see [native LCOV/Cobertura evidence](../examples/branch-line-adapters/README.md) and [native Java evidence](../examples/java-line-adapters/README.md)). For example, from compatible saved LCOV reports and the matching candidate source:
+
+```bash
+coverwhy base.info head.info --format lcov --diff pr.patch --source-root . --changed-branches
+```
+
+An optional `--min-changed-branch-coverage 50` requests a separate gate; missing or unverifiable branch evidence is not a pass. This is changed-branch evidence, not a hosted project-wide branch dashboard or branch scoring of ordinary coverage.py JSON.
 
 ### What does "Line/Statement identity is unknown without source/diff data" mean?
 Without `--diff` and `--source-root`, CoverWhy only sees per-file aggregate counts from base and head. A flat `6/7 -> 6/7` report can still hide swapped covered lines (see [`examples/walkthrough/python-swapped-lines/`](../examples/walkthrough/README.md)). CoverWhy refuses to claim the same lines stayed covered unless source-aware diff mapping verifies it.
 
 ### Does Go mode support `--diff`?
-No. Go coverprofiles record statement blocks rather than Python-style executable lines, so `--diff` is Python `coverage.py` JSON only and rejects Go profiles with exit `2`.
+No. Go coverprofiles record statement blocks rather than executable-line identities, so `--diff` rejects Go profiles with exit `2`. In v0.8.0 the source-aware diff routes also support coverage.py JSON, LCOV and Cobertura, plus explicitly selected JaCoCo and OpenClover XML with the required source/path mappings; see the examples above.
 
 ### How do I protect private source code or coverage reports?
-- The CLI runs strictly offline with zero telemetry or network calls.
+- Saved-report diagnostics run locally without uploading reports or sending
+  telemetry. The separately invoked `coverwhy-baseline fetch-artifact` command
+  downloads selected GitHub Actions evidence over the network and may use a
+  read-only token.
 - The browser UI runs locally under CSP `default-src 'none'` — files never leave your browser tab.
 - When reporting a bug or trial feedback, minimize or anonymize file paths and code; never paste confidential source code or tokens.
 

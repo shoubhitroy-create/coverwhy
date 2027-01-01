@@ -1,5 +1,6 @@
 Found 1 usable report(s).
 - coverage.out (go, statements)
+Single-report inspection: coverwhy -- examples/workspace-kits/go/head/coverage.out
 Run history unknown. Save these reports separately before the next change. Then run python -m coverwhy_workspace pair BASE HEAD.
 Structural matches only. Verify revisions, test selection, roots, runner settings and complete shards before comparing.
 exact: coverage.out -> coverage.out (same relative path, format, unit and mode)

@@ -1,0 +1,7 @@
+plugins {
+    id 'java'
+    id 'jacoco'
+}
+
+group = 'com.example.bulk'
+version = '0.1.0'

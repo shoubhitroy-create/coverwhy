@@ -1,0 +1,26 @@
+# Every setting here has an equal or stricter CoverWhy equivalent.
+codecov: {}
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: 80%
+      core:
+        target: auto
+        threshold: 1%
+        removed_code_behavior: off
+        paths:
+          - "src/**"
+    patch:
+      default:
+        target: 100%
+parsers:
+  lcov:
+    partials_as_hits: true
+ignore:
+  - "gen"          # a folder at the root
+  - "**/*.pb.py"
+fixes:
+  - "/build/agent/::"

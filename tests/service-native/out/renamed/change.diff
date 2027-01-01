@@ -1,0 +1,47 @@
+diff --git a/py/shop/pricing.py b/py/shop/price.py
+similarity index 96%
+rename from py/shop/pricing.py
+rename to py/shop/price.py
+index a091630..4a9029e 100644
+--- a/py/shop/pricing.py
++++ b/py/shop/price.py
+@@ -19,7 +19,7 @@ def shipping(weight, express=False):
+ 
+ 
+ def refund(amount, days):
+-    if days > 30:
++    if days > 60:
+         late = True
+         amount = 0
+         return amount if late else None
+diff --git a/py/tests/test_a.py b/py/tests/test_a.py
+index 7ab6173..ef38a14 100644
+--- a/py/tests/test_a.py
++++ b/py/tests/test_a.py
+@@ -1,6 +1,6 @@
+ import pytest
+ 
+-from shop.pricing import tax
++from shop.price import tax
+ 
+ 
+ def test_tax_standard():
+diff --git a/py/tests/test_b.py b/py/tests/test_b.py
+index ffa8660..3426a6e 100644
+--- a/py/tests/test_b.py
++++ b/py/tests/test_b.py
+@@ -1,4 +1,4 @@
+-from shop.pricing import refund, shipping
++from shop.price import refund, shipping
+ 
+ 
+ def test_shipping_light():
+@@ -6,7 +6,7 @@ def test_shipping_light():
+ 
+ 
+ def test_refund_late():
+-    assert refund(10, 31) == 0
++    assert refund(10, 61) == 0
+ 
+ 
+ def test_refund_in_time():

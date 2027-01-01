@@ -1,0 +1,38 @@
+# Reusable Bitbucket Pipelines snippet for CoverWhy (NOT a published Bitbucket Pipe).
+# Pinned wheel: coverwhy==0.8.0 (sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b).
+# Zero cloud upload tokens or repository access tokens are required.
+image: python:3.12-slim
+
+definitions:
+  steps:
+    - step: &test-and-coverwhy
+        name: Test and CoverWhy diagnostics
+        script:
+          - |
+            set +e
+            # Replace with your native test command generating coverage and optional JUnit XML.
+            echo "Replace this placeholder with your native test command."
+            test_rc=$?
+            printf '%s\n' "$test_rc" > .coverwhy-native-exit
+            exit "$test_rc"
+        after-script:
+          - |
+            CW_PROVIDER="bitbucket-pipelines" \
+            CW_REPORT_KIND="both" \
+            CW_BASE_REPORT="baseline/coverage.json" \
+            CW_HEAD_REPORT="reports/head.json" \
+            CW_JUNIT_BASE="baseline/junit.xml" \
+            CW_JUNIT_HEAD="reports/head.junit.xml" \
+            CW_FORMAT="coverage-py" \
+            CW_MODE="advisory" \
+            CW_OUT_DIR="coverwhy-artifacts" \
+            CW_BASELINE_REF="${BITBUCKET_PR_DESTINATION_BRANCH:-}" \
+            NATIVE_EXIT_CODE="${BITBUCKET_EXIT_CODE:-0}" \
+            bash integrations/bitbucket/scripts/run-coverwhy.sh
+        artifacts:
+          - coverwhy-artifacts/**
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *test-and-coverwhy

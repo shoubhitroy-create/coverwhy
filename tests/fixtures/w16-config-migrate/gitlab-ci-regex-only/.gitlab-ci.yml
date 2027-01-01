@@ -1,0 +1,9 @@
+stages: [test]
+
+test_coverage:
+  stage: test
+  script:
+    - pytest --cov
+  coverage: '/TOTAL.*?\s(\d+%)$/'
+  only:
+    - merge_requests

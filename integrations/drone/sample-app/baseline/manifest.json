@@ -1,0 +1,13 @@
+{
+  "schema": "coverwhy-ci-manifest-v1",
+  "provider": "local",
+  "branch": "main",
+  "expected_reports": [
+    {"name": "coverage.out", "kind": "coverage", "format": "go", "required": true},
+    {"name": "junit.xml", "kind": "junit", "required": true}
+  ],
+  "reports": [
+    {"name": "coverage.out", "path": "coverage.out", "kind": "coverage", "format": "go"},
+    {"name": "junit.xml", "path": "junit.xml", "kind": "junit"}
+  ]
+}

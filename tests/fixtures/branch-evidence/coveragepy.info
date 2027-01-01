@@ -1,0 +1,115 @@
+SF:calc.py
+DA:1,1
+DA:2,1
+DA:3,0
+DA:4,1
+DA:7,1
+DA:8,1
+DA:9,1
+DA:11,1
+DA:12,1
+DA:15,1
+DA:16,1
+DA:17,1
+DA:18,0
+DA:21,1
+DA:22,1
+DA:23,1
+DA:24,1
+DA:25,1
+DA:28,1
+DA:29,0
+DA:30,0
+DA:31,0
+LF:22
+LH:17
+FN:2,4,classify
+FNDA:1,classify
+FN:8,12,both
+FNDA:1,both
+FN:16,18,compound
+FNDA:1,compound
+FN:22,25,total
+FNDA:1,total
+FN:29,31,never
+FNDA:0,never
+FNF:5
+FNH:4
+BRDA:2,0,jump to line 3,0
+BRDA:2,0,jump to line 4,1
+BRDA:8,0,jump to line 9,1
+BRDA:8,0,jump to line 11,1
+BRDA:16,0,jump to line 17,1
+BRDA:16,0,jump to line 18,0
+BRDA:23,0,jump to line 24,1
+BRDA:23,0,jump to line 25,1
+BRDA:29,0,jump to line 30,-
+BRDA:29,0,jump to line 31,-
+BRF:10
+BRH:6
+end_of_record
+SF:excl.py
+DA:1,1
+DA:2,1
+DA:3,1
+DA:8,1
+DA:9,1
+DA:10,1
+DA:11,1
+DA:14,1
+DA:15,1
+DA:16,1
+DA:18,1
+DA:19,1
+DA:20,1
+DA:21,1
+DA:22,1
+DA:23,1
+DA:24,1
+DA:25,1
+DA:26,0
+DA:27,0
+LF:20
+LH:18
+FN:2,5,f
+FNDA:1,f
+FN:9,11,g
+FNDA:1,g
+FN:15,27,h
+FNDA:1,h
+FNF:3
+FNH:3
+BRDA:9,0,jump to line 10,1
+BRDA:18,0,jump to line 19,1
+BRDA:18,0,jump to line 20,0
+BRDA:21,0,jump to line 22,1
+BRDA:21,0,jump to line 23,0
+BRDA:24,0,jump to line 25,1
+BRDA:24,0,jump to line 26,0
+BRF:8
+BRH:5
+end_of_record
+SF:nb.py
+DA:1,1
+DA:2,0
+DA:3,0
+DA:4,0
+LF:4
+LH:1
+FN:2,4,f
+FNDA:0,f
+FNF:1
+FNH:0
+BRF:2
+BRH:2
+end_of_record
+SF:plain.py
+DA:1,1
+DA:2,1
+LF:2
+LH:2
+FN:2,2,one
+FNDA:1,one
+FNF:1
+FNH:1
+end_of_record

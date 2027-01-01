@@ -1,0 +1,7 @@
+mode: count
+example.invalid/replay/a.go:2.20,3.10 1 1
+example.invalid/replay/a.go:3.10,3.22 1 1
+example.invalid/replay/a.go:4.5,4.13 1 0
+example.invalid/replay/b.go:2.20,3.10 1 0
+example.invalid/replay/b.go:3.10,3.22 1 0
+example.invalid/replay/b.go:4.5,4.13 1 0

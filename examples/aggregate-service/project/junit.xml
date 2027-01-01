@@ -1,0 +1,5 @@
+<testsuite name="calc" tests="3" failures="0" errors="0" skipped="1">
+  <testcase classname="calc.Add" name="adds"/>
+  <testcase classname="calc.Sub" name="subtracts"/>
+  <testcase classname="calc.Sub" name="big"><skipped/></testcase>
+</testsuite>

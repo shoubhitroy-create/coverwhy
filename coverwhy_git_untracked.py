@@ -78,7 +78,17 @@ def _quote(path: str) -> str:
                          for b in path.encode("utf-8")) + '"'
 
 
-def _entry(path: str, data: bytes, attributes: tuple[str,...]) -> tuple[str,int,bool]:
+def _empty_blob_id(git: _Git) -> str:
+    # The Git process has an empty stdin and does not write an object or run
+    # a path-based filter. Ask the selected repository for its native hash
+    # format (SHA-1 or SHA-256) and verify the full empty-blob identity.
+    _, raw = git.run("hash-object", "--stdin", limit=128, reject_stderr=True)
+    blob_id = raw.decode("ascii").rstrip("\r\n")
+    _need(blob_id in (hashlib.sha1(b"blob 0\0").hexdigest(), hashlib.sha256(b"blob 0\0").hexdigest()))
+    return blob_id
+
+
+def _entry(path: str, data: bytes, attributes: tuple[str,...], empty_blob: Optional[str]) -> tuple[str,int,bool]:
     a,b=_quote("a/"+path),_quote("b/"+path)
     header=f"diff --git {a} {b}\nnew file mode 100644\n"
     # This is a synthetic source content patch, not a staging-mode simulation.
@@ -95,7 +105,13 @@ def _entry(path: str, data: bytes, attributes: tuple[str,...]) -> tuple[str,int,
     if force_opaque:
         return header+f"Binary files /dev/null and {b} differ\n",0,True
     if not text:
-        return header,0,False
+        if data:
+            # UTF-8 BOM-only bytes have no normalized text, but are not an
+            # empty Git blob. Do not advertise absent executable content.
+            return header+f"Binary files /dev/null and {b} differ\n",0,True
+        if empty_blob is None:
+            raise GitDiffError(ERROR)
+        return header+f"index {'0' * len(empty_blob)}..{empty_blob}\n",0,False
     # Keep exact LF hunk coordinates and explicit terminal newline state.
     lines=text.split("\n")
     ended=lines[-1]==""
@@ -142,12 +158,15 @@ def acquire_git_diff_with_untracked(repo_root: Path, *, mode: str,
             entries=[]
             identities=[]
             total_bytes=total_lines=opaque=0
+            empty_blob: Optional[str] = None
             for path in paths:
                 attrs=_attributes(git,path)
                 data=read_selected_bytes(root.joinpath(*path.split("/")),MAX_UNTRACKED_FILE_BYTES)
                 total_bytes+=len(data)
                 _need(total_bytes<=MAX_UNTRACKED_BYTES)
-                patch,count,is_opaque=_entry(path,data,attrs)
+                if not data and empty_blob is None:
+                    empty_blob = _empty_blob_id(git)
+                patch,count,is_opaque=_entry(path,data,attrs,empty_blob)
                 total_lines+=count
                 opaque+=int(is_opaque)
                 _need(total_lines<=MAX_UNTRACKED_LINES)

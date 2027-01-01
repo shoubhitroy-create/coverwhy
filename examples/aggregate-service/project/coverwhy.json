@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "flags": {
+    "unit": {"format": "lcov", "reports": ["unit.info"], "project": {"min": "75"}},
+    "integration": {"format": "lcov", "reports": ["integration.info"], "carryforward": true}
+  }
+}

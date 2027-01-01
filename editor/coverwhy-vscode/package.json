@@ -1,7 +1,7 @@
 {
   "name": "coverwhy-local-diagnostics-preview",
   "displayName": "CoverWhy Local Diagnostics (Preview)",
-  "description": "Review explicitly saved software reports locally in the editor, without installing or running project tools.",
+  "description": "Review explicitly saved coverage and JUnit reports locally in VS Code using an installed CoverWhy CLI or trusted source checkout, without uploads or running project commands.",
   "version": "0.0.1",
   "publisher": "coverwhy-local-preview",
   "private": true,
@@ -20,16 +20,18 @@
   "main": "./src/extension.js",
   "activationEvents": [
     "onCommand:coverwhyPreview.start",
+    "onCommand:coverwhyPreview.discoverReports",
     "onCommand:coverwhyPreview.importReport",
     "onCommand:coverwhyPreview.configureBackend",
     "onCommand:coverwhyPreview.copySummary",
+    "onCommand:coverwhyPreview.copyMarkdownSummary",
     "onCommand:coverwhyPreview.openLocation",
     "onCommand:coverwhyPreview.clear"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "The preview can launch an explicitly configured local interpreter; Restricted Mode is not supported."
+      "description": "The preview can launch an explicitly configured local CoverWhy CLI or Python interpreter; Restricted Mode is not supported."
     },
     "virtualWorkspaces": {
       "supported": false,
@@ -43,6 +45,10 @@
         "title": "CoverWhy: Review Saved Reports"
       },
       {
+        "command": "coverwhyPreview.discoverReports",
+        "title": "CoverWhy: Discover Saved Reports in Workspace"
+      },
+      {
         "command": "coverwhyPreview.importReport",
         "title": "CoverWhy: Review Existing Diagnostic JSON"
       },
@@ -53,6 +59,10 @@
       {
         "command": "coverwhyPreview.copySummary",
         "title": "CoverWhy: Preview and Copy Summary"
+      },
+      {
+        "command": "coverwhyPreview.copyMarkdownSummary",
+        "title": "CoverWhy: Preview and Copy Markdown Summary"
       },
       {
         "command": "coverwhyPreview.openLocation",
@@ -72,6 +82,16 @@
           "scope": "machine",
           "additionalProperties": false,
           "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "cli",
+                "source"
+              ]
+            },
+            "cliPath": {
+              "type": "string"
+            },
             "pythonPath": {
               "type": "string"
             },
@@ -79,13 +99,15 @@
               "type": "string"
             }
           },
-          "description": "Explicit trusted local interpreter and source checkout. Set with the backend command; workspace settings are ignored."
+          "description": "Explicit trusted local CoverWhy CLI executable (mode='cli') or Python interpreter and source checkout (mode='source'). Set with the backend command; workspace settings are ignored."
         }
       }
     }
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "install-local": "node scripts/install-local.js",
+    "uninstall-local": "node scripts/install-local.js --uninstall"
   },
   "repository": {
     "type": "git",

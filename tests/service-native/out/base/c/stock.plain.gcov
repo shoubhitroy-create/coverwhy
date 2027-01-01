@@ -1,0 +1,20 @@
+        -:    0:Source:c/src/stock.c
+        -:    0:Graph:/work/cbuild-base/CMakeFiles/test_stock.dir/src/stock.c.gcno
+        -:    0:Data:/work/cbuild-base/CMakeFiles/test_stock.dir/src/stock.c.gcda
+        -:    0:Runs:2
+        -:    1:#include "stock.h"
+        -:    2:
+        2:    3:int reserve(int have, int want)
+        -:    4:{
+        2:    5:    if (want <= 0 || want > have)
+        1:    6:        return -1;
+        1:    7:    return have - want;
+        -:    8:}
+        -:    9:
+    #####:   10:int restock(int have, int batch)
+        -:   11:{
+    #####:   12:    int next = have + batch;
+    #####:   13:    if (next > 100)
+    #####:   14:        next = 100;
+    #####:   15:    return next;
+        -:   16:}

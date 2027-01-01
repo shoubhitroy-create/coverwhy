@@ -1,0 +1,57 @@
+# Pinned wheel: coverwhy==0.8.0 (sha256:e9fa8fd8c50bc62f0ee829223977741e0d1ae0476a1bc7d386c21da51388c40b).
+# NOT published to the Buildkite Plugin Directory.
+name: CoverWhy
+description: Offline coverage and JUnit diff diagnostics pinned to coverwhy 0.8.0 wheel SHA-256 without cloud upload tokens.
+author: Shoubhit Roy
+requirements:
+  - python3
+configuration:
+  additionalProperties: false
+  properties:
+    report_kind:
+      type: string
+      enum:
+        - coverage
+        - junit
+        - both
+      default: coverage
+    base_report:
+      type: string
+    head_report:
+      type: string
+    junit_base:
+      type: string
+    junit_head:
+      type: string
+    format:
+      type: string
+      enum:
+        - auto
+        - go
+        - coverage-py
+        - lcov
+        - cobertura
+        - jacoco
+        - clover
+      default: auto
+    mode:
+      type: string
+      enum:
+        - advisory
+        - strict
+      default: advisory
+    strict_scope:
+      type: boolean
+      default: false
+    min_coverage:
+      type: string
+    max_drop_pp:
+      type: string
+    fail_on_test_regression:
+      type: boolean
+      default: false
+    out_dir:
+      type: string
+      default: coverwhy-artifacts
+    baseline_ref:
+      type: string

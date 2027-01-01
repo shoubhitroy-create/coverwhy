@@ -131,6 +131,64 @@ class GateOnUnmatchedSkip(unittest.TestCase):
                          (1, ["test newly skipped", self.REASON]))
 
 
+class GateOnRelocatedName(unittest.TestCase):
+    def check(self, old, new, expected, *, gate, matched=1):
+        report = compare(xml(case("keep", classname="stable") + old),
+                         xml(case("keep", classname="stable") + new), comparable=True)
+        self.assertEqual(report["scope"]["matched_identities"], matched)
+        self.assertEqual(report["change_counts"]["regression"], 0)
+        self.assertEqual(report["change_counts"]["newly_skipped"], 0)
+        self.assertEqual(testhealth.gate_result(report, **{gate: True})[0], expected)
+        other = "fail_on_regression" if gate == "fail_on_skip" else "fail_on_skip"
+        self.assertEqual(testhealth.gate_result(report, **{other: True})[0], 0)
+        self.assertEqual(testhealth.gate_result(report)[0], 0)
+        return report
+
+    def test_relocated_pytest_function_with_adverse_state(self):
+        for child, gate, field in ((FAIL, "fail_on_regression", "unmatched_failure_names"),
+                                   ("<error/>", "fail_on_regression", "unmatched_failure_names"),
+                                   ("<skipped/>", "fail_on_skip", "unmatched_skip_names")):
+            with self.subTest(child):
+                report = self.check(case("test_validate_invoice", classname="test_invoice_old"),
+                                    case("test_validate_invoice", child, "test_invoice_relocated"),
+                                    2, gate=gate)
+                self.assertEqual(report["presence"][field], 1)
+                self.assertEqual(report["change_counts"]["baseline_only"], 1)
+                self.assertEqual(report["change_counts"]["candidate_only"], 1)
+
+    def test_existing_and_unrelated_candidate_names_stay_allowed(self):
+        for child, gate in ((FAIL, "fail_on_regression"), ("<skipped/>", "fail_on_skip")):
+            with self.subTest(child):
+                # A retained same-name adverse case was already adverse in both reports.
+                old = case("test_common", classname="removed") + case("test_common", child, "retained")
+                new = case("test_common", child, "retained")
+                self.check(old, new, 0, gate=gate, matched=2)
+                # An adverse candidate-only name is genuinely new in the reports;
+                # the removed passing test has a different name.
+                self.check(case("test_removed", classname="old"), case("test_common", child, "new"),
+                           0, gate=gate)
+                # A new adverse same-name test without a missing passing identity.
+                self.check(case("test_common", classname="same"), case("test_common", classname="same") +
+                           case("test_common", child, "new"), 0, gate=gate, matched=2)
+                # Same name disappeared, but it was already adverse.
+                self.check(case("test_common", child, "old"), case("test_common", child, "new"),
+                           0, gate=gate)
+                # A relocated passing test need not block the selected gate.
+                self.check(case("test_common", classname="old"), case("test_common", classname="new"),
+                           0, gate=gate)
+
+    def test_multiple_possible_destinations_are_not_paired(self):
+        for child, gate, field in ((FAIL, "fail_on_regression", "unmatched_failure_names"),
+                                   ("<skipped/>", "fail_on_skip", "unmatched_skip_names")):
+            with self.subTest(child):
+                report = self.check(case("test_common", classname="old"),
+                                    case("test_common", child, "new1") + case("test_common", child, "new2"),
+                                    2, gate=gate)
+                self.assertEqual(report["presence"][field], 1)
+                self.assertEqual(report["change_counts"]["baseline_only"], 1)
+                self.assertEqual(report["change_counts"]["candidate_only"], 2)
+
+
 class RenameBesideRemoval(unittest.TestCase):
     def test_stays_inconclusive(self):
         # Nothing got worse, but the reports cannot show that: "old" may be "new", or "gone" may be.

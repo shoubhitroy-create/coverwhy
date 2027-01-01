@@ -1,5 +1,6 @@
 Found 1 usable report(s).
 - TestResults/coverage.cobertura.xml (cobertura, lines)
+Single-report inspection: coverwhy -- examples/workspace-kits/dotnet/head/TestResults/coverage.cobertura.xml
 Run history unknown. Save these reports separately before the next change. Then run python -m coverwhy_workspace pair BASE HEAD.
 Structural matches only. Verify revisions, test selection, roots, runner settings and complete shards before comparing.
 exact: TestResults/coverage.cobertura.xml -> TestResults/coverage.cobertura.xml (same relative path, format, unit and mode)

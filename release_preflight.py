@@ -23,7 +23,21 @@ SCRIPTS = {"coverwhy": "coverwhy:main", "coverwhy-baseline": "baseline:main",
            "coverwhy-tests": "testhealth:main", "coverwhy-platform": "coverwhy_platform:main",
            "coverwhy-merge-lines": "coverwhy_multi_report:main",
            "coverwhy-diff": "coverwhy_candidate_diff:main",
-           "coverwhy-quality-union": "coverwhy_quality_union_cli:main"}
+           "coverwhy-quality-union": "coverwhy_quality_union_cli:main",
+           "coverwhy-history": "coverwhy_history:main",
+           "coverwhy-gcov": "coverwhy_gcov:main",
+           "coverwhy-check": "coverwhy_policy:main",
+           "coverwhy-ci": "coverwhy_ci:main",
+           "coverwhy-migrate": "coverwhy_codecov_migrate:main",
+           "coverwhy-portfolio-coverage": "coverwhy_portfolio_analytics:main",
+           "coverwhy-portfolio-trend": "coverwhy_portfolio_trend:main",
+           "coverwhy-portfolio-tests": "coverwhy_test_portfolio:main",
+           "coverwhy-portfolio-timing": "coverwhy_test_portfolio_timing:main",
+           "coverwhy-portfolio": "coverwhy_portfolio_review:main",
+           "coverwhy-portfolio-prepare": "coverwhy_portfolio_prepare:main",
+           "coverwhy-jacoco-groups": "coverwhy_jacoco_group_aliases:main",
+           "coverwhy-pr-check-preview": "coverwhy_pr_check_preview:main",
+           "coverwhy-pr-local-summary": "coverwhy_pr_local_summary:main"}
 # Exact planned matrix, not proof of general operating-system compatibility.
 CELLS = {
     **{f"linux-py{minor}": ("Linux", "x86_64", f"3.{minor}") for minor in range(9, 15)},
@@ -348,6 +362,290 @@ def _only(directory: Path, pattern: str) -> Path:
     return matches[0]
 
 
+def _installed_portfolio_smoke(invoke, neutral: Path) -> None:
+    """Ordinary offline smoke for all three packaged portfolio preview commands."""
+    for name in ("coverwhy-portfolio-coverage", "coverwhy-portfolio-tests", "coverwhy-portfolio"):
+        invoke(name, "--help")
+    with tempfile.TemporaryDirectory(prefix="portfolio-smoke-", dir=neutral) as folder:
+        work = Path(folder)
+        db = str(work / "history.sqlite")
+        invoke("coverwhy-history", "init", "--db", db)
+        members = []
+        projects = []
+        for project in ("alpha", "beta"):
+            scope = ("--db", db, "--project", project, "--branch", "main", "--scope", "unit")
+            reports = []
+            for side, commit, when, covered, tests in (
+                    ("before", "a" * 40, "2026-01-01T00:00:00Z", 1,
+                     '<testsuite name="unit" tests="2" skipped="1" failures="0"><testcase classname="C" name="a"/><testcase classname="C" name="b"><skipped/></testcase></testsuite>'),
+                    ("after", "b" * 40, "2026-01-02T00:00:00Z", 2,
+                     '<testsuite name="unit" tests="2" skipped="0" failures="0"><testcase classname="C" name="a"/><testcase classname="C" name="b"/></testsuite>')):
+                report = work / f"{project}-{side}.info"
+                report.write_text(f"SF:x.py\nDA:1,1\nDA:2,{covered-1}\nLF:2\nLH:{covered}\nend_of_record\n",
+                                  encoding="utf-8")
+                junit = work / f"{project}-{side}.xml"
+                junit.write_text(tests, encoding="utf-8")
+                reports.append(str(junit))
+                invoke("coverwhy-history", "record", *scope, "--run-id", side, "--commit", commit,
+                       "--observed-at", when, "--ci-state", "passed", "--complete",
+                       "--coverage", str(report), "--tests", str(junit))
+            endpoint = work / f"{project}.json"
+            endpoint.write_text(invoke("coverwhy-history", "compare", *scope, "--base-run-id", "before",
+                                       "--head-run-id", "after"), encoding="utf-8")
+            members.extend(("--member", project, "main", "unit", "-", "lines", "before", "after", str(endpoint)))
+            projects.append({"project": project, "reports": reports})
+        manifest = work / "tests.json"
+        manifest.write_text(json.dumps({"projects": projects}), encoding="utf-8")
+        coverage = json.loads(invoke("coverwhy-portfolio-coverage", *members))
+        junit = json.loads(invoke("coverwhy-portfolio-tests", str(manifest), "--same-scope-per-project", "--json"))
+        combined = json.loads(invoke("coverwhy-portfolio", *members, "--test-manifest", str(manifest),
+                                     "--same-scope-per-project"))
+        cohort = coverage["coverage_cohorts"][0]
+        if (cohort["status"] != "observed_delta"
+                or (cohort["base"]["covered"], cohort["base"]["measured"],
+                    cohort["head"]["covered"], cohort["head"]["measured"]) != (2, 4, 4, 4)
+                or cohort["delta"]["percentage_points_display"] != "50.000000"
+                or junit["totals"]["recorded_known_pass_or_adverse"] != {"adverse": 0, "known": 6}
+                or combined["status"] != "observations"
+                or combined["coverage_endpoint_report"] != coverage
+                or combined["junit_window_report"] != junit
+                or combined["cohort"]["endpoint_alignment"] != "not_established"):
+            raise PreflightError("installed portfolio previews did not preserve independent reports")
+        markdown = invoke("coverwhy-portfolio", *members, "--test-manifest", str(manifest),
+                          "--same-scope-per-project", "--markdown")
+        if not markdown.startswith("# Local portfolio review"):
+            raise PreflightError("installed portfolio preview could not render the Markdown review")
+        invoke("coverwhy-portfolio-prepare", "--help")
+        prepared = work / "prepared"
+        windows = []
+        for project in projects:
+            windows.extend(("--junit", project["project"], *project["reports"]))
+        summary = json.loads(invoke("coverwhy-portfolio-prepare", "--output", str(prepared),
+                                    *members, *windows, "--same-scope-per-project"))
+        args = json.loads((prepared / "review-arguments.json").read_text(encoding="utf-8"))
+        prepared_review = json.loads(invoke("coverwhy-portfolio", *args))
+        if (summary["endpoint_alignment"] != "not_established"
+                or summary["status"] != "observations" or prepared_review != combined):
+            raise PreflightError("installed portfolio preparation did not preserve explicit review selections")
+        prepared_gap = work / "prepared-gap"
+        gap_windows = ("--junit", projects[0]["project"], *projects[0]["reports"],
+                       "--junit", projects[1]["project"], projects[1]["reports"][0], "-",
+                       projects[1]["reports"][1])
+        gap_summary = json.loads(invoke("coverwhy-portfolio-prepare", "--output", str(prepared_gap),
+                                        *members, *gap_windows, "--same-scope-per-project", expected=2))
+        gap_args = json.loads((prepared_gap / "review-arguments.json").read_text(encoding="utf-8"))
+        gap_report = json.loads(invoke("coverwhy-portfolio", *gap_args, expected=2))
+        if (gap_summary["status"] != "evidence_incomplete"
+                or gap_report["coverage_endpoint_report"] != coverage
+                or gap_report["status"] != "evidence_incomplete"):
+            raise PreflightError("installed portfolio preparation inferred or lost missing evidence")
+        projects[1]["reports"].insert(1, None)
+        manifest.write_text(json.dumps({"projects": projects}), encoding="utf-8")
+        incomplete = json.loads(invoke("coverwhy-portfolio", *members, "--test-manifest", str(manifest),
+                                       "--same-scope-per-project", expected=2))
+        if (incomplete["status"] != "evidence_incomplete"
+                or incomplete["coverage_endpoint_report"] != coverage):
+            raise PreflightError("installed combined portfolio did not preserve independent missing evidence")
+        missing_markdown = invoke("coverwhy-portfolio", *members, "--test-manifest", str(manifest),
+                                  "--same-scope-per-project", "--markdown", expected=2)
+        if not missing_markdown.startswith("# Local portfolio review"):
+            raise PreflightError("installed incomplete portfolio preview could not render its advisory Markdown")
+
+
+def _installed_portfolio_trend_smoke(invoke, neutral: Path) -> None:
+    """Hand-counted local weighted checkpoints with one explicit missing member."""
+    invoke("coverwhy-portfolio-trend", "--help")
+    with tempfile.TemporaryDirectory(prefix="portfolio-trend-smoke-", dir=neutral) as folder:
+        work = Path(folder)
+        db = str(work / "history.sqlite")
+        invoke("coverwhy-history", "init", "--db", db)
+        members = []
+        for project, measured, checkpoints in (
+                ("alpha", 2, ((1, 1), (2, 2), (3, 2), (4, 2))),
+                ("beta", 8, ((1, 2), (3, 4), (4, 5)))):
+            scope = ("--db", db, "--project", project, "--branch", "main", "--scope", "unit")
+            for day, covered in checkpoints:
+                report = work / f"{project}-{day}.info"
+                report.write_text("SF:x.py\n" + "".join(f"DA:{line},{int(line <= covered)}\n"
+                                   for line in range(1, measured + 1)) +
+                                  f"LF:{measured}\nLH:{covered}\nend_of_record\n", encoding="utf-8")
+                junit = work / f"{project}-{day}.xml"
+                junit.write_text('<testsuite name="unit" tests="1" failures="0">'
+                                 '<testcase classname="C" name="a"/></testsuite>', encoding="utf-8")
+                invoke("coverwhy-history", "record", *scope, "--run-id", f"r{day}",
+                       "--commit", f"{day:040x}", "--observed-at", f"2026-01-{day:02}T00:00:00Z",
+                       "--ci-state", "passed", "--complete", "--coverage", str(report), "--tests", str(junit))
+            export = work / f"{project}.json"
+            export.write_text(invoke("coverwhy-history", "trend", *scope), encoding="utf-8")
+            members.append({"project": project, "branch": "main", "scope": "unit", "flag": None,
+                            "unit": "lines", "format": "lcov", "history": export.name})
+        manifest = work / "checkpoints.json"
+        manifest.write_text(json.dumps({"members": members, "checkpoints": [
+            {"label": f"c{day}", "runs": {"alpha": f"r{day}", "beta": None if day == 2 else f"r{day}"}}
+            for day in range(1, 5)]}), encoding="utf-8")
+        result = json.loads(invoke("coverwhy-portfolio-trend", str(manifest)))
+        first, gap, after, last = result["checkpoints"]
+        lines = [row["coverage_cohorts"][0] for row in (first, gap, after, last)]
+        if (result["schema"] != "coverwhy-portfolio-checkpoints-v1"
+                or result["status"] != "evidence_incomplete"
+                or lines[0]["totals"] != {"covered": 3, "measured": 10, "percentage_display": "30.000000"}
+                or lines[1]["status"] != "incomplete_cohort" or lines[1]["totals"] is not None
+                or lines[1]["unavailable_members"] != [{"project": "beta", "status": "not_selected"}]
+                or lines[2]["totals"] != {"covered": 6, "measured": 10, "percentage_display": "60.000000"}
+                or lines[2]["delta_from_previous"] != {"status": "adjacent_checkpoint_incomplete"}
+                or lines[3]["delta_from_previous"]["percentage_points_display"] != "10.000000"
+                or first["test_cohort"]["totals"]["records"] != 2
+                or gap["test_cohort"]["totals"] is not None
+                or after["test_cohort"]["delta_from_previous"] != {"status": "adjacent_checkpoint_incomplete"}):
+            raise PreflightError("installed portfolio trend did not preserve weighted fixed-cohort counts and gaps")
+
+
+def _installed_portfolio_timing_smoke(invoke, neutral: Path) -> None:
+    """Ordinary offline timing window preview with opposite project shifts."""
+    invoke("coverwhy-portfolio-timing", "--help")
+    with tempfile.TemporaryDirectory(prefix="portfolio-timing-smoke-", dir=neutral) as folder:
+        work = Path(folder)
+        projects = []
+        for project, before, after in (("alpha", ("0.2", "0.21", "0.22"), ("0.6", "0.65", "0.7")),
+                                       ("beta", ("0.6", "0.65", "0.7"), ("0.2", "0.21", "0.22"))):
+            windows = {}
+            for side, values in (("before", before), ("after", after)):
+                reports = []
+                for i, duration in enumerate(values):
+                    path = work / f"{project}-{side}-{i}.xml"
+                    path.write_text(f'<testsuite name="unit" tests="1" id="{side}-{i}">'
+                                    f'<testcase classname="C" name="same" time="{duration}"/></testsuite>',
+                                    encoding="utf-8")
+                    reports.append(str(path))
+                windows[f"{side}_reports"] = reports
+            projects.append({"project": project, **windows})
+        manifest = work / "timing.json"
+        manifest.write_text(json.dumps({"projects": projects}), encoding="utf-8")
+        args = (str(manifest), "--same-scope-per-project", "--disjoint-windows")
+        report = json.loads(invoke("coverwhy-portfolio-timing", *args))
+        dispositions = report["totals"]["project_scoped_timing_disposition_counts"]
+        expected = [("slower_candidate", "0.44"), ("faster_candidate", "-0.44")]
+        if (report["status"] != "observations" or dispositions["slower_candidate"] != 1
+                or dispositions["faster_candidate"] != 1
+                or report["totals"]["project_scoped_identity_counts"]["eligible_matched_timing_identities"] != 2
+                or [(p["matched_tests"][0]["timing"]["status"],
+                     p["matched_tests"][0]["timing"]["p50_delta_seconds"]) for p in report["projects"]] != expected):
+            raise PreflightError("installed timing portfolio did not preserve independent project windows")
+        projects[0]["after_reports"].append(None)
+        manifest.write_text(json.dumps({"projects": projects}), encoding="utf-8")
+        incomplete = json.loads(invoke("coverwhy-portfolio-timing", *args, expected=2))
+        if (incomplete["status"] != "evidence_incomplete"
+                or incomplete["projects"][0]["status"] != "window_comparison_blocked"
+                or incomplete["projects"][1] != report["projects"][1]):
+            raise PreflightError("installed timing portfolio did not preserve independent evidence gaps")
+
+
+def _installed_jacoco_groups_smoke(invoke, root: Path) -> None:
+    """Ordinary installed preview replay of the controlled native report."""
+    fixture = root / "tests" / "fixtures" / "jacoco-display-aliases"
+    report = fixture / "native-display-groups.xml"
+    digest = hashlib.sha256(report.read_bytes()).hexdigest()
+    invoke("coverwhy-jacoco-groups", "--help")
+    args = (str(report), str(fixture / "mapping.json"))
+    basic = json.loads(invoke("coverwhy-jacoco-groups", *args))
+    detailed = json.loads(invoke("coverwhy-jacoco-groups", *args, "--execution-metrics"))
+    expected = {"lines": {"covered": 8, "measured": 12, "status": "observed"},
+                "branches": {"covered": 2, "measured": 4, "status": "observed"}}
+    if (basic["totals"] != expected
+            or detailed["totals"] != {**expected,
+                "instructions": {"covered": 24, "measured": 34, "status": "observed"},
+                "methods": {"covered": 4, "measured": 6, "status": "observed"}}
+            or detailed["report_sha256"] != digest
+            or hashlib.sha256(report.read_bytes()).hexdigest() != digest
+            or detailed["advisory_only"] is not True
+            or detailed["policy_evaluated"] is not False
+            or [f["group_alias"] for f in detailed["files"]] !=
+               [["billing", "classes"], ["shared", "classes"]]
+            or any("methods" in f for f in detailed["files"])):
+        raise PreflightError("installed JaCoCo group preview lost native counts or advisory scope")
+
+
+def _installed_pr_review_smoke(invoke, root: Path, neutral: Path) -> None:
+    """Replay retained native coverage.py evidence through local Git and installed previews."""
+    invoke("coverwhy-pr-check-preview", "--help")
+    invoke("coverwhy-pr-local-summary", "--help")
+    fixture = root / "examples" / "branch-line-adapters"
+    before, after = fixture / "base.json", fixture / "head.json"
+    with tempfile.TemporaryDirectory(prefix="pr-review-smoke-", dir=neutral) as folder:
+        work = Path(folder).resolve()
+        source = work / "source"
+        source.mkdir()
+
+        def git(*args: str) -> str:
+            return _command(["git", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false",
+                             "-c", "core.hooksPath=" + os.devnull, "-c", "user.name=Local PR preview fixture",
+                             "-c", "user.email=fixture@example.invalid", *args], source).strip()
+
+        git("init", "-q")
+        app = source / "app.py"
+        # The retained native JSON pair belongs to these original source
+        # lines; we recreate only a local Git fixture for installed checks.
+        app.write_bytes(b"def f(x):\n    if x:\n        return 1\n    return 2\n")
+        config = source / "coverwhy.json"
+        config.write_text(json.dumps({"schema_version": 1, "flags": {"unit": {
+            "format": "coverage-py", "reports": ["coverage.json"], "expected_reports": 1}},
+            "project": {"min": "80"}, "patch": {"min": "100"},
+            "branches": {"patch": {"min": "100"}}}), encoding="utf-8")
+        report = source / "coverage.json"
+        report.write_bytes(before.read_bytes())
+        (source / ".gitignore").write_bytes(b"coverage.json\n")
+        git("add", "app.py", "coverwhy.json", ".gitignore")
+        git("commit", "-qm", "base native report replay")
+        base = git("rev-parse", "HEAD")
+        snapshot = work / "base-snapshot.json"
+        cfg_sha = hashlib.sha256(config.read_bytes()).hexdigest()
+        invoke("coverwhy-check", "--config", str(config), "--json", "--advisory",
+               "--expect-tested-commit", base, "--expect-policy-sha256", cfg_sha,
+               "--save-snapshot", str(snapshot))
+        app.write_bytes((fixture / "app.py").read_bytes())
+        report.write_bytes(after.read_bytes())
+        git("add", "app.py")
+        git("commit", "-qm", "candidate native report replay")
+        head = git("rev-parse", "HEAD")
+        # Run the ordinary fixture assertion locally, not a network CI job.
+        # The saved report and this assertion are independent evidence.
+        _command([sys.executable, "-I", "-c",
+                  "import runpy,sys; assert runpy.run_path(sys.argv[1])['f'](1)==3",
+                  str(app)], neutral)
+        strict = work / "strict.json"
+        strict.write_text(invoke("coverwhy-check", "--config", str(config), "--json",
+                                 "--policy-commit", base, "--expect-tested-commit", head,
+                                 "--expect-policy-sha256", cfg_sha, "--baseline", str(snapshot),
+                                 "--expect-baseline-commit", base, "--git-base", base,
+                                 expected=1), encoding="utf-8")
+        policy = json.loads(strict.read_text(encoding="utf-8"))
+        checks = {c["kind"]: (c["status"], c["actual"]) for c in policy["checks"]}
+        if checks != {"project": ("fail", "75.00"), "patch": ("pass", "100.00"),
+                      "branch_patch": ("fail", "50.00")}:
+            raise PreflightError("installed PR fixture strict policy did not match ordinary native report counts")
+        pin = hashlib.sha256(strict.read_bytes()).hexdigest()
+        common = ("--head", head, "--native-exit", "0", "--policy-exit", "1")
+        plan = json.loads(invoke("coverwhy-pr-check-preview", *common, "--report", str(strict),
+                                 "--report-sha256", pin, expected=1))
+        if (plan["kind"] != "coverwhy-pr-check-preview" or plan["reason"] != "failed_policy"
+                or plan["gates"] != {"pass": 1, "fail": 2, "inconclusive": 0, "not_applicable": 0}):
+            raise PreflightError("installed local PR check preview did not preserve the strict result")
+        comparison = work / "coverage-comparison.json"
+        comparison.write_text(invoke("coverwhy", str(before), str(after), "--format", "coverage-py", "--json"),
+                              encoding="utf-8")
+        summary = invoke("coverwhy-pr-local-summary", *common, "--base", base,
+                         "--policy-report", str(strict), "--policy-sha256", pin,
+                         "--coverage", str(comparison), "--coverage-sha256",
+                         hashlib.sha256(comparison.read_bytes()).hexdigest(),
+                         "--patch-git-root", str(source), expected=1)
+        if not all(text in summary for text in (
+                "Outcome: `failed_policy`", "3/4 measured lines covered; minimum requires 4/4",
+                "1/2 recorded branch outcomes covered; minimum requires 2/2",
+                "Policy-reported changed coordinates match", "Observed coverage: 3/4 (75.00%)",
+                "Advisory observations do not alter the strict outcome.")):
+            raise PreflightError("installed local PR summary lost recorded native gate or advisory evidence")
+
+
 def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, environment: Path) -> None:
     _command([sys.executable, "-m", "venv", str(environment)], neutral)
     binary = environment / ("Scripts" if os.name == "nt" else "bin")
@@ -379,6 +677,100 @@ def _installed_smoke(root: Path, wheel: Path, version: str, neutral: Path, envir
     invoke("coverwhy-merge-lines", "--help")
     invoke("coverwhy-diff", "--help")
     invoke("coverwhy-quality-union", "--help")
+    invoke("coverwhy-check", "--help")
+    invoke("coverwhy-ci", "--help")
+    invoke("coverwhy-migrate", "--help")
+    # Exercise the installed policy gate itself, not just its entry point.
+    with tempfile.TemporaryDirectory(prefix="policy-smoke-", dir=neutral) as policy_dir:
+        policy_root = Path(policy_dir).resolve()
+        (policy_root / "x.py").write_text("x = 1\n", encoding="utf-8")
+        report = policy_root / "unit.info"
+        config = policy_root / "coverwhy.json"
+        config.write_text(json.dumps({"schema_version": 1, "flags": {"unit": {
+            "format": "lcov", "reports": ["unit.info"]}}, "project": {"min": "100"}}), encoding="utf-8")
+        # Verify the actual installed migration entrypoint on an explicitly
+        # comparable line-coverage policy; do not infer Codecov parity.
+        migration_source = policy_root / "codecov.json"
+        migration_target = policy_root / "migrated.json"
+        migration_source.write_text(json.dumps({"coverage": {"status": {
+            "project": {"default": {"target": "100"}}, "patch": False}},
+            "parsers": {"lcov": {"partials_as_hits": True}}}), encoding="utf-8")
+        migrated = json.loads(invoke("coverwhy-migrate", str(migration_source),
+                                    "--flag-report", "unit=lcov:unit.info",
+                                    "--write", str(migration_target), "--json"))
+        expected_config = json.loads(config.read_text(encoding="utf-8"))
+        if (migrated["exit_code"] != 0 or migrated["config"] != expected_config
+                or json.loads(migration_target.read_text(encoding="utf-8")) != expected_config):
+            raise PreflightError("installed migration did not translate the explicit numeric policy")
+        for hits, verdict, code, percentage, status in (
+                (1, "pass", 0, "100.00", "observed"),
+                (0, "fail", 1, "0.00", "observed"),
+                (None, "inconclusive", 1, None, "inconclusive")):
+            if hits is None:
+                report.unlink()
+            else:
+                report.write_text(f"SF:x.py\nDA:1,{hits}\nLF:1\nLH:{hits}\nend_of_record\n", encoding="utf-8")
+            result = json.loads(invoke("coverwhy-check", "--config", str(config), "--json", expected=code))
+            row = result["scopes"]["total"]
+            if (result["verdict"], result["exit_code"], row["percent"], row["status"]) != (
+                    verdict, code, percentage, status):
+                raise PreflightError("installed policy did not preserve fresh, failing or absent evidence")
+            if hits is not None and (row["covered"], row["measured"], row["unit"]) != (hits, 1, "lines"):
+                raise PreflightError("installed policy did not preserve LCOV line counts")
+    # Use a fresh database on each direct/sdist smoke pass, even when both
+    # passes share their neutral working directory. No reports or database
+    # need to survive the smoke check.
+    with tempfile.TemporaryDirectory(prefix="history-smoke-", dir=neutral) as history_dir:
+        history_root = Path(history_dir)
+        db = str(history_root / "history.sqlite")
+        before, after = history_root / "base.info", history_root / "head.info"
+        before.write_text("TN:\nSF:x.py\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n", encoding="utf-8")
+        after.write_text("TN:\nSF:x.py\nDA:1,1\nLF:1\nLH:1\nend_of_record\n", encoding="utf-8")
+        invoke("coverwhy-history", "init", "--db", db)
+        scope = ("--db", db, "--project", "smoke", "--branch", "main", "--scope", "unit")
+        invoke("coverwhy-history", "record", *scope, "--run-id", "base", "--commit", "a" * 40,
+               "--observed-at", "2026-01-01T00:00:00Z", "--ci-state", "passed", "--complete",
+               "--reference", "--format", "lcov", "--coverage", str(before))
+        invoke("coverwhy-history", "record", *scope, "--run-id", "head", "--commit", "b" * 40,
+               "--observed-at", "2026-01-01T00:01:00Z", "--ci-state", "passed", "--complete",
+               "--format", "lcov", "--coverage", str(after))
+        rows = json.loads(invoke("coverwhy-history", "trend", *scope))["rows"]
+        reference = json.loads(invoke("coverwhy-history", "baseline", *scope, "--family", "coverage",
+                                      "--format", "lcov", "--before", "2026-01-01T00:02:00Z"))
+        if (len(rows) != 2 or rows[0]["coverage"]["percentage_display"] != "50.000000"
+                or rows[1]["coverage"]["percentage_display"] != "100.000000"
+                or rows[1]["deltas"]["coverage"] != {
+                    "status": "observed_delta", "covered": 0, "measured": -1, "files": 0,
+                    "percentage_points_display": "50.000000", "coverage_fraction_direction": "up",
+                    "denominator_shrank": True, "file_count_changed": False}
+                or reference["observation"]["run_id"] != "base"):
+            raise PreflightError("installed history did not preserve coverage counts or the explicit reference")
+    _installed_portfolio_smoke(invoke, neutral)
+    _installed_portfolio_trend_smoke(invoke, neutral)
+    _installed_portfolio_timing_smoke(invoke, neutral)
+    _installed_jacoco_groups_smoke(invoke, root)
+    _installed_pr_review_smoke(invoke, root, neutral)
+    # Plain gcov has no internal completeness checksum. Exercise its installed
+    # advisory-only contract even on native hosts without the GNU compiler.
+    with tempfile.TemporaryDirectory(prefix="gcov-smoke-", dir=neutral) as gcov_dir:
+        gcov_root = Path(gcov_dir).resolve()
+        before, after = gcov_root / "base.gcov", gcov_root / "head.gcov"
+        source = "x##[warning]COVERWHY_LOCAL_ONLY_SMOKE.c"
+        before.write_text(f"-:0:Source:{source}\n1*:1:partial();\n#####:2:missed();\n", encoding="utf-8")
+        after.write_text(f"-:0:Source:{source}\n1:1:partial();\n1:2:missed();\n", encoding="utf-8")
+        rendered = invoke("coverwhy-gcov", "--base", str(before), "--head", str(after))
+        result = json.loads(rendered)
+        if ("##[" in rendered or result["line_execution_detail"][0]["source"] != source
+                or result["before"] != [1, 2] or result["after"] != [2, 2]
+                or result["partial_lines_before"] != 1 or result["partial_lines_after"] != 0
+                or result["source_only_reports_before"] != 1 or result["source_only_reports_after"] != 1
+                or result["status"] != "observed_only" or result["report_completeness_verified"] is not False
+                or result["native_summary_parity_established"] is not False
+                or result["unit"] != "observed physical source-line rows"
+                or result["report_provenance_verified"] is not False):
+            raise PreflightError("installed gcov advisory did not preserve native line evidence and limits")
+        after.write_text("-:0:Source:x.c\n1:1:partial();\nbranch 1 taken 100%\n", encoding="utf-8")
+        invoke("coverwhy-gcov", "--base", str(before), "--head", str(after), expected=2)
     catalog = json.loads(invoke("coverwhy-platform", "catalog", "--json"))
     if catalog.get("published_release_claim") is not False:
         raise PreflightError("local preview cannot claim publication")

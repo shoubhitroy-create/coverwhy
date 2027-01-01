@@ -20,6 +20,44 @@ MAX_REPORTS = 32
 MAX_MERGED_IDENTITIES = 1_000_000
 _FORMATS = frozenset({"coverage-py", "lcov", "cobertura"})
 Identity = tuple[str, int]
+_FLAG_NAME = re.compile(r"[A-Za-z0-9_.-]{1,45}")
+
+
+def _flag_inventory(report_count: int, report_flags: Optional[Sequence[str]],
+                    expected_flags: Optional[Sequence[str]]) -> Optional[dict[str, Any]]:
+    """Validate an explicit one-report-per-flag inventory before parsing or I/O.
+
+    This is a caller declaration of the scheduled shard set, not independent
+    attestation that a CI job ran or that the labels describe its contents.
+    """
+    if report_flags is None and expected_flags is None:
+        if not 2 <= report_count <= MAX_REPORTS:
+            raise ValueError(f"provide 2 to {MAX_REPORTS} report shards")
+        return None
+    if (not isinstance(report_flags, Sequence) or isinstance(report_flags, (str, bytes))
+            or not isinstance(expected_flags, Sequence) or isinstance(expected_flags, (str, bytes))
+            or not 1 <= report_count <= MAX_REPORTS
+            or len(report_flags) != report_count
+            or not 2 <= len(expected_flags) <= MAX_REPORTS):
+        raise ValueError("flag inventory requires one --report-flag per input and 2 to 32 --expected-flag entries")
+    if not all(type(name) is str and _FLAG_NAME.fullmatch(name)
+               for name in (*report_flags, *expected_flags)):
+        raise ValueError("flag names must be 1–45 ASCII alphanumeric, underscore, hyphen or dot characters")
+    observed, expected = set(report_flags), set(expected_flags)
+    if len(observed) != len(report_flags) or len(expected) != len(expected_flags):
+        raise ValueError("duplicate report or expected flag")
+    if not observed <= expected:
+        raise ValueError("unexpected report flag; include it in the declared inventory or remove the input")
+    missing = expected - observed
+    return {
+        "expected_flags": sorted(expected),
+        "observed_flags": sorted(observed),
+        "missing_flags": sorted(missing),
+        "complete": not missing,
+        "caller_declared": True,
+        "independently_verified": False,
+        "carryforward_policy": "disabled",
+    }
 
 
 def _canonical(raw: str, root: Optional[str], separators: bool) -> tuple[str, bool]:
@@ -70,7 +108,8 @@ def _cobertura_declares_branches(data: bytes) -> bool:
     return False
 
 
-def _parse(data: bytes, fmt: str) -> tuple[dict[str, dict[int, bool]], dict[str, set[int]], set[str], bool, bool]:
+def _parse(data: bytes, fmt: str, *, line_checksums: Optional[dict[Identity, str]] = None
+           ) -> tuple[dict[str, dict[int, bool]], dict[str, set[int]], set[str], bool, bool]:
     """Known line maps, exclusions, uncertain paths, parser caution, branch presence."""
     if fmt == "coverage-py":
         p = parse_coverage_py_lines(data.decode("utf-8-sig"))
@@ -80,7 +119,7 @@ def _parse(data: bytes, fmt: str) -> tuple[dict[str, dict[int, bool]], dict[str,
         legacy_uncertain = set(p.covered_counts or {})
         return lines, excluded, legacy_uncertain, bool(legacy_uncertain), p.branch_data_present
     if fmt == "lcov":
-        profile, lines, uncertain = parse_lcov_lines(data.decode("utf-8-sig"))
+        profile, lines, uncertain = parse_lcov_lines(data.decode("utf-8-sig"), line_checksums=line_checksums)
     else:
         profile, lines, uncertain = parse_cobertura_lines(data)
     ambiguous = set(uncertain) | {path for path, _ in profile.incomplete}
@@ -93,6 +132,9 @@ def merge_line_reports(
     report_roots: Optional[Sequence[Optional[str]]] = None,
     same_revision_and_config: bool = False,
     normalize_separators: bool = False,
+    report_flags: Optional[Sequence[str]] = None,
+    expected_flags: Optional[Sequence[str]] = None,
+    include_identities: bool = True,
 ) -> dict[str, Any]:
     """Return a line-only union or explicitly incomplete diagnostic.
 
@@ -101,13 +143,23 @@ def merge_line_reports(
     only as an exact component prefix. The caller must assert common revision
     and coverage configuration; equal measured IDs alone are not provenance.
     The exact covered/measured counters are null whenever evidence is partial.
+    Optional explicit flag inventory detects entirely absent scheduled reports;
+    one observed report is allowed only in that mode. Missing flags are never
+    interpreted as zero coverage or populated from historic reports.
+    Contradictory nonempty LCOV checksums at the same mapped line withhold
+    the affected path; agreement or absence cannot establish provenance.
+    Summary callers may omit covered_ids, scope_disagreement_ids and line_hits
+    with include_identities=False; flag counts and all gate evidence are unchanged.
     """
     if not isinstance(fmt, str) or fmt not in _FORMATS:
         raise ValueError("OR merge requires one common line-report format: coverage-py, lcov, or cobertura")
     if type(same_revision_and_config) is not bool or type(normalize_separators) is not bool:
         raise ValueError("merge attestation and separator policy must be boolean")
-    if not isinstance(reports, Sequence) or isinstance(reports, (str, bytes)) or not 2 <= len(reports) <= MAX_REPORTS:
-        raise ValueError(f"provide 2 to {MAX_REPORTS} report shards")
+    if type(include_identities) is not bool:
+        raise ValueError("merge identity detail policy must be boolean")
+    if not isinstance(reports, Sequence) or isinstance(reports, (str, bytes)):
+        raise ValueError("provide a sequence of saved report shards")
+    inventory = _flag_inventory(len(reports), report_flags, expected_flags)
     if report_roots is None:
         roots: list[Optional[str]] = [None] * len(reports)
     elif isinstance(report_roots, Sequence) and not isinstance(report_roots, (str, bytes)) and len(report_roots) == len(reports):
@@ -123,9 +175,14 @@ def merge_line_reports(
     reasons: set[str] = set()
     branch_present = False
     withheld_files = set()
+    merged_checksums: dict[Identity, str] = {}
+    conflicting_checksum_paths: set[str] = set()
+    flag_rows = {}
+    if inventory is not None and inventory["missing_flags"]:
+        reasons.add("one or more expected report flags are missing")
     if not same_revision_and_config:
         reasons.add("same revision and coverage configuration were not attested")
-    for report, root in zip(reports, roots):
+    for index, (report, root) in enumerate(zip(reports, roots)):
         if not isinstance(report, (str, bytes)):
             raise ValueError("each report must be bytes or text")
         # Bound input before encoding, then bound the actual encoded size.
@@ -135,30 +192,54 @@ def merge_line_reports(
         total_bytes += len(data)
         if total_bytes > MAX_REPORT_BYTES:
             raise ValueError("combined report shards exceed the aggregate byte limit")
-        lines, exclusions, uncertain, cautioned, has_branches = _parse(data, fmt)
+        line_checksums: dict[Identity, str] = {}
+        lines, exclusions, uncertain, cautioned, has_branches = _parse(data, fmt, line_checksums=line_checksums)
         branch_present = branch_present or has_branches
         if cautioned:
             reasons.add("report parser flagged ambiguous, incomplete or inconsistent coverage evidence")
-        current: dict[Identity, bool] = {}
+        current: set[Identity] = set()
+        current_covered = 0
         current_files = set()
         current_exclusions: set[Identity] = set()
+        flag_evidence_complete = not cautioned
         for raw, items in lines.items():
             key, mapped = _canonical(raw, root, normalize_separators)
             if key in current_files:
                 raise ValueError("duplicate normalized report path")
             current_files.add(key)
             if not mapped:
+                flag_evidence_complete = False
                 reasons.add("one or more report paths lack an exact canonical root mapping")
             if raw in uncertain:
                 # Do not OR a possibly invented hit with another shard.
+                flag_evidence_complete = False
                 withheld_files.add(key)
                 continue
             current_exclusions.update((key, n) for n in exclusions.get(raw, ()))
             for n, hit in items.items():
                 identity = (key, n)
-                current[identity] = hit
+                if mapped and (checksum := line_checksums.get((raw, n))):
+                    if merged_checksums.setdefault(identity, checksum) != checksum:
+                        conflicting_checksum_paths.add(key)
+                # File normalization collisions are rejected above and each
+                # parsed line map has unique coordinates, so each identity is
+                # counted once per shard even when hit values overlap.
+                current.add(identity)
+                current_covered += int(hit)
                 if len(current) > MAX_MERGED_IDENTITIES:
                     raise ValueError("shard exceeds the line identity limit")
+                union[identity] = union.get(identity, False) or hit
+                if len(union) > MAX_MERGED_IDENTITIES:
+                    raise ValueError("merged reports exceed the line identity limit")
+        if inventory is not None:
+            assert report_flags is not None
+            flag_rows[report_flags[index]] = {
+                "flag": report_flags[index],
+                "status": "observed",
+                "line_evidence_complete": flag_evidence_complete and bool(current),
+                "observed_distinct_lines": len(current),
+                "observed_covered_lines": current_covered,
+            }
         if baseline_files is None:
             baseline_files = current_files
             baseline_exclusions = current_exclusions
@@ -166,44 +247,66 @@ def merge_line_reports(
             reasons.add("shards have different file universes")
         if current_exclusions != baseline_exclusions:
             reasons.add("shards have different explicitly excluded source-line identities")
-        identities = set(current)
         if common is None:
-            common = identities
+            common = current
         else:
-            common.intersection_update(identities)
-        for identity, hit in current.items():
-            union[identity] = union.get(identity, False) or hit
-            if len(union) > MAX_MERGED_IDENTITIES:
-                raise ValueError("merged reports exceed the line identity limit")
+            common.intersection_update(current)
+        del current, lines, exclusions
     assert common is not None
-    disagreement = set(union).difference(common)
-    if disagreement:
+    # Preserve the pre-withholding scope reason even if every disagreeing
+    # identity belongs to a subsequently withheld conflicting path.
+    if len(union) != len(common):
         reasons.add("shards have different measured line universes")
+    if conflicting_checksum_paths:
+        # A caller assertion cannot override explicit contradictory line
+        # checksums. Withhold the entire conflicting canonical path rather
+        # than OR hits that may come from incompatible source versions.
+        reasons.add("same canonical source path has conflicting LCOV line checksums across shards")
+        withheld_files.update(conflicting_checksum_paths)
+        for identity in tuple(union):
+            if identity[0] in conflicting_checksum_paths:
+                del union[identity]
+                common.discard(identity)
     if not union:
         reasons.add("no observed measured line identities")
     if withheld_files:
         reasons.add("uncertain report file identities were withheld from the observed union")
-    covered = sorted(identity for identity, hit in union.items() if hit)
-    hits: dict[str, dict[int, bool]] = {}
-    for (path, line), hit in sorted(union.items()):
-        hits.setdefault(path, {})[line] = hit
+    covered_count = sum(union.values())
+    # Common is a subset of the retained union after contradictory paths
+    # have been withheld. Compute counts in O(1) without forming a second
+    # line universe; only JSON/detail callers need ordered identities.
+    disagreement_count = len(union) - len(common)
+    details: dict[str, Any] = {}
+    if include_identities:
+        hits: dict[str, dict[int, bool]] = {}
+        covered_ids = []
+        disagreement_ids = []
+        for identity in sorted(union):
+            path, line = identity
+            hit = union[identity]
+            hits.setdefault(path, {})[line] = hit
+            if hit:
+                covered_ids.append([path, line])
+            if disagreement_count and identity not in common:
+                disagreement_ids.append([path, line])
+        details = {"covered_ids": covered_ids, "scope_disagreement_ids": disagreement_ids}
+    details["withheld_files"] = sorted(withheld_files)
+    if include_identities:
+        details["line_hits"] = hits
     complete = not reasons
-    return {
+    result = {
         "format": fmt,
         "metric": "line",
         "status": "complete" if complete else "inconclusive",
         "complete": complete,
         "same_revision_and_config_attested": same_revision_and_config,
         "observed_distinct_lines": len(union),
-        "observed_covered_lower_bound": len(covered),
+        "observed_covered_lower_bound": covered_count,
         "common_measured_lines": len(common),
-        "scope_disagreement_lines": len(disagreement),
-        "exact_covered": len(covered) if complete else None,
+        "scope_disagreement_lines": disagreement_count,
+        "exact_covered": covered_count if complete else None,
         "exact_measured": len(union) if complete else None,
-        "covered_ids": [[path, line] for path, line in covered],
-        "scope_disagreement_ids": [[path, line] for path, line in sorted(disagreement)],
-        "withheld_files": sorted(withheld_files),
-        "line_hits": hits,
+        **details,
         "reasons": sorted(reasons),
         "branch_data_present": branch_present,
         "branch_counts": None,
@@ -215,7 +318,24 @@ def merge_line_reports(
             "Inconclusive evidence cannot certify an exact coverage gate.",
         ],
     }
-
+    if inventory is not None:
+        result["flag_inventory"] = {
+            **inventory,
+            "per_flag": [
+                flag_rows.get(name, {
+                    "flag": name,
+                    "status": "missing",
+                    "line_evidence_complete": False,
+                    "observed_distinct_lines": None,
+                    "observed_covered_lines": None,
+                })
+                for name in inventory["expected_flags"]
+            ],
+        }
+        result["limits"].append(
+            "Flag names and expected set are caller-declared; no CI execution proof or carryforward. "
+            "Per-flag observations are not additive and distinct file/line scopes are still inconclusive.")
+    return result
 
 
 # Distinct modules are not same-scope shards: do not weaken existing OR.
@@ -370,6 +490,7 @@ def _run_cli(argv: Optional[list[str]]) -> int:
     import argparse
     from fractions import Fraction
     import json
+    import os
     from pathlib import Path
     import sys
 
@@ -380,10 +501,15 @@ def _run_cli(argv: Optional[list[str]]) -> int:
             super().error(_printable(message))
 
     parser = SafeParser(description=__doc__)
-    parser.add_argument("reports", nargs="+", type=Path, help="2 to 32 compatible saved report shards")
+    parser.add_argument("reports", nargs="+", type=Path,
+                        help="2 to 32 compatible saved report shards (1 to 32 with explicit flag inventory)")
     parser.add_argument("--format", required=True, choices=sorted(_FORMATS))
     parser.add_argument("--report-root", action="append", metavar="PREFIX",
                         help="explicit root mapping per input, in input order (empty string means none)")
+    parser.add_argument("--report-flag", action="append", metavar="NAME",
+                        help="declare one observed shard flag per report, in input order")
+    parser.add_argument("--expected-flag", action="append", metavar="NAME",
+                        help="declare each scheduled shard flag; missing flags make the union inconclusive")
     parser.add_argument("--same-revision-and-config", action="store_true",
                         help="attest all shards represent the same revision and coverage configuration; not proof")
     parser.add_argument("--normalize-separators", action="store_true",
@@ -393,18 +519,27 @@ def _run_cli(argv: Optional[list[str]]) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON including observed literal line identities")
     args = parser.parse_args(argv)
     try:
-        if not 2 <= len(args.reports) <= MAX_REPORTS:
-            raise ValueError(f"provide 2 to {MAX_REPORTS} report shards")
+        inventory = _flag_inventory(len(args.reports), args.report_flag, args.expected_flag)
         if args.report_root is not None and len(args.report_root) != len(args.reports):
             raise ValueError("provide exactly one --report-root (or empty string) per report")
         threshold = (parse_threshold(args.min_coverage, name="--min-coverage", maximum=Fraction(100))
                      if args.min_coverage is not None else None)
         reports = []
         remaining = MAX_REPORT_BYTES
+        seen_inputs = set()
         for path in args.reports:
             if not path.is_file():
                 raise ValueError(f"{path}: expected a regular report file")
             with path.open("rb") as stream:
+                if inventory is not None:
+                    stat = os.fstat(stream.fileno())
+                    # Do not relabel a single opened file as two observed
+                    # flags. Distinct files may legitimately have equal bytes.
+                    identity = ((stat.st_dev, stat.st_ino) if stat.st_ino
+                                else os.path.normcase(os.path.realpath(path)))
+                    if identity in seen_inputs:
+                        raise ValueError("a report file cannot be reused for another declared flag")
+                    seen_inputs.add(identity)
                 data = stream.read(remaining + 1)
             remaining -= len(data)
             if remaining < 0:
@@ -415,6 +550,8 @@ def _run_cli(argv: Optional[list[str]]) -> int:
             if args.report_root is not None else None,
             same_revision_and_config=args.same_revision_and_config,
             normalize_separators=args.normalize_separators,
+            report_flags=args.report_flag, expected_flags=args.expected_flag,
+            include_identities=args.json,
         )
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -437,6 +574,17 @@ def _run_cli(argv: Optional[list[str]]) -> int:
         else:
             print(f"N/A exact coverage; {result['observed_distinct_lines']} observed literal line identities, "
                   f"{result['observed_covered_lower_bound']} with observed hits")
+        if "flag_inventory" in result:
+            flags = result["flag_inventory"]
+            print(f"Declared flag inventory: {len(flags['observed_flags'])}/{len(flags['expected_flags'])} observed; "
+                  f"{len(flags['missing_flags'])} missing; carryforward disabled")
+            for row in flags["per_flag"]:
+                if row["status"] == "missing":
+                    print(f"  {row['flag']}: missing (coverage unknown)")
+                else:
+                    suffix = "" if row["line_evidence_complete"] else " (incomplete line evidence)"
+                    print(f"  {row['flag']}: {row['observed_covered_lines']}/{row['observed_distinct_lines']} "
+                          f"observed literal lines covered{suffix}")
         print(f"Branch data: {result['branch_merge_status']}; no branch or method totals merged.")
         print("Same revision/configuration is caller-attested, not independently verified.")
         for reason in failures:
