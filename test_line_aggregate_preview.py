@@ -156,9 +156,11 @@ class LineAggregate(Workspace):
     def produce_python(self):
         self.write('src/m.py','def choose(x):\n    if x:\n        return 1\n    return 0\n')
         env=dict(os.environ,COVERAGE_FILE=str(self.root/'.coverage'),PYTHONDONTWRITEBYTECODE='1')
+        # Python 3.9 resolves the stdlib runpy module from disk. A fixture
+        # named runpy.py shadows it before coverage can execute the workload.
         for name,truth in (('pyyes','True'),('pyno','False')):
-            self.write('runpy.py',f'from src.m import choose\nchoose({truth})\n')
-            subprocess.run([sys.executable,'-B','-m','coverage','run','--branch','--include=src/m.py','runpy.py'],cwd=self.root,env=env,capture_output=True,check=True)
+            self.write('coverage_workload.py',f'from src.m import choose\nchoose({truth})\n')
+            subprocess.run([sys.executable,'-B','-m','coverage','run','--branch','--include=src/m.py','coverage_workload.py'],cwd=self.root,env=env,capture_output=True,check=True)
             subprocess.run([sys.executable,'-B','-m','coverage','json','-o',name+'.json'],cwd=self.root,env=env,capture_output=True,check=True)
             if name=='pyyes':
                 subprocess.run([sys.executable,'-B','-m','coverage','xml','-o','pyyes.xml'],cwd=self.root,env=env,capture_output=True,check=True)

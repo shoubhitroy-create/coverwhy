@@ -110,7 +110,16 @@ class Acquisition(unittest.TestCase):
             self.assertIn("+b = 3", captured)
             self.assertNotIn("+a = 2", captured)
             self.git("config", "core.autocrlf", "false")
+            # An explicit per-path policy disables conversion even when
+            # the installed Git has default text/line-ending attributes.
+            (self.repo / ".gitattributes").write_text("main.py -text\n", encoding="utf-8")
+            index_bytes = subprocess.check_output(
+                ["git", "show", ":main.py"], cwd=self.repo, timeout=15)
+            self.assertEqual(index_bytes, b"a = 2\nb = 1\n")
+            native_raw = subprocess.check_output(
+                ["git", "diff", "--no-color"], cwd=self.repo, timeout=15)
             unnormalized = acquire_git_diff(self.repo, mode="unstaged").text
+            self.assertEqual(unnormalized.encode("utf-8"), native_raw)
             # Explicit no-conversion policy must retain genuine CR bytes,
             # rather than silently suppressing a potentially meaningful diff.
             self.assertIn("+a = 2\r\n", unnormalized)

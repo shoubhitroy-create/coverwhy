@@ -697,6 +697,17 @@ class TestW28NativeBeforeAfterControls(unittest.TestCase):
         # Modify a copy of pricing.py with 2 new uncovered lines while project stays >= 80%.
         with tempfile.TemporaryDirectory() as tmp:
             proj = self._copy_py_project(Path(tmp))
+            pricing = proj / "shop" / "pricing.py"
+            # Older coverage.py on Python 3.9 can list the module docstring
+            # as executed although it is not a measured statement. Strict
+            # policy must not infer line identity from inconsistent totals.
+            # This control specifically tests a genuine uncovered changed
+            # statement, so use an equivalent comment before creating base.
+            original = pricing.read_text(encoding="utf-8")
+            docstring = '"""Minimal pricing module for W28 migration control tests."""'
+            self.assertTrue(original.startswith(docstring + "\n"))
+            pricing.write_text("# Minimal pricing module for W28 migration control tests." +
+                               original[len(docstring):], encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=proj, check=True)
             subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=proj, check=True)
             subprocess.run(["git", "config", "user.name", "Test User"], cwd=proj, check=True)
@@ -767,9 +778,14 @@ class TestW28NativeBeforeAfterControls(unittest.TestCase):
             exit_code, rep = _run_policy(cfg, ["--diff", str(diff_file)])
             self.assertEqual(exit_code, 1)
             self.assertEqual(rep["verdict"], "fail")
+            self.assertEqual(rep["problems"], [])
+            project_checks = [c for c in rep["checks"] if c["kind"] == "project"]
+            self.assertEqual(len(project_checks), 1)
+            self.assertEqual(project_checks[0]["status"], "pass")
             patch_checks = [c for c in rep["checks"] if c["kind"] == "patch"]
             self.assertEqual(len(patch_checks), 1)
             self.assertEqual(patch_checks[0]["status"], "fail")
+            self.assertEqual(patch_checks[0]["actual"], "50.00")
 
     def test_control_carryforward_semantic_trap_stale_not_fresh_green(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

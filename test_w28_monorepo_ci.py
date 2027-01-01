@@ -1,7 +1,7 @@
 """Formal verification suite for W28 mixed-language monorepo CI integration.
 
 Exercises real offline native tools (Python coverage.py/pytest, Go, Node v22,
-GCC/g++ 13.3 + gcov, javac/java 21), real W28 coverwhy_gcov.py and
+GCC/g++ + gcov JSON v1 or v2, javac/java), real W28 coverwhy_gcov.py and
 examples/selected-job-aggregate/{capture.py,review.py} handoffs, honest offline
 JaCoCo refusal, missing shards, native failure preservation, atomic output dir
 refusal, CI YAML validation, and path/secret hygiene.
@@ -163,33 +163,47 @@ class W28MonorepoCITests(unittest.TestCase):
         self.assertFalse(summary["native_summary_parity_established"])
         self.assertEqual(summary["after"], [5, 6])
 
-    def test_06_native_c_gcov_json_v1_honestly_flagged(self) -> None:
+    def test_06_native_c_gcov_json_version_and_counts_honestly_reported(self) -> None:
         job = self._clean_summary["jobs"]["native-calc"]
-        self.assertEqual(job["gcov_json_format_version"], "1")
-        self.assertEqual(job["gcov_json_w28_compat"], "unsupported_json_v1_requires_v2")
         raw_json = self._clean_out / "artifacts" / "native-calc" / "calc.gcov.json"
         self.assertTrue(raw_json.is_file())
         parsed = json.loads(raw_json.read_text(encoding="utf-8"))
-        self.assertEqual(parsed["format_version"], "1")
-        # Confirm real W28 coverwhy_gcov.py --format json-v2 refuses GCC 13 v1 honestly.
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(REPO_ROOT / "coverwhy_gcov.py"),
-                "--format",
-                "json-v2",
-                "--base",
-                str(raw_json),
-                "--head",
-                str(raw_json),
-            ],
-            cwd=str(REPO_ROOT),
-            text=True,
-            capture_output=True,
-            check=False,
+        version = parsed["format_version"]
+        # GCC releases differ; test the producer's actual native dialect.
+        # An unknown version must be reviewed, not silently skipped.
+        self.assertIn(version, ("1", "2"))
+        self.assertEqual(job["gcov_json_format_version"], version)
+        expected_compat = (
+            "compatible_json_v2" if version == "2" else "unsupported_json_v1_requires_v2"
         )
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("version 2", proc.stderr)
+        self.assertEqual(job["gcov_json_w28_compat"], expected_compat)
+
+        def compare(fmt: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, str(REPO_ROOT / "coverwhy_gcov.py"),
+                 "--format", fmt, "--base", str(raw_json), "--head", str(raw_json)],
+                cwd=str(REPO_ROOT), text=True, capture_output=True, check=False, timeout=30,
+            )
+
+        # Independently tally the native line-instance records. This simple
+        # fixture has no repeated physical source-line identities.
+        lines = [line for file in parsed["files"] for line in file["lines"]]
+        observed = [sum(line["count"] > 0 for line in lines), len(lines)]
+        self.assertEqual(observed, [5, 6])
+        proc = compare("json-v" + version)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["schema"], f"coverwhy-gcov-json-v{version}-advisory-v1")
+        self.assertEqual(result["status"], "observed_only")
+        self.assertEqual(result["before"], observed)
+        self.assertEqual(result["after"], observed)
+        self.assertFalse(result["report_completeness_verified"])
+        if version == "1":
+            # Native v1 is advisory-only and must never be accepted as v2.
+            wrong = compare("json-v2")
+            self.assertEqual(wrong.returncode, 2)
+            self.assertIn("version 2", wrong.stderr)
+            self.assertFalse(result["policy_gate_supported"])
 
     def test_07_native_cpp_optional_gcov(self) -> None:
         job = self._clean_summary["jobs"]["native-calc-cpp"]
@@ -450,15 +464,13 @@ class W28MonorepoCITests(unittest.TestCase):
             self.assertIn("static_yaml_validated", raw)
             self.assertIn("hosted_unverified", raw)
             self.assertIn(marker, raw)
-            ruby = subprocess.run(
-                ["ruby", "-ryaml", "-e", "YAML.load_file(ARGV[0])", str(path)],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            self.assertEqual(ruby.returncode, 0, f"{filename}: {ruby.stderr}")
-            yq = subprocess.run(["yq", "-e", ".", str(path)], text=True, capture_output=True, check=False)
-            self.assertEqual(yq.returncode, 0, f"{filename}: {yq.stderr}")
+            # Different yq distributions default to YAML or JSON output.
+            # Validate parsed structure directly with the test dependency.
+            import yaml
+
+            parsed_yaml = yaml.safe_load(raw)
+            self.assertIsInstance(parsed_yaml, dict, filename)
+            self.assertTrue(parsed_yaml, filename)
             if filename == "github-actions-monorepo.yml":
                 self.assertIn("contents: read", raw)
                 self.assertNotIn("pull_request_target", raw)
@@ -466,8 +478,10 @@ class W28MonorepoCITests(unittest.TestCase):
                 self.assertTrue(found_shas)
                 self.assertTrue(found_shas.issubset(verified_shas), f"unverified SHAs: {found_shas - verified_shas}")
             if filename == "circleci-monorepo.yml":
-                parsed_cc = json.loads(yq.stdout)
-                for job_name, job_cfg in parsed_cc["jobs"].items():
+                jobs = parsed_yaml["jobs"]
+                self.assertIsInstance(jobs, dict)
+                self.assertTrue(jobs)
+                for job_name, job_cfg in jobs.items():
                     for step in job_cfg.get("steps", []):
                         if isinstance(step, dict) and "store_artifacts" in step:
                             self.assertNotIn(

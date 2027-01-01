@@ -287,7 +287,22 @@ int main(int argc, char**) {
                 raw.parse_gcov((self.root / "demo.cpp.gcov").read_bytes())
 
     def test_real_shared_inline_header_native_summary_may_count_more_than_text_rows(self):
-        (self.root / "common.hpp").write_text("#pragma once\ninline int choose(int x) {\n    if (x > 0) return 4; else return 2;\n}\n")
+        self.check_shared_inline_header(close_on_measured_line=False)
+
+    def test_real_shared_inline_header_grouped_output_rejected(self):
+        self.check_shared_inline_header(close_on_measured_line=True)
+
+    def check_shared_inline_header(self, *, close_on_measured_line):
+        # GCC 14.2 omits the per-instance group when the closing brace is
+        # beyond the last measured row; moving only that brace produces a
+        # real default-text group. GCC 15's gcov.cc output_lines bounds the
+        # group end to the last represented line, so even the first layout
+        # may produce details. Inspect the actual native artifact, not a
+        # guessed version range, and keep both paths as real assertions.
+        closing = " }\n" if close_on_measured_line else "\n}\n"
+        (self.root / "common.hpp").write_text(
+            "#pragma once\ninline int choose(int x) {\n    if (x > 0) return 4; else return 2;" + closing
+        )
         (self.root / "helper.cpp").write_text('#include "common.hpp"\nint helper(int v) {\n    return choose(v) + 1;\n}\n')
         (self.root / "main.cpp").write_text('''#include <stdexcept>
 #include "common.hpp"
@@ -308,6 +323,7 @@ int main(int argc, char**) {
         datasets = []
         native_totals = []
         native_header_counts = []
+        grouped_runs = []
         for args in ((), ("positive",)):
             # Separate independent runs, not an accumulated candidate. Only
             # disposable coverage files generated in this test are removed.
@@ -316,18 +332,54 @@ int main(int argc, char**) {
             self.run_tool(str(self.root / "demo"), *args)
             native_stdout = self.run_tool("gcov", "main.cpp", "helper.cpp")
             paths = [str(self.root / (source + ".gcov")) for source in ("main.cpp", "helper.cpp", "common.hpp")]
-            datasets.append(raw.read_collection(paths))
             native_totals.append(self.native_summary(native_stdout)[-1])
-            header = re.search(r"^File 'common\.hpp'\n(Lines executed:[0-9.]+% of [0-9]+)$", native_stdout, re.MULTILINE)
-            self.assertIsNotNone(header)
-            native_header_counts.append(self.native_summary(header.group(1))[-1])
+            for source in ("main.cpp", "helper.cpp", "common.hpp"):
+                native_file = re.search(
+                    rf"^File '{re.escape(source)}'\n(Lines executed:[0-9.]+% of [0-9]+)$",
+                    native_stdout, re.MULTILINE,
+                )
+                self.assertIsNotNone(native_file)
+                native_counts = self.native_summary(native_file.group(1))[-1]
+                if source == "common.hpp":
+                    native_header_counts.append(native_counts)
+                else:
+                    # Keep native positive controls on every producer, even
+                    # when the shared header has unsupported instance rows.
+                    observation = raw.parse_gcov((self.root / (source + ".gcov")).read_bytes())
+                    self.assertEqual((observation.executed, observation.measured), native_counts)
+            artifact = Path(paths[-1]).read_bytes()
+            rows = artifact.splitlines()
+            separators = [i for i, row in enumerate(rows) if row == b"------------------"]
+            grouped = bool(separators)
+            grouped_runs.append(grouped)
+            if grouped:
+                # This ordinary C++ fixture yields two emitted functions for
+                # the same header. Verify actual producer structure, not any
+                # parse exception or arbitrary malformed row.
+                self.assertEqual(len(separators), 3)
+                for i in separators[:-1]:
+                    self.assertTrue(rows[i + 1].endswith(b"choosei:"))
+                refusal = "unsupported gcov detail or malformed text row"
+                with self.assertRaisesRegex(raw.GcovError, refusal):
+                    raw.parse_gcov(artifact)
+                with self.assertRaisesRegex(raw.GcovError, refusal):
+                    raw.read_collection(paths)
+            else:
+                datasets.append(raw.read_collection(paths))
+        version = self.run_tool("gcov", "--version")
+        self.assertEqual(grouped_runs[0], grouped_runs[1])
+        if "14.2.0" in version:
+            self.assertEqual(grouped_runs, [close_on_measured_line, close_on_measured_line])
+            self.assertEqual(native_header_counts, [(4, 6), (4, 6)])
+            self.assertEqual(native_totals, [(11, 16), (13, 16)])
+        if grouped_runs[0]:
+            self.assertEqual(datasets, [])
+            return  # Asserted both real native rejections above; not a skip.
         report = raw.compare_collections(*datasets)
         self.assertFalse(report["native_summary_parity_established"])
         self.assertEqual(report["status"], "observed_only")
         self.assertEqual(report["unit"], "observed physical source-line rows")
-        if "14.2.0" in self.run_tool("gcov", "--version"):
-            self.assertEqual(native_header_counts, [(4, 6), (4, 6)])
-            self.assertEqual(native_totals, [(11, 16), (13, 16)])
+        if "14.2.0" in version:
             self.assertEqual((report["before"], report["after"]), ([9, 12], [11, 12]))
             common = next(row for row in report["line_execution_detail"] if row["source"] == "common.hpp")
             self.assertEqual((common["before"]["executed"], common["before"]["measured"], common["before"]["partial"]), (2, 2, 2))

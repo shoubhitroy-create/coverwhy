@@ -6,7 +6,7 @@ Exercises all 6 scenarios against W28's real modules:
   - coverwhy_policy.py (--config, --json, --save-snapshot, --baseline)
 
 Verifies POSIX run_journey.sh from a fresh temp dir outside the checkout,
-performs static checks on run_journey.ps1 (pwsh is unavailable on Linux),
+performs static checks on run_journey.ps1 and parses it if pwsh is installed,
 verifies mixed Go statement + Python line baseline stays null, covers all
 four grouped JUnit shard states (observed, missing, unavailable, duplicate),
 checks zero source mutation, single-use output collisions, redaction, zero
@@ -410,8 +410,9 @@ class TestW28LocalCIJourney(unittest.TestCase):
         self.assertEqual(receipt["status"], "passed")
         self.assertEqual(receipt["exits"]["overall_exit"], 0)
 
-    def test_24_powershell_wrapper_static_checks_only_no_pwsh(self) -> None:
-        self.assertIsNone(shutil.which("pwsh"), "update test if pwsh becomes installed on Linux")
+    def test_24_powershell_wrapper_static_contract(self) -> None:
+        # PowerShell availability on the test host does not establish that the
+        # wrapper has been runtime-verified on a native Windows host.
         text = RUN_PS1.read_text(encoding="utf-8")
         self.assertIn("STATIC-ONLY ON LINUX", text)
         self.assertIn("Gemini Windows vetting", text)
@@ -427,6 +428,21 @@ class TestW28LocalCIJourney(unittest.TestCase):
         self.assertNotIn("#!/usr/bin/env bash", text)
         for scenario in journey.SCENARIOS:
             self.assertIn(f"'{scenario}'", text)
+
+    def test_24b_powershell_wrapper_parses_when_pwsh_available(self) -> None:
+        pwsh = shutil.which("pwsh")
+        if pwsh is None:
+            self.skipTest("PowerShell parser unavailable; static contract is tested separately")
+        env = dict(os.environ, COVERWHY_PWSH_SOURCE=str(RUN_PS1))
+        parsed = subprocess.run(
+            [pwsh, "-NoProfile", "-NonInteractive", "-Command",
+             "$tokens = $null; $errors = $null; "
+             "[void][System.Management.Automation.Language.Parser]::ParseFile("
+             "$env:COVERWHY_PWSH_SOURCE, [ref]$tokens, [ref]$errors); "
+             "if (@($errors).Count -gt 0) { $errors | Out-String | Write-Output; exit 1 }"],
+            env=env, capture_output=True, text=True, check=False, timeout=30,
+        )
+        self.assertEqual(parsed.returncode, 0, parsed.stderr + parsed.stdout)
 
     def test_25_links_not_duplicates_local_pr_review_and_doctor(self) -> None:
         _proc, _out_dir, receipt = self._runs["full_pass"]
