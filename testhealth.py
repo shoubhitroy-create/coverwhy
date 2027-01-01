@@ -450,7 +450,7 @@ def _case_json(case: Case) -> dict:
 def _report_json(report: Report, *, include_count_details: bool = False) -> dict:
     counts = Counter(case.status for case in report.cases)
     repeated = [n for n in Counter(case.identity for case in report.cases).values() if n > 1]
-    extra = {"summary_mismatches": report.summary_mismatches} if report.summary_mismatches else {}
+    extra: dict[str, object] = {"summary_mismatches": report.summary_mismatches} if report.summary_mismatches else {}
     if include_count_details and report.test_total_mismatches:
         extra["test_total_mismatch_examples"] = [
             {"container": kind, "declared_tests": declared, "recorded_tests": recorded}
