@@ -815,9 +815,19 @@ class MonorepoAndProvidersTests(unittest.TestCase):
         out1 = self.tmp / "out1"
         out2 = self.tmp / "out2"
         cache = self.tmp / "cache"
+        if os.name == "nt":
+            # run.sh has a POSIX path interface even when hosted by Git Bash.
+            # Its separate relative-path native test exercises this same
+            # runner from a fresh caller cwd. Keep all four native producers
+            # and both real cache evaluations, using its documented paths.
+            runner_args = [work.name, out1.name, cache.name]
+            runner_cwd = self.tmp
+        else:
+            runner_args = [str(work), str(out1), str(cache)]
+            runner_cwd = REPO_ROOT
         p1 = subprocess.run(
-            ["sh", str(FIXTURE_DIR / "run.sh"), str(work), str(out1), str(cache)],
-            cwd=str(REPO_ROOT), env=_offline_env(), capture_output=True, text=True, check=False, timeout=90,
+            ["sh", str(FIXTURE_DIR / "run.sh"), *runner_args],
+            cwd=str(runner_cwd), env=_offline_env(), capture_output=True, text=True, check=False, timeout=90,
         )
         self.assertEqual(p1.returncode, 0, p1.stderr)
         r1 = json.loads(p1.stdout)
