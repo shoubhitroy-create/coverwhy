@@ -25,6 +25,7 @@ from pathlib import Path
 
 from test_integrations import (
     _bash_executable, _fixture_process_env, _shell_fixture_path, _write_fixture_runner,
+    _ordinary_shell_report_path,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -842,7 +843,7 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                         "junit_head": rel_j_head,
                         "format": "lcov",
                         "mode": "advisory",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.git_repo),
                     },
                     cwd=self.git_repo,
                     extra_env={"LC_ALL": "C"},
@@ -859,17 +860,17 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
     def test_08_advisory_does_not_claim_pass_and_absent_optional_junit(self) -> None:
         for provider in self.runners:
             with self.subTest(provider=provider, case="advisory_threshold_fail"):
-                out_dir = self.root / f"w7-adv-fail-{provider}"
+                out_dir = self.git_repo / f"w7-adv-fail-{provider}"
                 proc, status, out_dir = self._run(
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.lcov_base),
-                        "head_report": _shell_fixture_path(self.lcov_head),
+                        "base_report": _ordinary_shell_report_path(self.lcov_base, self.git_repo),
+                        "head_report": _ordinary_shell_report_path(self.lcov_head, self.git_repo),
                         "format": "lcov",
                         "mode": "advisory",
                         "min_coverage": "99",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.git_repo),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -879,17 +880,17 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                 self.assertEqual(status["effective_exit_code"], 0)
 
             with self.subTest(provider=provider, case="strict_threshold_fail"):
-                out_dir = self.root / f"w7-strict-fail-{provider}"
+                out_dir = self.git_repo / f"w7-strict-fail-{provider}"
                 proc, status, out_dir = self._run(
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.lcov_base),
-                        "head_report": _shell_fixture_path(self.lcov_head),
+                        "base_report": _ordinary_shell_report_path(self.lcov_base, self.git_repo),
+                        "head_report": _ordinary_shell_report_path(self.lcov_head, self.git_repo),
                         "format": "lcov",
                         "mode": "strict",
                         "min_coverage": "99",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.git_repo),
                     },
                 )
                 self.assertEqual(proc.returncode, 1, proc.stderr)
@@ -898,16 +899,16 @@ class W7LocalGitFixtureRehearsalTests(unittest.TestCase):
                 self.assertEqual(status["effective_exit_code"], 1)
 
             with self.subTest(provider=provider, case="both_missing_junit_fails_closed"):
-                out_dir = self.root / f"w7-both-no-junit-{provider}"
+                out_dir = self.git_repo / f"w7-both-no-junit-{provider}"
                 proc, status, out_dir = self._run(
                     provider,
                     {
                         "report_kind": "both",
-                        "base_report": _shell_fixture_path(self.lcov_base),
-                        "head_report": _shell_fixture_path(self.lcov_head),
+                        "base_report": _ordinary_shell_report_path(self.lcov_base, self.git_repo),
+                        "head_report": _ordinary_shell_report_path(self.lcov_head, self.git_repo),
                         "format": "lcov",
                         "mode": "advisory",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.git_repo),
                     },
                 )
                 self.assertEqual(proc.returncode, 2, proc.stderr)

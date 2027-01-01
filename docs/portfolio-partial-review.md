@@ -29,3 +29,9 @@ window-slot binding.
 The existing `--markdown` option displays the separate partial slots and
 adjacent pair summaries. The JSON output retains the exact detailed standalone
 report. Incomplete evidence continues to exit 2; this is not a CI quality gate.
+
+For Markdown saved via redirected stdout, use UTF-8. On PowerShell set
+`$env:PYTHONIOENCODING = "utf-8"` before running the command; on POSIX
+prefix it with `PYTHONIOENCODING=utf-8`. A legacy output code page may
+not encode a Markdown arrow; check stderr and the saved text rather than
+treating an empty export as a completed review.

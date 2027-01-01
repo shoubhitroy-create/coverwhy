@@ -223,6 +223,16 @@ def _shell_fixture_path(path: str | Path) -> str:
     return Path(path).as_posix()
 
 
+def _ordinary_shell_report_path(path: Path, work_root: Path) -> str:
+    """Preserve POSIX absolute controls; use supported relative paths on Windows.
+
+    This is only for ordinary fixtures inside the working directory. The shell
+    recipes intentionally reject Windows drive-qualified input, so do not use
+    it for input-rejection cases.
+    """
+    return path.relative_to(work_root).as_posix() if os.name == "nt" else path.as_posix()
+
+
 def _write_fixture_runner(path: Path, script: Path) -> None:
     # Bash scripts need LF on every host, and forward-slash native paths on Windows.
     python = shlex.quote(_shell_fixture_path(sys.executable))
@@ -458,11 +468,11 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.go_base),
-                        "head_report": _shell_fixture_path(self.go_head),
+                        "base_report": _ordinary_shell_report_path(self.go_base, self.root),
+                        "head_report": _ordinary_shell_report_path(self.go_head, self.root),
                         "format": "go",
                         "mode": "advisory",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.root),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -486,13 +496,13 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "both",
-                        "base_report": _shell_fixture_path(self.go_base),
-                        "head_report": _shell_fixture_path(self.go_head),
-                        "junit_base": _shell_fixture_path(self.junit_base),
-                        "junit_head": _shell_fixture_path(self.junit_head_pass),
+                        "base_report": _ordinary_shell_report_path(self.go_base, self.root),
+                        "head_report": _ordinary_shell_report_path(self.go_head, self.root),
+                        "junit_base": _ordinary_shell_report_path(self.junit_base, self.root),
+                        "junit_head": _ordinary_shell_report_path(self.junit_head_pass, self.root),
                         "format": "go",
                         "mode": "advisory",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.root),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -549,12 +559,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.go_base),
-                        "head_report": _shell_fixture_path(self.go_head),
+                        "base_report": _ordinary_shell_report_path(self.go_base, self.root),
+                        "head_report": _ordinary_shell_report_path(self.go_head, self.root),
                         "format": "go",
                         "mode": "advisory",
                         "native_exit_code": expected_native,
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.root),
                     },
                 )
                 self.assertEqual(proc.returncode, int(expected_native), f"{provider} stderr: {proc.stderr}")
@@ -668,12 +678,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.go_base),
-                        "head_report": _shell_fixture_path(self.go_head),
+                        "base_report": _ordinary_shell_report_path(self.go_base, self.root),
+                        "head_report": _ordinary_shell_report_path(self.go_head, self.root),
                         "format": "go",
                         "mode": "advisory",
                         "min_coverage": "99",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.root),
                     },
                 )
                 self.assertEqual(proc.returncode, 0, f"{provider} stderr: {proc.stderr}")
@@ -687,12 +697,12 @@ class ProviderExecutionTests(unittest.TestCase):
                     provider,
                     {
                         "report_kind": "coverage",
-                        "base_report": _shell_fixture_path(self.go_base),
-                        "head_report": _shell_fixture_path(self.go_head),
+                        "base_report": _ordinary_shell_report_path(self.go_base, self.root),
+                        "head_report": _ordinary_shell_report_path(self.go_head, self.root),
                         "format": "go",
                         "mode": "strict",
                         "min_coverage": "99",
-                        "out_dir": _shell_fixture_path(out_dir),
+                        "out_dir": _ordinary_shell_report_path(out_dir, self.root),
                     },
                 )
                 self.assertEqual(proc.returncode, 1, f"{provider} stderr: {proc.stderr}")
@@ -705,11 +715,11 @@ class ProviderExecutionTests(unittest.TestCase):
             "gitlab",
             {
                 "report_kind": "junit",
-                "junit_base": _shell_fixture_path(self.junit_base),
-                "junit_head": _shell_fixture_path(self.junit_head_fail),
+                "junit_base": _ordinary_shell_report_path(self.junit_base, self.root),
+                "junit_head": _ordinary_shell_report_path(self.junit_head_fail, self.root),
                 "mode": "strict",
                 "fail_on_test_regression": "true",
-                "out_dir": _shell_fixture_path(out_jgate),
+                "out_dir": _ordinary_shell_report_path(out_jgate, self.root),
             },
         )
         self.assertEqual(proc_j.returncode, 1, proc_j.stderr)

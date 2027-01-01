@@ -29,6 +29,12 @@ python -m coverwhy_pr_local_summary \
   > local-review.md
 ```
 
+For redirected Markdown, configure Python stdout as UTF-8. On PowerShell
+set `$env:PYTHONIOENCODING = "utf-8"` before invoking the command; on
+POSIX prefix it with `PYTHONIOENCODING=utf-8`. A legacy output code
+page may not encode the Markdown arrows; an output error is not a
+successful export.
+
 The selected base/head must be full exact Git object labels and must match
 the completed strict policy report's selected baseline commit and tested
 head. This local formatter validates the same policy receipt/counts as the

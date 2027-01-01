@@ -1,6 +1,9 @@
 """Ordinary explicit combined partial-report review forwarding."""
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 import coverwhy_portfolio_review as combined
@@ -22,11 +25,19 @@ class CombinedPartialReview(unittest.TestCase):
 
     def run_review(self, manifest, *flags, expected=2, markdown=False):
         f = self.fixture
-        result = f.invoke("coverwhy_portfolio_review", "--test-manifest", manifest,
-                          "--same-scope-per-project", *f.api, *f.web, *flags,
-                          *(["--markdown"] if markdown else []))
+        args = ["--test-manifest", manifest, "--same-scope-per-project", *f.api, *f.web, *flags]
+        if markdown:
+            # The saved Markdown is decoded as UTF-8; make the producer use
+            # that same encoding on Windows redirected stdout as on POSIX.
+            result = subprocess.run(
+                [sys.executable, "-B", "-m", "coverwhy_portfolio_review", *map(str, args), "--markdown"],
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                capture_output=True, check=False,
+            )
+        else:
+            result = f.invoke("coverwhy_portfolio_review", *args)
         self.assertEqual(result.returncode, expected, result.stderr)
-        return result.stdout.decode() if markdown else json.loads(result.stdout)
+        return result.stdout.decode("utf-8") if markdown else json.loads(result.stdout)
 
     def exact_window(self, result, *flags):
         f = self.fixture

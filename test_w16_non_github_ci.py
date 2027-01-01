@@ -540,22 +540,45 @@ class TestNonGithubCIIntegrations(unittest.TestCase):
                 encoding="utf-8",
             )
             out = t / "out"
-            res = _run_wrapper(
-                {
-                    "CW_ENGINE": "ci",
-                    "CW_REPORT_KIND": "coverage",
-                    "CW_FORMAT": "coverage-py",
-                    "CW_MODE": "strict",
-                    "CW_STRICT_SCOPE": "true",
-                    "CW_NORMALIZE_SEPARATORS": "true",
-                    "CW_BASE_REPORT": str(base),
-                    "CW_HEAD_REPORT": str(head),
-                    "CW_OUT_DIR": str(out),
-                }
-            )
+            options = {
+                "CW_ENGINE": "ci",
+                "CW_REPORT_KIND": "coverage",
+                "CW_FORMAT": "coverage-py",
+                "CW_MODE": "strict",
+                "CW_STRICT_SCOPE": "true",
+                "CW_NORMALIZE_SEPARATORS": "true",
+                "CW_BASE_REPORT": str(base),
+                "CW_HEAD_REPORT": str(head),
+                "CW_OUT_DIR": str(out),
+            }
+            if os.name == "nt":
+                # These ordinary reports have different native source-label
+                # separators, not invalid local filenames. Use the documented
+                # native Windows CI wrapper for the positive comparison.
+                pwsh = shutil.which("pwsh")
+                self.assertIsNotNone(pwsh, "native Windows verification requires PowerShell 7")
+                env = os.environ.copy()
+                for key in list(env):
+                    if key.startswith("CW_") or key.startswith("COVERWHY_") or key in ("NATIVE_EXIT_CODE", "NATIVE_EXIT_FILE"):
+                        del env[key]
+                env.update(options)
+                env.update(CW_PROVIDER="local",
+                           COVERWHY_REPO_ROOT=str(REPO_ROOT), COVERWHY_PYTHON=sys.executable,
+                           NATIVE_EXIT_CODE="0")
+                res = subprocess.run(
+                    [pwsh, "-NoProfile", "-NonInteractive", "-File", str(WRAPPER_PS1)],
+                    cwd=str(t), env=env, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", check=False, timeout=60,
+                )
+            else:
+                res = _run_wrapper(options)
             self.assertEqual(res.returncode, 0, res.stderr)
             report = json.loads((out / "ci-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["gate_status"], "pass")
+            self.assertFalse(report["coverage"]["scope_changed"])
+            groups = report["coverage"]["groups"]
+            self.assertEqual(len(groups), 1)
+            self.assertEqual((groups[0]["before"], groups[0]["after"]), ([3, 4], [4, 4]))
 
     def test_invalid_config_values_exit_2(self) -> None:
         cases = [

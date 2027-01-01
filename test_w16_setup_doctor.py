@@ -95,10 +95,14 @@ def _finding_by_id(data: dict, fid: str) -> dict:
     raise AssertionError(f"Finding {fid!r} not found in {[f['id'] for f in data['findings']]}")
 
 
-def _git_init_commit(repo_dir: Path, filename: str = "src/app.py", commit_epoch: int | None = None) -> None:
+def _git_init_commit(repo_dir: Path, filename: str = "src/app.py", commit_epoch: int | None = None,
+                     *, stable_line_endings: bool = False) -> None:
     src = repo_dir / filename
     src.parent.mkdir(parents=True, exist_ok=True)
-    src.write_text("x = 1\n", encoding="utf-8")
+    if stable_line_endings:
+        src.write_bytes(b"x = 1\n")
+    else:
+        src.write_text("x = 1\n", encoding="utf-8")
     env = os.environ.copy()
     env.update({
         "GIT_AUTHOR_NAME": "Test",
@@ -110,6 +114,11 @@ def _git_init_commit(repo_dir: Path, filename: str = "src/app.py", commit_epoch:
         env["GIT_AUTHOR_DATE"] = f"{commit_epoch} +0000"
         env["GIT_COMMITTER_DATE"] = f"{commit_epoch} +0000"
     subprocess.run(["git", "init", "-b", "main", str(repo_dir)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+    if stable_line_endings:
+        # The doctor intentionally probes without system Git configuration.
+        # Keep ordinary clean/dirty fixture LF semantics local to the repo.
+        subprocess.run(["git", "-C", str(repo_dir), "config", "--local", "core.autocrlf", "false"],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     subprocess.run(["git", "-C", str(repo_dir), "add", filename], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     subprocess.run(["git", "-C", str(repo_dir), "commit", "-m", "init"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
 
@@ -146,7 +155,7 @@ class SetupDoctorTests(unittest.TestCase):
     def test_git_metadata_clean_repo(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            _git_init_commit(repo)
+            _git_init_commit(repo, stable_line_endings=True)
             proc = _run_cli(["--project", str(repo), "--json"])
             self.assertEqual(proc.returncode, 0, proc.stderr)
             data = json.loads(proc.stdout)
@@ -161,7 +170,7 @@ class SetupDoctorTests(unittest.TestCase):
     def test_git_metadata_dirty_and_subdir_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            _git_init_commit(repo)
+            _git_init_commit(repo, stable_line_endings=True)
             sub = repo / "src"
             (repo / "dirty.txt").write_text("untracked\n", encoding="utf-8")
             proc = _run_cli(["--project", str(sub), "--json"])

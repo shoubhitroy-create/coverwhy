@@ -73,7 +73,7 @@ class NativeRelativePR(unittest.TestCase):
             reports = root / "reports"
             reports.mkdir()
             env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "COVERAGE_"))}
-            env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_NOSYSTEM="1",
+            env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8", GIT_CONFIG_NOSYSTEM="1",
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
                        GIT_AUTHOR_NAME="Controlled fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
                        GIT_COMMITTER_NAME="Controlled fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
@@ -85,7 +85,7 @@ class NativeRelativePR(unittest.TestCase):
 
             def cli(tag, module, *args, expected=0):
                 command = [sys.executable, "-B", "-m", module, *map(str, args)]
-                result = subprocess.run(command, cwd=source, env=env, text=True,
+                result = subprocess.run(command, cwd=source, env=env, text=True, encoding="utf-8",
                                         capture_output=True, timeout=60)
                 (reports / (tag + ".stdout")).write_text(result.stdout, encoding="utf-8")
                 (reports / (tag + ".stderr")).write_text(result.stderr, encoding="utf-8")

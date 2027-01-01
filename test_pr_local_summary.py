@@ -25,7 +25,7 @@ class LocalPRSummary(unittest.TestCase):
             root=Path(temp).resolve();repo=root/"source";repo.mkdir();logs=root/"logs";logs.mkdir();reports=root/"reports";reports.mkdir()
             env={**{k:v for k,v in os.environ.items() if not k.startswith(("GIT_","PYTEST_","COVERAGE_"))},
                  "PYTHONPATH":os.pathsep.join([str(Path(local.__file__).parent),str(Path(check.__file__).parent)]+os.environ.get("PYTHONPATH","").split(os.pathsep)),
-                 "PYTHONDONTWRITEBYTECODE":"1","PYTEST_DISABLE_PLUGIN_AUTOLOAD":"1","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":os.devnull,
+                 "PYTHONDONTWRITEBYTECODE":"1","PYTHONIOENCODING":"utf-8","PYTEST_DISABLE_PLUGIN_AUTOLOAD":"1","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":os.devnull,
                  "GIT_AUTHOR_NAME":"Controlled fixture","GIT_AUTHOR_EMAIL":"fixture@example.invalid","GIT_COMMITTER_NAME":"Controlled fixture","GIT_COMMITTER_EMAIL":"fixture@example.invalid"}
             def git(*args):return subprocess.check_output([GIT,"-c","core.hooksPath="+os.devnull,"-c","commit.gpgsign=false",*args],cwd=repo,env=env).decode().strip()
             def cli(tag,module,*args,expected=0):
